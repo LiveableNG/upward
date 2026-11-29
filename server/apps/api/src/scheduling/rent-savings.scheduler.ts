@@ -13,6 +13,7 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../domains/rent-savings/arm-job.int
 import { RentSavingsCalculatorEngine } from '../domains/rent-savings/rent-savings-calculator.engine'
 import { AssetManagementProviderRegistry } from '../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PlatformRatesService } from '../shared/infrastructure/common/platform-rates.service'
+import { NotificationService } from '../shared/infrastructure/common/notification.service'
 
 @Injectable()
 export class RentSavingsScheduler {
@@ -29,6 +30,8 @@ export class RentSavingsScheduler {
     @Optional()
     @Inject(ARM_JOB_QUEUE)
     private readonly armJobQueue?: IArmJobQueue,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -223,6 +226,30 @@ export class RentSavingsScheduler {
         await this.rentVaultRepo.update(vault.id, {
           lastYieldSyncAt: now,
         })
+
+        // Notify user once if daily compounding pushes their balance across the rent target early
+        if (
+          vault.targetAmountKobo > 0n &&
+          totalBalance < vault.targetAmountKobo &&
+          newBalance >= vault.targetAmountKobo &&
+          vault.unlockDate &&
+          now < vault.unlockDate
+        ) {
+          const targetNaira = Math.round(Number(vault.targetAmountKobo) / 100)
+          const earlyPayload = {
+            title: 'Rent Goal Reached Early!',
+            message: `Your daily interest pushed your savings past your ₦${targetNaira.toLocaleString()} rent goal early. Your money keeps earning daily interest until rent day.`,
+            type: 'SAVINGS_TARGET_REACHED',
+            url: '/dashboard/savings',
+          }
+          if (this.notificationService) {
+            await this.notificationService.notifyUser(vault.userId, earlyPayload).catch(() => {})
+          } else if (this.prisma?.upward_notification) {
+            await this.prisma.upward_notification
+              .create({ data: { userId: vault.userId, ...earlyPayload } })
+              .catch(() => {})
+          }
+        }
 
         // 2. Internal Treasury & Premium Recovery Ledger (separate from customer balance)
         if (this.prisma.upward_vault_treasury_summary && this.prisma.upward_savings_internal_ledger) {

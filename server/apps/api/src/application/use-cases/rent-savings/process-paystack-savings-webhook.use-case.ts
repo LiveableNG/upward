@@ -21,6 +21,7 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-j
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { NotificationService } from '../../../shared/infrastructure/common/notification.service'
 import { EVENT_BUS, EventBus } from '../../events/domain-event'
 import { RentVaultUpdatedEvent } from '../../events/definition/rent-vault-updated.event'
 
@@ -82,6 +83,8 @@ export class ProcessPaystackSavingsWebhookUseCase {
     @Optional()
     @Inject(EVENT_BUS)
     private readonly eventBus?: EventBus,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {
     this.secretKey = (this.configService.get<string>('PAYSTACK_SECRET_KEY') || '').trim()
   }
@@ -709,7 +712,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
           vaultId: freshVault.id,
           userId: freshVault.userId,
           targetAmountKobo: freshVault.targetAmountKobo,
+          previousBalanceKobo: freshVault.currentPrincipalKobo + freshVault.accruedYieldKobo,
           newBalanceKobo,
+          unlockDate: freshVault.unlockDate,
           armJob,
         }
       })
@@ -762,8 +767,8 @@ export class ProcessPaystackSavingsWebhookUseCase {
         .create({
           data: {
             userId: commitResult.userId,
-            title: 'Rent Savings Credited',
-            message: `NGN ${amountNaira.toLocaleString()} has been added to your Rent Savings wallet. New balance: NGN ${balanceNaira.toLocaleString()}.`,
+            title: 'Savings Deposit Received',
+            message: `₦${amountNaira.toLocaleString()} added to your rent savings. Balance: ₦${balanceNaira.toLocaleString()}.`,
             type: 'PAYMENT',
             url: '/dashboard/savings',
           },
@@ -771,6 +776,35 @@ export class ProcessPaystackSavingsWebhookUseCase {
         .catch((err: any) => {
           this.logger.warn(`Failed to create rent savings deposit notification: ${err?.message}`)
         })
+    }
+
+    // 9b. Early-Target-Reached milestone notification (in-app + push) when a deposit hits target before unlockDate
+    const reachedTargetEarly =
+      commitResult.targetAmountKobo > 0n &&
+      commitResult.previousBalanceKobo < commitResult.targetAmountKobo &&
+      commitResult.newBalanceKobo >= commitResult.targetAmountKobo &&
+      Boolean(commitResult.unlockDate) &&
+      new Date() < new Date(commitResult.unlockDate!)
+
+    if (reachedTargetEarly) {
+      const targetNaira = Math.round(Number(commitResult.targetAmountKobo) / 100)
+      const earlyPayload = {
+        title: 'Rent Goal Reached Early!',
+        message: `You hit your ₦${targetNaira.toLocaleString()} rent goal ahead of schedule. Your savings keep earning daily interest until rent day.`,
+        type: 'SAVINGS_TARGET_REACHED',
+        url: '/dashboard/savings',
+      }
+      if (this.notificationService) {
+        await this.notificationService
+          .notifyUser(commitResult.userId, earlyPayload)
+          .catch((err: any) => {
+            this.logger.warn(`Failed to send early-target push notification: ${err?.message}`)
+          })
+      } else if (this.prisma?.upward_notification) {
+        await this.prisma.upward_notification
+          .create({ data: { userId: commitResult.userId, ...earlyPayload } })
+          .catch(() => {})
+      }
     }
 
     // 10. Update savings score asynchronously (non-blocking for ledger consistency)

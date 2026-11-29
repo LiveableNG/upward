@@ -44,6 +44,7 @@ import { PayPageShell, PayFlowPrimaryButton } from '@/features/dashboard/compone
 import { loadSetupDraft, patchSetupDraft } from '@/features/dashboard/setup/setupDraft'
 import { readSavingsRentPlan } from '../utils/savingsRentPlan'
 import { ordinalDay, REMINDER_DAYS } from '../utils/reminderDay'
+import { promptPushNotificationsIfNeeded } from '@/features/notifications/services/pushNotificationService'
 import { ArmInvestorKycForm, type ArmInvestorKycSubmitData, type KycFormStep } from './ArmInvestorKycForm'
 import { SAVINGS_FUND_CODE, SAVINGS_FUND_NAME } from '../constants/savingsLegal'
 
@@ -993,12 +994,10 @@ export function RentCalculatorView({
     )
   }
 
-  // STAGE 1.5: Expandable 2-Card / 3-Option Selector (Nov 26 Kunle Spec)
-  // - Neither plan is preselected, no "Recommended" badge, no made-up Naira returns
-  // - Tapping Save & Earn expands in-place to reveal Flexible (12%, ₦0 exit fee) vs Full Lock (16%, locked until 30 days before rent day)
-  // - Eliminates late-stage lock/penalty surprises by showing access rules upfront on Page 1
+  // STAGE 1.5: 2-Card / 3-Option Selector — Save & Earn expanded by default
+  // so Flexible (12%, ₦0 exit fee) and Full Lock (16%, unlocks 30 days before rent) are both visible immediately.
   if (stage === 'PROTECTION') {
-    const isSaveAndEarnExpanded = chosenProductOption === 'SAVE_AND_EARN'
+    const isSaveAndEarnExpanded = chosenProductOption !== 'RENT_PROTEC'
     const canContinuePlan =
       chosenProductOption === 'RENT_PROTEC' ||
       (chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode !== null)
@@ -1008,15 +1007,15 @@ export function RentCalculatorView({
     const compareRows = [
       {
         label: 'Yearly Interest',
-        flexible: `${platformRates.flexibleSavingsAnnualRatePct}% p.a.`,
-        locked: `${platformRates.savingsAnnualRatePct}% p.a.`,
-        rentProtec: `${platformRates.rentProtecRatePct}% p.a.`,
+        flexible: `Up to ${platformRates.flexibleSavingsAnnualRatePct}% p.a.`,
+        locked: `Up to ${platformRates.savingsAnnualRatePct}% p.a.`,
+        rentProtec: `Up to ${platformRates.rentProtecRatePct}% p.a.`,
       },
       {
         label: 'Early Withdrawal',
         flexible: 'Anytime · ₦0 fee',
-        locked: 'Not available',
-        rentProtec: '30 days before rent day',
+        locked: '10% p.a. · ₦0 fee',
+        rentProtec: '7% p.a. · 1.5% fee',
       },
       {
         label: 'Rent Protection',
@@ -1127,10 +1126,15 @@ export function RentCalculatorView({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={selectedLockMode === 'FLEXIBLE'}
-                    onClick={() => setSelectedLockMode('FLEXIBLE')}
+                    aria-checked={chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'FLEXIBLE'}
+                    onClick={() => {
+                      setSelectedProductOption('SAVE_AND_EARN')
+                      setSelectedLockMode('FLEXIBLE')
+                    }}
                     className={`plan-suboption ${
-                      selectedLockMode === 'FLEXIBLE' ? 'plan-suboption--active' : ''
+                      chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'FLEXIBLE'
+                        ? 'plan-suboption--active'
+                        : ''
                     }`}
                   >
                     <div className="plan-suboption__top">
@@ -1149,10 +1153,15 @@ export function RentCalculatorView({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={selectedLockMode === 'LOCKED'}
-                    onClick={() => setSelectedLockMode('LOCKED')}
+                    aria-checked={chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'LOCKED'}
+                    onClick={() => {
+                      setSelectedProductOption('SAVE_AND_EARN')
+                      setSelectedLockMode('LOCKED')
+                    }}
                     className={`plan-suboption ${
-                      selectedLockMode === 'LOCKED' ? 'plan-suboption--active' : ''
+                      chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'LOCKED'
+                        ? 'plan-suboption--active'
+                        : ''
                     }`}
                   >
                     <div className="plan-suboption__top">
@@ -1166,7 +1175,7 @@ export function RentCalculatorView({
                       </span>
                     </div>
                     <p className="plan-suboption__desc">
-                      Held until 30 days before rent day.
+                      Unlocks 30 days before rent. Early exit earns 10% p.a.
                     </p>
                   </button>
                 </div>
@@ -1620,8 +1629,8 @@ export function RentCalculatorView({
                         Fixed monthly deposit
                       </div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                        For {planDepositMetrics.numberOfPayments}{' '}
-                        {planDepositMetrics.numberOfPayments === 1 ? 'month' : 'months'}
+                        {planDepositMetrics.numberOfPayments}{' '}
+                        {planDepositMetrics.numberOfPayments === 1 ? 'monthly deposit' : 'monthly deposits'} · unlocks 30 days before rent
                       </div>
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--clay)' }}>
@@ -1649,7 +1658,8 @@ export function RentCalculatorView({
                       Save monthly
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 3 }}>
-                      {planEqualMetrics.numberOfPayments} months · ₦0 upfront
+                      {planEqualMetrics.numberOfPayments}{' '}
+                      {planEqualMetrics.numberOfPayments === 1 ? 'monthly deposit' : 'monthly deposits'} · ₦0 upfront · unlocks 30 days before rent
                     </div>
                   </div>
                   <div
@@ -1813,7 +1823,10 @@ export function RentCalculatorView({
                     aria-label="Preferred monthly savings day"
                     className="rent-protec-payday__select"
                     value={preferredPaydayDay}
-                    onChange={(e) => setPreferredPaydayDay(Number(e.target.value))}
+                    onChange={(e) => {
+                      setPreferredPaydayDay(Number(e.target.value))
+                      promptPushNotificationsIfNeeded(true)
+                    }}
                   >
                     {REMINDER_DAYS.map((day) => (
                       <option key={day} value={day}>
@@ -1823,7 +1836,7 @@ export function RentCalculatorView({
                   </select>
                 </div>
                 <p className="rent-protec-payday__hint">
-                  You can save any day. This only sets the reminder.
+                  We&apos;ll remind you on this day. You can still save anytime.
                 </p>
               </div>
 
