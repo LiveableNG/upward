@@ -194,7 +194,7 @@ export function RentSavingsMainView() {
               </span>
             </div>
             <span className="savings-kyc-banner__desc">
-              Complete your BVN, NIN, valid ID, and utility bill verification to invest and earn daily compound returns.
+              Verify your identity to start saving and earning daily interest.
             </span>
           </div>
           <button

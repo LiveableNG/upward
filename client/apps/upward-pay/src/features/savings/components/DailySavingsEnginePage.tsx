@@ -213,6 +213,9 @@ export function DailySavingsEnginePage() {
               >
                 Daily (New)
               </Link>
+              <Link href="/savings-engine/rent-protec" className="savings-engine__mode-link">
+                Rent Protec Economics
+              </Link>
             </nav>
           </div>
 

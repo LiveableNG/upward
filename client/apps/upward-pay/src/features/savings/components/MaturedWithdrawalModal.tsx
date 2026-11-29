@@ -149,8 +149,7 @@ export function MaturedWithdrawalModal({
               >
                 <Clock size={16} color="var(--clay)" style={{ flexShrink: 0 }} />
                 <span>
-                  ARM Money Market Fund redemption queued. Funds settle to your verified bank
-                  account within 24 hours.
+                  Your payout is on the way and arrives in your bank account within 24 hours.
                 </span>
               </div>
             )}
@@ -292,8 +291,7 @@ export function MaturedWithdrawalModal({
                   color: 'var(--error)',
                 }}
               >
-                No verified personal bank account found. Complete investor KYC bank verification to
-                withdraw to your bank.
+                Add your verified personal bank account in your profile before withdrawing.
               </div>
             )}
 

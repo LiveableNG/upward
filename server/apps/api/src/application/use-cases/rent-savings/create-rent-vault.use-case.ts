@@ -32,6 +32,7 @@ import { clampReminderDay } from '../../../domains/rent-savings/reminder-day'
 import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { RecordSavingsConsentUseCase } from './record-savings-consent.use-case'
 import { ApplyReservedSavingsCashbackUseCase } from './apply-reserved-savings-cashback.use-case'
 import { isProductionRuntime } from '../../../shared/utils/runtime-env'
@@ -112,6 +113,8 @@ export class CreateRentVaultUseCase {
     @Optional() private readonly recordSavingsConsentUseCase?: RecordSavingsConsentUseCase,
     @Optional()
     private readonly applyReservedSavingsCashbackUseCase?: ApplyReservedSavingsCashbackUseCase,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async execute(
@@ -252,11 +255,41 @@ export class CreateRentVaultUseCase {
     const rawDaysRemaining = RentSavingsCalculatorEngine.calculateDaysRemaining(dueDate, now)
     const activeCompoundingDays =
       RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRemaining)
+    const armGrossAnnualRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+    const liveSpreadDecimal = (armGrossAnnualRatePct - appliedAnnualRatePct) / 100
+    const liveInsurancePct = rates?.insurancePremiumPct ?? 2.0
+    const liveTargetCostDecimal =
+      liveInsurancePct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+
+    if (chosenOption === 'RENT_PROTEC') {
+      const rpEligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+        rawDaysToDueDate: rawDaysRemaining,
+        spreadRateDecimal: liveSpreadDecimal,
+        targetCostDecimal: liveTargetCostDecimal,
+        minMonths: rates?.rentProtecMinMonths ?? 6,
+      })
+      if (!rpEligibility.eligible) {
+        throw new BadRequestException(
+          rpEligibility.reason ||
+            'Rent Protec is not eligible for this timeline or rate condition. Please choose Save & Earn.',
+        )
+      }
+    }
+
     const minRentProtecInitialKobo =
       chosenOption === 'RENT_PROTEC'
         ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
             targetAmountKobo,
             activeCompoundingDays,
+            liveSpreadDecimal,
+            liveTargetCostDecimal,
           )
         : 0n
     const providedInitialKobo = dto.initial_deposit_kobo
@@ -291,6 +324,7 @@ export class CreateRentVaultUseCase {
           rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
           insurancePremiumPct:
             chosenOption === 'RENT_PROTEC' ? (rates?.insurancePremiumPct ?? 2.0) : 0,
+          armGrossAnnualRatePct,
         })
         plannedMonthlyDepositKobo = sim.periodicDepositKobo
       } catch {

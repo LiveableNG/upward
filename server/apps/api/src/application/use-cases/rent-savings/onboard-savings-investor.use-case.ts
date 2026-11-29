@@ -1486,11 +1486,25 @@ export class OnboardSavingsInvestorUseCase {
       const effectiveDueDate: Date =
         updateData.contractualDueDate ?? activeVault.contractualDueDate
       const rawDaysRem = RentSavingsCalculatorEngine.calculateDaysRemaining(effectiveDueDate)
+      const activeDaysRem =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRem)
+      const onboardSpreadDecimal =
+        (Math.max(
+          platformRates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        ) -
+          resolvedAnnualRatePct) /
+        100
+      const onboardTargetCost =
+        (platformRates?.insurancePremiumPct ?? 2.0) / 100 +
+        RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
       const minRpInitKobo =
         chosenOption === 'RENT_PROTEC'
           ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               effectiveTargetKobo,
-              rawDaysRem,
+              activeDaysRem,
+              onboardSpreadDecimal,
+              onboardTargetCost,
             )
           : 0n
       const providedInitKobo =
@@ -1565,11 +1579,25 @@ export class OnboardSavingsInvestorUseCase {
             ? (platformRates?.flexibleSavingsAnnualRatePct ?? 12.0)
             : (platformRates?.savingsAnnualRatePct ?? 16.0)
       const rawDaysRem = RentSavingsCalculatorEngine.calculateDaysRemaining(resolvedDueDate)
+      const activeDaysRem =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRem)
+      const onboardSpreadDecimal =
+        (Math.max(
+          platformRates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        ) -
+          resolvedAnnualRatePct) /
+        100
+      const onboardTargetCost =
+        (platformRates?.insurancePremiumPct ?? 2.0) / 100 +
+        RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
       const minRpInitKobo =
         chosenOption === 'RENT_PROTEC'
           ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               targetAmountKobo,
-              rawDaysRem,
+              activeDaysRem,
+              onboardSpreadDecimal,
+              onboardTargetCost,
             )
           : 0n
       const providedInitKobo = dto.initial_deposit_kobo

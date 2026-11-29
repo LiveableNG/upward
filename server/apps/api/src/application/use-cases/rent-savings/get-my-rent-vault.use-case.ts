@@ -10,6 +10,7 @@ import {
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { clampReminderDay } from '../../../domains/rent-savings/reminder-day'
 
 @Injectable()
@@ -23,6 +24,8 @@ export class GetMyRentVaultUseCase {
     private readonly prisma?: PrismaService,
     @Optional()
     private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async updatePaydayDay(userId: number, paydayDayOfMonth: number) {
@@ -283,10 +286,23 @@ export class GetMyRentVaultUseCase {
     const preferredPaydayDay = vault.paydayDayOfMonth ?? 28
     const activeCompoundingDaysForThreshold =
       RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(daysRemaining)
+    const armGrossForThreshold = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+    const liveSpreadForThreshold = (armGrossForThreshold - annualYieldPct) / 100
+    const liveTargetCostForThreshold =
+      insurancePremiumPct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
     const minimumInitialDepositPct =
       resolvedProductOption === 'RENT_PROTEC'
         ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(
             activeCompoundingDaysForThreshold,
+            liveSpreadForThreshold,
+            liveTargetCostForThreshold,
           )
         : 0
     const minimumInitialDepositKobo =
@@ -294,6 +310,8 @@ export class GetMyRentVaultUseCase {
         ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
             vault.targetAmountKobo,
             activeCompoundingDaysForThreshold,
+            liveSpreadForThreshold,
+            liveTargetCostForThreshold,
           )
         : 0n
 
@@ -315,6 +333,7 @@ export class GetMyRentVaultUseCase {
           maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
           rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
           insurancePremiumPct,
+          armGrossAnnualRatePct: armGrossForThreshold,
         })
         const effectivePeriodicKobo =
           storedPlannedMonthlyKobo > 0n ? storedPlannedMonthlyKobo : sim.periodicDepositKobo

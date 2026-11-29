@@ -1,41 +1,55 @@
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { BreakoutRentVaultUseCase } from './breakout-rent-vault.use-case'
 import { PreviewBreakoutRentVaultUseCase } from './preview-breakout-rent-vault.use-case'
+import { CreateRentVaultUseCase } from './create-rent-vault.use-case'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 
-describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classification', () => {
-  describe('Formula-driven Rent Protec minimum upfront deposit d_min(T)', () => {
-    it('returns 20% for 7-11 month timelines and 33% for 6-month (180d) timeline at 6.55% spread', () => {
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(330)).toBe(20)
+describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & DVA Classification', () => {
+  describe('Formula-driven Rent Protec minimum upfront deposit d_min(T_active, s, c_target)', () => {
+    it('returns 20% for 9-11m, 30% for 8m, 52% for 7m, and marks 6m ineligible at 16.55% ARM (6.55% spread)', () => {
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(300)).toBe(20)
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(270)).toBe(20)
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(210)).toBe(20)
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(33)
-      // Clamped at 45% for ultra-short timelines
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(120)).toBe(45)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(240)).toBe(20)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(210)).toBe(30)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(52)
+      // Clamped at 60% max cap
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(120)).toBe(60)
     })
 
-    it('enforces the calculated minimum upfront deposit floor over active compounding days (T - 30) in simulate()', () => {
+    it('dynamically adjusts upfront floors under yield compression, unlocks 6m at higher spread, and blocks unviable regimes', () => {
       const asOf = new Date('2026-01-01T00:00:00Z')
-      // 6 months to due date (180d) -> 150 active compounding days -> 45% floor
+
+      // 6 months (150d active) at 16.55% ARM -> raw ~82% > 60% ceiling -> ineligible
       const dueIn6Mo = new Date(asOf.getTime() + 180 * 24 * 60 * 60 * 1000)
-      const result6Mo = RentSavingsCalculatorEngine.simulate({
-        targetAmountKobo: 300_000_000n, // NGN 3,000,000
+      const res6MoNormal = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
         contractualDueDate: dueIn6Mo,
-        initialDepositKobo: 30_000_000n, // User attempts 10% (below 45% floor)
+        initialDepositKobo: 30_000_000n,
         cadence: 'MONTHLY',
         productOption: 'RENT_PROTEC',
         planPattern: 'INITIAL_DEPOSIT',
         asOfDate: asOf,
       })
+      expect(res6MoNormal.activeCompoundingDays).toBe(150)
+      expect(res6MoNormal.isRentProtecEligible).toBe(false)
 
-      expect(result6Mo.activeCompoundingDays).toBe(150)
-      expect(result6Mo.minimumInitialDepositPct).toBe(45)
-      expect(result6Mo.minimumInitialDepositKobo).toBe(135_000_000n) // 45% of 3M = NGN 1.35M
-      expect(result6Mo.requiredInitialDepositKobo).toBe(135_000_000n)
-      expect(result6Mo.lockMode).toBe('LOCKED')
+      // 6 months at 19.0% ARM (9.0% spread) -> raw 32% <= 60% -> eligible!
+      const res6MoHighArm = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn6Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 19.0,
+      })
+      expect(res6MoHighArm.isRentProtecEligible).toBe(true)
+      expect(res6MoHighArm.minimumInitialDepositPct).toBe(32)
 
-      // 7 months to due date (210d) -> 180 active compounding days -> 33% floor
+      // 7 months (180d active) -> 52% floor at 16.55% ARM
       const dueIn7Mo = new Date(asOf.getTime() + 210 * 24 * 60 * 60 * 1000)
-      const result7Mo = RentSavingsCalculatorEngine.simulate({
+      const res7Mo = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 300_000_000n,
         contractualDueDate: dueIn7Mo,
         initialDepositKobo: 30_000_000n,
@@ -44,14 +58,13 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
         planPattern: 'INITIAL_DEPOSIT',
         asOfDate: asOf,
       })
+      expect(res7Mo.isRentProtecEligible).toBe(true)
+      expect(res7Mo.minimumInitialDepositPct).toBe(52)
+      expect(res7Mo.minimumInitialDepositKobo).toBe(156_000_000n)
 
-      expect(result7Mo.activeCompoundingDays).toBe(180)
-      expect(result7Mo.minimumInitialDepositPct).toBe(33)
-      expect(result7Mo.minimumInitialDepositKobo).toBe(99_000_000n)
-
-      // 8+ months to due date (240d) -> 210 active compounding days -> 20% floor
+      // 8 months (210d active) -> 30% floor at 16.55% ARM
       const dueIn8Mo = new Date(asOf.getTime() + 240 * 24 * 60 * 60 * 1000)
-      const result8Mo = RentSavingsCalculatorEngine.simulate({
+      const res8Mo = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 300_000_000n,
         contractualDueDate: dueIn8Mo,
         initialDepositKobo: 30_000_000n,
@@ -60,10 +73,58 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
         planPattern: 'INITIAL_DEPOSIT',
         asOfDate: asOf,
       })
+      expect(res8Mo.isRentProtecEligible).toBe(true)
+      expect(res8Mo.minimumInitialDepositPct).toBe(30)
+      expect(res8Mo.minimumInitialDepositKobo).toBe(90_000_000n)
 
-      expect(result8Mo.activeCompoundingDays).toBe(210)
-      expect(result8Mo.minimumInitialDepositPct).toBe(20)
-      expect(result8Mo.minimumInitialDepositKobo).toBe(60_000_000n)
+      // 9+ months (240d+ active) -> 20% floor at 16.55% ARM
+      const dueIn9Mo = new Date(asOf.getTime() + 270 * 24 * 60 * 60 * 1000)
+      const res9Mo = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn9Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+      })
+      expect(res9Mo.isRentProtecEligible).toBe(true)
+      expect(res9Mo.minimumInitialDepositPct).toBe(20)
+      expect(res9Mo.minimumInitialDepositKobo).toBe(60_000_000n)
+
+      // Spread compression: ARM drops to 14.5% (4.5% spread) -> 10m lifts to 47%, 9m blocked
+      const dueIn10Mo = new Date(asOf.getTime() + 300 * 24 * 60 * 60 * 1000)
+      const res10MoCompressed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn10Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 14.5,
+      })
+      expect(res10MoCompressed.isRentProtecEligible).toBe(true)
+      expect(res10MoCompressed.minimumInitialDepositPct).toBe(47)
+
+      const res9MoCompressed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn9Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 14.5,
+      })
+      expect(res9MoCompressed.isRentProtecEligible).toBe(false)
+
+      // Severe spread collapse: ARM 12.0% (2.0% < 2.5% min sustainable spread) -> blocked
+      const res10MoCollapsed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn10Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 12.0,
+      })
+      expect(res10MoCollapsed.isRentProtecEligible).toBe(false)
     })
   })
 
@@ -434,6 +495,77 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
         maxMonths: 11,
       })
       expect(dates).toHaveLength(350)
+    })
+
+    it('resolves live ARM metrics in AssetManagementProviderRegistry (falling back when isLive=false) and enforces it in CreateRentVaultUseCase', async () => {
+      const configService: any = { get: jest.fn().mockReturnValue('ARM') }
+      const armProviderLive: any = {
+        providerName: 'ARM',
+        getYieldMetrics: jest.fn().mockResolvedValue({ annualNetYieldRate: 0.12, isLive: true }),
+      }
+      const armProviderMock: any = {
+        providerName: 'MOCK',
+        getYieldMetrics: jest.fn().mockResolvedValue({ annualNetYieldRate: 0.16, isLive: false }),
+      }
+      const registry = new AssetManagementProviderRegistry(
+        configService,
+        armProviderLive,
+        armProviderMock,
+      )
+      await expect(registry.resolveArmGrossAnnualRatePct(16.0)).resolves.toBe(12)
+
+      armProviderLive.getYieldMetrics.mockResolvedValueOnce({
+        annualNetYieldRate: 0.16,
+        isLive: false,
+      })
+      await expect(registry.resolveArmGrossAnnualRatePct(16.0)).resolves.toBe(16.55)
+
+      const rentVaultRepo: any = { findActiveByUserId: jest.fn().mockResolvedValue(null) }
+      const userRepo: any = {
+        findById: jest.fn().mockResolvedValue({
+          id: 5,
+          isIdentityVerified: true,
+          firstName: 'Ada',
+          lastName: 'Test',
+        }),
+      }
+      const prisma: any = {
+        upward_user_property: { findFirst: jest.fn().mockResolvedValue(null) },
+        upward_kyc_verification: { findFirst: jest.fn().mockResolvedValue(null) },
+        upward_rent_vault: { findFirst: jest.fn().mockResolvedValue(null) },
+      }
+      const platformRates: any = {
+        getRates: jest.fn().mockResolvedValue({
+          savingsEnabled: true,
+          savingsMode: 'LIVE',
+          savingsAnnualRatePct: 16.0,
+          flexibleSavingsAnnualRatePct: 12.0,
+          rentProtecRatePct: 10.0,
+          insurancePremiumPct: 2.0,
+          rentProtecMinMonths: 6,
+          maxSavingsMonths: 11,
+        }),
+      }
+      const createUseCase = new CreateRentVaultUseCase(
+        rentVaultRepo,
+        userRepo,
+        prisma,
+        platformRates,
+        undefined,
+        undefined,
+        registry,
+      )
+      const dueIn10Mo = new Date(Date.now() + 300 * 24 * 60 * 60 * 1000).toISOString()
+
+      await expect(
+        createUseCase.execute(5, {
+          target_amount_kobo: 200_000_000,
+          cadence: 'MONTHLY',
+          preferred_funding_method: 'DVA',
+          product_option: 'RENT_PROTEC',
+          contractual_due_date: dueIn10Mo,
+        }),
+      ).rejects.toThrow('temporarily unavailable')
     })
   })
 })

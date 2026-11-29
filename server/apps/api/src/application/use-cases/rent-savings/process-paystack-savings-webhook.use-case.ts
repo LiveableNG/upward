@@ -22,6 +22,8 @@ import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { EVENT_BUS, EventBus } from '../../events/domain-event'
 import { RentVaultUpdatedEvent } from '../../events/definition/rent-vault-updated.event'
 
@@ -85,6 +87,10 @@ export class ProcessPaystackSavingsWebhookUseCase {
     private readonly eventBus?: EventBus,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {
     this.secretKey = (this.configService.get<string>('PAYSTACK_SECRET_KEY') || '').trim()
   }
@@ -419,6 +425,16 @@ export class ProcessPaystackSavingsWebhookUseCase {
       throw new BadRequestException('Deposit amount must be greater than zero')
     }
 
+    const ratesSnapshot = this.platformRates ? await this.platformRates.getRates() : null
+    const liveArmGrossRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          ratesSnapshot?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          ratesSnapshot?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+
     const armTransactionId = crypto.randomUUID()
     const idempotencyKey = `ARM_SUBSCRIBE__${reference}`
 
@@ -428,7 +444,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
       vaultId: number
       userId: number
       targetAmountKobo: bigint
+      previousBalanceKobo: bigint
       newBalanceKobo: bigint
+      unlockDate: Date | null
       armJob: {
         id: number
         uuid: string
@@ -451,7 +469,7 @@ export class ProcessPaystackSavingsWebhookUseCase {
         if (existingTx) {
           const lockedVault = await tx.upward_rent_vault.findUnique({
             where: { id: vaultId },
-            select: { uuid: true, targetAmountKobo: true, userId: true },
+            select: { uuid: true, targetAmountKobo: true, userId: true, unlockDate: true },
           })
           return {
             alreadyProcessed: true,
@@ -459,7 +477,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
             vaultId,
             userId: existingTx.userId,
             targetAmountKobo: lockedVault?.targetAmountKobo ?? 0n,
+            previousBalanceKobo: existingTx.balanceAfterKobo,
             newBalanceKobo: existingTx.balanceAfterKobo,
+            unlockDate: lockedVault?.unlockDate ?? null,
             armJob: null,
           }
         }
@@ -588,37 +608,52 @@ export class ProcessPaystackSavingsWebhookUseCase {
 
         // 5b. Rent Protec 20%/25% Safe Activation Guardrail:
         // Only activate coverage & book Upward's upfront 2% insurer premium obligation
-        // once cumulative funded principal reaches the safe threshold (20% for 7+ mo, 25% for 6 mo).
+        // Guardrail: Rent Protec 2% upfront insurer premium binds ONLY when:
+        //  1. Cumulative principal reaches dynamic breakeven floor d_min(remainingActiveDays)
+        //  2. Remaining horizon and live yield spread still qualify (prevents late-funding bypasses)
         if (
           freshVault.productOption === 'RENT_PROTEC' &&
           tx.upward_vault_treasury_summary &&
           tx.upward_savings_internal_ledger
         ) {
           const newPrincipalKobo = freshVault.currentPrincipalKobo + amountKobo
-          const termDays = Math.max(
-            1,
-            Math.ceil(
-              (freshVault.contractualDueDate.getTime() - freshVault.createdAt.getTime()) /
-                (1000 * 60 * 60 * 24),
-            ),
-          )
-          const activeTermDays =
-            RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(termDays)
-          const thresholdPct =
-            RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(activeTermDays)
+          const premPct =
+            freshVault.insurancePremiumPct > 0
+              ? freshVault.insurancePremiumPct
+              : (ratesSnapshot?.insurancePremiumPct ?? 2.0)
+          const remainingDaysToDue = freshVault.contractualDueDate
+            ? RentSavingsCalculatorEngine.calculateDaysRemaining(
+                freshVault.contractualDueDate,
+                new Date(),
+              )
+            : 300
+          const customerAnnualRatePct =
+            freshVault.appliedAnnualRatePct && freshVault.appliedAnnualRatePct > 0
+              ? freshVault.appliedAnnualRatePct
+              : (ratesSnapshot?.rentProtecRatePct ?? 10.0)
+          const spreadDecimal = (liveArmGrossRatePct - customerAnnualRatePct) / 100
+          const targetCostDecimal =
+            premPct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+          const eligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+            rawDaysToDueDate: remainingDaysToDue,
+            spreadRateDecimal: spreadDecimal,
+            targetCostDecimal,
+            minMonths: ratesSnapshot?.rentProtecMinMonths ?? 6,
+          })
+          const thresholdPct = eligibility.activationThresholdPct
           const thresholdKobo =
             RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               freshVault.targetAmountKobo,
-              activeTermDays,
+              eligibility.activeCompoundingDays,
+              spreadDecimal,
+              targetCostDecimal,
             )
 
-          if (newPrincipalKobo >= thresholdKobo) {
+          if (eligibility.eligible && newPrincipalKobo >= thresholdKobo) {
             const existingSummary = await tx.upward_vault_treasury_summary.findUnique({
               where: { vaultId: freshVault.id },
             })
             if (!existingSummary || existingSummary.upfrontPremiumObligationKobo === 0n) {
-              const premPct =
-                freshVault.insurancePremiumPct > 0 ? freshVault.insurancePremiumPct : 2.0
               const obligationKobo = BigInt(
                 Math.round(Number(freshVault.targetAmountKobo) * (premPct / 100)),
               )

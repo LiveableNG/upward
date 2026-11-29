@@ -185,8 +185,8 @@ export function usePushNotifications(isLoggedIn: boolean) {
   const router = useRouter()
 
   useEffect(() => {
-    const handleNavigate = (e: any) => {
-      const url = e.detail?.url
+    const handleNavigate = (e: Event) => {
+      const url = (e as CustomEvent<{ url?: string }>).detail?.url
       if (url) {
         if (url.startsWith('http') || url.startsWith('upward://')) {
           window.location.href = url

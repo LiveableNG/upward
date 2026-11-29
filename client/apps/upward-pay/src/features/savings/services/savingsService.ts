@@ -461,6 +461,14 @@ export async function consentToSavings(
   return res
 }
 
+export const RENT_PROTEC_DEFAULT_ARM_GROSS_PCT = 16.55
+export const RENT_PROTEC_DEFAULT_SPREAD_DECIMAL = 0.0655
+export const RENT_PROTEC_BUFFER_DECIMAL = 0.0045
+export const RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL = 0.0245 // 2.0% AXA + 0.45% buffer
+export const RENT_PROTEC_MIN_SUSTAINABLE_SPREAD_DECIMAL = 0.025
+export const RENT_PROTEC_MIN_UPFRONT_RATIO = 0.2
+export const RENT_PROTEC_MAX_UPFRONT_RATIO = 0.6
+
 /**
  * Active compounding days before the 30-day pre-rent unlock window.
  * Matches backend RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays().
@@ -470,23 +478,92 @@ export function getRentProtecActiveCompoundingDays(daysToDueDate: number): numbe
 }
 
 /**
- * Algebraic breakeven deposit percentage for Rent Protec coverage activation:
- *   d_min(T_active) = clamp((2 * c_target) / (s * (T_active / 365)) - 1, 0.20, 0.45)
+ * Hardened algebraic breakeven deposit percentage for Rent Protec coverage activation:
+ *   raw(T_active) = (2 * c_target) / (s * (T_active / 365)) - 1
+ *   d_min(T_active) = clamp(raw(T_active), 0.20, 0.60)
+ *
  * Evaluated over actual active compounding days (due date minus 30-day unlock):
- *   8-11 months (>= 210 active days) -> 20%
- *   7 months (180 active days)       -> 33%
- *   6 months (150 active days)       -> 45%
+ *   9-11 months (>= 240 active days) -> 20%
+ *   8 months    (210 active days)    -> 30%
+ *   7 months    (180 active days)    -> 52%
+ *   6 months    (150 active days)    -> 82% raw (> 60% cap -> blocked at 16.55% ARM)
  */
 export function getRentProtecMinimumDepositPct(
   activeCompoundingDays: number,
-  spreadRateDecimal = 0.0655,
-  targetCostDecimal = 0.0215,
+  spreadRateDecimal = RENT_PROTEC_DEFAULT_SPREAD_DECIMAL,
+  targetCostDecimal = RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL,
 ): number {
   const safeDays = Math.max(1, activeCompoundingDays)
-  const safeSpread = Math.max(0.01, spreadRateDecimal)
-  const rawRatio = (2 * targetCostDecimal) / (safeSpread * (safeDays / 365)) - 1
-  const clampedRatio = Math.min(0.45, Math.max(0.2, rawRatio))
+  if (!Number.isFinite(spreadRateDecimal) || spreadRateDecimal <= 0) {
+    return 100
+  }
+  const rawRatio = (2 * targetCostDecimal) / (spreadRateDecimal * (safeDays / 365)) - 1
+  const clampedRatio = Math.min(
+    RENT_PROTEC_MAX_UPFRONT_RATIO,
+    Math.max(RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
+  )
   return Math.round(clampedRatio * 100)
+}
+
+export function assessRentProtecEligibility(params: {
+  rawDaysToDueDate: number
+  spreadRateDecimal?: number
+  targetCostDecimal?: number
+  minMonths?: number
+}): {
+  eligible: boolean
+  reason?: string
+  activeCompoundingDays: number
+  rawRatio: number
+  activationThresholdPct: number
+} {
+  const minMonths = Math.max(1, params.minMonths ?? 6)
+  const spread = params.spreadRateDecimal ?? RENT_PROTEC_DEFAULT_SPREAD_DECIMAL
+  const targetCost = params.targetCostDecimal ?? RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL
+  const activeCompoundingDays = getRentProtecActiveCompoundingDays(params.rawDaysToDueDate)
+
+  if (params.rawDaysToDueDate < minMonths * 28 || activeCompoundingDays < 150) {
+    return {
+      eligible: false,
+      reason: `Rent Protec requires at least ${minMonths} months before your rent due date.`,
+      activeCompoundingDays,
+      rawRatio: 1,
+      activationThresholdPct: 100,
+    }
+  }
+
+  if (!Number.isFinite(spread) || spread < RENT_PROTEC_MIN_SUSTAINABLE_SPREAD_DECIMAL) {
+    return {
+      eligible: false,
+      reason: 'Rent Protec is temporarily unavailable at current money market yields.',
+      activeCompoundingDays,
+      rawRatio: 1,
+      activationThresholdPct: 100,
+    }
+  }
+
+  const rawRatio = (2 * targetCost) / (spread * (activeCompoundingDays / 365)) - 1
+  if (rawRatio > RENT_PROTEC_MAX_UPFRONT_RATIO) {
+    return {
+      eligible: false,
+      reason:
+        'At current rates, your timeline needs over 60% upfront to cover Rent Protec. Extend your timeline or use Save & Earn.',
+      activeCompoundingDays,
+      rawRatio,
+      activationThresholdPct: 100,
+    }
+  }
+
+  const clampedRatio = Math.min(
+    RENT_PROTEC_MAX_UPFRONT_RATIO,
+    Math.max(RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
+  )
+  return {
+    eligible: true,
+    activeCompoundingDays,
+    rawRatio,
+    activationThresholdPct: Math.round(clampedRatio * 100),
+  }
 }
 
 const DAY_MS = 86_400_000
@@ -674,13 +751,24 @@ export function calculatePayLessPlan(
   const daysUntilDueDate =
     options?.rawDaysToDueDate ??
     Math.max(1, Math.round((dueUtcMs - startUtcMs) / DAY_MS) || rawDays + 30)
-  const isRentProtecEligible = daysUntilDueDate >= minRentProtecMonths * 28
+  const premiumPct = productOption === 'RENT_PROTEC' ? (options?.insurancePremiumPct ?? 2.0) : 0
+  const liveSpreadDecimal =
+    (Math.max(RENT_PROTEC_DEFAULT_ARM_GROSS_PCT, annualRatePct + 6.55) - annualRatePct) / 100
+  const liveTargetCostDecimal =
+    premiumPct > 0 ? premiumPct / 100 + RENT_PROTEC_BUFFER_DECIMAL : RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL
+  const rpEligibility = assessRentProtecEligibility({
+    rawDaysToDueDate: daysUntilDueDate,
+    spreadRateDecimal: liveSpreadDecimal,
+    targetCostDecimal: liveTargetCostDecimal,
+    minMonths: minRentProtecMonths,
+  })
+  const isRentProtecEligible = rpEligibility.eligible
 
   const annualRateDecimal = annualRatePct / 100
   const dailyRate = getEffectiveDailyRate(annualRateDecimal)
 
   const minimumInitialDepositPct =
-    productOption === 'RENT_PROTEC' ? getRentProtecMinimumDepositPct(activeCompoundingDays) : 0
+    productOption === 'RENT_PROTEC' ? rpEligibility.activationThresholdPct : 0
   const requiredInitialDepositNaira =
     productOption === 'RENT_PROTEC'
       ? Math.round(targetRentNaira * (minimumInitialDepositPct / 100))

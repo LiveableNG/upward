@@ -52,20 +52,32 @@ export class RentSavingsScheduler {
 
       this.logger.log(`Found ${activeVaults.length} active vaults for daily yield calculation.`)
 
-      const armProvider = this.providerRegistry.getProvider('ARM')
       const platformRates = await this.platformRates.getRates()
 
-      // Gross ARM MMF annual rate (live ARM metrics, fallback to max(savingsAnnualRatePct, 16.55%))
-      let grossArmAnnualRatePct = Math.max(platformRates.savingsAnnualRatePct, 16.55)
-      try {
-        const metrics = await armProvider.getYieldMetrics('ARMMMF')
-        if (metrics?.annualNetYieldRate > 0) {
-          grossArmAnnualRatePct = Number((metrics.annualNetYieldRate * 100).toFixed(4))
-        } else if (metrics?.dailyYieldRate > 0) {
-          grossArmAnnualRatePct = Number((metrics.dailyYieldRate * 365 * 100).toFixed(4))
+      let grossArmAnnualRatePct = Math.max(
+        platformRates.savingsAnnualRatePct,
+        RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+      )
+      if (typeof (this.providerRegistry as any)?.resolveArmGrossAnnualRatePct === 'function') {
+        grossArmAnnualRatePct = await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          platformRates.savingsAnnualRatePct,
+        )
+      } else {
+        const armProvider = this.providerRegistry.getProvider('ARM')
+        try {
+          const metrics = await armProvider.getYieldMetrics('ARMMMF')
+          if (metrics?.isLive !== false) {
+            if (metrics?.annualNetYieldRate > 0) {
+              grossArmAnnualRatePct = Number((metrics.annualNetYieldRate * 100).toFixed(4))
+            } else if (metrics?.dailyYieldRate > 0) {
+              grossArmAnnualRatePct = Number((metrics.dailyYieldRate * 365 * 100).toFixed(4))
+            }
+          }
+        } catch (rateErr: any) {
+          this.logger.warn(
+            `Could not fetch live ARM yield rate, using platform rate: ${rateErr?.message}`,
+          )
         }
-      } catch (rateErr: any) {
-        this.logger.warn(`Could not fetch live ARM yield rate, using platform rate: ${rateErr?.message}`)
       }
       const grossArmDailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(
         grossArmAnnualRatePct / 100,
@@ -257,26 +269,33 @@ export class RentSavingsScheduler {
             const existingSummary = await this.prisma.upward_vault_treasury_summary.findUnique({
               where: { vaultId: vault.id },
             })
-            const vaultTermDays = vault.contractualDueDate && vault.createdAt
-              ? Math.max(
-                  1,
-                  Math.ceil(
-                    (vault.contractualDueDate.getTime() - vault.createdAt.getTime()) /
-                      (1000 * 60 * 60 * 24),
-                  ),
-                )
+            const remainingDaysToDue = vault.contractualDueDate
+              ? RentSavingsCalculatorEngine.calculateDaysRemaining(vault.contractualDueDate, now)
               : 300
-            const activeTermDays =
-              RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(vaultTermDays)
+            const liveSpreadDecimal = (grossArmAnnualRatePct - customerAnnualRatePct) / 100
+            const liveTargetCostDecimal =
+              platformRates.insurancePremiumPct / 100 +
+              RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+            const rpEligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+              rawDaysToDueDate: remainingDaysToDue,
+              spreadRateDecimal: liveSpreadDecimal,
+              targetCostDecimal: liveTargetCostDecimal,
+              minMonths: platformRates.rentProtecMinMonths ?? 6,
+            })
             const activationThresholdKobo =
               RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
                 vault.targetAmountKobo,
-                activeTermDays,
+                rpEligibility.activeCompoundingDays,
+                liveSpreadDecimal,
+                liveTargetCostDecimal,
               )
+            const alreadyActivated = Boolean(
+              existingSummary && existingSummary.upfrontPremiumObligationKobo > 0n,
+            )
             const isCoverageActivated =
               isRentProtec &&
-              ((existingSummary && existingSummary.upfrontPremiumObligationKobo > 0n) ||
-                vault.currentPrincipalKobo >= activationThresholdKobo)
+              (alreadyActivated ||
+                (rpEligibility.eligible && vault.currentPrincipalKobo >= activationThresholdKobo))
 
             const defaultPremiumObligationKobo = isCoverageActivated
               ? BigInt(
