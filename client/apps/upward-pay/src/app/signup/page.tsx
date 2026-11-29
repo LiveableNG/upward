@@ -13,6 +13,7 @@ import InviteClient from '@/app/invite/[uuid]/InviteClient'
 import WelcomeClient from '@/app/welcome/[uuid]/WelcomeClient'
 import { GoogleAuthProvider } from '@/features/auth/components/GoogleAuthProvider'
 import { persistSignupVoucherCode, getSignupVoucherCode } from '@/lib/voucher-code'
+import { OPEN_NOTIFICATION_PROMPT_EVENT } from '@/features/notifications/components/NotificationPromptModal'
 import { Gift } from 'lucide-react'
 
 type Mode = 'welcome' | 'signup' | 'login' | 'waitlist' | 'invite' | 'priority'
@@ -155,6 +156,12 @@ function SignupPageContent() {
         initialEmail={initialEmail}
         onBackToWelcome={() => setMode('welcome')} 
         onSignupSuccess={() => {
+          try {
+            localStorage.removeItem('upward_push_prompt_dismissed_until')
+            window.dispatchEvent(new CustomEvent(OPEN_NOTIFICATION_PROMPT_EVENT))
+          } catch {
+            // Ignore storage errors
+          }
           router.replace('/dashboard')
         }}
       />

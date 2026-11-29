@@ -147,10 +147,10 @@ export function NotificationPromptModal() {
             <Bell size={26} strokeWidth={2.2} />
           </div>
           <h2 id="notification-prompt-title" className="notification-prompt__title">
-            Never miss a rent update
+            Never miss a rent or savings update
           </h2>
           <p className="notification-prompt__subtitle">
-            Stay on top of receipts, rent due dates, and property alerts in real-time.
+            Get instant receipts, monthly savings reminders, and rent due-date alerts.
           </p>
         </div>
 
@@ -195,9 +195,9 @@ export function NotificationPromptModal() {
                 <Clock size={16} strokeWidth={2.4} />
               </div>
               <div className="notification-prompt__feature-text">
-                <span className="notification-prompt__feature-title">Rent due-date reminders</span>
+                <span className="notification-prompt__feature-title">Savings &amp; rent reminders</span>
                 <span className="notification-prompt__feature-desc">
-                  Timely reminders to avoid penalties and protect your score.
+                  Monthly deposit nudges on your chosen day and early rent-day alerts.
                 </span>
               </div>
             </div>
