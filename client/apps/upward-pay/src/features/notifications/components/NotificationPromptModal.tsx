@@ -46,6 +46,17 @@ export function NotificationPromptModal() {
     }
   }, [user])
 
+  const handleClose = useCallback(() => {
+    setIsClosing((prev) => {
+      if (prev) return prev
+      setTimeout(() => {
+        setIsVisible(false)
+        setIsClosing(false)
+      }, 200)
+      return true
+    })
+  }, [])
+
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || !user) return
 
@@ -76,16 +87,7 @@ export function NotificationPromptModal() {
       window.removeEventListener(OPEN_NOTIFICATION_PROMPT_EVENT, handleForceOpen)
       handleAppState.then((h) => h.remove()).catch(() => {})
     }
-  }, [user, checkStatusAndEvaluate])
-
-  const handleClose = () => {
-    if (isClosing) return
-    setIsClosing(true)
-    setTimeout(() => {
-      setIsVisible(false)
-      setIsClosing(false)
-    }, 200)
-  }
+  }, [user, checkStatusAndEvaluate, handleClose])
 
   const handleDismiss = () => {
     try {

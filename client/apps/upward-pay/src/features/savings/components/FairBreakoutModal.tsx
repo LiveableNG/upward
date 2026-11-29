@@ -198,8 +198,7 @@ export function FairBreakoutModal({
               >
                 <Clock size={16} color="var(--clay)" style={{ flexShrink: 0 }} />
                 <span>
-                  ARM Money Market Fund redemption queued. Funds settle to your verified bank
-                  account within 24 hours.
+                  Your payout is on the way and arrives in your bank account within 24 hours.
                 </span>
               </div>
             )}
@@ -267,10 +266,10 @@ export function FairBreakoutModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {isFlexible
-                ? `Withdrawing closes this savings plan and returns 100% of your principal and accrued ${annualRate}% p.a. interest with ₦0 exit fee.`
+                ? `Withdrawing closes this plan and returns 100% of your savings and ${annualRate}% p.a. interest with ₦0 fee.`
                 : isFullLock
-                  ? `Withdrawing before 30 days to rent day closes this plan and adjusts your ${annualRate}% p.a. Full Lock rate to ${recalcRatePct}% p.a. compounded per deposit from each deposit date, with ₦0 admin fee.`
-                  : `Withdrawing from Rent Protec before rent day closes this plan, adjusts returns to ${recalcRatePct}% p.a. compounded per deposit, applies a ${adminFeeRatePct}% admin fee, and offsets any unrecovered insurance premium.`}
+                  ? `Withdrawing early closes this plan and adjusts your interest to ${recalcRatePct}% p.a. with ₦0 fee.`
+                  : `Withdrawing early closes this plan, adjusts interest to ${recalcRatePct}% p.a., and applies a ${adminFeeRatePct}% fee plus any unrecovered cover cost.`}
             </p>
 
             {previewQuery.isLoading ? (
@@ -402,8 +401,8 @@ export function FairBreakoutModal({
                   lineHeight: 1.4,
                 }}
               >
-                <strong>Discipline Impact:</strong> Early breakout deducts {scorePenaltyPoints}{' '}
-                points from your Upward Savings Discipline Score and resets your streak.
+                <strong>Score impact:</strong> Early withdrawal lowers your Upward Savings Score by{' '}
+                {scorePenaltyPoints} points.
               </div>
             )}
 

@@ -9,6 +9,7 @@ import {
   SavingsProductOption,
 } from '../../../domains/rent-savings/rent-vault.types'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 
 export class SimulateRentSavingsDto {
   @IsNotEmpty()
@@ -57,10 +58,20 @@ export class SimulateRentSavingsUseCase {
   constructor(
     @Optional()
     private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async execute(dto: SimulateRentSavingsDto) {
     const rates = this.platformRates ? await this.platformRates.getRates() : null
+    const armGrossAnnualRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
     const productOption: SavingsProductOption = dto.product_option || 'SAVE_AND_EARN'
     const lockMode: SavingsLockMode =
       productOption === 'RENT_PROTEC'
@@ -93,6 +104,7 @@ export class SimulateRentSavingsUseCase {
       maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
       rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
       insurancePremiumPct: rates?.insurancePremiumPct ?? 2.0,
+      armGrossAnnualRatePct,
     })
 
     return {

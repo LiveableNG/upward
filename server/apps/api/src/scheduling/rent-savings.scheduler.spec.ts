@@ -195,6 +195,33 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
     expect(treasuryUpserts[0].unrecoveredPremiumKobo).toBe(0n)
   })
 
+  it('blocks late-funding exploit: does NOT bind 2% obligation when remaining days are too short even if 20% is deposited late', async () => {
+    const dueIn60Days = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
+    const created300DaysAgo = new Date(Date.now() - 240 * 24 * 60 * 60 * 1000)
+    const vaults = [
+      {
+        id: 31,
+        uuid: 'vault-rp-late-deposit',
+        userId: 31,
+        productOption: 'RENT_PROTEC',
+        appliedAnnualRatePct: 10.0,
+        targetAmountKobo: 200_000_000n,
+        currentPrincipalKobo: 40_000_000n, // 20% deposited with only 60 days left to due date
+        accruedYieldKobo: 0n,
+        lockStatus: 'LOCKED',
+        contractualDueDate: dueIn60Days,
+        createdAt: created300DaysAgo,
+      },
+    ]
+
+    const { scheduler, treasuryUpserts } = buildScheduler(vaults)
+    await scheduler.executeDailyNavAccrual()
+
+    expect(treasuryUpserts).toHaveLength(1)
+    expect(treasuryUpserts[0].upfrontPremiumObligationKobo).toBe(0n)
+    expect(treasuryUpserts[0].unrecoveredPremiumKobo).toBe(0n)
+  })
+
   it('is strictly idempotent when triggered twice on the same UTC date (deterministic YLD_ reference)', async () => {
     const vaults = [
       {
@@ -316,5 +343,37 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
 
     expect(customerTxs).toHaveLength(0)
     expect(balanceIncrements).toHaveLength(0)
+  })
+
+  it('dispatches Rent Goal Reached Early notification when daily interest pushes balance past target before unlockDate', async () => {
+    const notifyUser = jest.fn().mockResolvedValue(undefined)
+    const vaults = [
+      {
+        id: 9,
+        uuid: 'vault-early-target',
+        userId: 90,
+        productOption: 'SAVE_AND_EARN',
+        appliedAnnualRatePct: 16.0,
+        targetAmountKobo: 100_020_000n,
+        currentPrincipalKobo: 100_000_000n, // ₦200 below target -> ₦406.71 daily yield crosses target!
+        accruedYieldKobo: 0n,
+        unlockDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+        lockStatus: 'LOCKED',
+      },
+    ]
+
+    const { scheduler } = buildScheduler(vaults)
+    ;(scheduler as any).notificationService = { notifyUser }
+    await scheduler.executeDailyNavAccrual()
+
+    expect(notifyUser).toHaveBeenCalledTimes(1)
+    expect(notifyUser).toHaveBeenCalledWith(
+      90,
+      expect.objectContaining({
+        title: 'Rent Goal Reached Early!',
+        type: 'SAVINGS_TARGET_REACHED',
+        url: '/dashboard/savings',
+      }),
+    )
   })
 })

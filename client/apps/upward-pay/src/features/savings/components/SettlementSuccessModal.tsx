@@ -91,7 +91,7 @@ export function SettlementSuccessModal({
           <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: 4 }}>
             {isPartial
               ? `${formatCurrency(amountPaidNaira, 'NGN')} was sent from savings to ${landlordName}. Complete the remaining ${formatCurrency(remainingBalanceNaira, 'NGN')} to finish your rent.`
-              : `Disbursed via NIP Instant Settlement to ${landlordName}`}
+              : `Sent directly to ${landlordName}'s bank account`}
           </p>
         </div>
 
@@ -127,7 +127,7 @@ export function SettlementSuccessModal({
             </div>
           )}
           <div className="vault-fee-breakdown__row">
-            <span>NIP Session ID</span>
+            <span>Transfer ID</span>
             <span style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
               {data.nip_session_id}
             </span>
@@ -141,7 +141,7 @@ export function SettlementSuccessModal({
           {!isPartial && (
             <div className="vault-fee-breakdown__row vault-fee-breakdown__row--total">
               <span>Status</span>
-              <span style={{ color: 'var(--success)' }}>Confirmed (Direct NIP Credit)</span>
+              <span style={{ color: 'var(--success)' }}>Confirmed</span>
             </div>
           )}
         </div>
@@ -228,7 +228,7 @@ export function SettlementSuccessModal({
               </button>
 
               <p style={{ fontSize: '0.6875rem', color: 'var(--text-muted)' }}>
-                Compliant with Lagos State Tenancy Law 2011 (Section 5 proof of consideration).
+                Official proof of rent payment.
               </p>
 
               <button

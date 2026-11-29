@@ -288,10 +288,17 @@ export class SimulateDailyNavAccrualUseCase {
             (1000 * 60 * 60 * 24),
         ),
       )
+      const activeTermDays =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(vaultTermDays)
+      const liveSpreadDecimal = (effectiveGrossRatePct - customerAnnualRatePct) / 100
+      const liveTargetCostDecimal =
+        rates.insurancePremiumPct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
       const activationThresholdKobo =
         RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
           vault.targetAmountKobo,
-          vaultTermDays,
+          activeTermDays,
+          liveSpreadDecimal,
+          liveTargetCostDecimal,
         )
       const existingSummary = vault.treasurySummary
       const isCoverageActivated =

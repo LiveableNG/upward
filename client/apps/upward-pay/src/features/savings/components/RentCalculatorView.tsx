@@ -29,6 +29,8 @@ import {
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
   calculatePayLessPlan,
+  RENT_PROTEC_BUFFER_DECIMAL,
+  RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
   getRentProtecActiveCompoundingDays,
   getRentProtecMinimumDepositPct,
   verifyRentVaultFunding,
@@ -324,8 +326,14 @@ export function RentCalculatorView({
   const previewRentAmount = targetAmountNaira || 2_500_000
 
   // Formula-derived minimum upfront deposit for Rent Protec over active compounding days (T - 30)
+  const armGrossForCalcPct = Math.max(
+    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+    platformRates.savingsAnnualRatePct,
+  )
   const minRentProtecDepositPct = getRentProtecMinimumDepositPct(
     getRentProtecActiveCompoundingDays(rawDaysRemaining),
+    (armGrossForCalcPct - platformRates.rentProtecRatePct) / 100,
+    platformRates.insurancePremiumPct / 100 + RENT_PROTEC_BUFFER_DECIMAL,
   )
   const minRentProtecDepositNaira =
     activeProductOption === 'RENT_PROTEC'

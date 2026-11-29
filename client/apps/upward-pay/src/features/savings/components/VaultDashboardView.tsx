@@ -14,6 +14,8 @@ import {
   Loader2,
   Calendar,
   Unlock,
+  Award,
+  X,
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { API_BASE } from '@/lib/api-client'
@@ -28,6 +30,7 @@ import { FairBreakoutModal } from './FairBreakoutModal'
 import { MaturedWithdrawalModal } from './MaturedWithdrawalModal'
 import { readSavingsRentPlan } from '../utils/savingsRentPlan'
 import { ordinalDay, REMINDER_DAYS } from '../utils/reminderDay'
+import { promptPushNotificationsIfNeeded } from '@/features/notifications/services/pushNotificationService'
 import {
   type SavingsCadence,
   type SavingsLockMode,
@@ -144,6 +147,14 @@ export function VaultDashboardView({
   const [editingPayday, setEditingPayday] = useState(false)
   const [showBreakoutModal, setShowBreakoutModal] = useState(false)
   const [showMaturedWithdrawModal, setShowMaturedWithdrawModal] = useState(false)
+  const [dismissedEarlyTarget, setDismissedEarlyTarget] = useState(() => {
+    if (typeof window === 'undefined') return true
+    try {
+      return localStorage.getItem(`upward_early_target_celebrated_${vault.vault_id}`) === '1'
+    } catch {
+      return false
+    }
+  })
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null)
   const [downloadingConsent, setDownloadingConsent] = useState(false)
   const { user } = useAuth()
@@ -281,8 +292,9 @@ export function VaultDashboardView({
   const handlePaydayChange = async (nextDay: number) => {
     try {
       await updateScheduleMutation.mutateAsync(nextDay)
-      toastSuccess(`Reminder set to the ${ordinalDay(nextDay)}. You can still save any day.`)
+      toastSuccess(`Reminder set for the ${ordinalDay(nextDay)}. You can still save anytime.`)
       setEditingPayday(false)
+      promptPushNotificationsIfNeeded(true)
     } catch {
       toastError('Could not update monthly savings day.')
     }
@@ -547,17 +559,17 @@ export function VaultDashboardView({
             </div>
             {isTargetReachedEarly ? (
               <div className="vault-monthly-strip__note">
-                Your balance keeps earning an indicative {savingsAnnualRatePct}% p.a. (ARM MMF,
-                compounded daily) until rent day.
+                Goal hit! Your savings keep earning up to {savingsAnnualRatePct}% p.a. (ARM MMF)
+                until rent day.
               </div>
             ) : isPendingInitialDeposit ? (
               <div className="vault-monthly-strip__note">
                 Finish your {formatCurrency(plannedInitialDepositNaira, 'NGN')} upfront deposit to
-                keep your {formatCurrency(plannedMonthlyNaira, 'NGN')}/mo plan on schedule.
+                keep your {formatCurrency(plannedMonthlyNaira, 'NGN')}/mo plan on track.
               </div>
             ) : isBehindPlan ? (
               <div className="vault-monthly-strip__note">
-                Updated today to keep you on track for your rent due date with daily compounding.
+                Adjusted today so you still hit your rent goal on time.
               </div>
             ) : null}
             <div className="vault-monthly-strip__sub">
@@ -750,8 +762,8 @@ export function VaultDashboardView({
 
         {transactions.length === 0 ? (
           <div className="vault-ledger__empty">
-            No savings or deposit transactions yet. Transfer to your dedicated account to start
-            earning {savingsAnnualRatePct}% p.a. daily interest.
+            No deposits yet. Transfer to your account to start earning up to {savingsAnnualRatePct}%
+            p.a. daily interest.
           </div>
         ) : (
           <div className="vault-ledger__list">
@@ -957,6 +969,77 @@ export function VaultDashboardView({
           onCompleted={onRestartVault}
           onRestartVault={onRestartVault}
         />
+      )}
+
+      {isTargetReachedEarly && daysRemaining > 30 && !dismissedEarlyTarget && (
+        <div
+          className="vault-modal-overlay"
+          onClick={() => {
+            try {
+              localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+            } catch {}
+            setDismissedEarlyTarget(true)
+          }}
+        >
+          <div
+            className="vault-modal-card"
+            style={{ maxWidth: 420, textAlign: 'center' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="vault-modal-header">
+              <span className="vault-modal-title">Rent Goal Reached Early!</span>
+              <button
+                type="button"
+                className="vault-modal-close"
+                aria-label="Close"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+                  } catch {}
+                  setDismissedEarlyTarget(true)
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: '50%',
+                  background: 'rgba(5, 150, 105, 0.12)',
+                  color: '#059669',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Award size={30} />
+              </div>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                You&apos;ve reached your{' '}
+                <strong>{formatCurrency(targetAmountNaira, 'NGN')}</strong> rent goal with{' '}
+                <strong>{daysRemaining} days</strong> to spare. Leave your savings right here — your
+                balance keeps earning up to <strong>{savingsAnnualRatePct}% p.a.</strong> daily
+                interest until rent day.
+              </p>
+              <button
+                type="button"
+                className="vault-btn-primary"
+                style={{ width: '100%' }}
+                onClick={() => {
+                  try {
+                    localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+                  } catch {}
+                  setDismissedEarlyTarget(true)
+                }}
+              >
+                Keep Earning Until Rent Day
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

@@ -163,7 +163,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           `Paid ${formatCurrency((res.amount_paid_to_landlord_kobo || 0) / 100, 'NGN')} from savings. Complete your remaining rent balance next.`,
         )
       } else {
-        toastSuccess('Rent settlement authorized! Dispatched to landlord via NIP.')
+        toastSuccess('Rent sent to your landlord!')
       }
     } catch (err: unknown) {
       const error = err as { message?: string }
@@ -213,7 +213,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
               color: 'var(--text)',
             }}
           >
-            {isShortfall ? 'Complete & Pay Your Rent' : 'Pay Your Landlord (Rent Ready)'}
+            {isShortfall ? 'Complete & Pay Your Rent' : 'Pay Your Landlord'}
           </h2>
           <p
             style={{
@@ -224,8 +224,8 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
             }}
           >
             {isShortfall
-              ? `Your savings cover ${formatCurrency(currentBalanceNaira, 'NGN')} of your ${formatCurrency(targetRentNaira, 'NGN')} rent. Transfer the remaining ${formatCurrency(shortfallNaira, 'NGN')} into your savings account to pay in full, or send your savings now and pay the balance immediately after.`
-              : 'Your rent savings are ready for settlement. Sending rent directly to your landlord generates an official rent receipt and earns you a cashback reward toward your next rent savings plan.'}
+              ? `Your savings cover ${formatCurrency(currentBalanceNaira, 'NGN')} of ${formatCurrency(targetRentNaira, 'NGN')}. Top up ${formatCurrency(shortfallNaira, 'NGN')} to pay in full, or send your savings now and pay the rest right after.`
+              : 'Send rent straight to your landlord to get an official receipt and earn cashback for your next rent plan.'}
           </p>
         </div>
 
@@ -306,16 +306,16 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
       >
         <TrendingUp size={20} style={{ flexShrink: 0 }} />
         <span>
-          <strong>Daily Yield Continues:</strong> Your funds continue compounding at {annualRate}% p.a.
-          right up until the exact second you authorize payment.
+          <strong>Daily interest continues:</strong> Your savings keep earning up to {annualRate}%
+          p.a. daily until you send rent.
         </span>
       </div>
 
       <div className="rent-calculator__card">
-        <h3 className="rent-calculator__title">Landlord Verification & Payout</h3>
+        <h3 className="rent-calculator__title">Landlord Bank Details</h3>
         <p className="rent-calculator__subtitle">
-          Enter your landlord or estate agency&apos;s verified NUBAN details. We execute an instant
-          NIP transfer and generate your proof of tenancy payment.
+          Enter your landlord or property manager&apos;s bank details to send rent directly and get
+          your official receipt.
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="rent-calculator__form">
@@ -360,7 +360,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           </div>
 
           <div className="rent-calculator__field">
-            <label className="rent-calculator__label">Landlord Account Number (NUBAN)</label>
+            <label className="rent-calculator__label">Account Number</label>
             <div className="rent-calculator__input-wrapper">
               <input
                 type="text"
@@ -442,8 +442,8 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
               </div>
             )}
             <div className="vault-fee-breakdown__row vault-fee-breakdown__row--total">
-              <span>NIP Instant Transfer Fee</span>
-              <span>₦0.00 (Covered by Upward)</span>
+              <span>Transfer Fee</span>
+              <span>₦0 (Covered by Upward)</span>
             </div>
           </div>
 
@@ -454,10 +454,10 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
             style={{ marginTop: 8 }}
           >
             {settlementMutation.isPending
-              ? 'Executing Transfer...'
+              ? 'Sending Rent...'
               : isShortfall
                 ? `Pay ${formatCurrency(amountSendingNowNaira, 'NGN')} Now & Complete Balance Next`
-                : 'Authorize Rent Payout (Instant NIP)'}
+                : 'Pay Landlord Now'}
             <ArrowRight size={18} />
           </button>
         </form>
