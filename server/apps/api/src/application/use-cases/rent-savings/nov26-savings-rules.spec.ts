@@ -1,34 +1,130 @@
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { BreakoutRentVaultUseCase } from './breakout-rent-vault.use-case'
+import { PreviewBreakoutRentVaultUseCase } from './preview-breakout-rent-vault.use-case'
+import { CreateRentVaultUseCase } from './create-rent-vault.use-case'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 
-describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classification', () => {
-  describe('Formula-driven Rent Protec minimum upfront deposit d_min(T)', () => {
-    it('returns 20% for 7-11 month timelines and 33% for 6-month (180d) timeline at 6.55% spread', () => {
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(330)).toBe(20)
+describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & DVA Classification', () => {
+  describe('Formula-driven Rent Protec minimum upfront deposit d_min(T_active, s, c_target)', () => {
+    it('returns 20% for 9-11m, 30% for 8m, 52% for 7m, and marks 6m ineligible at 16.55% ARM (6.55% spread)', () => {
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(300)).toBe(20)
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(270)).toBe(20)
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(210)).toBe(20)
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(33)
-      // Clamped at 45% for ultra-short timelines
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(120)).toBe(45)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(240)).toBe(20)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(210)).toBe(30)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(52)
+      // Clamped at 60% max cap
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(120)).toBe(60)
     })
 
-    it('enforces the calculated minimum upfront deposit floor in simulate() for RENT_PROTEC', () => {
+    it('dynamically adjusts upfront floors under yield compression, unlocks 6m at higher spread, and blocks unviable regimes', () => {
       const asOf = new Date('2026-01-01T00:00:00Z')
+
+      // 6 months (150d active) at 16.55% ARM -> raw ~82% > 60% ceiling -> ineligible
       const dueIn6Mo = new Date(asOf.getTime() + 180 * 24 * 60 * 60 * 1000)
-      const result = RentSavingsCalculatorEngine.simulate({
-        targetAmountKobo: 300_000_000n, // NGN 3,000,000
+      const res6MoNormal = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
         contractualDueDate: dueIn6Mo,
-        initialDepositKobo: 30_000_000n, // User attempts 10% (below 33% floor)
+        initialDepositKobo: 30_000_000n,
         cadence: 'MONTHLY',
         productOption: 'RENT_PROTEC',
         planPattern: 'INITIAL_DEPOSIT',
         asOfDate: asOf,
       })
+      expect(res6MoNormal.activeCompoundingDays).toBe(150)
+      expect(res6MoNormal.isRentProtecEligible).toBe(false)
 
-      expect(result.minimumInitialDepositPct).toBe(33)
-      expect(result.minimumInitialDepositKobo).toBe(99_000_000n) // 33% of 3M = NGN 990k
-      expect(result.requiredInitialDepositKobo).toBe(99_000_000n)
-      expect(result.lockMode).toBe('LOCKED')
+      // 6 months at 19.0% ARM (9.0% spread) -> raw 32% <= 60% -> eligible!
+      const res6MoHighArm = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn6Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 19.0,
+      })
+      expect(res6MoHighArm.isRentProtecEligible).toBe(true)
+      expect(res6MoHighArm.minimumInitialDepositPct).toBe(32)
+
+      // 7 months (180d active) -> 52% floor at 16.55% ARM
+      const dueIn7Mo = new Date(asOf.getTime() + 210 * 24 * 60 * 60 * 1000)
+      const res7Mo = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn7Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+      })
+      expect(res7Mo.isRentProtecEligible).toBe(true)
+      expect(res7Mo.minimumInitialDepositPct).toBe(52)
+      expect(res7Mo.minimumInitialDepositKobo).toBe(156_000_000n)
+
+      // 8 months (210d active) -> 30% floor at 16.55% ARM
+      const dueIn8Mo = new Date(asOf.getTime() + 240 * 24 * 60 * 60 * 1000)
+      const res8Mo = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn8Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+      })
+      expect(res8Mo.isRentProtecEligible).toBe(true)
+      expect(res8Mo.minimumInitialDepositPct).toBe(30)
+      expect(res8Mo.minimumInitialDepositKobo).toBe(90_000_000n)
+
+      // 9+ months (240d+ active) -> 20% floor at 16.55% ARM
+      const dueIn9Mo = new Date(asOf.getTime() + 270 * 24 * 60 * 60 * 1000)
+      const res9Mo = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 300_000_000n,
+        contractualDueDate: dueIn9Mo,
+        initialDepositKobo: 30_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        planPattern: 'INITIAL_DEPOSIT',
+        asOfDate: asOf,
+      })
+      expect(res9Mo.isRentProtecEligible).toBe(true)
+      expect(res9Mo.minimumInitialDepositPct).toBe(20)
+      expect(res9Mo.minimumInitialDepositKobo).toBe(60_000_000n)
+
+      // Spread compression: ARM drops to 14.5% (4.5% spread) -> 10m lifts to 47%, 9m blocked
+      const dueIn10Mo = new Date(asOf.getTime() + 300 * 24 * 60 * 60 * 1000)
+      const res10MoCompressed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn10Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 14.5,
+      })
+      expect(res10MoCompressed.isRentProtecEligible).toBe(true)
+      expect(res10MoCompressed.minimumInitialDepositPct).toBe(47)
+
+      const res9MoCompressed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn9Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 14.5,
+      })
+      expect(res9MoCompressed.isRentProtecEligible).toBe(false)
+
+      // Severe spread collapse: ARM 12.0% (2.0% < 2.5% min sustainable spread) -> blocked
+      const res10MoCollapsed = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 200_000_000n,
+        contractualDueDate: dueIn10Mo,
+        cadence: 'MONTHLY',
+        productOption: 'RENT_PROTEC',
+        asOfDate: asOf,
+        armGrossAnnualRatePct: 12.0,
+      })
+      expect(res10MoCollapsed.isRentProtecEligible).toBe(false)
     })
   })
 
@@ -88,17 +184,63 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
       expect(scoreUpdates).toHaveLength(0)
     })
 
-    it('refuses early withdrawal for Full Lock Save & Earn', async () => {
+    it('allows Full Lock Save & Earn early withdrawal at 10.0% p.a. per-deposit replay with ₦0 admin fee and -30 score penalty', async () => {
+      const now = new Date()
+      const deposit1At = new Date(now.getTime() - 100 * 24 * 60 * 60 * 1000)
+      const deposit2At = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000)
       const { useCase, createdTxs, scoreUpdates } = buildBreakoutDeps({
         productOption: 'SAVE_AND_EARN',
         lockMode: 'LOCKED',
+        currentPrincipalKobo: 100_000_000n,
+        accruedYieldKobo: 5_000_000n,
       })
 
-      await expect(useCase.execute(7, 'vault-flex-42')).rejects.toThrow(
-        'cannot be withdrawn earlier',
+      // Attach per-deposit ledger to test exact per-deposit replay
+      const rentVaultRepo = (useCase as any).rentVaultRepo
+      rentVaultRepo.findTransactionsByVaultId = jest.fn().mockResolvedValue([
+        {
+          id: 1,
+          type: 'DEPOSIT',
+          principalDeltaKobo: 50_000_000n,
+          createdAt: deposit1At,
+        },
+        {
+          id: 2,
+          type: 'DEPOSIT',
+          principalDeltaKobo: 50_000_000n,
+          createdAt: deposit2At,
+        },
+      ])
+
+      const previewUseCase = new PreviewBreakoutRentVaultUseCase(
+        rentVaultRepo,
+        (useCase as any).rentAdvanceRepo,
       )
-      expect(createdTxs).toHaveLength(0)
-      expect(scoreUpdates).toHaveLength(0)
+      const preview = await previewUseCase.execute(7, 'vault-flex-42')
+      const res = await useCase.execute(7, 'vault-flex-42')
+
+      // Exact per-deposit replay at 10% p.a. (500k for 100d + 500k for 10d)
+      const daily10 = RentSavingsCalculatorEngine.getEffectiveDailyRate(0.1)
+      const expectedYield = Math.round(
+        50_000_000 * (Math.pow(1 + daily10, 100) - 1) +
+          50_000_000 * (Math.pow(1 + daily10, 10) - 1),
+      )
+      // Must be strictly less than compounding all 1M for 100 days
+      const naive100dYield = Math.round(100_000_000 * (Math.pow(1 + daily10, 100) - 1))
+
+      expect(preview.data.tier).toBe('FULL_LOCK')
+      expect(preview.data.recalculation_rate_pct).toBe(10)
+      expect(preview.data.admin_fee_kobo).toBe(0)
+      expect(preview.data.recalculated_base_yield_kobo).toBe(expectedYield)
+      expect(preview.data.recalculated_base_yield_kobo).toBeLessThan(naive100dYield)
+      expect(preview.data.net_payout_kobo).toBe(res.data.net_payout_kobo)
+
+      expect(res.data.tier).toBe('FULL_LOCK')
+      expect(res.data.admin_fee_kobo).toBe(0)
+      expect(res.data.recalculated_base_yield_kobo).toBe(expectedYield)
+      expect(res.data.net_payout_kobo).toBe(100_000_000 + expectedYield)
+      expect(createdTxs[0].type).toBe('BREAKOUT_PAYOUT')
+      expect(scoreUpdates).toHaveLength(1)
     })
 
     it('applies Fair Exit (7.0% base yield + 1.5% admin fee + score penalty) for Rent Protec', async () => {
@@ -114,7 +256,32 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
       expect(res.data.forfeited_yield_kobo).toBe(5_000_000)
       expect(res.data.net_payout_kobo).toBeLessThan(105_000_000)
       expect(createdTxs[0].type).toBe('LIQUIDATION_PENALTY')
+      expect(createdTxs[0].amountKobo).toBe(BigInt(res.data.net_payout_kobo))
       expect(scoreUpdates).toHaveLength(1)
+    })
+
+    it('rejects early breakout on a matured locked vault and caps recalculated yield at accrued yield', async () => {
+      // 1. Matured Full Lock vault (10 days to due date) cannot accidentally forfeit yield via /breakout
+      const { useCase: maturedUseCase } = buildBreakoutDeps({
+        productOption: 'SAVE_AND_EARN',
+        lockMode: 'LOCKED',
+        contractualDueDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+      })
+      await expect(maturedUseCase.execute(7, 'vault-flex-42')).rejects.toThrow(
+        'already reached maturity',
+      )
+
+      // 2. If cron missed accrual days (accruedYieldKobo = 100_000n), early exit never pays MORE than accruedYieldKobo
+      const { useCase: lowAccrualUseCase } = buildBreakoutDeps({
+        productOption: 'SAVE_AND_EARN',
+        lockMode: 'LOCKED',
+        contractualDueDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000),
+        currentPrincipalKobo: 100_000_000n,
+        accruedYieldKobo: 100_000n, // Only ₦1,000 accrued
+      })
+      const cappedRes = await lowAccrualUseCase.execute(7, 'vault-flex-42')
+      expect(cappedRes.data.recalculated_base_yield_kobo).toBe(100_000)
+      expect(cappedRes.data.net_payout_kobo).toBe(100_100_000)
     })
   })
 
@@ -182,6 +349,223 @@ describe('Nov 26 Savings Rules — Breakeven Formula, Flexible Exit & DVA Classi
 
       expect(nextMonthly).toBeGreaterThan(0n)
       expect(nextMonthly).toBeLessThan(currentPlanned)
+    })
+  })
+
+  describe('Exact Calendar-Day Effective Compounding & Dynamic Daily Targets', () => {
+    it('compounds canonical effective daily rate over 365 days to exact annual effective rate (16.00%, not 17.35%)', () => {
+      const dailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(0.16)
+      const compoundedAnnual = Math.pow(1 + dailyRate, 365) - 1
+      expect(compoundedAnnual).toBeCloseTo(0.16, 10)
+    })
+
+    it('produces different periodic deposits and projected yield for Nov 1 vs Nov 20 start dates on the same due date', () => {
+      const dueDate = new Date('2027-10-31T00:00:00Z')
+      const earlyStart = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 250_000_000n, // NGN 2,500,000
+        contractualDueDate: dueDate,
+        initialDepositKobo: 50_000_000n, // NGN 500,000
+        cadence: 'MONTHLY',
+        productOption: 'SAVE_AND_EARN',
+        planPattern: 'INITIAL_DEPOSIT',
+        paydayDayOfMonth: 28,
+        asOfDate: new Date('2026-11-01T00:00:00Z'),
+      })
+
+      const lateStart = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 250_000_000n,
+        contractualDueDate: dueDate,
+        initialDepositKobo: 50_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'SAVE_AND_EARN',
+        planPattern: 'INITIAL_DEPOSIT',
+        paydayDayOfMonth: 28,
+        asOfDate: new Date('2026-11-20T00:00:00Z'),
+      })
+
+      expect(earlyStart.activeCompoundingDays).toBeGreaterThan(lateStart.activeCompoundingDays)
+      expect(earlyStart.projectedYieldKobo).toBeGreaterThan(lateStart.projectedYieldKobo)
+      expect(earlyStart.periodicDepositKobo).toBeLessThan(lateStart.periodicDepositKobo)
+    })
+
+    it('increases dynamic daily target when a saver falls behind and flags BEHIND status', () => {
+      const dueDate = new Date('2027-10-31T00:00:00Z')
+      const baseline = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 250_000_000n,
+        contractualDueDate: dueDate,
+        initialDepositKobo: 50_000_000n,
+        cadence: 'MONTHLY',
+        productOption: 'SAVE_AND_EARN',
+        planPattern: 'INITIAL_DEPOSIT',
+        paydayDayOfMonth: 28,
+        asOfDate: new Date('2026-11-01T00:00:00Z'),
+      })
+
+      // 3 months later with still only the initial deposit (missed 3 scheduled deposits + their compounding)
+      const dynamic = RentSavingsCalculatorEngine.calculateDynamicDailyTarget({
+        targetAmountKobo: 250_000_000n,
+        currentBalanceKobo: 52_000_000n,
+        contractualDueDate: dueDate,
+        annualNetYieldRate: 0.16,
+        plannedMonthlyKobo: baseline.periodicDepositKobo,
+        paydayDayOfMonth: 28,
+        asOfDate: new Date('2027-02-15T00:00:00Z'),
+      })
+
+      expect(dynamic.onTrackStatus).toBe('BEHIND')
+      expect(dynamic.isTargetReachedEarly).toBe(false)
+      expect(dynamic.suggestedDepositTodayKobo).toBeGreaterThan(baseline.periodicDepositKobo)
+      expect(dynamic.catchUpTodayKobo).toBeGreaterThan(baseline.periodicDepositKobo)
+    })
+
+    it('flags TARGET_REACHED and isTargetReachedEarly when balance hits rent target before unlock while still projecting yield', () => {
+      const dueDate = new Date('2027-10-31T00:00:00Z')
+      const dynamic = RentSavingsCalculatorEngine.calculateDynamicDailyTarget({
+        targetAmountKobo: 250_000_000n,
+        currentBalanceKobo: 250_000_000n,
+        contractualDueDate: dueDate,
+        annualNetYieldRate: 0.16,
+        plannedMonthlyKobo: 18_000_000n,
+        paydayDayOfMonth: 28,
+        asOfDate: new Date('2027-05-01T00:00:00Z'),
+      })
+
+      expect(dynamic.onTrackStatus).toBe('TARGET_REACHED')
+      expect(dynamic.isTargetReachedEarly).toBe(true)
+      expect(dynamic.suggestedDepositTodayKobo).toBe(0n)
+      expect(dynamic.projectedRemainingYieldKobo).toBeGreaterThan(0n)
+      expect(dynamic.projectedBalanceAtUnlockKobo).toBeGreaterThan(250_000_000n)
+    })
+
+    it('keeps Cycle 2 INITIAL_DEPOSIT saver with ₦12k cashback ON_TRACK and suggests remaining upfront deposit', () => {
+      const asOf = new Date('2026-11-28T00:00:00Z')
+      const dueDate = new Date('2027-12-23T00:00:00Z')
+      const plan = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 250_000_000n, // NGN 2.5M
+        contractualDueDate: dueDate,
+        initialDepositKobo: 50_000_000n, // NGN 500k upfront
+        cadence: 'MONTHLY',
+        productOption: 'SAVE_AND_EARN',
+        planPattern: 'INITIAL_DEPOSIT',
+        paydayDayOfMonth: 28,
+        asOfDate: asOf,
+      })
+
+      // Only ₦12k cashback rolled over so far (< ₦500k initial deposit)
+      const dynamic = RentSavingsCalculatorEngine.calculateDynamicDailyTarget({
+        targetAmountKobo: 250_000_000n,
+        currentBalanceKobo: 1_200_000n,
+        contractualDueDate: dueDate,
+        annualNetYieldRate: 0.16,
+        plannedMonthlyKobo: plan.periodicDepositKobo,
+        planPattern: 'INITIAL_DEPOSIT',
+        initialDepositKobo: 50_000_000n,
+        paydayDayOfMonth: 28,
+        asOfDate: asOf,
+      })
+
+      expect(dynamic.onTrackStatus).toBe('ON_TRACK')
+      expect(dynamic.suggestedDepositTodayKobo).toBe(48_800_000n) // ₦500k - ₦12k = ₦488k
+    })
+
+    it('anchors monthly contribution window to preferred payday (5-day early-pay grace)', () => {
+      // Payday = 28th. User pays on Nov 28. On Dec 1, Nov 28 must still be inside the active window!
+      const dec1 = new Date('2026-12-01T10:00:00Z')
+      const nov28 = new Date('2026-11-28T12:00:00Z')
+      const { cycleStartUtc, cycleEndUtc } = RentSavingsCalculatorEngine.getCurrentCycleWindowUtc(
+        dec1,
+        28,
+      )
+      expect(nov28.getTime()).toBeGreaterThanOrEqual(cycleStartUtc.getTime())
+      expect(nov28.getTime()).toBeLessThan(cycleEndUtc.getTime())
+
+      // By Dec 24 (within 5 days of Dec 28), the new cycle window opens
+      const dec24 = new Date('2026-12-24T10:00:00Z')
+      const nextWin = RentSavingsCalculatorEngine.getCurrentCycleWindowUtc(dec24, 28)
+      expect(nov28.getTime()).toBeLessThan(nextWin.cycleStartUtc.getTime())
+    })
+
+    it('does not truncate DAILY scheduled deposits at maxMonths * 31', () => {
+      const startMs = Date.UTC(2026, 0, 1)
+      const unlockMs = startMs + 350 * 24 * 60 * 60 * 1000
+      const dates = RentSavingsCalculatorEngine.buildScheduledDepositDatesUtc({
+        startMs,
+        unlockMs,
+        cadence: 'DAILY',
+        maxMonths: 11,
+      })
+      expect(dates).toHaveLength(350)
+    })
+
+    it('resolves live ARM metrics in AssetManagementProviderRegistry (falling back when isLive=false) and enforces it in CreateRentVaultUseCase', async () => {
+      const configService: any = { get: jest.fn().mockReturnValue('ARM') }
+      const armProviderLive: any = {
+        providerName: 'ARM',
+        getYieldMetrics: jest.fn().mockResolvedValue({ annualNetYieldRate: 0.12, isLive: true }),
+      }
+      const armProviderMock: any = {
+        providerName: 'MOCK',
+        getYieldMetrics: jest.fn().mockResolvedValue({ annualNetYieldRate: 0.16, isLive: false }),
+      }
+      const registry = new AssetManagementProviderRegistry(
+        configService,
+        armProviderLive,
+        armProviderMock,
+      )
+      await expect(registry.resolveArmGrossAnnualRatePct(16.0)).resolves.toBe(12)
+
+      armProviderLive.getYieldMetrics.mockResolvedValueOnce({
+        annualNetYieldRate: 0.16,
+        isLive: false,
+      })
+      await expect(registry.resolveArmGrossAnnualRatePct(16.0)).resolves.toBe(16.55)
+
+      const rentVaultRepo: any = { findActiveByUserId: jest.fn().mockResolvedValue(null) }
+      const userRepo: any = {
+        findById: jest.fn().mockResolvedValue({
+          id: 5,
+          isIdentityVerified: true,
+          firstName: 'Ada',
+          lastName: 'Test',
+        }),
+      }
+      const prisma: any = {
+        upward_user_property: { findFirst: jest.fn().mockResolvedValue(null) },
+        upward_kyc_verification: { findFirst: jest.fn().mockResolvedValue(null) },
+        upward_rent_vault: { findFirst: jest.fn().mockResolvedValue(null) },
+      }
+      const platformRates: any = {
+        getRates: jest.fn().mockResolvedValue({
+          savingsEnabled: true,
+          savingsMode: 'LIVE',
+          savingsAnnualRatePct: 16.0,
+          flexibleSavingsAnnualRatePct: 12.0,
+          rentProtecRatePct: 10.0,
+          insurancePremiumPct: 2.0,
+          rentProtecMinMonths: 6,
+          maxSavingsMonths: 11,
+        }),
+      }
+      const createUseCase = new CreateRentVaultUseCase(
+        rentVaultRepo,
+        userRepo,
+        prisma,
+        platformRates,
+        undefined,
+        undefined,
+        registry,
+      )
+      const dueIn10Mo = new Date(Date.now() + 300 * 24 * 60 * 60 * 1000).toISOString()
+
+      await expect(
+        createUseCase.execute(5, {
+          target_amount_kobo: 200_000_000,
+          cadence: 'MONTHLY',
+          preferred_funding_method: 'DVA',
+          product_option: 'RENT_PROTEC',
+          contractual_due_date: dueIn10Mo,
+        }),
+      ).rejects.toThrow('temporarily unavailable')
     })
   })
 })

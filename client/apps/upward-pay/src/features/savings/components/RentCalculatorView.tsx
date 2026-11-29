@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   TrendingUp,
@@ -23,11 +23,15 @@ import {
   useSimulateRentSavings,
   useSavingsOnboardingPrefill,
   useOnboardSavingsInvestor,
+  useCreateRentVault,
   useVerifyVaultFunding,
 } from '../hooks/useRentSavings'
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
   calculatePayLessPlan,
+  RENT_PROTEC_BUFFER_DECIMAL,
+  RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+  getRentProtecActiveCompoundingDays,
   getRentProtecMinimumDepositPct,
   verifyRentVaultFunding,
   type SavingsCadence,
@@ -42,6 +46,7 @@ import { PayPageShell, PayFlowPrimaryButton } from '@/features/dashboard/compone
 import { loadSetupDraft, patchSetupDraft } from '@/features/dashboard/setup/setupDraft'
 import { readSavingsRentPlan } from '../utils/savingsRentPlan'
 import { ordinalDay, REMINDER_DAYS } from '../utils/reminderDay'
+import { promptPushNotificationsIfNeeded } from '@/features/notifications/services/pushNotificationService'
 import { ArmInvestorKycForm, type ArmInvestorKycSubmitData, type KycFormStep } from './ArmInvestorKycForm'
 import { SAVINGS_FUND_CODE, SAVINGS_FUND_NAME } from '../constants/savingsLegal'
 
@@ -49,6 +54,7 @@ type Stage = 'RENT_INPUT' | 'PROTECTION' | 'BENEFIT' | 'KYC' | 'SUCCESS'
 
 interface RentCalculatorViewProps {
   onSuccess?: () => void
+  onHoldInWizard?: (holding: boolean) => void
   onProceedToSetup?: (config: {
     targetAmountKobo: number
     contractualDueDate: string
@@ -62,6 +68,7 @@ interface RentCalculatorViewProps {
 
 export function RentCalculatorView({
   onSuccess,
+  onHoldInWizard,
   onProceedToSetup,
 }: RentCalculatorViewProps) {
   const { user, refreshUser } = useAuth()
@@ -109,27 +116,30 @@ export function RentCalculatorView({
     return ''
   })
 
-  const [prevPropertyId, setPrevPropertyId] = useState<number | string | undefined>(
-    activeProperty?.id,
-  )
-  if (activeProperty?.id !== prevPropertyId) {
-    setPrevPropertyId(activeProperty?.id)
+  const activePropertyDueDate = activeProperty?.rentEndDate
+    ? activeProperty.rentEndDate.split('T')[0]
+    : ''
+  const propertySyncKey = `${activeProperty?.id ?? ''}:${activeProperty?.rentAmount ?? ''}:${activePropertyDueDate}`
+  const [prevPropertySyncKey, setPrevPropertySyncKey] = useState<string>(propertySyncKey)
+  const [userEditedDueDate, setUserEditedDueDate] = useState(false)
+  if (propertySyncKey !== prevPropertySyncKey) {
+    setPrevPropertySyncKey(propertySyncKey)
     if (activeProperty?.rentAmount) {
       setTargetAmountRaw(formatCurrencyInput(activeProperty.rentAmount))
     }
-    if (activeProperty?.rentEndDate) {
-      setContractualDueDate(activeProperty.rentEndDate.split('T')[0])
+    if (activePropertyDueDate && !userEditedDueDate) {
+      setContractualDueDate(activePropertyDueDate)
     }
   }
 
   const targetAmountNaira = parseCurrencyInput(targetAmountRaw) || 0
   const tomorrow = new Date(nowTimestamp + 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-  const activePropertyDueDate = activeProperty?.rentEndDate
-    ? activeProperty.rentEndDate.split('T')[0]
-    : ''
+  const hasServerRentDetails = Boolean(
+    activeProperty?.rentAmount && activePropertyDueDate && activePropertyDueDate >= tomorrow,
+  )
   const hasSavedRent = Boolean(
-    (activeProperty?.rentAmount && activePropertyDueDate && activePropertyDueDate >= tomorrow) ||
-    (targetAmountNaira > 0 && contractualDueDate && contractualDueDate >= tomorrow)
+    hasServerRentDetails ||
+      (targetAmountNaira > 0 && contractualDueDate && contractualDueDate >= tomorrow),
   )
   const [rentConfirmed, setRentConfirmed] = useState(false)
   const hasRentDetails = hasSavedRent || rentConfirmed
@@ -143,13 +153,15 @@ export function RentCalculatorView({
   const [protectionFromBenefit, setProtectionFromBenefit] = useState(false)
   const [rentInputFromBenefit, setRentInputFromBenefit] = useState(false)
 
-  // If activeProperty finishes hydrating after mount while untouched on RENT_INPUT, advance to PROTECTION
+  // If activeProperty finishes hydrating from the server while untouched on RENT_INPUT, advance to PROTECTION.
+  // Never trigger this from the user's own typing on RENT_INPUT (which would jump mid-entry).
   if (
-    hasSavedRent &&
+    hasServerRentDetails &&
     initialStage === 'RENT_INPUT' &&
     stage === 'RENT_INPUT' &&
     !rentConfirmed &&
-    !rentInputFromBenefit
+    !rentInputFromBenefit &&
+    !userEditedDueDate
   ) {
     setInitialStage('PROTECTION')
     setStage('PROTECTION')
@@ -206,7 +218,46 @@ export function RentCalculatorView({
 
   // KYC Prefill & Form State
   const { data: prefill } = useSavingsOnboardingPrefill(true)
+  const isRepeatSaver = Boolean(
+    prefill?.has_completed_arm_kyc &&
+      (prefill?.is_repeat_saver || prefill?.has_signed_consent || prefill?.has_previous_vault),
+  )
+  const availableCashbackNgn = Math.round(prefill?.available_cashback_ngn || 0)
+  const hasWaitingCashback = availableCashbackNgn > 0
+
+  // If the server prefill has a newer next-cycle due date (e.g. rolled +1 year after paying the
+  // current rent cycle in full), supersede stale cached property/localStorage dates automatically
+  // and hydrate repeat-saver defaults (rent amount, payday, and skip RENT_INPUT).
+  const [appliedPrefillDueDate, setAppliedPrefillDueDate] = useState<string | null>(null)
+  const prefillDueDate = prefill?.rent_due_date ? prefill.rent_due_date.split('T')[0] : null
+  if (
+    prefillDueDate &&
+    prefillDueDate !== appliedPrefillDueDate &&
+    !userEditedDueDate &&
+    (!contractualDueDate || prefillDueDate > contractualDueDate)
+  ) {
+    setAppliedPrefillDueDate(prefillDueDate)
+    setContractualDueDate(prefillDueDate)
+    if (!targetAmountRaw && prefill?.target_rent && prefill.target_rent > 0) {
+      setTargetAmountRaw(formatCurrencyInput(prefill.target_rent))
+    }
+    if (prefill?.previous_payday_day && prefill.previous_payday_day >= 1 && prefill.previous_payday_day <= 28) {
+      setPreferredPaydayDay(prefill.previous_payday_day)
+    }
+    if (
+      initialStage === 'RENT_INPUT' &&
+      stage === 'RENT_INPUT' &&
+      !rentConfirmed &&
+      !rentInputFromBenefit &&
+      (targetAmountNaira > 0 || (prefill?.target_rent && prefill.target_rent > 0)) &&
+      prefillDueDate >= tomorrow
+    ) {
+      setInitialStage('PROTECTION')
+      setStage('PROTECTION')
+    }
+  }
   const onboardMutation = useOnboardSavingsInvestor()
+  const createVaultMutation = useCreateRentVault()
   const verifyFundingMutation = useVerifyVaultFunding()
   const [successVerifyNotice, setSuccessVerifyNotice] = useState<string | null>(null)
   const [isArmKycFormValid, setIsArmKycFormValid] = useState(false)
@@ -220,6 +271,8 @@ export function RentCalculatorView({
     account_number: string
     account_name: string
   } | null>(null)
+  const [startingCashbackNgn, setStartingCashbackNgn] = useState<number>(0)
+  const startingBalanceKoboRef = useRef<number>(0)
   const [copiedAccount, setCopiedAccount] = useState(false)
   const [showComparePlans, setShowComparePlans] = useState(false)
   const [showCompareBenefits, setShowCompareBenefits] = useState(false)
@@ -272,8 +325,16 @@ export function RentCalculatorView({
 
   const previewRentAmount = targetAmountNaira || 2_500_000
 
-  // Formula-derived minimum upfront deposit for Rent Protec (20% for 7-11mo, 33% for 6mo)
-  const minRentProtecDepositPct = getRentProtecMinimumDepositPct(rawDaysRemaining)
+  // Formula-derived minimum upfront deposit for Rent Protec over active compounding days (T - 30)
+  const armGrossForCalcPct = Math.max(
+    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+    platformRates.savingsAnnualRatePct,
+  )
+  const minRentProtecDepositPct = getRentProtecMinimumDepositPct(
+    getRentProtecActiveCompoundingDays(rawDaysRemaining),
+    (armGrossForCalcPct - platformRates.rentProtecRatePct) / 100,
+    platformRates.insurancePremiumPct / 100 + RENT_PROTEC_BUFFER_DECIMAL,
+  )
   const minRentProtecDepositNaira =
     activeProductOption === 'RENT_PROTEC'
       ? Math.round(previewRentAmount * (minRentProtecDepositPct / 100))
@@ -318,6 +379,8 @@ export function RentCalculatorView({
         minRentProtecMonths: platformRates.rentProtecMinMonths,
         insurancePremiumPct: platformRates.insurancePremiumPct,
         rawDaysToDueDate: rawDaysRemaining,
+        contractualDueDate: contractualDueDate || undefined,
+        paydayDayOfMonth: preferredPaydayDay,
       },
     )
   }, [
@@ -326,6 +389,8 @@ export function RentCalculatorView({
     defaultUpfrontForInitialPattern,
     daysRemaining,
     rawDaysRemaining,
+    contractualDueDate,
+    preferredPaydayDay,
     selectedCadence,
     savingsAnnualRatePct,
     activeProductOption,
@@ -346,9 +411,21 @@ export function RentCalculatorView({
         minRentProtecMonths: platformRates.rentProtecMinMonths,
         insurancePremiumPct: platformRates.insurancePremiumPct,
         rawDaysToDueDate: rawDaysRemaining,
+        contractualDueDate: contractualDueDate || undefined,
+        paydayDayOfMonth: preferredPaydayDay,
       },
     )
-  }, [previewRentAmount, daysRemaining, rawDaysRemaining, selectedCadence, savingsAnnualRatePct, activeProductOption, platformRates])
+  }, [
+    previewRentAmount,
+    daysRemaining,
+    rawDaysRemaining,
+    contractualDueDate,
+    preferredPaydayDay,
+    selectedCadence,
+    savingsAnnualRatePct,
+    activeProductOption,
+    platformRates,
+  ])
 
   const planStepUpMetrics = useMemo(() => {
     return calculatePayLessPlan(
@@ -364,6 +441,8 @@ export function RentCalculatorView({
         minRentProtecMonths: platformRates.rentProtecMinMonths,
         insurancePremiumPct: platformRates.insurancePremiumPct,
         rawDaysToDueDate: rawDaysRemaining,
+        contractualDueDate: contractualDueDate || undefined,
+        paydayDayOfMonth: preferredPaydayDay,
         customStepStartNaira:
           stepInputMode === 'START' && customStepStart !== null
             ? (parseCurrencyInput(customStepStart) || 0)
@@ -378,6 +457,8 @@ export function RentCalculatorView({
     previewRentAmount,
     daysRemaining,
     rawDaysRemaining,
+    contractualDueDate,
+    preferredPaydayDay,
     selectedCadence,
     savingsAnnualRatePct,
     activeProductOption,
@@ -443,6 +524,7 @@ export function RentCalculatorView({
       product_option: activeProductOption,
       lock_mode: effectiveLockMode,
       plan_pattern: effectivePlanPattern,
+      payday_day_of_month: preferredPaydayDay,
     })
 
     const persistedDepositNaira =
@@ -547,6 +629,9 @@ export function RentCalculatorView({
             maxMonths: platformRates.maxSavingsMonths,
             minRentProtecMonths: platformRates.rentProtecMinMonths,
             insurancePremiumPct: platformRates.insurancePremiumPct,
+            rawDaysToDueDate: rawDaysRemaining,
+            contractualDueDate: contractualDueDate || undefined,
+            paydayDayOfMonth: preferredPaydayDay,
           },
         )
       : localPlan
@@ -587,6 +672,7 @@ export function RentCalculatorView({
 
   const handleSubmitKyc = async (kycData: ArmInvestorKycSubmitData) => {
     setKycError(null)
+    onHoldInWizard?.(true)
 
     try {
       const res = await onboardMutation.mutateAsync({
@@ -641,10 +727,15 @@ export function RentCalculatorView({
         setCreatedDva(null)
       }
 
+      const initialCreditedKobo = hasWaitingCashback ? availableCashbackNgn * 100 : 0
+      startingBalanceKoboRef.current = initialCreditedKobo
+      setStartingCashbackNgn(hasWaitingCashback ? availableCashbackNgn : 0)
+
       setStage('SUCCESS')
       toastSuccess('Account verified and dedicated rent bank account ready!')
       await refreshUser().catch(() => {})
     } catch (err: unknown) {
+      onHoldInWizard?.(false)
       const error = err as { message?: string }
       const msg = error?.message || 'Verification failed. Please check your information.'
       setKycError(msg)
@@ -652,7 +743,79 @@ export function RentCalculatorView({
     }
   }
 
+  const handleActivateRepeatSaverVault = async () => {
+    setKycError(null)
+    onHoldInWizard?.(true)
+    try {
+      const res = (await createVaultMutation.mutateAsync({
+        target_amount_kobo: Math.round(targetAmountNaira * 100),
+        contractual_due_date: contractualDueDate,
+        cadence: 'MONTHLY',
+        preferred_funding_method: 'DVA',
+        product_option: activeProductOption,
+        lock_mode: effectiveLockMode,
+        plan_pattern: effectivePlanPattern,
+        initial_deposit_kobo:
+          effectivePlanPattern === 'INITIAL_DEPOSIT'
+            ? Math.round(currentDepositNairaForCalc * 100)
+            : 0,
+        planned_monthly_deposit_kobo: Math.round(localPlan.periodicDepositNaira * 100),
+        payday_day_of_month: preferredPaydayDay,
+        consent_accepted: true,
+      })) as {
+        current_principal_kobo?: number
+        accrued_yield_kobo?: number
+        dedicated_account?: {
+          bank_name: string
+          account_number: string
+          account_name: string
+        } | null
+        dva_account_number?: string
+        dva_bank_name?: string
+        dva_account_name?: string
+      }
+
+      const dva =
+        res?.dedicated_account ||
+        (res?.dva_account_number
+          ? {
+              bank_name: res.dva_bank_name || 'Wema Bank',
+              account_number: res.dva_account_number,
+              account_name:
+                res.dva_account_name ||
+                `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
+            }
+          : prefill?.previous_dva || null)
+
+      if (dva?.account_number) {
+        setCreatedDva(dva)
+      }
+
+      const initialCreditedKobo =
+        (res?.current_principal_kobo ?? 0) + (res?.accrued_yield_kobo ?? 0) ||
+        (hasWaitingCashback ? availableCashbackNgn * 100 : 0)
+      startingBalanceKoboRef.current = initialCreditedKobo
+      setStartingCashbackNgn(
+        initialCreditedKobo > 0 ? Math.round(initialCreditedKobo / 100) : 0,
+      )
+
+      setStage('SUCCESS')
+      toastSuccess(
+        hasWaitingCashback
+          ? `Plan activated! ${formatCurrency(availableCashbackNgn, 'NGN')} cashback has been added to your balance.`
+          : 'Next rent savings plan activated — your dedicated rent account is ready!',
+      )
+      await refreshUser().catch(() => {})
+    } catch (err: unknown) {
+      onHoldInWizard?.(false)
+      const error = err as { message?: string }
+      const msg = error?.message || 'Could not activate your next savings plan. Please try again.'
+      toastError(msg)
+    }
+  }
+
   const handleFinish = async () => {
+    onHoldInWizard?.(false)
     await refreshUser().catch(() => {})
     if (onSuccess) {
       onSuccess()
@@ -665,7 +828,7 @@ export function RentCalculatorView({
     setSuccessVerifyNotice(null)
     try {
       const res = await verifyFundingMutation.mutateAsync()
-      if (res.detected || res.current_balance_kobo > 0) {
+      if (res.detected || res.current_balance_kobo > startingBalanceKoboRef.current) {
         toastSuccess('Deposit received and credited to your Rent Savings wallet!')
         await handleFinish()
         return
@@ -696,7 +859,10 @@ export function RentCalculatorView({
       if (cancelled) return
       try {
         const res = await verifyRentVaultFunding()
-        if (!cancelled && (res.detected || res.current_balance_kobo > 0)) {
+        if (
+          !cancelled &&
+          (res.detected || res.current_balance_kobo > startingBalanceKoboRef.current)
+        ) {
           toastSuccess('Deposit detected and credited to your Rent Savings!')
           handleFinish()
         }
@@ -824,7 +990,10 @@ export function RentCalculatorView({
                 min={tomorrow}
                 className="rent-calculator__input rent-calculator__input--no-prefix"
                 value={contractualDueDate}
-                onChange={(e) => setContractualDueDate(e.target.value)}
+                onChange={(e) => {
+                  setUserEditedDueDate(true)
+                  setContractualDueDate(e.target.value)
+                }}
               />
             </div>
           </div>
@@ -833,12 +1002,10 @@ export function RentCalculatorView({
     )
   }
 
-  // STAGE 1.5: Expandable 2-Card / 3-Option Selector (Nov 26 Kunle Spec)
-  // - Neither plan is preselected, no "Recommended" badge, no made-up Naira returns
-  // - Tapping Save & Earn expands in-place to reveal Flexible (12%, ₦0 exit fee) vs Full Lock (16%, locked until 30 days before rent day)
-  // - Eliminates late-stage lock/penalty surprises by showing access rules upfront on Page 1
+  // STAGE 1.5: 2-Card / 3-Option Selector — Save & Earn expanded by default
+  // so Flexible (12%, ₦0 exit fee) and Full Lock (16%, unlocks 30 days before rent) are both visible immediately.
   if (stage === 'PROTECTION') {
-    const isSaveAndEarnExpanded = chosenProductOption === 'SAVE_AND_EARN'
+    const isSaveAndEarnExpanded = chosenProductOption !== 'RENT_PROTEC'
     const canContinuePlan =
       chosenProductOption === 'RENT_PROTEC' ||
       (chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode !== null)
@@ -848,15 +1015,15 @@ export function RentCalculatorView({
     const compareRows = [
       {
         label: 'Yearly Interest',
-        flexible: `${platformRates.flexibleSavingsAnnualRatePct}% p.a.`,
-        locked: `${platformRates.savingsAnnualRatePct}% p.a.`,
-        rentProtec: `${platformRates.rentProtecRatePct}% p.a.`,
+        flexible: `Up to ${platformRates.flexibleSavingsAnnualRatePct}% p.a.`,
+        locked: `Up to ${platformRates.savingsAnnualRatePct}% p.a.`,
+        rentProtec: `Up to ${platformRates.rentProtecRatePct}% p.a.`,
       },
       {
         label: 'Early Withdrawal',
         flexible: 'Anytime · ₦0 fee',
-        locked: 'Not available',
-        rentProtec: '30 days before rent day',
+        locked: '10% p.a. · ₦0 fee',
+        rentProtec: '7% p.a. · 1.5% fee',
       },
       {
         label: 'Rent Protection',
@@ -894,6 +1061,31 @@ export function RentCalculatorView({
             </PayFlowPrimaryButton>
           }
         >
+          {hasWaitingCashback && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '9px 12px',
+                borderRadius: 12,
+                background: '#fff7ed',
+                border: '1px solid rgba(194, 80, 31, 0.2)',
+                marginBottom: 12,
+                fontSize: '0.78rem',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <CheckCircle2 size={15} color="#059669" style={{ flexShrink: 0 }} />
+              <span>
+                <strong style={{ color: 'var(--clay)' }}>
+                  You have {formatCurrency(availableCashbackNgn, 'NGN')} cashback
+                </strong>{' '}
+                · Added to your balance when you activate
+              </span>
+            </div>
+          )}
+
           <div className="plan-cards">
             {/* Card 1: Save & Earn — Expands in-place to reveal Flexible vs Full Lock */}
             <div
@@ -942,10 +1134,15 @@ export function RentCalculatorView({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={selectedLockMode === 'FLEXIBLE'}
-                    onClick={() => setSelectedLockMode('FLEXIBLE')}
+                    aria-checked={chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'FLEXIBLE'}
+                    onClick={() => {
+                      setSelectedProductOption('SAVE_AND_EARN')
+                      setSelectedLockMode('FLEXIBLE')
+                    }}
                     className={`plan-suboption ${
-                      selectedLockMode === 'FLEXIBLE' ? 'plan-suboption--active' : ''
+                      chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'FLEXIBLE'
+                        ? 'plan-suboption--active'
+                        : ''
                     }`}
                   >
                     <div className="plan-suboption__top">
@@ -964,10 +1161,15 @@ export function RentCalculatorView({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={selectedLockMode === 'LOCKED'}
-                    onClick={() => setSelectedLockMode('LOCKED')}
+                    aria-checked={chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'LOCKED'}
+                    onClick={() => {
+                      setSelectedProductOption('SAVE_AND_EARN')
+                      setSelectedLockMode('LOCKED')
+                    }}
                     className={`plan-suboption ${
-                      selectedLockMode === 'LOCKED' ? 'plan-suboption--active' : ''
+                      chosenProductOption === 'SAVE_AND_EARN' && selectedLockMode === 'LOCKED'
+                        ? 'plan-suboption--active'
+                        : ''
                     }`}
                   >
                     <div className="plan-suboption__top">
@@ -981,7 +1183,7 @@ export function RentCalculatorView({
                       </span>
                     </div>
                     <p className="plan-suboption__desc">
-                      Held until 30 days before rent day.
+                      Unlocks 30 days before rent. Early exit earns 10% p.a.
                     </p>
                   </button>
                 </div>
@@ -1120,18 +1322,72 @@ export function RentCalculatorView({
           pinFooter
           footer={
             <PayFlowPrimaryButton
-              disabled={isRentProtecDepositBelowFloor}
+              disabled={isRentProtecDepositBelowFloor || createVaultMutation.isPending}
+              loading={createVaultMutation.isPending}
               onClick={() => {
                 if (isRentProtecDepositBelowFloor) return
+                if (isRepeatSaver) {
+                  handleActivateRepeatSaverVault()
+                  return
+                }
                 setStage('KYC')
               }}
             >
-              Continue
-              <ArrowRight size={18} aria-hidden />
+              {isRepeatSaver
+                ? createVaultMutation.isPending
+                  ? 'Activating...'
+                  : hasWaitingCashback
+                    ? `Activate & Claim ${formatCurrency(availableCashbackNgn, 'NGN')}`
+                    : 'Activate Plan'
+                : hasWaitingCashback
+                  ? `Continue & Claim ${formatCurrency(availableCashbackNgn, 'NGN')}`
+                  : 'Continue'}
+              {!createVaultMutation.isPending && <ArrowRight size={18} aria-hidden />}
             </PayFlowPrimaryButton>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 24 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 72 }}>
+            {hasWaitingCashback ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  background: '#fff7ed',
+                  border: '1px solid rgba(194, 80, 31, 0.2)',
+                  fontSize: '0.78rem',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <CheckCircle2 size={15} color="#059669" style={{ flexShrink: 0 }} />
+                <span>
+                  <strong style={{ color: 'var(--clay)' }}>
+                    {formatCurrency(availableCashbackNgn, 'NGN')} cashback included
+                  </strong>{' '}
+                  · Added to your new plan{isRepeatSaver ? ' · No KYC needed' : ''}
+                </span>
+              </div>
+            ) : isRepeatSaver ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  background: '#ECFDF5',
+                  border: '1px solid #A7F3D0',
+                  color: '#047857',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                }}
+              >
+                <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+                <span>Already verified · Activate in one tap</span>
+              </div>
+            ) : null}
             {/* Compact Target + Track Summary Bar */}
             <div
               style={{
@@ -1381,7 +1637,8 @@ export function RentCalculatorView({
                         Fixed monthly deposit
                       </div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                        For {planDepositMetrics.numberOfPayments} months
+                        {planDepositMetrics.numberOfPayments}{' '}
+                        {planDepositMetrics.numberOfPayments === 1 ? 'monthly deposit' : 'monthly deposits'} · unlocks 30 days before rent
                       </div>
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--clay)' }}>
@@ -1409,7 +1666,8 @@ export function RentCalculatorView({
                       Save monthly
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 3 }}>
-                      {planEqualMetrics.numberOfPayments} months · ₦0 upfront
+                      {planEqualMetrics.numberOfPayments}{' '}
+                      {planEqualMetrics.numberOfPayments === 1 ? 'monthly deposit' : 'monthly deposits'} · ₦0 upfront · unlocks 30 days before rent
                     </div>
                   </div>
                   <div
@@ -1573,7 +1831,10 @@ export function RentCalculatorView({
                     aria-label="Preferred monthly savings day"
                     className="rent-protec-payday__select"
                     value={preferredPaydayDay}
-                    onChange={(e) => setPreferredPaydayDay(Number(e.target.value))}
+                    onChange={(e) => {
+                      setPreferredPaydayDay(Number(e.target.value))
+                      promptPushNotificationsIfNeeded(true)
+                    }}
                   >
                     {REMINDER_DAYS.map((day) => (
                       <option key={day} value={day}>
@@ -1583,7 +1844,7 @@ export function RentCalculatorView({
                   </select>
                 </div>
                 <p className="rent-protec-payday__hint">
-                  You can save any day. This only sets the reminder.
+                  We&apos;ll remind you on this day. You can still save anytime.
                 </p>
               </div>
 
@@ -1785,7 +2046,7 @@ export function RentCalculatorView({
               {activeProductOption === 'RENT_PROTEC' && (
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                   Available on Save &amp; Earn — Rent Protec activates at{' '}
-                  {rawDaysRemaining >= 210 ? '20%' : '25%'} initial deposit.
+                  {minRentProtecDepositPct}% initial deposit.
                 </div>
               )}
             </button>
@@ -1830,7 +2091,7 @@ export function RentCalculatorView({
               {activeProductOption === 'RENT_PROTEC' && (
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                   Available on Save &amp; Earn — Rent Protec activates at{' '}
-                  {rawDaysRemaining >= 210 ? '20%' : '25%'} initial deposit.
+                  {minRentProtecDepositPct}% initial deposit.
                 </div>
               )}
             </button>
@@ -1954,6 +2215,28 @@ export function RentCalculatorView({
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '4px 0 8px' }}>
+          {startingCashbackNgn > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '9px 12px',
+                borderRadius: 12,
+                background: '#ECFDF5',
+                border: '1px solid #A7F3D0',
+                color: '#047857',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+              }}
+            >
+              <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+              <span>
+                <strong>{formatCurrency(startingCashbackNgn, 'NGN')} cashback</strong> is already in
+                your new balance. Top up anytime below.
+              </span>
+            </div>
+          )}
           {/* Amount input */}
           <div>
             <label

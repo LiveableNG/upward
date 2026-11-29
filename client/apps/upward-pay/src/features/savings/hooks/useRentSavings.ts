@@ -84,6 +84,10 @@ export function useCreateRentVault() {
       savingsService.createRentVault(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['user'] })
     },
   })
 }
@@ -116,7 +120,24 @@ export function useExecuteSettlement() {
     }) => savingsService.executeLandlordSettlement(vaultId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['pending-payments'] })
+      queryClient.invalidateQueries({ queryKey: ['pendingPayments'] })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['user'] })
     },
+  })
+}
+
+export function useBreakoutPreview(vaultId: string | undefined, enabled = false) {
+  return useQuery({
+    queryKey: ['rent-vault-breakout-preview', vaultId],
+    queryFn: () => savingsService.getBreakoutPreview(vaultId!),
+    enabled: Boolean(vaultId) && enabled,
+    staleTime: 15_000,
+    retry: 1,
   })
 }
 
@@ -125,7 +146,28 @@ export function useBreakoutRentVault() {
   return useMutation({
     mutationFn: (vaultId: string) => savingsService.breakoutRentVault(vaultId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: RENT_VAULT_QUERY_KEY })
+      // NOTE: Intentionally defer RENT_VAULT_QUERY_KEY invalidation until the user closes
+      // the breakout receipt modal so the modal is never unmounted before they read it.
+      queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['user'] })
+    },
+  })
+}
+
+export function useWithdrawMaturedRentVault() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ vaultId, reason }: { vaultId: string; reason?: string }) =>
+      savingsService.withdrawMaturedRentVault(vaultId, reason),
+    onSuccess: () => {
+      // NOTE: Intentionally defer RENT_VAULT_QUERY_KEY invalidation until the user closes
+      // the matured withdrawal receipt modal so the modal stays mounted cleanly.
+      queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['user'] })
     },
   })
 }
@@ -151,6 +193,8 @@ export function useOnboardSavingsInvestor() {
       queryClient.invalidateQueries({ queryKey: ['user'] })
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_QUERY_KEY })
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -188,6 +232,8 @@ export function useConsentToSavings() {
       queryClient.invalidateQueries({ queryKey: ['user'] })
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_QUERY_KEY })
       queryClient.invalidateQueries({ queryKey: RENT_VAULT_PREFILL_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }

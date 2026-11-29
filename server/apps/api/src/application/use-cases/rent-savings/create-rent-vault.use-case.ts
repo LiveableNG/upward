@@ -32,6 +32,7 @@ import { clampReminderDay } from '../../../domains/rent-savings/reminder-day'
 import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { RecordSavingsConsentUseCase } from './record-savings-consent.use-case'
 import { ApplyReservedSavingsCashbackUseCase } from './apply-reserved-savings-cashback.use-case'
 import { isProductionRuntime } from '../../../shared/utils/runtime-env'
@@ -61,6 +62,10 @@ export class CreateRentVaultDto {
   @IsOptional()
   @IsIn(['LOCKED', 'FLEXIBLE'])
   lock_mode?: SavingsLockMode
+
+  @IsOptional()
+  @IsIn(['EQUAL', 'INITIAL_DEPOSIT', 'STEP_UP', 'ACCELERATED'])
+  plan_pattern?: 'EQUAL' | 'INITIAL_DEPOSIT' | 'STEP_UP' | 'ACCELERATED'
 
   @IsOptional()
   @IsNumber()
@@ -108,6 +113,8 @@ export class CreateRentVaultUseCase {
     @Optional() private readonly recordSavingsConsentUseCase?: RecordSavingsConsentUseCase,
     @Optional()
     private readonly applyReservedSavingsCashbackUseCase?: ApplyReservedSavingsCashbackUseCase,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async execute(
@@ -136,15 +143,51 @@ export class CreateRentVaultUseCase {
       : null
 
     const targetAmountKobo =
-      activeProperty?.rentAmount && activeProperty.rentAmount > 0
-        ? BigInt(Math.round(activeProperty.rentAmount * 100))
-        : BigInt(Math.round(dto.target_amount_kobo))
-
-    const dueDate = activeProperty?.rentEndDate
-      ? new Date(activeProperty.rentEndDate)
-      : new Date(dto.contractual_due_date)
+      dto.target_amount_kobo && dto.target_amount_kobo > 0
+        ? BigInt(Math.round(dto.target_amount_kobo))
+        : activeProperty?.rentAmount && activeProperty.rentAmount > 0
+          ? BigInt(Math.round(activeProperty.rentAmount * 100))
+          : 0n
 
     const now = new Date()
+    const propDueDate = activeProperty?.rentEndDate ? new Date(activeProperty.rentEndDate) : null
+    const dtoDueDate = dto.contractual_due_date ? new Date(dto.contractual_due_date) : null
+
+    // Guardrail: if the user already settled a vault for dtoDueDate (or later) and activeProperty
+    // already rolled forward to the next cycle, prevent a stale client date from recreating
+    // a Cycle 2 vault with the already-paid cycle's due date.
+    let useRolledPropDueDate = false
+    if (
+      propDueDate &&
+      !Number.isNaN(propDueDate.getTime()) &&
+      dtoDueDate &&
+      !Number.isNaN(dtoDueDate.getTime()) &&
+      propDueDate.getTime() > dtoDueDate.getTime() &&
+      this.prisma?.upward_rent_vault
+    ) {
+      const settledForDtoCycle = await this.prisma.upward_rent_vault.findFirst({
+        where: {
+          userId,
+          lockStatus: 'SETTLED',
+          contractualDueDate: {
+            gte: new Date(dtoDueDate.getTime() - 7 * 86_400_000),
+          },
+        },
+        select: { id: true },
+      })
+      if (settledForDtoCycle) {
+        useRolledPropDueDate = true
+      }
+    }
+
+    const dueDate = useRolledPropDueDate
+      ? propDueDate!
+      : dtoDueDate && !Number.isNaN(dtoDueDate.getTime()) && dtoDueDate.getTime() > now.getTime()
+        ? dtoDueDate
+        : propDueDate && !Number.isNaN(propDueDate.getTime())
+          ? propDueDate
+          : new Date(dto.contractual_due_date)
+
     if (dueDate.getTime() <= now.getTime()) {
       throw new BadRequestException('Contractual due date must be in the future.')
     }
@@ -210,11 +253,43 @@ export class CreateRentVaultUseCase {
           : (rates?.savingsAnnualRatePct ?? 16.0)
 
     const rawDaysRemaining = RentSavingsCalculatorEngine.calculateDaysRemaining(dueDate, now)
+    const activeCompoundingDays =
+      RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRemaining)
+    const armGrossAnnualRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+    const liveSpreadDecimal = (armGrossAnnualRatePct - appliedAnnualRatePct) / 100
+    const liveInsurancePct = rates?.insurancePremiumPct ?? 2.0
+    const liveTargetCostDecimal =
+      liveInsurancePct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+
+    if (chosenOption === 'RENT_PROTEC') {
+      const rpEligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+        rawDaysToDueDate: rawDaysRemaining,
+        spreadRateDecimal: liveSpreadDecimal,
+        targetCostDecimal: liveTargetCostDecimal,
+        minMonths: rates?.rentProtecMinMonths ?? 6,
+      })
+      if (!rpEligibility.eligible) {
+        throw new BadRequestException(
+          rpEligibility.reason ||
+            'Rent Protec is not eligible for this timeline or rate condition. Please choose Save & Earn.',
+        )
+      }
+    }
+
     const minRentProtecInitialKobo =
       chosenOption === 'RENT_PROTEC'
         ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
             targetAmountKobo,
-            rawDaysRemaining,
+            activeCompoundingDays,
+            liveSpreadDecimal,
+            liveTargetCostDecimal,
           )
         : 0n
     const providedInitialKobo = dto.initial_deposit_kobo
@@ -224,6 +299,9 @@ export class CreateRentVaultUseCase {
       chosenOption === 'RENT_PROTEC' && providedInitialKobo < minRentProtecInitialKobo
         ? minRentProtecInitialKobo
         : providedInitialKobo
+
+    const resolvedPlanPattern =
+      dto.plan_pattern || (effectiveInitialDepositKobo > 0n ? 'INITIAL_DEPOSIT' : 'EQUAL')
 
     let plannedMonthlyDepositKobo =
       dto.planned_monthly_deposit_kobo && dto.planned_monthly_deposit_kobo > 0
@@ -238,13 +316,15 @@ export class CreateRentVaultUseCase {
           cadence: 'MONTHLY',
           productOption: chosenOption,
           lockMode: resolvedLockMode,
-          planPattern: effectiveInitialDepositKobo > 0n ? 'INITIAL_DEPOSIT' : 'EQUAL',
+          planPattern: resolvedPlanPattern,
           asOfDate: now,
+          paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
           annualNetYieldRate: appliedAnnualRatePct / 100,
           maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
           rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
           insurancePremiumPct:
             chosenOption === 'RENT_PROTEC' ? (rates?.insurancePremiumPct ?? 2.0) : 0,
+          armGrossAnnualRatePct,
         })
         plannedMonthlyDepositKobo = sim.periodicDepositKobo
       } catch {
@@ -258,6 +338,7 @@ export class CreateRentVaultUseCase {
       cadence: dto.cadence,
       productOption: chosenOption,
       lockMode: resolvedLockMode,
+      planPattern: resolvedPlanPattern,
       appliedAnnualRatePct,
       initialDepositKobo: effectiveInitialDepositKobo,
       plannedMonthlyDepositKobo,
@@ -269,13 +350,17 @@ export class CreateRentVaultUseCase {
       cardAuthorizationCode: dto.card_authorization_code || null,
       dvaBankName,
       dvaAccountNumber,
-      dvaAccountName,
+      dvaAccountName: existingDvaRecord?.dvaAccountName || dvaAccountName,
+      dvaCustomerCode: existingDvaRecord?.dvaCustomerCode || null,
       dvaAssignmentStatus,
       autoBypassPmApproval: true,
       investmentProvider: 'ARM',
-      providerMembershipId: latestKyc?.armCustomerMembershipId || null,
-      providerAccountNumber: latestKyc?.armCrmAccountNumber || null,
-      providerCrmStatus: latestKyc?.armSyncStatus || 'PENDING',
+      providerMembershipId:
+        latestKyc?.armCustomerMembershipId || existingDvaRecord?.providerMembershipId || null,
+      providerAccountNumber:
+        latestKyc?.armCrmAccountNumber || existingDvaRecord?.providerAccountNumber || null,
+      providerCrmStatus:
+        latestKyc?.armSyncStatus || existingDvaRecord?.providerCrmStatus || 'PENDING',
     })
 
     if (dto.consent_accepted === true && this.recordSavingsConsentUseCase) {
@@ -342,6 +427,198 @@ export class CreateRentVaultUseCase {
         .execute(userId, vault.id)
         .catch(() => ({ credited: false, amountKobo: 0n }))
       appliedCashbackKobo = cashbackRes.amountKobo
+    }
+
+    // Auto-credit any unapplied settlement cashback from a previous cycle into this new vault's principal
+    // (idempotent via unique CASHBACK_ROLLOVER_<settlementRef>) so it starts earning daily interest on Day 1.
+    if (this.prisma?.upward_rent_settlement && this.prisma?.upward_rent_vault_transaction) {
+      try {
+        const latestCashbackSettlement = await this.prisma.upward_rent_settlement.findFirst({
+          where: { userId, cashbackCreditedKobo: { gt: 0n } },
+          orderBy: { createdAt: 'desc' },
+        })
+        if (latestCashbackSettlement) {
+          const rolloverRef = `CASHBACK_ROLLOVER_${latestCashbackSettlement.settlementReference}`
+          const alreadyRolled = await this.prisma.upward_rent_vault_transaction.findUnique({
+            where: { reference: rolloverRef },
+          })
+          if (!alreadyRolled) {
+            const rolloverKobo = latestCashbackSettlement.cashbackCreditedKobo
+            await this.rentVaultRepo.incrementBalances(vault.id, rolloverKobo, 0n)
+            await this.rentVaultRepo.createTransaction({
+              vaultId: vault.id,
+              userId,
+              type: 'CASHBACK',
+              amountKobo: rolloverKobo,
+              principalDeltaKobo: rolloverKobo,
+              yieldDeltaKobo: 0n,
+              balanceAfterKobo: vault.currentPrincipalKobo + appliedCashbackKobo + rolloverKobo,
+              reference: rolloverRef,
+              channel: 'SYSTEM_YIELD',
+              narration: `Cashback reward applied to kickstart your next rent savings plan`,
+              metadata: {
+                fundingType: 'SWEEP_TO_RENT_VAULT',
+                holdingLocation: 'RENT_VAULT',
+                routingTarget: 'NEXT_RENT_VAULT',
+                routingStatus: 'ROUTED',
+                source: 'SETTLEMENT_CASHBACK_ROLLOVER',
+                sourceSettlementReference: latestCashbackSettlement.settlementReference,
+              },
+            })
+            appliedCashbackKobo += rolloverKobo
+
+            // Reconcile the corresponding held cashback out of the user's DVA holding wallet
+            if (this.prisma.upward_wallet && this.prisma.upward_wallet_transaction) {
+              const heldCashbackRef = `WLT_CBK_${latestCashbackSettlement.settlementReference}`
+              const sweepCashbackRef = `SWEEP_CBK_${latestCashbackSettlement.settlementReference}`
+              const heldCashbackTx = await this.prisma.upward_wallet_transaction
+                .findUnique({ where: { reference: heldCashbackRef } })
+                .catch(() => null)
+              const existingSweep = await this.prisma.upward_wallet_transaction
+                .findUnique({ where: { reference: sweepCashbackRef } })
+                .catch(() => null)
+              if (heldCashbackTx && !existingSweep) {
+                const wallet = await this.prisma.upward_wallet.findUnique({ where: { userId } })
+                if (wallet) {
+                  const sweepNaira = Number(rolloverKobo) / 100
+                  await this.prisma.upward_wallet.update({
+                    where: { id: wallet.id },
+                    data: {
+                      balance: Math.max(0, Number((wallet.balance - Math.min(wallet.balance, sweepNaira)).toFixed(2))),
+                    },
+                  })
+                  const prevMeta = (heldCashbackTx.metadata as Record<string, unknown>) || {}
+                  await this.prisma.upward_wallet_transaction.update({
+                    where: { id: heldCashbackTx.id },
+                    data: {
+                      metadata: {
+                        ...prevMeta,
+                        routingStatus: 'ROUTED',
+                        routedAt: new Date().toISOString(),
+                        targetVaultId: vault.id,
+                      } as any,
+                    },
+                  })
+                  await this.prisma.upward_wallet_transaction.create({
+                    data: {
+                      walletId: wallet.id,
+                      userId,
+                      type: 'SWEEP_TO_RENT_VAULT',
+                      status: 'SUCCESS',
+                      amount: -Math.abs(sweepNaira),
+                      reference: sweepCashbackRef,
+                      narration: `Cashback moved from your Upward DVA into your new Rent Savings plan`,
+                      metadata: {
+                        fundingType: 'SWEEP_TO_RENT_VAULT',
+                        holdingLocation: 'RENT_VAULT',
+                        routingTarget: 'NEXT_RENT_VAULT',
+                        routingStatus: 'ROUTED',
+                        sourceReference: heldCashbackRef,
+                        targetVaultId: vault.id,
+                      } as any,
+                    },
+                  })
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking cashback rollover
+      }
+    }
+
+    // Auto-sweep any unallocated DVA inflows held in the user's DVA wallet with routingTarget = NEXT_RENT_VAULT
+    if (this.prisma?.upward_wallet && this.prisma?.upward_wallet_transaction) {
+      try {
+        const heldInflows = await this.prisma.upward_wallet_transaction.findMany({
+          where: {
+            userId,
+            type: 'UNALLOCATED_DVA_INFLOW',
+            status: 'SUCCESS',
+          },
+          orderBy: { createdAt: 'asc' },
+        })
+        const userWallet = heldInflows.length
+          ? await this.prisma.upward_wallet.findUnique({ where: { userId } })
+          : null
+
+        for (const inflow of heldInflows) {
+          const meta = (inflow.metadata as Record<string, unknown>) || {}
+          if (meta.routingStatus === 'ROUTED' || inflow.amount <= 0) continue
+          const sweepRef = `DVA_SWEEP_${inflow.reference || inflow.uuid}`
+          const alreadySwept = await this.prisma.upward_rent_vault_transaction.findUnique({
+            where: { reference: sweepRef },
+          })
+          if (alreadySwept) continue
+
+          const inflowKobo = BigInt(Math.round(inflow.amount * 100))
+          await this.rentVaultRepo.incrementBalances(vault.id, inflowKobo, 0n)
+          appliedCashbackKobo += inflowKobo
+
+          await this.rentVaultRepo.createTransaction({
+            vaultId: vault.id,
+            userId,
+            type: 'DEPOSIT',
+            amountKobo: inflowKobo,
+            principalDeltaKobo: inflowKobo,
+            yieldDeltaKobo: 0n,
+            balanceAfterKobo: vault.currentPrincipalKobo + appliedCashbackKobo,
+            reference: sweepRef,
+            channel: 'DVA_WALLET_SWEEP',
+            narration: `Held DVA transfer moved into your new Rent Savings plan`,
+            metadata: {
+              fundingType: 'SWEEP_TO_RENT_VAULT',
+              holdingLocation: 'RENT_VAULT',
+              routingTarget: 'NEXT_RENT_VAULT',
+              routingStatus: 'ROUTED',
+              sourceWalletTxUuid: inflow.uuid,
+              sourceReference: inflow.reference,
+            },
+          })
+
+          if (userWallet) {
+            await this.prisma.upward_wallet.update({
+              where: { id: userWallet.id },
+              data: {
+                balance: Math.max(0, Number((userWallet.balance - Math.min(userWallet.balance, inflow.amount)).toFixed(2))),
+              },
+            })
+            await this.prisma.upward_wallet_transaction.update({
+              where: { id: inflow.id },
+              data: {
+                metadata: {
+                  ...meta,
+                  routingStatus: 'ROUTED',
+                  routedAt: new Date().toISOString(),
+                  targetVaultId: vault.id,
+                } as any,
+              },
+            })
+            await this.prisma.upward_wallet_transaction.create({
+              data: {
+                walletId: userWallet.id,
+                userId,
+                type: 'SWEEP_TO_RENT_VAULT',
+                status: 'SUCCESS',
+                amount: -Math.abs(inflow.amount),
+                reference: `WLT_${sweepRef}`,
+                narration: `Held DVA deposit moved into your new Rent Savings plan`,
+                metadata: {
+                  fundingType: 'SWEEP_TO_RENT_VAULT',
+                  holdingLocation: 'RENT_VAULT',
+                  routingTarget: 'NEXT_RENT_VAULT',
+                  routingStatus: 'ROUTED',
+                  sourceReference: inflow.reference,
+                  targetVaultId: vault.id,
+                } as any,
+              },
+            })
+          }
+        }
+      } catch {
+        // Non-blocking held DVA sweep
+      }
     }
 
     return {

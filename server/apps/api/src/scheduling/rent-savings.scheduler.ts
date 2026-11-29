@@ -13,6 +13,7 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../domains/rent-savings/arm-job.int
 import { RentSavingsCalculatorEngine } from '../domains/rent-savings/rent-savings-calculator.engine'
 import { AssetManagementProviderRegistry } from '../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PlatformRatesService } from '../shared/infrastructure/common/platform-rates.service'
+import { NotificationService } from '../shared/infrastructure/common/notification.service'
 
 @Injectable()
 export class RentSavingsScheduler {
@@ -29,6 +30,8 @@ export class RentSavingsScheduler {
     @Optional()
     @Inject(ARM_JOB_QUEUE)
     private readonly armJobQueue?: IArmJobQueue,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -49,27 +52,88 @@ export class RentSavingsScheduler {
 
       this.logger.log(`Found ${activeVaults.length} active vaults for daily yield calculation.`)
 
-      const armProvider = this.providerRegistry.getProvider('ARM')
       const platformRates = await this.platformRates.getRates()
 
-      // Gross ARM MMF annual rate (live ARM metrics, fallback to max(savingsAnnualRatePct, 16.55%))
-      let grossArmAnnualRatePct = Math.max(platformRates.savingsAnnualRatePct, 16.55)
-      try {
-        const metrics = await armProvider.getYieldMetrics('ARMMMF')
-        if (metrics?.annualNetYieldRate > 0) {
-          grossArmAnnualRatePct = Number((metrics.annualNetYieldRate * 100).toFixed(4))
-        } else if (metrics?.dailyYieldRate > 0) {
-          grossArmAnnualRatePct = Number((metrics.dailyYieldRate * 365 * 100).toFixed(4))
+      let grossArmAnnualRatePct = Math.max(
+        platformRates.savingsAnnualRatePct,
+        RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+      )
+      if (typeof (this.providerRegistry as any)?.resolveArmGrossAnnualRatePct === 'function') {
+        grossArmAnnualRatePct = await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          platformRates.savingsAnnualRatePct,
+        )
+      } else {
+        const armProvider = this.providerRegistry.getProvider('ARM')
+        try {
+          const metrics = await armProvider.getYieldMetrics('ARMMMF')
+          if (metrics?.isLive !== false) {
+            if (metrics?.annualNetYieldRate > 0) {
+              grossArmAnnualRatePct = Number((metrics.annualNetYieldRate * 100).toFixed(4))
+            } else if (metrics?.dailyYieldRate > 0) {
+              grossArmAnnualRatePct = Number((metrics.dailyYieldRate * 365 * 100).toFixed(4))
+            }
+          }
+        } catch (rateErr: any) {
+          this.logger.warn(
+            `Could not fetch live ARM yield rate, using platform rate: ${rateErr?.message}`,
+          )
         }
-      } catch (rateErr: any) {
-        this.logger.warn(`Could not fetch live ARM yield rate, using platform rate: ${rateErr?.message}`)
       }
-      const grossArmDailyRate = grossArmAnnualRatePct / 100 / 365
+      const grossArmDailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(
+        grossArmAnnualRatePct / 100,
+      )
       const dateStamp = now.toISOString().split('T')[0]
 
       for (const vault of activeVaults) {
         const totalBalance = vault.currentPrincipalKobo + vault.accruedYieldKobo
         if (totalBalance <= 0n) continue
+
+        // Hard Idempotency Guard: deterministic per-vault, per-day reference guarantees
+        // duplicate cron runs or multi-replica schedules can NEVER double-credit interest.
+        const deterministicRef = `YLD_${vault.id}_${dateStamp}`
+        if (typeof this.rentVaultRepo.findTransactionByReference === 'function') {
+          const alreadyAccruedToday =
+            await this.rentVaultRepo.findTransactionByReference(deterministicRef)
+          if (alreadyAccruedToday) {
+            this.logger.log(
+              `Skipping duplicate daily accrual for vault ${vault.uuid} (${deterministicRef})`,
+            )
+            continue
+          }
+        }
+
+        // ARM-Backed Principal Guard: never accrue synthetic interest on deposits whose ARM
+        // SUBSCRIBE job is still QUEUED/PROCESSING or terminally FAILED (funds parked on DVA).
+        let uninvestedArmKobo = 0n
+        if (vault.investmentProvider === 'ARM' && this.prisma?.upward_arm_job?.findMany) {
+          const pendingArmJobs = await this.prisma.upward_arm_job
+            .findMany({
+              where: {
+                vaultId: vault.id,
+                jobType: 'SUBSCRIBE',
+                status: { in: ['QUEUED', 'PROCESSING', 'FAILED'] },
+              },
+              select: { amountKobo: true },
+            })
+            .catch(() => [])
+          for (const j of pendingArmJobs) {
+            if (j?.amountKobo && j.amountKobo > 0n) {
+              uninvestedArmKobo += j.amountKobo
+            }
+          }
+        }
+
+        const deployedPrincipalKobo =
+          vault.currentPrincipalKobo > uninvestedArmKobo
+            ? vault.currentPrincipalKobo - uninvestedArmKobo
+            : 0n
+        const eligibleCompoundingBalance = deployedPrincipalKobo + vault.accruedYieldKobo
+        if (eligibleCompoundingBalance <= 0n) {
+          this.logger.log(
+            `Vault ${vault.uuid} has ₦0 ARM-deployed balance (uninvested=${Number(uninvestedArmKobo) / 100}); skipping accrual until ARM confirms.`,
+          )
+          continue
+        }
 
         // Check if tenant has an overdue advance; if so, daily yield is frozen per spec
         const overdueAdvance = await this.prisma.upward_rent_advance.findFirst({
@@ -114,39 +178,60 @@ export class RentSavingsScheduler {
               : isFlexible
                 ? platformRates.flexibleSavingsAnnualRatePct
                 : platformRates.savingsAnnualRatePct
-        const customerDailyRate = customerAnnualRatePct / 100 / 365
+        const customerDailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(
+          customerAnnualRatePct / 100,
+        )
 
-        // Customer Liability Ledger: strictly accrues at customer's plan rate (0% visible insurance deduction)
+        // Customer Liability Ledger: exact effective daily compounding (no dust-balance inflation)
         const dailyYieldKobo = BigInt(
-          Math.max(1, Math.round(Number(totalBalance) * customerDailyRate)),
+          Math.round(Number(eligibleCompoundingBalance) * customerDailyRate),
         )
         if (dailyYieldKobo <= 0n) continue
 
-        // Internal Treasury Ledger: gross ARM yield earned on deployed funds vs customer net yield
-        const effectiveGrossRatePct = Math.max(grossArmAnnualRatePct, customerAnnualRatePct)
-        const effectiveGrossDailyRate = Math.max(grossArmDailyRate, customerDailyRate)
+        // Internal Treasury Ledger: TRUE gross ARM yield vs customer net yield (NEVER clamp upward,
+        // so negative spread / yield-compression subsidy is honestly visible to Finance/Admin).
         const grossArmYieldKobo = BigInt(
-          Math.max(Number(dailyYieldKobo), Math.round(Number(totalBalance) * effectiveGrossDailyRate)),
+          Math.round(Number(eligibleCompoundingBalance) * grossArmDailyRate),
         )
-        const yieldSpreadKobo =
-          grossArmYieldKobo > dailyYieldKobo ? grossArmYieldKobo - dailyYieldKobo : 0n
+        const yieldSpreadKobo = grossArmYieldKobo - dailyYieldKobo
+        if (yieldSpreadKobo < 0n) {
+          this.logger.warn(
+            `NEGATIVE SPREAD ALERT on vault ${vault.uuid}: ARM gross ${grossArmAnnualRatePct.toFixed(2)}% < customer ${customerAnnualRatePct.toFixed(2)}% (daily subsidy=${Number(-yieldSpreadKobo) / 100} NGN)`,
+          )
+        }
 
         const newBalance = totalBalance + dailyYieldKobo
 
-        // 1. Customer Liability Ledger: Record daily yield accrual transaction
-        const ref = `YLD_${vault.id}_${dateStamp}_${Math.floor(100 + Math.random() * 900)}`
-        await this.rentVaultRepo.createTransaction({
-          vaultId: vault.id,
-          userId: vault.userId,
-          type: 'YIELD_ACCRUAL',
-          amountKobo: dailyYieldKobo,
-          principalDeltaKobo: 0n,
-          yieldDeltaKobo: dailyYieldKobo,
-          balanceAfterKobo: newBalance,
-          reference: ref,
-          channel: 'SYSTEM_YIELD',
-          narration: `Daily compound yield (${customerAnnualRatePct.toFixed(1)}% p.a.) credited to vault`,
-        })
+        // 1. Customer Liability Ledger: Record daily yield accrual transaction (idempotent on deterministicRef)
+        try {
+          await this.rentVaultRepo.createTransaction({
+            vaultId: vault.id,
+            userId: vault.userId,
+            type: 'YIELD_ACCRUAL',
+            amountKobo: dailyYieldKobo,
+            principalDeltaKobo: 0n,
+            yieldDeltaKobo: dailyYieldKobo,
+            balanceAfterKobo: newBalance,
+            reference: deterministicRef,
+            channel: 'SYSTEM_YIELD',
+            narration: `Daily compound yield (${customerAnnualRatePct.toFixed(1)}% p.a.) credited to vault`,
+            metadata: {
+              eligibleCompoundingBalanceKobo: eligibleCompoundingBalance.toString(),
+              uninvestedArmKobo: uninvestedArmKobo.toString(),
+              grossArmAnnualRatePct,
+              customerAnnualRatePct,
+              yieldSpreadKobo: yieldSpreadKobo.toString(),
+            },
+          })
+        } catch (createErr: any) {
+          if (createErr?.code === 'P2002') {
+            this.logger.log(
+              `Concurrent duplicate accrual atomically blocked by DB unique key (${deterministicRef})`,
+            )
+            continue
+          }
+          throw createErr
+        }
 
         // Increment accrued yield and update lastYieldSyncAt
         await this.rentVaultRepo.incrementBalances(vault.id, 0n, dailyYieldKobo)
@@ -154,30 +239,63 @@ export class RentSavingsScheduler {
           lastYieldSyncAt: now,
         })
 
+        // Notify user once if daily compounding pushes their balance across the rent target early
+        if (
+          vault.targetAmountKobo > 0n &&
+          totalBalance < vault.targetAmountKobo &&
+          newBalance >= vault.targetAmountKobo &&
+          vault.unlockDate &&
+          now < vault.unlockDate
+        ) {
+          const targetNaira = Math.round(Number(vault.targetAmountKobo) / 100)
+          const earlyPayload = {
+            title: 'Rent Goal Reached Early!',
+            message: `Your daily interest pushed your savings past your ₦${targetNaira.toLocaleString()} rent goal early. Your money keeps earning daily interest until rent day.`,
+            type: 'SAVINGS_TARGET_REACHED',
+            url: '/dashboard/savings',
+          }
+          if (this.notificationService) {
+            await this.notificationService.notifyUser(vault.userId, earlyPayload).catch(() => {})
+          } else if (this.prisma?.upward_notification) {
+            await this.prisma.upward_notification
+              .create({ data: { userId: vault.userId, ...earlyPayload } })
+              .catch(() => {})
+          }
+        }
+
         // 2. Internal Treasury & Premium Recovery Ledger (separate from customer balance)
         if (this.prisma.upward_vault_treasury_summary && this.prisma.upward_savings_internal_ledger) {
           try {
             const existingSummary = await this.prisma.upward_vault_treasury_summary.findUnique({
               where: { vaultId: vault.id },
             })
-            const vaultTermDays = vault.contractualDueDate && vault.createdAt
-              ? Math.max(
-                  1,
-                  Math.ceil(
-                    (vault.contractualDueDate.getTime() - vault.createdAt.getTime()) /
-                      (1000 * 60 * 60 * 24),
-                  ),
-                )
+            const remainingDaysToDue = vault.contractualDueDate
+              ? RentSavingsCalculatorEngine.calculateDaysRemaining(vault.contractualDueDate, now)
               : 300
+            const liveSpreadDecimal = (grossArmAnnualRatePct - customerAnnualRatePct) / 100
+            const liveTargetCostDecimal =
+              platformRates.insurancePremiumPct / 100 +
+              RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+            const rpEligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+              rawDaysToDueDate: remainingDaysToDue,
+              spreadRateDecimal: liveSpreadDecimal,
+              targetCostDecimal: liveTargetCostDecimal,
+              minMonths: platformRates.rentProtecMinMonths ?? 6,
+            })
             const activationThresholdKobo =
               RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
                 vault.targetAmountKobo,
-                vaultTermDays,
+                rpEligibility.activeCompoundingDays,
+                liveSpreadDecimal,
+                liveTargetCostDecimal,
               )
+            const alreadyActivated = Boolean(
+              existingSummary && existingSummary.upfrontPremiumObligationKobo > 0n,
+            )
             const isCoverageActivated =
               isRentProtec &&
-              ((existingSummary && existingSummary.upfrontPremiumObligationKobo > 0n) ||
-                vault.currentPrincipalKobo >= activationThresholdKobo)
+              (alreadyActivated ||
+                (rpEligibility.eligible && vault.currentPrincipalKobo >= activationThresholdKobo))
 
             const defaultPremiumObligationKobo = isCoverageActivated
               ? BigInt(
@@ -192,10 +310,11 @@ export class RentSavingsScheduler {
                 ? existingSummary.unrecoveredPremiumKobo
                 : defaultPremiumObligationKobo
               : defaultPremiumObligationKobo
+            const positiveSpreadKobo = yieldSpreadKobo > 0n ? yieldSpreadKobo : 0n
             const premiumRecoveryAppliedKobo =
-              currentUnrecovered > 0n
-                ? yieldSpreadKobo < currentUnrecovered
-                  ? yieldSpreadKobo
+              currentUnrecovered > 0n && positiveSpreadKobo > 0n
+                ? positiveSpreadKobo < currentUnrecovered
+                  ? positiveSpreadKobo
                   : currentUnrecovered
                 : 0n
             const netMarginDeltaKobo = yieldSpreadKobo - premiumRecoveryAppliedKobo
@@ -243,8 +362,8 @@ export class RentSavingsScheduler {
                 entryDate: now,
                 entryType: 'DAILY_ACCRUAL',
                 productOption: vault.productOption || 'SAVE_AND_EARN',
-                principalBaseKobo: totalBalance,
-                grossArmRatePct: effectiveGrossRatePct,
+                principalBaseKobo: eligibleCompoundingBalance,
+                grossArmRatePct: grossArmAnnualRatePct,
                 customerRatePct: customerAnnualRatePct,
                 grossArmYieldKobo,
                 customerNetYieldKobo: dailyYieldKobo,
@@ -252,10 +371,13 @@ export class RentSavingsScheduler {
                 premiumObligationDeltaKobo: 0n,
                 premiumRecoveryAppliedKobo,
                 netMarginDeltaKobo,
-                reference: `TREAS_${ref}`,
-                notes: isRentProtec
-                  ? `Daily accrual: ARM ${effectiveGrossRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}% (spread allocated to 2% premium recovery)`
-                  : `Daily accrual: ARM ${effectiveGrossRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}%`,
+                reference: `TREAS_${deterministicRef}`,
+                notes:
+                  yieldSpreadKobo < 0n
+                    ? `NEGATIVE SPREAD: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}% (platform subsidy booked)`
+                    : isRentProtec
+                      ? `Daily accrual: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}% (spread allocated to 2% premium recovery)`
+                      : `Daily accrual: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}%`,
               },
             })
           } catch (treasuryErr: any) {

@@ -12,6 +12,7 @@ import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.rep
 import { ResolveDedicatedAccountUseCase } from './resolve-dedicated-account.use-case'
 import { PaymentConfigurationService } from '../../../shared/infrastructure/common/payment-config.service'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { isProductionRuntime } from '../../../shared/utils/runtime-env'
 
 @Injectable()
 export class InitializePaymentUseCase {
@@ -103,7 +104,12 @@ export class InitializePaymentUseCase {
     }
 
     const rates = await this.paymentConfig.getDynamicProcessingRates(user.id, userPropertyId, pr?.id)
-    const excludeBenefits = data.metadata?.excludeBenefits === true
+    const hasLineItems = Array.isArray(data.metadata?.lineItems) && data.metadata.lineItems.length > 0
+    const hasBenefitsLineItem =
+      hasLineItems &&
+      data.metadata.lineItems.some((i: any) => (i.label || i.name || '') === 'Upward Benefits')
+    const excludeBenefits =
+      data.metadata?.excludeBenefits === true || (hasLineItems && !hasBenefitsLineItem)
     const isBenefitsOnly =
       data.metadata?.paymentKind === 'BENEFITS_SUBSCRIPTION' ||
       data.metadata?.type === 'BENEFITS_SUBSCRIPTION' ||
@@ -131,7 +137,9 @@ export class InitializePaymentUseCase {
       let clientFee = 0
       if (data.metadata?.lineItems) {
         const feeItems = data.metadata.lineItems.filter((i: any) =>
-          ['Upward Benefits'].includes(i.label || i.name || '')
+          ['Upward Benefits', 'Transaction Fee', 'Transaction fee', 'Processing Fee'].includes(
+            i.label || i.name || '',
+          ),
         )
         if (feeItems.length > 0) {
           clientFee = feeItems.reduce((sum: number, fi: any) => sum + Number(fi.amount || fi.amountPaid || 0), 0)
@@ -226,12 +234,14 @@ export class InitializePaymentUseCase {
     }
     this.logger.log(`Paystack Initialization for PR ${pr?.uuid || 'manual'}: Amount ${finalAmountToPay}, LineItems: ${JSON.stringify(metadata.lineItems || [])}`)
 
+    const allowCardChannel =
+      isBenefitsOnly || !isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
     const initialization = await this.gateway.initializeTransaction({
       email: user.email!,
       amount: finalAmountToPay,
       reference: `PAY-${randomUUID()}`,
       metadata,
-      channels: isBenefitsOnly ? ['card', 'bank', 'bank_transfer', 'ussd'] : ['bank', 'bank_transfer']
+      channels: allowCardChannel ? ['card', 'bank', 'bank_transfer', 'ussd'] : ['bank', 'bank_transfer']
     })
 
     return {

@@ -9,6 +9,7 @@ import {
   SavingsProductOption,
 } from '../../../domains/rent-savings/rent-vault.types'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 
 export class SimulateRentSavingsDto {
   @IsNotEmpty()
@@ -45,6 +46,11 @@ export class SimulateRentSavingsDto {
   @IsNumber()
   @Type(() => Number)
   monthly_income_kobo?: number
+
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  payday_day_of_month?: number
 }
 
 @Injectable()
@@ -52,10 +58,20 @@ export class SimulateRentSavingsUseCase {
   constructor(
     @Optional()
     private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async execute(dto: SimulateRentSavingsDto) {
     const rates = this.platformRates ? await this.platformRates.getRates() : null
+    const armGrossAnnualRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
     const productOption: SavingsProductOption = dto.product_option || 'SAVE_AND_EARN'
     const lockMode: SavingsLockMode =
       productOption === 'RENT_PROTEC'
@@ -83,16 +99,19 @@ export class SimulateRentSavingsUseCase {
       monthlyIncomeKobo: dto.monthly_income_kobo
         ? BigInt(Math.round(dto.monthly_income_kobo))
         : undefined,
+      paydayDayOfMonth: dto.payday_day_of_month,
       annualNetYieldRate: annualYieldRateDecimal,
       maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
       rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
       insurancePremiumPct: rates?.insurancePremiumPct ?? 2.0,
+      armGrossAnnualRatePct,
     })
 
     return {
       status: 'success',
       data: {
         days_remaining: result.daysRemaining,
+        active_compounding_days: result.activeCompoundingDays,
         months_remaining: result.monthsRemaining,
         periodic_deposit_kobo: Number(result.periodicDepositKobo),
         first_period_deposit_kobo: Number(result.firstPeriodDepositKobo),
@@ -104,6 +123,7 @@ export class SimulateRentSavingsUseCase {
         total_tenant_contribution_kobo: Number(result.totalTenantContributionKobo),
         projected_yield_kobo: Number(result.projectedYieldKobo),
         net_annual_yield_rate: result.netAnnualYieldRate,
+        daily_yield_rate: result.dailyYieldRate,
         product_option: result.productOption,
         lock_mode: result.lockMode,
         plan_pattern: result.planPattern,

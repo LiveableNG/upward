@@ -41,4 +41,30 @@ export class AssetManagementProviderRegistry {
     }
     return provider
   }
+
+  /**
+   * Resolves the current ARM Money Market Fund gross annual rate (% p.a.) from live provider metrics
+   * (cached 60s by ArmConnectInvestmentProvider), falling back cleanly when running offline/mocked.
+   */
+  public async resolveArmGrossAnnualRatePct(fallbackSavingsRatePct = 16.0): Promise<number> {
+    const fallbackPct = Math.max(fallbackSavingsRatePct, 16.55)
+    try {
+      const armProvider = this.getProvider('ARM')
+      const metrics = await armProvider.getYieldMetrics('ARMMMF')
+      if (metrics?.isLive === false) {
+        return fallbackPct
+      }
+      if (metrics?.annualNetYieldRate && metrics.annualNetYieldRate > 0) {
+        return Number((metrics.annualNetYieldRate * 100).toFixed(4))
+      }
+      if (metrics?.dailyYieldRate && metrics.dailyYieldRate > 0) {
+        return Number((metrics.dailyYieldRate * 365 * 100).toFixed(4))
+      }
+    } catch (err: any) {
+      this.logger.warn(
+        `Could not resolve live ARM yield rate, falling back to ${fallbackPct}%: ${err?.message}`,
+      )
+    }
+    return fallbackPct
+  }
 }

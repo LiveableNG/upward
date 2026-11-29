@@ -13,6 +13,7 @@ import InviteClient from '@/app/invite/[uuid]/InviteClient'
 import WelcomeClient from '@/app/welcome/[uuid]/WelcomeClient'
 import { GoogleAuthProvider } from '@/features/auth/components/GoogleAuthProvider'
 import { persistSignupVoucherCode, getSignupVoucherCode } from '@/lib/voucher-code'
+import { OPEN_NOTIFICATION_PROMPT_EVENT } from '@/features/notifications/components/NotificationPromptModal'
 import { Gift } from 'lucide-react'
 
 type Mode = 'welcome' | 'signup' | 'login' | 'waitlist' | 'invite' | 'priority'
@@ -21,59 +22,37 @@ function SignupPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { isLoggedIn, loading } = useAuth()
-  const [authInitialized, setAuthInitialized] = useState(false)
-  const [isReturningUser, setIsReturningUser] = useState(false)
-
   const initialEmail = searchParams.get('email') || ''
-  const [mode, setMode] = useState<Mode>(
-    (searchParams.get('mode') as Mode) || (initialEmail ? 'signup' : 'welcome')
-  )
-  const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null)
-  const [activeVoucherCode, setActiveVoucherCode] = useState<string | null>(null)
+  const urlModeParam = (searchParams.get('mode') as Mode) || (initialEmail ? 'signup' : 'welcome')
+  const [modeOverride, setModeOverride] = useState<{ key: string; mode: Mode } | null>(null)
+  const urlModeKey = `${searchParams.get('mode') || ''}|${initialEmail}`
+  const mode: Mode = modeOverride?.key === urlModeKey ? modeOverride.mode : urlModeParam
+  const setMode = (nextMode: Mode) => setModeOverride({ key: urlModeKey, mode: nextMode })
+
+  const paramVoucherCode = searchParams.get('voucher') || searchParams.get('v')
+  const [storedVoucherCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null
+    return getSignupVoucherCode()
+  })
+  const activeVoucherCode = paramVoucherCode || storedVoucherCode
 
   useEffect(() => {
-    const paramCode = searchParams.get('voucher') || searchParams.get('v')
-    if (paramCode) {
-      const saved = persistSignupVoucherCode(paramCode)
-      if (saved) setActiveVoucherCode(saved)
-    } else {
-      const existing = getSignupVoucherCode()
-      if (existing) setActiveVoucherCode(existing)
+    if (paramVoucherCode) {
+      persistSignupVoucherCode(paramVoucherCode)
     }
-  }, [searchParams])
+  }, [paramVoucherCode])
+
+  const [wasLoggedInOnMount, setWasLoggedInOnMount] = useState<boolean | null>(null)
+  if (!loading && wasLoggedInOnMount === null) {
+    setWasLoggedInOnMount(isLoggedIn)
+  }
 
   useEffect(() => {
-    if (!loading && !authInitialized) {
-      if (isLoggedIn) {
-        setIsReturningUser(true)
-      }
-      setAuthInitialized(true)
+    if (!loading && isLoggedIn && wasLoggedInOnMount) {
+      const redirect = searchParams.get('redirect') || '/dashboard'
+      router.replace(redirect)
     }
-  }, [loading, isLoggedIn, authInitialized])
-
-  useEffect(() => {
-    const urlMode = searchParams.get('mode') as Mode
-    if (urlMode) {
-      setMode(urlMode)
-    } else {
-      const email = searchParams.get('email')
-      if (email) {
-        setMode('signup')
-      } else {
-        setMode('welcome')
-      }
-    }
-  }, [searchParams])
-
-  useEffect(() => {
-    if (!loading && isLoggedIn && authInitialized) {
-      if (isReturningUser) {
-        const redirect = searchParams.get('redirect') || '/dashboard'
-        router.replace(redirect)
-        return
-      }
-    }
-  }, [isLoggedIn, loading, authInitialized, isReturningUser, router, searchParams])
+  }, [isLoggedIn, loading, wasLoggedInOnMount, router, searchParams])
 
   if (loading) return <FallbackSuspense message="Getting ready…" />
 
@@ -155,6 +134,12 @@ function SignupPageContent() {
         initialEmail={initialEmail}
         onBackToWelcome={() => setMode('welcome')} 
         onSignupSuccess={() => {
+          try {
+            localStorage.removeItem('upward_push_prompt_dismissed_until')
+            window.dispatchEvent(new CustomEvent(OPEN_NOTIFICATION_PROMPT_EVENT))
+          } catch {
+            // Ignore storage errors
+          }
           router.replace('/dashboard')
         }}
       />

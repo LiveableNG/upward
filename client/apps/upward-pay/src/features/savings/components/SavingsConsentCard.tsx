@@ -57,10 +57,10 @@ export function SavingsConsentCard({
 
         <p className="savings-consent__lock-summary">
           {isFlexible
-            ? 'You can withdraw anytime, with no fee.'
+            ? 'Withdraw anytime with ₦0 fee.'
             : productOption === 'RENT_PROTEC'
-              ? 'Held until 30 days before rent day.'
-              : 'Held until 30 days before rent day. You cannot withdraw before then.'}
+              ? 'Unlocks 30 days before rent day. Early exit earns 7% p.a. (1.5% fee).'
+              : 'Unlocks 30 days before rent day. Early exit earns 10% p.a. with ₦0 fee.'}
         </p>
 
         <div className="savings-consent__checkboxes">

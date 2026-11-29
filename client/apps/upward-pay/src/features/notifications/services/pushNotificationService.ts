@@ -8,8 +8,42 @@ import { App } from '@capacitor/app'
 import { useRouter } from 'next/navigation'
 
 export const APP_NAVIGATE_EVENT = 'app:navigate'
+const OPEN_PUSH_PROMPT_EVENT = 'app:open-notification-prompt'
 const TOKEN_STORAGE_KEY = 'upward_device_push_token'
 let cachedToken: string | null = null
+
+/**
+ * Prompts the user to enable push notifications if permission is not yet granted.
+ * - On native iOS/Android: opens NotificationPromptModal.
+ * - On web (when triggered from an explicit user gesture such as setting a reminder day):
+ *   requests browser Notification permission if still 'default'.
+ */
+export async function promptPushNotificationsIfNeeded(allowWebGesturePrompt = false): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const status = await PushNotificationService.getPermissionStatus()
+      if (status !== 'granted') {
+        window.dispatchEvent(new CustomEvent(OPEN_PUSH_PROMPT_EVENT))
+      }
+    } catch {
+      // Ignore permission check failure
+    }
+    return
+  }
+
+  if (
+    allowWebGesturePrompt &&
+    'Notification' in window &&
+    window.Notification.permission === 'default'
+  ) {
+    try {
+      await window.Notification.requestPermission()
+    } catch {
+      // Ignore browser rejection
+    }
+  }
+}
 
 export class PushNotificationService {
   static async isAvailable(): Promise<boolean> {
@@ -151,8 +185,8 @@ export function usePushNotifications(isLoggedIn: boolean) {
   const router = useRouter()
 
   useEffect(() => {
-    const handleNavigate = (e: any) => {
-      const url = e.detail?.url
+    const handleNavigate = (e: Event) => {
+      const url = (e as CustomEvent<{ url?: string }>).detail?.url
       if (url) {
         if (url.startsWith('http') || url.startsWith('upward://')) {
           window.location.href = url
