@@ -566,6 +566,30 @@ export function assessRentProtecEligibility(params: {
   }
 }
 
+/**
+ * Resolves the effective minimum whole months required for Rent Protec eligibility
+ * under current ARM spread conditions (e.g. 7 months at ~16.55% ARM yield).
+ */
+export function getEffectiveRentProtecMinMonths(params?: {
+  spreadRateDecimal?: number
+  targetCostDecimal?: number
+  minMonths?: number
+}): number {
+  const floorMonths = Math.max(1, params?.minMonths ?? 6)
+  for (let months = floorMonths; months <= 11; months++) {
+    const check = assessRentProtecEligibility({
+      rawDaysToDueDate: months * 30,
+      spreadRateDecimal: params?.spreadRateDecimal,
+      targetCostDecimal: params?.targetCostDecimal,
+      minMonths: floorMonths,
+    })
+    if (check.eligible) {
+      return months
+    }
+  }
+  return Math.max(floorMonths, 7)
+}
+
 const DAY_MS = 86_400_000
 
 /**

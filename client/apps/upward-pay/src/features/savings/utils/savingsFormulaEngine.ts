@@ -1,4 +1,7 @@
-import { getRentProtecMinimumDepositPct } from '../services/savingsService'
+import {
+  assessRentProtecEligibility,
+  getRentProtecMinimumDepositPct,
+} from '../services/savingsService'
 
 export type EnginePlanId = 'FULL_LOCK' | 'FLEXIBLE' | 'RENT_PROTEC'
 
@@ -159,6 +162,7 @@ export interface EngineCalculationResult {
   savingDays: number
   daysUntilRent: number
   isRentProtecEligible: boolean
+  rentProtecIneligibilityReason?: string
   minUpfrontPct: number
   minUpfrontNaira: number
   requestedUpfront: number
@@ -266,7 +270,9 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   const cappedAtMaxMonths = rawMonths > 11
   const months = Math.min(11, rawMonths)
   const extraBufferDays = Math.max(0, savingDays - months * 30)
-  const isRentProtecEligible = daysUntilRent >= 6 * 28 // matches RentSavingsCalculatorEngine
+  const rpEligibility = assessRentProtecEligibility({ rawDaysToDueDate: daysUntilRent })
+  const isRentProtecEligible = rpEligibility.eligible
+  const rentProtecIneligibilityReason = rpEligibility.reason
 
   // Effective monthly compound rate: I = (1 + r_a)^(1/12) - 1
   const monthlyRate = Math.pow(1 + annualRateDecimal, 1 / 12) - 1
@@ -561,6 +567,7 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
     savingDays,
     daysUntilRent,
     isRentProtecEligible,
+    rentProtecIneligibilityReason,
     minUpfrontPct,
     minUpfrontNaira,
     requestedUpfront,
