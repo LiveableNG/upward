@@ -294,11 +294,11 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
     expect(ledgerCreates[0].principalBaseKobo).toBe(60_000_000n)
   })
 
-  it('honestly books negative spread & platform subsidy when ARM gross yield falls below customer rate', async () => {
+  it('caps customer payout rate at live ARM gross rate so Upward never credits imaginary yield when ARM drops below 16%', async () => {
     const vaults = [
       {
         id: 7,
-        uuid: 'vault-neg-spread',
+        uuid: 'vault-rate-cap',
         userId: 70,
         productOption: 'SAVE_AND_EARN',
         appliedAnnualRatePct: 16.0,
@@ -309,18 +309,191 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
       },
     ]
 
-    const { scheduler, treasuryUpserts, ledgerCreates } = buildScheduler(vaults, {
-      armAnnualYieldRate: 0.14, // 14% ARM < 16% customer
+    const { scheduler, treasuryUpserts, ledgerCreates, customerTxs } = buildScheduler(vaults, {
+      armAnnualYieldRate: 0.14, // 14% ARM < 16% configured Full Lock
     })
 
     await scheduler.executeDailyNavAccrual()
 
     expect(treasuryUpserts).toHaveLength(1)
-    expect(treasuryUpserts[0].platformSpreadAccruedKobo).toBeLessThan(0n)
-    expect(treasuryUpserts[0].netPlatformMarginKobo).toBeLessThan(0n)
+    expect(customerTxs).toHaveLength(1)
+    const expectedAt14 = BigInt(
+      Math.round(100_000_000 * RentSavingsCalculatorEngine.getEffectiveDailyRate(0.14)),
+    )
+    expect(customerTxs[0].yieldDeltaKobo).toBe(expectedAt14)
+    expect(treasuryUpserts[0].platformSpreadAccruedKobo).toBe(0n)
+    expect(treasuryUpserts[0].netPlatformMarginKobo).toBe(0n)
     expect(ledgerCreates[0].grossArmRatePct).toBeCloseTo(14.0, 2)
-    expect(ledgerCreates[0].yieldSpreadKobo).toBeLessThan(0n)
-    expect(ledgerCreates[0].notes).toContain('NEGATIVE SPREAD')
+    expect(ledgerCreates[0].customerRatePct).toBeCloseTo(14.0, 2)
+    expect(ledgerCreates[0].yieldSpreadKobo).toBe(0n)
+  })
+
+  it('credits true ARM /Portfolio deltas (splitting tier spread and prorating omnibus pool minus newly settled inflows)', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000)
+    const vaults = [
+      {
+        id: 71,
+        uuid: 'vault-ind-rp',
+        userId: 71,
+        productOption: 'RENT_PROTEC',
+        appliedAnnualRatePct: 10.0,
+        providerMembershipId: '3011111',
+        armHoldingMembershipId: '3011111',
+        targetAmountKobo: 200_000_000n,
+        currentPrincipalKobo: 100_000_000n,
+        accruedYieldKobo: 500_000n,
+        lockStatus: 'LOCKED',
+      },
+      {
+        id: 72,
+        uuid: 'vault-omni-fl',
+        userId: 72,
+        productOption: 'SAVE_AND_EARN',
+        appliedAnnualRatePct: 16.0,
+        targetAmountKobo: 200_000_000n,
+        currentPrincipalKobo: 60_000_000n, // 60% of ₦1M omnibus pool
+        accruedYieldKobo: 0n,
+        lockStatus: 'LOCKED',
+      },
+      {
+        id: 73,
+        uuid: 'vault-omni-fl-2',
+        userId: 73,
+        productOption: 'SAVE_AND_EARN',
+        appliedAnnualRatePct: 16.0,
+        targetAmountKobo: 200_000_000n,
+        currentPrincipalKobo: 40_000_000n, // 40% of ₦1M omnibus pool
+        accruedYieldKobo: 0n,
+        lockStatus: 'LOCKED',
+      },
+    ]
+
+    const checkpoints = new Map<string, any>([
+      [
+        '3011111',
+        {
+          membershipId: '3011111',
+          lastTotalValueKobo: 100_000_000n,
+          lastSyncedAt: yesterday,
+        },
+      ],
+      [
+        '3005679',
+        {
+          membershipId: '3005679',
+          lastTotalValueKobo: 80_000_000n, // yesterday ₦800k, +₦200k settled inflow today
+          lastSyncedAt: yesterday,
+        },
+      ],
+    ])
+
+    const customerTxs: any[] = []
+    const ledgerCreates: any[] = []
+    const prisma: any = {
+      upward_rent_vault: { findMany: jest.fn().mockResolvedValue(vaults) },
+      upward_arm_job: {
+        findMany: jest.fn().mockImplementation(async (args?: any) => {
+          if (args?.where?.status === 'COMPLETED') {
+            const ids: number[] = args?.where?.vaultId?.in ?? []
+            if (ids.includes(72)) {
+              return [{ jobType: 'SUBSCRIBE', amountKobo: 20_000_000n }] // ₦200k new settled inflow
+            }
+          }
+          return []
+        }),
+      },
+      upward_rent_advance: { findFirst: jest.fn().mockResolvedValue(null) },
+      upward_arm_portfolio_checkpoint: {
+        findUnique: jest.fn().mockImplementation(async ({ where }: any) => checkpoints.get(where.membershipId) ?? null),
+        create: jest.fn().mockResolvedValue({}),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      upward_vault_treasury_summary: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      upward_savings_internal_ledger: {
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          ledgerCreates.push(data)
+          return data
+        }),
+      },
+    }
+
+    const rentVaultRepo: any = {
+      findTransactionByReference: jest.fn().mockResolvedValue(null),
+      createTransaction: jest.fn().mockImplementation(async (tx: any) => {
+        customerTxs.push(tx)
+        return tx
+      }),
+      incrementBalances: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+    }
+
+    const providerRegistry: any = {
+      getProvider: jest.fn().mockReturnValue({
+        getYieldMetrics: jest.fn().mockResolvedValue({
+          annualNetYieldRate: 0.1655,
+          isLive: true,
+        }),
+        getPortfolio: jest.fn().mockImplementation(async (memId: string) => {
+          if (memId === '3011111') {
+            // ₦1,000,000 -> +₦5,000 (500,000 kobo) real ARM gain
+            return {
+              membershipId: '3011111',
+              units: 1_000_000,
+              unitPrice: 1,
+              marketValueKobo: 100_000_000n,
+              currentBalanceKobo: 100_000_000n,
+              accruedInterestKobo: 500_000n,
+            }
+          }
+          // Omnibus 3005679: 80M + 20M inflow + 100,000 kobo (₦1,000) real pool gain
+          return {
+            membershipId: '3005679',
+            units: 1_000_000,
+            unitPrice: 1,
+            marketValueKobo: 100_000_000n,
+            currentBalanceKobo: 100_000_000n,
+            accruedInterestKobo: 100_000n,
+          }
+        }),
+      }),
+    }
+
+    const platformRates: any = {
+      getRates: jest.fn().mockResolvedValue({
+        savingsAnnualRatePct: 16.0,
+        flexibleSavingsAnnualRatePct: 12.0,
+        rentProtecRatePct: 10.0,
+        insurancePremiumPct: 2.0,
+        rentProtecMinMonths: 6,
+      }),
+    }
+
+    const scheduler = new RentSavingsScheduler(
+      prisma,
+      rentVaultRepo,
+      {} as any,
+      providerRegistry,
+      platformRates,
+    )
+
+    await scheduler.executeDailyNavAccrual()
+
+    expect(customerTxs).toHaveLength(3)
+    const tx71 = customerTxs.find((t) => t.vaultId === 71)
+    const tx72 = customerTxs.find((t) => t.vaultId === 72)
+    const tx73 = customerTxs.find((t) => t.vaultId === 73)
+
+    // Vault 71 (Rent Protec 10% out of 16.55% ARM real 500,000 kobo gain)
+    expect(tx71.metadata.yieldSource).toBe('ARM_PORTFOLIO_DELTA')
+    expect(tx71.yieldDeltaKobo).toBe(BigInt(Math.round(500_000 * (10 / 16.55))))
+
+    // Vault 72 (60% of 100,000 kobo = 60,000) & Vault 73 (40% = 40,000), split at 16 / 16.55
+    expect(tx72.yieldDeltaKobo).toBe(BigInt(Math.round(60_000 * (16 / 16.55))))
+    expect(tx73.yieldDeltaKobo).toBe(BigInt(Math.round(40_000 * (16 / 16.55))))
+    expect(ledgerCreates.every((l) => l.yieldSpreadKobo > 0n)).toBe(true)
   })
 
   it('accrues 0 kobo on dust balances instead of inflating to 1 kobo/day', async () => {
@@ -375,5 +548,140 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
         url: '/dashboard/savings',
       }),
     )
+  })
+
+  it('ignores unsettled purchaseUnits/pendingInflow in portfolio sync and groups weekend rebalance by holding membershipId', async () => {
+    const redeemedCalls: any[] = []
+    const customerTxs: any[] = []
+    const prevStrict = process.env.ARM_PORTFOLIO_STRICT_SYNC
+    process.env.ARM_PORTFOLIO_STRICT_SYNC = 'true'
+
+    try {
+      const prisma: any = {
+        upward_rent_vault: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 81,
+              uuid: 'vault-unsettled',
+              userId: 801,
+              productOption: 'SAVE_AND_EARN',
+              lockMode: 'LOCKED',
+              appliedAnnualRatePct: 16.0,
+              targetAmountKobo: 1_000_000n,
+              currentPrincipalKobo: 10_000_000n,
+              accruedYieldKobo: 0n,
+              armHoldingMembershipId: '3005679',
+              providerMembershipId: '3009999',
+              contractualDueDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+              lockStatus: 'LOCKED',
+            },
+          ]),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        upward_rent_vault_transaction: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+          create: jest.fn().mockImplementation(async ({ data }) => {
+            customerTxs.push(data)
+            return data
+          }),
+        },
+        upward_rent_advance: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
+        upward_arm_job: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        upward_arm_vault_holding: {
+          findMany: jest.fn().mockResolvedValue([
+            { vaultId: 81, membershipId: '3005679', principalKobo: 6_000_000n, redeemedKobo: 0n },
+            { vaultId: 81, membershipId: '3009999', principalKobo: 4_000_000n, redeemedKobo: 0n },
+          ]),
+        },
+        upward_arm_portfolio_checkpoint: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 1 }),
+          update: jest.fn().mockResolvedValue({ id: 1 }),
+        },
+        upward_vault_treasury_summary: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          upsert: jest.fn().mockResolvedValue({}),
+        },
+        upward_savings_internal_ledger: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({}),
+        },
+        $transaction: jest.fn(async (arg: any) => {
+          if (typeof arg === 'function') return arg(prisma)
+          return Promise.all(arg)
+        }),
+      }
+
+      const provider = {
+        getPortfolio: jest.fn(async (memId: string) => ({
+          membershipId: memId,
+          productCode: 'ARMMMF',
+          accountNumber: `${memId}-ARMMMF-01`,
+          // Strictly 0 settled units, only unsettled pendingInflow!
+          units: 0,
+          unitPrice: 1,
+          marketValueKobo: 0n,
+          currentBalanceKobo: 0n,
+          accruedInterestKobo: 0n,
+          pendingInflowUnits: memId === '3005679' ? 60000 : 40000,
+          pendingInflowKobo: memId === '3005679' ? 6_000_000n : 4_000_000n,
+        })),
+        redeem: jest.fn(async (req: any) => {
+          redeemedCalls.push(req)
+          return { success: true, withdrawalId: `wdl-${req.membershipId}` }
+        }),
+      }
+
+      const providerRegistry: any = {
+        getProvider: jest.fn(() => provider),
+        resolveArmGrossAnnualRatePct: jest.fn().mockResolvedValue(16.55),
+      }
+      const platformRates: any = {
+        getRates: jest.fn().mockResolvedValue({
+          savingsAnnualRatePct: 16.0,
+          flexibleSavingsAnnualRatePct: 12.0,
+          rentProtecRatePct: 10.0,
+          rentProtecMinMonths: 6,
+        }),
+      }
+
+      const scheduler = new RentSavingsScheduler(
+        prisma,
+        {} as any,
+        {} as any,
+        providerRegistry,
+        platformRates,
+      )
+
+      // Strict sync with 0 settled units (only pendingInflow) credits 0 imaginary yield
+      await scheduler.executeDailyNavAccrual()
+      expect(customerTxs).toHaveLength(0)
+
+      // Weekend float rebalance splits redemption cleanly across 3005679 (6M) & 3009999 (4M)
+      await scheduler.executeWeekendFloatRebalance()
+      expect(redeemedCalls).toHaveLength(2)
+      expect(redeemedCalls).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            membershipId: '3005679',
+            productAccountNumber: '3005679-ARMMMF-01',
+            amountKobo: 6_000_000n,
+          }),
+          expect.objectContaining({
+            membershipId: '3009999',
+            productAccountNumber: '3009999-ARMMMF-01',
+            amountKobo: 4_000_000n,
+          }),
+        ]),
+      )
+    } finally {
+      if (prevStrict === undefined) delete process.env.ARM_PORTFOLIO_STRICT_SYNC
+      else process.env.ARM_PORTFOLIO_STRICT_SYNC = prevStrict
+    }
   })
 })

@@ -20,6 +20,8 @@ import {
   ArmTransactionStatusItem,
 } from '../../../domains/rent-savings/asset-management.provider'
 
+import { isProductionRuntime } from '../../../shared/utils/runtime-env'
+
 interface ArmLoginData {
   token: string
   refreshToken: string
@@ -29,6 +31,7 @@ interface ArmLoginData {
   contactEmail?: string
   membershipId: string
   merchantType: string
+  zanibalId?: string | null
 }
 
 const ARM_ALLOWED_DOCUMENT_MIMES = new Set([
@@ -57,6 +60,9 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
   private businessName: string | null = null
   private merchantMembershipId: string | null = null
   private merchantType: string | null = null
+  private zanibalId: string | null = null
+  private resolvedLoginPath: string
+  private resolvedOnboardingPrefix: string
   private inflightAuth: Promise<string> | null = null
 
   private yieldCache = new Map<string, { expiresAt: number; data: YieldMetrics }>()
@@ -70,6 +76,17 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       this.configService.get<string>('ARM_EMAIL') || 'GoodTenant@yopmail.com'
     ).trim()
     this.password = (this.configService.get<string>('ARM_PASSWORD') || 'Test@123').trim()
+    this.resolvedLoginPath = this.normalizeEndpointPath(
+      this.configService.get<string>('ARM_LOGIN_PATH') || '/merchant2/login',
+    )
+    this.resolvedOnboardingPrefix = this.normalizeEndpointPath(
+      this.configService.get<string>('ARM_ONBOARDING_PREFIX') || '/MerchantOnboarding',
+    ).replace(/\/$/, '')
+  }
+
+  private normalizeEndpointPath(pathValue: string): string {
+    const trimmed = pathValue.trim()
+    return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
   }
 
   /**
@@ -202,6 +219,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
 
   /**
    * Retrieves or refreshes the merchant JWT bearer token (deduplicating concurrent auth calls).
+   * Falls back between `/merchant2/login` and `/api/v1/merchant/login` if a gateway returns 404.
    */
   private async getValidToken(forceRefresh = false): Promise<string> {
     const now = new Date()
@@ -219,23 +237,41 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     }
 
     this.inflightAuth = (async () => {
-      this.logger.log(`Authenticating with ARM Connect API (${this.baseUrl}/merchant2/login)...`)
-      try {
-        const response = await fetch(`${this.baseUrl}/merchant2/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            email: this.email,
-            password: this.password,
-          }),
-        })
+      const alternateLoginPath =
+        this.resolvedLoginPath === '/merchant2/login'
+          ? '/api/v1/merchant/login'
+          : '/merchant2/login'
+      const loginPaths = [this.resolvedLoginPath, alternateLoginPath]
 
-        if (!response.ok) {
-          const errorBody = await response.text()
-          this.logger.error(`ARM login failed (${response.status}): ${errorBody}`)
-          throw new Error(`ARM login failed with status ${response.status}`)
+      this.logger.log(
+        `Authenticating with ARM Connect API (${this.baseUrl}${this.resolvedLoginPath})...`,
+      )
+      try {
+        let response: Response | null = null
+        let activeLoginPath = this.resolvedLoginPath
+
+        for (let i = 0; i < loginPaths.length; i++) {
+          const candidatePath = loginPaths[i]!
+          response = await fetch(`${this.baseUrl}${candidatePath}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              email: this.email,
+              password: this.password,
+            }),
+          })
+          activeLoginPath = candidatePath
+          if (response.status !== 404) break
         }
 
+        if (!response || !response.ok) {
+          const errorBody = response ? await response.text().catch(() => '') : 'No response'
+          const status = response?.status ?? 500
+          this.logger.error(`ARM login failed (${status}): ${errorBody}`)
+          throw new Error(`ARM login failed with status ${status}`)
+        }
+
+        this.resolvedLoginPath = activeLoginPath
         const resJson = await response.json()
         const loginData = (resJson.data || resJson.Data) as ArmLoginData | undefined
         if (!(resJson.status ?? resJson.Status) || !loginData?.token) {
@@ -252,9 +288,16 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         this.businessName = loginData.businessName || 'GoodTenant'
         this.merchantMembershipId = loginData.membershipId || null
         this.merchantType = loginData.merchantType || 'B2B2C'
+        this.zanibalId = loginData.zanibalId || null
+
+        if (this.merchantType && this.merchantType.toUpperCase() !== 'B2B2C') {
+          this.logger.warn(
+            `ARM Connect merchantType is '${this.merchantType}' (expected B2B2C for individual customer onboarding).`,
+          )
+        }
 
         this.logger.log(
-          `ARM Connect authenticated successfully. MerchantId: ${this.merchantId}, MembershipId: ${this.merchantMembershipId}`,
+          `ARM Connect authenticated successfully. MerchantId: ${this.merchantId}, MembershipId: ${this.merchantMembershipId}, Type: ${this.merchantType}`,
         )
         return this.cachedToken
       } catch (err) {
@@ -268,6 +311,17 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     return this.inflightAuth
   }
 
+  private async isTransientAuthForbidden(response: Response): Promise<boolean> {
+    if (response.status !== 403) return false
+    try {
+      const cloned = response.clone()
+      const text = await cloned.text()
+      return /unable to verify merchant|try again later|temporar/i.test(text)
+    } catch {
+      return false
+    }
+  }
+
   private async fetchWithAuth(url: string, init: RequestInit): Promise<Response> {
     const token = await this.getValidToken()
     const headers: Record<string, string> = {
@@ -278,10 +332,37 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     }
 
     let response = await fetch(url, { ...init, headers })
-    if (response.status === 401) {
+    if (response.status === 401 || (await this.isTransientAuthForbidden(response))) {
+      if (response.status === 403) {
+        await new Promise((r) => setTimeout(r, 300))
+      }
       const refreshedToken = await this.getValidToken(true)
       headers.Authorization = `Bearer ${refreshedToken}`
       response = await fetch(url, { ...init, headers })
+    }
+    return response
+  }
+
+  private async fetchOnboardingWithFallback(subPath: string, init: RequestInit): Promise<Response> {
+    const normalizedSubPath = subPath.startsWith('/') ? subPath : `/${subPath}`
+    const alternatePrefix =
+      this.resolvedOnboardingPrefix === '/MerchantOnboarding'
+        ? '/api/MerchantOnboarding'
+        : '/MerchantOnboarding'
+
+    let response = await this.fetchWithAuth(
+      `${this.baseUrl}${this.resolvedOnboardingPrefix}${normalizedSubPath}`,
+      init,
+    )
+    if (response.status === 404) {
+      const fallbackRes = await this.fetchWithAuth(
+        `${this.baseUrl}${alternatePrefix}${normalizedSubPath}`,
+        init,
+      )
+      if (fallbackRes.status !== 404) {
+        this.resolvedOnboardingPrefix = alternatePrefix
+      }
+      return fallbackRes
     }
     return response
   }
@@ -306,20 +387,29 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         )
 
         if (fund) {
-          const rateNum = Number(fund.productRate || 16.0) / 100
-          const effectiveRate = rateNum > 0 ? rateNum : 0.16
+          const rawRate = Number(fund.productRate ?? 16.0)
+          const normalizedRate =
+            Number.isFinite(rawRate) && rawRate > 0
+              ? rawRate > 1
+                ? rawRate / 100
+                : rawRate
+              : 0.16
+          const isActive = fund.isActive !== false
+          const canInvest = fund.canInvest !== false && isActive
           const metrics: YieldMetrics = {
-            annualNetYieldRate: effectiveRate,
-            annualGrossYieldRate: effectiveRate + 0.02,
-            dailyYieldRate: Math.pow(1 + effectiveRate, 1 / 365) - 1,
+            annualNetYieldRate: normalizedRate,
+            annualGrossYieldRate: normalizedRate + 0.02,
+            dailyYieldRate: Math.pow(1 + normalizedRate, 1 / 365) - 1,
             productCode: fund.productCode || productCode,
             productName: fund.productName || 'ARM Money Market Fund',
             netAssetValue: fund.netAssetValue || undefined,
             valuationDate: fund.valuationDate || undefined,
             rateUpdatedAtUtc: fund.rateUpdatedAtUtc || undefined,
             minimumInvestmentNaira: Number(fund.mininumInitialInvestment || 1000),
+            minimumAdditionalInvestmentNaira: Number(fund.mininumAdditionalInvestment || 1000),
             factSheetLink: fund.factSheetLink || undefined,
-            canInvest: fund.canInvest !== false && fund.isActive !== false,
+            isActive,
+            canInvest,
             isLive: true,
           }
           this.yieldCache.set(productCode, {
@@ -342,6 +432,9 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       dailyYieldRate: Math.pow(1 + 0.16, 1 / 365) - 1,
       productCode,
       productName: 'ARM Money Market Fund',
+      minimumInvestmentNaira: 1000,
+      minimumAdditionalInvestmentNaira: 1000,
+      isActive: true,
       canInvest: true,
       isLive: false,
     }
@@ -349,8 +442,8 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
 
   async getOnboardingStatus(trackingId: string): Promise<InvestorOnboardingResponse> {
     try {
-      const response = await this.fetchWithAuth(
-        `${this.baseUrl}/MerchantOnboarding/merchant-customers/onboard/status/${encodeURIComponent(trackingId)}`,
+      const response = await this.fetchOnboardingWithFallback(
+        `/merchant-customers/onboard/status/${encodeURIComponent(trackingId)}`,
         { method: 'GET' },
       )
       const resJson = await response.json().catch(() => ({}))
@@ -359,6 +452,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         return {
           success: false,
           status: 'Failed',
+          httpStatus: response.status,
           trackingId,
           failureReason:
             resJson.message || resJson.Message || `Failed to query status (${response.status})`,
@@ -379,6 +473,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       return {
         success: normalizedStatus !== 'Failed',
         status: normalizedStatus,
+        httpStatus: response.status,
         customerId: data.customerId || trackingId,
         trackingId: data.customerId || trackingId,
         customerMembershipId: data.customerMembershipId || undefined,
@@ -405,10 +500,11 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
 
     await this.getValidToken()
     const membershipId = this.merchantMembershipId || '3005679'
+    const isB2B2C = (this.merchantType || 'B2B2C').toUpperCase() === 'B2B2C'
 
     const [customersRes, walletRes, yieldMetrics, masterPortfolio] = await Promise.all([
-      this.fetchWithAuth(
-        `${this.baseUrl}/MerchantOnboarding/merchant-customers/customers?page=1&pageSize=100`,
+      this.fetchOnboardingWithFallback(
+        `/merchant-customers/customers?page=1&pageSize=100`,
         { method: 'GET' },
       )
         .then((r) => (r.ok ? r.json() : null))
@@ -429,6 +525,12 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         marketValueKobo: 0n,
         currentBalanceKobo: 0n,
         accruedInterestKobo: 0n,
+        pendingInflowUnits: 0,
+        pendingInflowKobo: 0n,
+        pendingOutflowUnits: 0,
+        pendingOutflowKobo: 0n,
+        bookBalanceKobo: 0n,
+        reInvest: false,
       })),
     ])
 
@@ -442,6 +544,8 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         ? custData
         : []
 
+    // Note: Per ARM Guide §5.1, /Product/VirtualAccounts is strictly B2B-only.
+    // B2B2C merchants inspect merchantWalletDetails & /wallet/balance/getbalance bankDetails cleanly.
     const virtualAccounts: ArmVirtualAccountSummary[] = rawWallets.map((w: any) => ({
       accountNumber: String(w.accountNumber || ''),
       bankName: String(w.bankName || 'ARM Microfinance Bank'),
@@ -453,16 +557,19 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
 
     const walletData = walletRes?.data ?? walletRes?.Data
     const cashWalletBalanceNaira = Number(walletData?.nairaBalance?.balance ?? 0)
-    if (virtualAccounts.length === 0 && Array.isArray(walletData?.nairaBalance?.bankDetails)) {
+    if (Array.isArray(walletData?.nairaBalance?.bankDetails)) {
+      const seenAccounts = new Set(virtualAccounts.map((v) => v.accountNumber))
       for (const bd of walletData.nairaBalance.bankDetails) {
-        if (bd?.accountNumber) {
+        const acctNo = bd?.accountNumber ? String(bd.accountNumber) : ''
+        if (acctNo && !seenAccounts.has(acctNo)) {
           virtualAccounts.push({
-            accountNumber: String(bd.accountNumber),
+            accountNumber: acctNo,
             bankName: String(bd.bankName || 'ARM Microfinance Bank'),
             customerName: this.businessName || 'GoodTenant',
-            currency: 'NGN',
+            currency: isB2B2C ? 'NGN' : 'NGN',
             active: true,
           })
+          seenAccounts.add(acctNo)
         }
       }
     }
@@ -629,12 +736,31 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       }
     }
 
-    const passportItem = resolveDoc(
+    const isProd = isProductionRuntime()
+    const resolvedPassport = resolveDoc(
       customer.documents?.passport,
       'passport',
       'image/jpeg',
       'passport.jpg',
-    ) || {
+    )
+    const resolvedBvnPassport = resolveDoc(
+      customer.documents?.bvn_passport || customer.documents?.passport,
+      'bvn_passport',
+      'image/jpeg',
+      'bvn_passport.jpg',
+    )
+
+    if (isProd && (!resolvedPassport || !resolvedBvnPassport)) {
+      return {
+        success: false,
+        status: 'Failed',
+        httpStatus: 400,
+        failureReason:
+          'Valid customer passport photograph is required for ARM CRM onboarding in production.',
+      }
+    }
+
+    const passportItem = resolvedPassport || {
       name: 'passport.png',
       type: 'image/png',
       size: Buffer.from(SYNTHETIC_PNG_BASE64, 'base64').length,
@@ -642,12 +768,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       document: SYNTHETIC_PNG_BASE64,
     }
 
-    const bvnPassportItem = resolveDoc(
-      customer.documents?.bvn_passport || customer.documents?.passport,
-      'bvn_passport',
-      'image/jpeg',
-      'bvn_passport.jpg',
-    ) || {
+    const bvnPassportItem = resolvedBvnPassport || {
       name: 'bvn_passport.png',
       type: 'image/png',
       size: Buffer.from(SYNTHETIC_PNG_BASE64, 'base64').length,
@@ -795,7 +916,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       bankDetails: {
         bankCode,
         branchCode: bankCode,
-        nibbsCode: bankCode,
+        nibbsCode: (customer.bankDetails?.nibbsCode || bankCode).trim(),
         bankAccountNumber,
         bankAccountName,
         accountName: bankAccountName,
@@ -805,13 +926,10 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     }
 
     try {
-      const response = await this.fetchWithAuth(
-        `${this.baseUrl}/MerchantOnboarding/merchant-customers/onboard`,
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        },
-      )
+      const response = await this.fetchOnboardingWithFallback('/merchant-customers/onboard', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
 
       const resJson = await response.json().catch(() => ({}))
       const data = resJson.data ?? resJson.Data
@@ -840,6 +958,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         return {
           success: false,
           status: 'Failed',
+          httpStatus: response.status,
           failureReason: reason,
         }
       }
@@ -869,6 +988,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       return {
         success: true,
         status,
+        httpStatus: response.status,
         customerId,
         trackingId: customerId,
         customerMembershipId,
@@ -902,8 +1022,34 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
   }
 
-  private static isRetryableHttpStatus(status: number): boolean {
+  private static isRetryableHttpStatus(status: number, bodyText = ''): boolean {
+    if (status === 403 && /unable to verify merchant|try again later|temporar/i.test(bodyText)) {
+      return true
+    }
     return status === 408 || status === 425 || status === 429 || status >= 500
+  }
+
+  private static isTransientArmMessage(message: string): boolean {
+    return /timeout|temporar|unavailable|rate limit|try again|network|unable to verify merchant|insufficient.*(wallet|balance|fund)/i.test(
+      message,
+    )
+  }
+
+  private static inspectBulkItems(resJson: any): {
+    items: any[]
+    firstItem: any
+    failedItem: any
+    allSucceeded: boolean
+  } {
+    const raw = resJson?.data ?? resJson?.Data
+    const items = Array.isArray(raw) ? raw : []
+    const failedItem = items.find((entry: any) => (entry?.status ?? entry?.Status) === false) || null
+    return {
+      items,
+      firstItem: items[0] || null,
+      failedItem,
+      allSucceeded: items.length > 0 && !failedItem,
+    }
   }
 
   private async executeBulkPurchase(
@@ -969,14 +1115,22 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       primaryTransactionId,
     )
 
-    const items = resJson.data ?? resJson.Data
-    let item = Array.isArray(items) ? items[0] : null
-    const itemMessage = String(item?.message || item?.Message || resJson.message || resJson.Message || '')
+    let batch = ArmConnectInvestmentProvider.inspectBulkItems(resJson)
+    let item = batch.firstItem
+    const itemMessage = String(
+      batch.failedItem?.message ||
+        batch.failedItem?.Message ||
+        item?.message ||
+        item?.Message ||
+        resJson.message ||
+        resJson.Message ||
+        '',
+    )
 
     // In B2B2C mode, if an individual customer is still awaiting CRM approval ("Submitted for Approval"),
     // route pooled subscription through GoodTenant's approved Merchant Omnibus membershipId.
     if (
-      (!response.ok || (item && item.status === false)) &&
+      (!response.ok || Boolean(batch.failedItem)) &&
       preferredMembershipId !== omnibusMembershipId &&
       (itemMessage.toLowerCase().includes('approval status') ||
         itemMessage.toLowerCase().includes('merchant identities') ||
@@ -999,22 +1153,28 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       response = fallback.response
       resJson = fallback.resJson
       transactionId = fallback.transactionId
-      const fallbackItems = resJson.data ?? resJson.Data
-      item = Array.isArray(fallbackItems) ? fallbackItems[0] : null
+      batch = ArmConnectInvestmentProvider.inspectBulkItems(resJson)
+      item = batch.firstItem
     }
 
+    const resJsonText = JSON.stringify(resJson)
     if (!response.ok) {
       throw new ArmOperationError(
-        `ARM purchase call failed (${response.status}): ${JSON.stringify(resJson)}`,
+        `ARM purchase call failed (${response.status}): ${resJsonText}`,
         response.status,
-        ArmConnectInvestmentProvider.isRetryableHttpStatus(response.status),
+        ArmConnectInvestmentProvider.isRetryableHttpStatus(response.status, resJsonText) ||
+          ArmConnectInvestmentProvider.isTransientArmMessage(resJsonText),
       )
     }
 
-    if (item && (item.status ?? item.Status) === false) {
-      const msg = item.message || item.Message || 'Unknown reason'
-      const isTransient = /timeout|temporar|unavailable|rate limit|try again|network/i.test(msg)
-      throw new ArmOperationError(`ARM purchase item rejected: ${msg}`, response.status, isTransient)
+    if (batch.failedItem) {
+      const msg =
+        batch.failedItem.message || batch.failedItem.Message || resJson.message || 'Unknown reason'
+      throw new ArmOperationError(
+        `ARM purchase item rejected: ${msg}`,
+        response.status,
+        ArmConnectInvestmentProvider.isTransientArmMessage(msg),
+      )
     }
 
     this.overviewCache = null
@@ -1042,15 +1202,41 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       ? request.membershipId.trim()
       : omnibusMembershipId
 
-    // Resolve exact productAccountNumber from live ARM portfolio if available (QA P-09)
+    // Resolve exact productAccountNumber & validate settled currentBalance from live ARM portfolio (Guide p.19 & p.24)
     let productAccountNumber = request.productAccountNumber
+    let livePortfolio: PortfolioSummary | null = null
     try {
-      const portfolio = await this.getPortfolio(effectiveMembershipId)
-      if (portfolio?.accountNumber && portfolio.units > 0) {
-        productAccountNumber = portfolio.accountNumber
+      livePortfolio = await this.getPortfolio(effectiveMembershipId)
+      if (livePortfolio?.accountNumber) {
+        productAccountNumber = livePortfolio.accountNumber
       }
     } catch {
-      // Fallback to provided / default account identifier
+      // Fallback to provided / default account identifier if portfolio endpoint blips
+    }
+
+    if (
+      livePortfolio &&
+      livePortfolio.currentBalanceKobo > 0n &&
+      BigInt(amountInNaira * 100) > livePortfolio.currentBalanceKobo + 100n
+    ) {
+      throw new ArmOperationError(
+        `ARM withdrawal amount (₦${amountInNaira.toLocaleString()}) exceeds settled currentBalance (₦${(Number(livePortfolio.currentBalanceKobo) / 100).toLocaleString()}) for membership ${effectiveMembershipId}`,
+        400,
+        false,
+      )
+    }
+
+    if (
+      isProductionRuntime() &&
+      livePortfolio &&
+      livePortfolio.currentBalanceKobo === 0n &&
+      (livePortfolio.pendingInflowKobo ?? 0n) > 0n
+    ) {
+      throw new ArmOperationError(
+        `ARM holdings for membership ${effectiveMembershipId} are still settling in pendingInflow (currentBalance=0); retrying redemption once T+1 settlement completes.`,
+        409,
+        true,
+      )
     }
 
     if (
@@ -1085,23 +1271,34 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
       ],
     }
 
-    const response = await this.fetchWithAuth(`${this.baseUrl}/product/mutualfunds/withdraw/bulk`, {
+    const response = await this.fetchWithAuth(`${this.baseUrl}/Product/mutualfunds/withdraw/bulk`, {
       method: 'POST',
       body: JSON.stringify(payload),
     })
 
     const resJson = await response.json().catch(() => ({}))
-    const items = resJson.data ?? resJson.Data
-    const item = Array.isArray(items) ? items[0] : null
+    const batch = ArmConnectInvestmentProvider.inspectBulkItems(resJson)
+    const item = batch.firstItem
+    const failedOrFirst = batch.failedItem || item
     const withdrawalId = item?.withdrawalId || item?.WithdrawalId
-    const itemMsg = String(item?.message || item?.Message || resJson.message || resJson.Message || '')
+    const itemMsg = String(
+      failedOrFirst?.message ||
+        failedOrFirst?.Message ||
+        resJson.message ||
+        resJson.Message ||
+        '',
+    )
 
-    // If Zanibal T+1 unit settlement is still in QueuePublication in sandbox, ARM still generates
+    // In non-production sandbox when Zanibal T+1 units sit in QueuePublication, ARM can issue
     // a real withdrawalId in data[0].withdrawalId while reporting pending settled unit balance.
-    if (!response.ok || (item && (item.status ?? item.Status) === false)) {
-      if (withdrawalId && itemMsg.toLowerCase().includes('insufficient balance')) {
+    if (!response.ok || Boolean(batch.failedItem)) {
+      if (
+        !isProductionRuntime() &&
+        withdrawalId &&
+        itemMsg.toLowerCase().includes('insufficient balance')
+      ) {
         this.logger.warn(
-          `ARM recorded withdrawal instruction ${withdrawalId} while units settle in QueuePublication (${itemMsg}); fulfilling via pre-funded settlement float.`,
+          `ARM recorded sandbox withdrawal instruction ${withdrawalId} while units settle in QueuePublication (${itemMsg}); fulfilling via pre-funded settlement float.`,
         )
         this.overviewCache = null
         return {
@@ -1129,10 +1326,12 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         })
       }
 
+      const rawErrText = itemMsg || JSON.stringify(resJson)
       throw new ArmOperationError(
-        `ARM withdrawal call failed (${response.status}): ${itemMsg || JSON.stringify(resJson)}`,
+        `ARM withdrawal call failed (${response.status}): ${rawErrText}`,
         response.status,
-        ArmConnectInvestmentProvider.isRetryableHttpStatus(response.status),
+        ArmConnectInvestmentProvider.isRetryableHttpStatus(response.status, rawErrText) ||
+          ArmConnectInvestmentProvider.isTransientArmMessage(rawErrText),
       )
     }
 
@@ -1187,6 +1386,12 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         marketValueKobo: 0n,
         currentBalanceKobo: 0n,
         accruedInterestKobo: 0n,
+        pendingInflowUnits: 0,
+        pendingInflowKobo: 0n,
+        pendingOutflowUnits: 0,
+        pendingOutflowKobo: 0n,
+        bookBalanceKobo: 0n,
+        reInvest: false,
       }
     }
 
@@ -1198,13 +1403,18 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
         holding.productAccountNumber ||
         holding.investmentIdentifier ||
         `${queryMembershipId}-ARMMMF-01`,
-      units: Number(holding.units || holding.purchaseUnits || 0),
+      // Strictly use settled `units`; `purchaseUnits` represents unsettled pending inflows (Guide p.19)
+      units: Number(holding.units || 0),
       unitPrice: Number(holding.currentPrice || 1.0),
       marketValueKobo: BigInt(Math.round(Number(holding.marketValue || 0) * 100)),
-      currentBalanceKobo: BigInt(
-        Math.round(Number(holding.currentBalance ?? holding.bookBalance ?? 0) * 100),
-      ),
+      currentBalanceKobo: BigInt(Math.round(Number(holding.currentBalance ?? 0) * 100)),
       accruedInterestKobo: BigInt(Math.round(Number(holding.accruedInterest || 0) * 100)),
+      pendingInflowUnits: Number(holding.purchaseUnits || 0),
+      pendingInflowKobo: BigInt(Math.round(Number(holding.pendingInflow || 0) * 100)),
+      pendingOutflowUnits: Number(holding.redemptionUnits || 0),
+      pendingOutflowKobo: BigInt(Math.round(Number(holding.pendingOutflow || 0) * 100)),
+      bookBalanceKobo: BigInt(Math.round(Number(holding.bookBalance || 0) * 100)),
+      reInvest: holding.reInvest !== false,
     }
   }
 
@@ -1221,7 +1431,7 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
     if (params.transactionId) qs.set('TransactionId', params.transactionId)
 
     const response = await this.fetchWithAuth(
-      `${this.baseUrl}/product/Transactions?${qs.toString()}`,
+      `${this.baseUrl}/Product/Transactions?${qs.toString()}`,
       { method: 'GET' },
     )
     if (!response.ok) {

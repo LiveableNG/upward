@@ -181,14 +181,94 @@ export class ArmJobProcessorService {
           throw new ArmOperationError('Invalid redemption amount (<= 0)', 400, false)
         }
 
-        const redeemRes = await provider.redeem({
-          membershipId: String(payload.membershipId || 'OMNIBUS_MASTER'),
-          productCode: String(payload.productCode || 'ARMMMF'),
-          productAccountNumber: String(payload.productAccountNumber || 'OMNIBUS_FLOAT_01'),
-          amountKobo,
-          reference: String(payload.armReference || `RED-${job.reference}`),
-          transactionId: job.armTransactionId,
-        })
+        const holdingsRepo = (this.prisma as any)?.upward_arm_vault_holding
+        const openHoldings: Array<{
+          id: number
+          membershipId: string
+          productCode: string
+          productAccountNumber: string | null
+          principalKobo: bigint
+          redeemedKobo: bigint
+        }> =
+          job.vaultId && holdingsRepo?.findMany
+            ? (
+                await holdingsRepo
+                  .findMany({
+                    where: { vaultId: job.vaultId },
+                    orderBy: { id: 'asc' },
+                  })
+                  .catch(() => [])
+              ).filter((h: any) => BigInt(h.principalKobo ?? 0n) > BigInt(h.redeemedKobo ?? 0n))
+            : []
+
+        let redeemRes: any
+        const holdingSplits: Array<{ holdingId: number; membershipId: string; amountKobo: string }> = []
+
+        if (openHoldings.length > 1) {
+          let remainingToRedeem = amountKobo
+          const perHoldingRes: any[] = []
+          for (let i = 0; i < openHoldings.length && remainingToRedeem > 0n; i++) {
+            const h = openHoldings[i]!
+            const available = BigInt(h.principalKobo) - BigInt(h.redeemedKobo)
+            if (available <= 0n) continue
+            const sliceKobo =
+              i === openHoldings.length - 1 || remainingToRedeem <= available
+                ? remainingToRedeem
+                : available
+            const sliceTxId =
+              i === 0
+                ? job.armTransactionId
+                : ArmConnectInvestmentProvider.deriveOmnibusTransactionId(
+                    `${job.armTransactionId}:${h.membershipId}:${i}`,
+                  )
+            const r = await provider.redeem({
+              membershipId: h.membershipId,
+              productCode: h.productCode || String(payload.productCode || 'ARMMMF'),
+              productAccountNumber:
+                h.productAccountNumber || `${h.membershipId}-${h.productCode || 'ARMMMF'}-01`,
+              amountKobo: sliceKobo,
+              reference: `${payload.armReference || `RED-${job.reference}`}-H${i + 1}`,
+              transactionId: sliceTxId,
+            })
+            perHoldingRes.push(r)
+            holdingSplits.push({
+              holdingId: h.id,
+              membershipId: r.membershipId || h.membershipId,
+              amountKobo: sliceKobo.toString(),
+            })
+            remainingToRedeem -= sliceKobo
+          }
+          redeemRes = perHoldingRes[0] || {
+            success: true,
+            transactionId: job.armTransactionId,
+            membershipId: openHoldings[0]!.membershipId,
+          }
+        } else {
+          const singleHolding = openHoldings[0]
+          const targetMembershipId =
+            singleHolding?.membershipId || String(payload.membershipId || 'OMNIBUS_MASTER')
+          const targetProductCode =
+            singleHolding?.productCode || String(payload.productCode || 'ARMMMF')
+          const targetAccountNumber =
+            singleHolding?.productAccountNumber ||
+            String(payload.productAccountNumber || 'OMNIBUS_FLOAT_01')
+
+          redeemRes = await provider.redeem({
+            membershipId: targetMembershipId,
+            productCode: targetProductCode,
+            productAccountNumber: targetAccountNumber,
+            amountKobo,
+            reference: String(payload.armReference || `RED-${job.reference}`),
+            transactionId: job.armTransactionId,
+          })
+          if (singleHolding) {
+            holdingSplits.push({
+              holdingId: singleHolding.id,
+              membershipId: redeemRes.membershipId || singleHolding.membershipId,
+              amountKobo: amountKobo.toString(),
+            })
+          }
+        }
 
         const instructionId =
           redeemRes.withdrawalId || redeemRes.transactionId || job.armTransactionId
@@ -200,6 +280,7 @@ export class ArmJobProcessorService {
             transactionId: redeemRes.transactionId || job.armTransactionId,
             membershipId: redeemRes.membershipId || null,
             accountNumber: redeemRes.accountNumber || null,
+            holdingSplits: holdingSplits.length > 0 ? holdingSplits : undefined,
             message: redeemRes.message || 'ARM redemption completed',
             reason: payload.reason || 'SETTLEMENT',
           },
@@ -229,10 +310,15 @@ export class ArmJobProcessorService {
         const onboardRes = await provider.onboardInvestor(hydratedPayload)
         if (!onboardRes.success) {
           const reason = onboardRes.failureReason || 'ARM onboarding rejected'
-          const isTransient = /timeout|temporar|unavailable|rate limit|502|503|504|network/i.test(
-            reason,
-          )
-          throw new ArmOperationError(reason, isTransient ? 503 : 400, isTransient)
+          const httpStatus = onboardRes.httpStatus || 400
+          const isTransient =
+            httpStatus === 408 ||
+            httpStatus === 429 ||
+            httpStatus >= 500 ||
+            /timeout|temporar|unavailable|rate limit|502|503|504|network|unable to verify merchant|try again/i.test(
+              reason,
+            )
+          throw new ArmOperationError(reason, isTransient ? 503 : httpStatus, isTransient)
         }
 
         const instructionId =
@@ -465,6 +551,7 @@ export class ArmJobProcessorService {
             where: { id: job.vaultId },
             data: {
               armPurchaseId: outcome.armInstructionId,
+              ...(resolvedMembershipId ? { armHoldingMembershipId: resolvedMembershipId } : {}),
               ...(needsMembershipBackfill
                 ? {
                     providerMembershipId: resolvedMembershipId,
@@ -475,6 +562,36 @@ export class ArmJobProcessorService {
                 : {}),
             },
           })
+
+          const txHoldingsRepo = (tx as any)?.upward_arm_vault_holding
+          const subscribedAmountKobo = job.amountKobo ?? BigInt((job.payload as any)?.amountKobo || 0)
+          const holdingProductCode = String((job.payload as any)?.productCode || 'ARMMMF')
+          if (txHoldingsRepo?.upsert && resolvedMembershipId && subscribedAmountKobo > 0n) {
+            await txHoldingsRepo
+              .upsert({
+                where: {
+                  vaultId_membershipId_productCode: {
+                    vaultId: job.vaultId,
+                    membershipId: resolvedMembershipId,
+                    productCode: holdingProductCode,
+                  },
+                },
+                create: {
+                  vaultId: job.vaultId,
+                  membershipId: resolvedMembershipId,
+                  productCode: holdingProductCode,
+                  productAccountNumber:
+                    resolvedAccountNumber || `${resolvedMembershipId}-${holdingProductCode}-01`,
+                  principalKobo: subscribedAmountKobo,
+                  redeemedKobo: 0n,
+                },
+                update: {
+                  principalKobo: { increment: subscribedAmountKobo },
+                  ...(resolvedAccountNumber ? { productAccountNumber: resolvedAccountNumber } : {}),
+                },
+              })
+              .catch(() => {})
+          }
         }
         if (job.transactionId) {
           const existingTx = await tx.upward_rent_vault_transaction.findUnique({
@@ -590,6 +707,34 @@ export class ArmJobProcessorService {
                 : {}),
             },
           })
+
+          const txHoldingsRepo = (tx as any)?.upward_arm_vault_holding
+          const splits = Array.isArray(outcome.result.holdingSplits)
+            ? (outcome.result.holdingSplits as Array<{ holdingId?: number; amountKobo?: string }>)
+            : null
+          if (txHoldingsRepo?.update && splits && splits.length > 0) {
+            for (const sp of splits) {
+              if (sp.holdingId && sp.amountKobo) {
+                await txHoldingsRepo
+                  .update({
+                    where: { id: sp.holdingId },
+                    data: { redeemedKobo: { increment: BigInt(sp.amountKobo) } },
+                  })
+                  .catch(() => {})
+              }
+            }
+          } else if (txHoldingsRepo?.updateMany && resolvedMembershipId && job.amountKobo && job.amountKobo > 0n) {
+            await txHoldingsRepo
+              .updateMany({
+                where: {
+                  vaultId: job.vaultId,
+                  membershipId: resolvedMembershipId,
+                  productCode: String((job.payload as any)?.productCode || 'ARMMMF'),
+                },
+                data: { redeemedKobo: { increment: job.amountKobo } },
+              })
+              .catch(() => {})
+          }
         }
         if (job.transactionId) {
           const existingTx = await tx.upward_rent_vault_transaction.findUnique({
@@ -657,6 +802,7 @@ export class ArmJobProcessorService {
               armCustomerMembershipId: membershipId,
               armCrmAccountNumber: crmAccount,
               armSyncStatus: statusStr,
+              armFailureReason: null,
               armCompletedSections: Number(outcome.result.completedSections ?? 63),
             },
           })
@@ -766,6 +912,18 @@ export class ArmJobProcessorService {
           lastError: errorMessage,
         },
       })
+
+      if (job.jobType === 'ONBOARD' && job.userId) {
+        await tx.upward_kyc_verification
+          .updateMany({
+            where: { userId: job.userId, armSyncStatus: { in: ['PENDING', 'SUBMITTED'] } },
+            data: {
+              armSyncStatus: 'FAILED',
+              armFailureReason: errorMessage,
+            },
+          })
+          .catch(() => {})
+      }
 
       if (job.transactionId) {
         const existingTx = await tx.upward_rent_vault_transaction.findUnique({

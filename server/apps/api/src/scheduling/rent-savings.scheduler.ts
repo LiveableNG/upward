@@ -52,6 +52,7 @@ export class RentSavingsScheduler {
 
       this.logger.log(`Found ${activeVaults.length} active vaults for daily yield calculation.`)
 
+      const armProvider = this.providerRegistry.getProvider('ARM')
       const platformRates = await this.platformRates.getRates()
 
       let grossArmAnnualRatePct = Math.max(
@@ -63,7 +64,6 @@ export class RentSavingsScheduler {
           platformRates.savingsAnnualRatePct,
         )
       } else {
-        const armProvider = this.providerRegistry.getProvider('ARM')
         try {
           const metrics = await armProvider.getYieldMetrics('ARMMMF')
           if (metrics?.isLive !== false) {
@@ -83,6 +83,17 @@ export class RentSavingsScheduler {
         grossArmAnnualRatePct / 100,
       )
       const dateStamp = now.toISOString().split('T')[0]
+      const omnibusMembershipId =
+        process.env.ARM_OMNIBUS_MEMBERSHIP_ID || '3005679'
+
+      const eligibleVaultEntries: Array<{
+        vault: any
+        totalBalance: bigint
+        eligibleCompoundingBalance: bigint
+        uninvestedArmKobo: bigint
+        deterministicRef: string
+        holdingMembershipId: string
+      }> = []
 
       for (const vault of activeVaults) {
         const totalBalance = vault.currentPrincipalKobo + vault.accruedYieldKobo
@@ -167,10 +178,44 @@ export class RentSavingsScheduler {
           continue
         }
 
-        // Determine per-vault customer annual rate (10% Rent Protec, 12% Flexible Save & Earn, 16% Full Lock Save & Earn)
+        const rawMembership =
+          (vault as any).armHoldingMembershipId || vault.providerMembershipId || ''
+        const holdingMembershipId = /^\d+$/.test(String(rawMembership).trim())
+          ? String(rawMembership).trim()
+          : omnibusMembershipId
+
+        eligibleVaultEntries.push({
+          vault,
+          totalBalance,
+          eligibleCompoundingBalance,
+          uninvestedArmKobo,
+          deterministicRef,
+          holdingMembershipId,
+        })
+      }
+
+      // Pass 2: Pull real ARM portfolio gains per settled membershipId (supporting both
+      // individual B2B2C sub-accounts and pooled omnibus holdings via pro-rata allocation).
+      const portfolioAllocations = await this.resolveArmPortfolioAllocations(
+        eligibleVaultEntries,
+        armProvider,
+        now,
+      )
+
+      for (const entry of eligibleVaultEntries) {
+        const {
+          vault,
+          totalBalance,
+          eligibleCompoundingBalance,
+          uninvestedArmKobo,
+          deterministicRef,
+          holdingMembershipId,
+        } = entry
+
+        // Rate-Truth Cap: configured tier rate NEVER exceeds ARM's live fund rate
         const isRentProtec = vault.productOption === 'RENT_PROTEC'
         const isFlexible = (vault as any).lockMode === 'FLEXIBLE' && !isRentProtec
-        const customerAnnualRatePct =
+        const configuredCustomerRatePct =
           vault.appliedAnnualRatePct && vault.appliedAnnualRatePct > 0
             ? vault.appliedAnnualRatePct
             : isRentProtec
@@ -178,21 +223,36 @@ export class RentSavingsScheduler {
               : isFlexible
                 ? platformRates.flexibleSavingsAnnualRatePct
                 : platformRates.savingsAnnualRatePct
-        const customerDailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(
-          customerAnnualRatePct / 100,
-        )
+        const customerAnnualRatePct = Math.min(configuredCustomerRatePct, grossArmAnnualRatePct)
 
-        // Customer Liability Ledger: exact effective daily compounding (no dust-balance inflation)
-        const dailyYieldKobo = BigInt(
-          Math.round(Number(eligibleCompoundingBalance) * customerDailyRate),
-        )
+        const portfolioAlloc = portfolioAllocations.get(vault.id)
+        let dailyYieldKobo: bigint
+        let grossArmYieldKobo: bigint
+        let yieldSource: 'ARM_PORTFOLIO_DELTA' | 'LIVE_RATE_CAPPED'
+
+        if (portfolioAlloc?.usePortfolioDelta) {
+          yieldSource = 'ARM_PORTFOLIO_DELTA'
+          grossArmYieldKobo = portfolioAlloc.armGainKobo
+          const tierShareRatio =
+            grossArmAnnualRatePct > 0
+              ? Math.min(1, Math.max(0, customerAnnualRatePct / grossArmAnnualRatePct))
+              : 1
+          dailyYieldKobo = BigInt(Math.round(Number(grossArmYieldKobo) * tierShareRatio))
+        } else {
+          yieldSource = 'LIVE_RATE_CAPPED'
+          const customerDailyRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(
+            customerAnnualRatePct / 100,
+          )
+          dailyYieldKobo = BigInt(
+            Math.round(Number(eligibleCompoundingBalance) * customerDailyRate),
+          )
+          grossArmYieldKobo = BigInt(
+            Math.round(Number(eligibleCompoundingBalance) * grossArmDailyRate),
+          )
+        }
+
         if (dailyYieldKobo <= 0n) continue
 
-        // Internal Treasury Ledger: TRUE gross ARM yield vs customer net yield (NEVER clamp upward,
-        // so negative spread / yield-compression subsidy is honestly visible to Finance/Admin).
-        const grossArmYieldKobo = BigInt(
-          Math.round(Number(eligibleCompoundingBalance) * grossArmDailyRate),
-        )
         const yieldSpreadKobo = grossArmYieldKobo - dailyYieldKobo
         if (yieldSpreadKobo < 0n) {
           this.logger.warn(
@@ -218,9 +278,12 @@ export class RentSavingsScheduler {
             metadata: {
               eligibleCompoundingBalanceKobo: eligibleCompoundingBalance.toString(),
               uninvestedArmKobo: uninvestedArmKobo.toString(),
+              configuredCustomerRatePct,
               grossArmAnnualRatePct,
               customerAnnualRatePct,
               yieldSpreadKobo: yieldSpreadKobo.toString(),
+              yieldSource,
+              armHoldingMembershipId: holdingMembershipId,
             },
           })
         } catch (createErr: any) {
@@ -372,9 +435,14 @@ export class RentSavingsScheduler {
                 premiumRecoveryAppliedKobo,
                 netMarginDeltaKobo,
                 reference: `TREAS_${deterministicRef}`,
+                metadata: {
+                  yieldSource,
+                  armHoldingMembershipId: holdingMembershipId,
+                  configuredCustomerRatePct,
+                },
                 notes:
-                  yieldSpreadKobo < 0n
-                    ? `NEGATIVE SPREAD: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}% (platform subsidy booked)`
+                  yieldSource === 'ARM_PORTFOLIO_DELTA'
+                    ? `ARM Portfolio real-gain sync: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}%`
                     : isRentProtec
                       ? `Daily accrual: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}% (spread allocated to 2% premium recovery)`
                       : `Daily accrual: ARM ${grossArmAnnualRatePct.toFixed(2)}% vs Customer ${customerAnnualRatePct.toFixed(1)}%`,
@@ -392,6 +460,250 @@ export class RentSavingsScheduler {
     } catch (err) {
       this.logger.error('Failed to execute Daily NAV Accrual routine', err)
     }
+  }
+
+  /**
+   * Queries ARM `GET /Product/MutualFunds/Portfolio?membershipId=...` once per distinct holding
+   * membership (individual or pooled omnibus) and computes true daily portfolio gain deltas minus
+   * net settled SUBSCRIBE/REDEEM cash flows since the previous checkpoint.
+   */
+  /**
+   * Apportions vault weights across actual active ARM holdings (`upward_arm_vault_holding`),
+   * falling back to the vault's primary `holdingMembershipId` when no split rows exist.
+   */
+  private async groupVaultWeightsByHolding<T extends { vault: any; holdingMembershipId: string }>(
+    entries: T[],
+    getWeight: (entry: T) => bigint,
+  ): Promise<Map<string, Array<{ vault: any; weightKobo: bigint; holdingMembershipId: string }>>> {
+    const holdingsRepo = (this.prisma as any)?.upward_arm_vault_holding
+    const holdingRowsByVault = new Map<
+      number,
+      Array<{ membershipId: string; netPrincipalKobo: bigint }>
+    >()
+    if (holdingsRepo?.findMany && entries.length > 0) {
+      const vaultIds = entries.map((e) => e.vault.id)
+      const rows: any[] = await holdingsRepo
+        .findMany({
+          where: { vaultId: { in: vaultIds } },
+          select: { vaultId: true, membershipId: true, principalKobo: true, redeemedKobo: true },
+        })
+        .catch(() => [])
+      for (const r of rows) {
+        const net = BigInt(r.principalKobo ?? 0n) - BigInt(r.redeemedKobo ?? 0n)
+        if (net <= 0n || !r.membershipId) continue
+        const arr = holdingRowsByVault.get(r.vaultId) || []
+        arr.push({ membershipId: String(r.membershipId), netPrincipalKobo: net })
+        holdingRowsByVault.set(r.vaultId, arr)
+      }
+    }
+
+    const byMembership = new Map<
+      string,
+      Array<{ vault: any; weightKobo: bigint; holdingMembershipId: string }>
+    >()
+    for (const item of entries) {
+      const weight = getWeight(item)
+      if (weight <= 0n) continue
+      const splits = holdingRowsByVault.get(item.vault.id)
+      if (splits && splits.length > 0) {
+        const totalSplitPrincipal = splits.reduce((acc, s) => acc + s.netPrincipalKobo, 0n)
+        let assignedWeight = 0n
+        for (let i = 0; i < splits.length; i++) {
+          const sp = splits[i]!
+          const sliceWeight =
+            i === splits.length - 1
+              ? weight - assignedWeight
+              : totalSplitPrincipal > 0n
+                ? BigInt(
+                    Math.round(
+                      (Number(weight) * Number(sp.netPrincipalKobo)) /
+                        Number(totalSplitPrincipal),
+                    ),
+                  )
+                : 0n
+          assignedWeight += sliceWeight
+          const group = byMembership.get(sp.membershipId) || []
+          group.push({
+            vault: item.vault,
+            weightKobo: sliceWeight,
+            holdingMembershipId: sp.membershipId,
+          })
+          byMembership.set(sp.membershipId, group)
+        }
+      } else {
+        const group = byMembership.get(item.holdingMembershipId) || []
+        group.push({
+          vault: item.vault,
+          weightKobo: weight,
+          holdingMembershipId: item.holdingMembershipId,
+        })
+        byMembership.set(item.holdingMembershipId, group)
+      }
+    }
+
+    return byMembership
+  }
+
+  private async resolveArmPortfolioAllocations(
+    entries: Array<{
+      vault: any
+      eligibleCompoundingBalance: bigint
+      holdingMembershipId: string
+    }>,
+    armProvider: any,
+    now: Date,
+  ): Promise<Map<number, { usePortfolioDelta: boolean; armGainKobo: bigint }>> {
+    const allocations = new Map<number, { usePortfolioDelta: boolean; armGainKobo: bigint }>()
+    const checkpointRepo = (this.prisma as any)?.upward_arm_portfolio_checkpoint
+    if (
+      entries.length === 0 ||
+      !checkpointRepo ||
+      typeof armProvider?.getPortfolio !== 'function'
+    ) {
+      return allocations
+    }
+
+    const strictPortfolioSync = process.env.ARM_PORTFOLIO_STRICT_SYNC === 'true'
+    const byMembership = await this.groupVaultWeightsByHolding(
+      entries,
+      (e) => e.eligibleCompoundingBalance,
+    )
+
+    for (const [membershipId, group] of byMembership.entries()) {
+      try {
+        const portfolio = await armProvider.getPortfolio(membershipId)
+        // Note: strictly ignore pendingInflow / purchaseUnits when determining settled portfolio value
+        const settledUnits = Number(portfolio?.units || 0)
+        const marketValueKobo = BigInt(portfolio?.marketValueKobo ?? 0n)
+        const accruedInterestKobo = BigInt(portfolio?.accruedInterestKobo ?? 0n)
+        const currentBalanceKobo = BigInt(portfolio?.currentBalanceKobo ?? 0n)
+        const currentTotalValueKobo =
+          marketValueKobo > 0n || accruedInterestKobo > 0n
+            ? marketValueKobo + accruedInterestKobo
+            : currentBalanceKobo
+        const hasSettledPortfolio =
+          settledUnits > 0 ||
+          marketValueKobo > 0n ||
+          accruedInterestKobo > 0n ||
+          currentBalanceKobo > 0n
+
+        const existingCheckpoint = await checkpointRepo.findUnique({
+          where: { membershipId },
+        })
+
+        let realPoolGainKobo = 0n
+        let usePortfolioDelta = strictPortfolioSync
+
+        if (!existingCheckpoint) {
+          const allVaultsZeroAccrued = group.every(
+            (g) => BigInt(g.vault.accruedYieldKobo ?? 0n) === 0n,
+          )
+          const baselineTotalKobo =
+            allVaultsZeroAccrued && accruedInterestKobo > 0n && currentTotalValueKobo >= accruedInterestKobo
+              ? currentTotalValueKobo - accruedInterestKobo
+              : currentTotalValueKobo
+
+          await checkpointRepo.create({
+            data: {
+              membershipId,
+              accountNumber: portfolio?.accountNumber || null,
+              lastUnits: Number(portfolio?.units || 0),
+              lastUnitPrice: Number(portfolio?.unitPrice || 1.0),
+              lastMarketValueKobo: marketValueKobo,
+              lastCurrentBalanceKobo: currentBalanceKobo,
+              lastAccruedInterestKobo: accruedInterestKobo,
+              lastTotalValueKobo: currentTotalValueKobo,
+              lastSyncedAt: now,
+            },
+          })
+
+          if (allVaultsZeroAccrued && accruedInterestKobo > 0n) {
+            realPoolGainKobo = currentTotalValueKobo - baselineTotalKobo
+            usePortfolioDelta = true
+          } else if (hasSettledPortfolio && strictPortfolioSync) {
+            realPoolGainKobo = 0n
+            usePortfolioDelta = true
+          }
+        } else if (hasSettledPortfolio || strictPortfolioSync) {
+          let netSettledFlowsKobo = 0n
+          if (existingCheckpoint.lastSyncedAt && this.prisma?.upward_arm_job?.findMany) {
+            const vaultIds = group.map((g) => g.vault.id)
+            const settledJobs = await this.prisma.upward_arm_job
+              .findMany({
+                where: {
+                  vaultId: { in: vaultIds },
+                  status: 'COMPLETED',
+                  jobType: { in: ['SUBSCRIBE', 'REDEEM'] },
+                  completedAt: { gt: existingCheckpoint.lastSyncedAt, lte: now },
+                },
+                select: { jobType: true, amountKobo: true },
+              })
+              .catch(() => [])
+            for (const j of settledJobs) {
+              const amt = BigInt(j?.amountKobo ?? 0n)
+              if (amt <= 0n) continue
+              netSettledFlowsKobo += j.jobType === 'REDEEM' ? -amt : amt
+            }
+          }
+
+          const baselinePlusFlows = BigInt(existingCheckpoint.lastTotalValueKobo) + netSettledFlowsKobo
+          realPoolGainKobo =
+            currentTotalValueKobo > baselinePlusFlows
+              ? currentTotalValueKobo - baselinePlusFlows
+              : 0n
+          usePortfolioDelta = true
+
+          await checkpointRepo.update({
+            where: { membershipId },
+            data: {
+              accountNumber: portfolio?.accountNumber || existingCheckpoint.accountNumber,
+              lastUnits: Number(portfolio?.units || 0),
+              lastUnitPrice: Number(portfolio?.unitPrice || 1.0),
+              lastMarketValueKobo: marketValueKobo,
+              lastCurrentBalanceKobo: currentBalanceKobo,
+              lastAccruedInterestKobo: accruedInterestKobo,
+              lastTotalValueKobo: currentTotalValueKobo,
+              lastSyncedAt: now,
+            },
+          })
+        }
+
+        if (!usePortfolioDelta) {
+          continue
+        }
+
+        const totalPoolWeight = group.reduce((acc, g) => acc + g.weightKobo, 0n)
+        let distributedKobo = 0n
+        for (let i = 0; i < group.length; i++) {
+          const item = group[i]!
+          let shareKobo = 0n
+          if (realPoolGainKobo > 0n && totalPoolWeight > 0n) {
+            shareKobo =
+              i === group.length - 1
+                ? realPoolGainKobo - distributedKobo
+                : BigInt(
+                    Math.round(
+                      (Number(realPoolGainKobo) * Number(item.weightKobo)) /
+                        Number(totalPoolWeight),
+                    ),
+                  )
+            if (shareKobo < 0n) shareKobo = 0n
+            distributedKobo += shareKobo
+          }
+          const existingAlloc = allocations.get(item.vault.id)
+          allocations.set(item.vault.id, {
+            usePortfolioDelta: true,
+            armGainKobo: (existingAlloc?.armGainKobo ?? 0n) + shareKobo,
+          })
+        }
+      } catch (portfolioErr: any) {
+        this.logger.warn(
+          `ARM portfolio lookup failed for membership=${membershipId}: ${portfolioErr?.message}`,
+        )
+      }
+    }
+
+    return allocations
   }
 
   /**
@@ -446,22 +758,41 @@ export class RentSavingsScheduler {
         0n,
       )
 
+      const omnibusMembershipId =
+        process.env.ARM_OMNIBUS_MEMBERSHIP_ID || '3005679'
+      const weightedVaults = maturingVaults.map((v) => {
+        const rawMem = (v as any).armHoldingMembershipId || v.providerMembershipId || ''
+        const memId = /^\d+$/.test(String(rawMem).trim())
+          ? String(rawMem).trim()
+          : omnibusMembershipId
+        return { vault: v, holdingMembershipId: memId }
+      })
+      const groupedHoldings = await this.groupVaultWeightsByHolding(
+        weightedVaults,
+        (item) => item.vault.currentPrincipalKobo + item.vault.accruedYieldKobo,
+      )
+
       this.logger.log(
-        `Pre-redeeming ₦${Number(totalRequiredKobo) / 100} for ${maturingVaults.length} maturing weekend vaults...`,
+        `Pre-redeeming ₦${Number(totalRequiredKobo) / 100} for ${maturingVaults.length} maturing weekend vaults across ${groupedHoldings.size} ARM holding(s)...`,
       )
 
       const provider = this.providerRegistry.getProvider('ARM')
-      const rebalanceRef = `FLOAT_REBAL_${Date.now()}`
-
-      await provider.redeem({
-        membershipId: 'OMNIBUS_MASTER',
-        productCode: 'ARMMMF',
-        productAccountNumber: 'OMNIBUS_FLOAT_01',
-        amountKobo: totalRequiredKobo,
-        reference: rebalanceRef,
-      })
-
-      this.logger.log(`Weekend Float Rebalance routine executed. Reference: ${rebalanceRef}`)
+      const dateSlug = new Date().toISOString().slice(0, 10)
+      for (const [memId, group] of groupedHoldings.entries()) {
+        const groupAmountKobo = group.reduce((sum, g) => sum + g.weightKobo, 0n)
+        if (groupAmountKobo <= 0n) continue
+        const rebalanceRef = `FLOAT-REBAL-${dateSlug}-${memId}`
+        await provider.redeem({
+          membershipId: memId,
+          productCode: 'ARMMMF',
+          productAccountNumber: `${memId}-ARMMMF-01`,
+          amountKobo: groupAmountKobo,
+          reference: rebalanceRef,
+        })
+        this.logger.log(
+          `Weekend Float Rebalance routine executed for membership ${memId} (₦${Number(groupAmountKobo) / 100}). Reference: ${rebalanceRef}`,
+        )
+      }
     } catch (err) {
       this.logger.error('Failed to execute Weekend Float Rebalance routine', err)
     }

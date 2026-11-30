@@ -423,6 +423,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
       providerMembershipId: record.providerMembershipId,
       providerAccountNumber: record.providerAccountNumber,
       providerCrmStatus: record.providerCrmStatus,
+      armHoldingMembershipId: record.armHoldingMembershipId ?? null,
       armPurchaseId: record.armPurchaseId,
       armWithdrawalId: record.armWithdrawalId,
       lastYieldSyncAt: record.lastYieldSyncAt,
