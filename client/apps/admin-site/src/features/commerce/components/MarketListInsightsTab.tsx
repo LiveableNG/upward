@@ -96,9 +96,13 @@ function formatDate(iso: string): string {
 
 interface MarketListInsightsTabProps {
   token?: string
+  refreshTrigger?: number
 }
 
-export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({ token }) => {
+export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({
+  token,
+  refreshTrigger = 0,
+}) => {
   const [data, setData] = useState<MarketListInsightsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -109,8 +113,14 @@ export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({ to
     try {
       setLoading(true)
       setError(null)
-      const res = await apiService.get('/admin/commerce/market-lists', token)
-      setData(res?.data || null)
+      const effectiveToken =
+        token ||
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('admin_token') || localStorage.getItem('token') || undefined
+          : undefined)
+      const res = await apiService.get('/admin/commerce/market-lists', effectiveToken)
+      const payload = res?.data?.summary ? res.data : res?.summary ? res : null
+      setData(payload)
     } catch (err: any) {
       console.error('Failed to load Market List insights:', err)
       setError(err?.message || 'Failed to load Market List data')
@@ -121,7 +131,7 @@ export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({ to
 
   useEffect(() => {
     void loadInsights()
-  }, [loadInsights])
+  }, [loadInsights, refreshTrigger])
 
   if (loading && !data) {
     return (

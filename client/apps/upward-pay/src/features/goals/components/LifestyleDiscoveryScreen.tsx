@@ -60,6 +60,7 @@ import { OfferingCard, formatOfferingPrice } from './OfferingCard'
 import {
   getGoalTitle,
   getCategoryTitle,
+  isOfferingMarketListEligible,
   type GoalCategory,
   type UserGoal,
   type Goal,
@@ -314,6 +315,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedType, setSelectedType] = useState<OfferingType | 'ALL'>('ALL')
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('ALL')
+  const [sortBy, setSortBy] = useState<'CURATED' | 'PRICE_ASC' | 'PRICE_DESC'>('CURATED')
 
   const queryCategoryParam = searchParams?.get('category') || searchParams?.get('cat') || 'ALL'
   const isQueryGoalsOpen = searchParams?.get('goals') === 'open'
@@ -561,15 +563,49 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // If spotlight hero is active, avoid duplicating the exact same offering as item #1 in the grid
   const gridItems = useMemo<RecommendedOfferingItem[]>(() => {
-    if (showSpotlightHero && spotlightOffering) {
-      return displayItems.filter(
-        (item) =>
-          item.offering.id !== spotlightOffering.id &&
-          item.offering.uuid !== spotlightOffering.uuid
+    let list =
+      showSpotlightHero && spotlightOffering
+        ? displayItems.filter(
+            (item) =>
+              item.offering.id !== spotlightOffering.id &&
+              item.offering.uuid !== spotlightOffering.uuid,
+          )
+        : displayItems
+
+    if (sortBy === 'PRICE_ASC') {
+      list = [...list].sort(
+        (a, b) => Number(a.offering.price ?? Infinity) - Number(b.offering.price ?? Infinity),
+      )
+    } else if (sortBy === 'PRICE_DESC') {
+      list = [...list].sort(
+        (a, b) => Number(b.offering.price ?? -1) - Number(a.offering.price ?? -1),
       )
     }
-    return displayItems
-  }, [displayItems, showSpotlightHero, spotlightOffering])
+    return list
+  }, [displayItems, showSpotlightHero, spotlightOffering, sortBy])
+
+  // Separated Vertical Shelves for default Explore view (prevents mixing Services with Kitovu Market items)
+  const isDefaultExploreView =
+    selectedCategorySlug === 'ALL' &&
+    selectedType === 'ALL' &&
+    !searchQuery.trim() &&
+    selectedActiveGoalId === 'ALL'
+
+  const marketShelfItems = useMemo(
+    () => gridItems.filter((i) => isOfferingMarketListEligible(i.offering)),
+    [gridItems],
+  )
+  const serviceShelfItems = useMemo(
+    () => gridItems.filter((i) => i.offering.type === 'SERVICE'),
+    [gridItems],
+  )
+  const otherShelfItems = useMemo(
+    () =>
+      gridItems.filter(
+        (i) => !isOfferingMarketListEligible(i.offering) && i.offering.type !== 'SERVICE',
+      ),
+    [gridItems],
+  )
 
   const activeCategory = useMemo(() => {
     if (selectedCategorySlug === 'ALL') return null
@@ -903,22 +939,41 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           </section>
         )}
 
-        {/* Section Header */}
-        <div className="lifestyle-discovery__section-header">
-          <h2 className="lifestyle-discovery__section-title">
-            {selectedActiveGoalId !== 'ALL'
-              ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
-              : activeCategory
-                ? activeCategory.title || activeCategory.name
-                : 'Explore Perks'}
-          </h2>
-          {!isLoading && (
-            <span className="lifestyle-discovery__count-badge">
-              {gridItems.length}{' '}
-              {gridItems.length === 1 ? 'item' : 'items'}
-            </span>
-          )}
-        </div>
+        {/* Section Header (only for filtered / category views; default Explore uses separated vertical shelves) */}
+        {!isDefaultExploreView && (
+          <div className="lifestyle-discovery__section-header">
+            <h2 className="lifestyle-discovery__section-title">
+              {selectedActiveGoalId !== 'ALL'
+                ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
+                : activeCategory
+                  ? activeCategory.title || activeCategory.name
+                  : selectedType === 'SERVICE'
+                    ? 'Home Services'
+                    : 'Explore'}
+            </h2>
+            {!isLoading && gridItems.length > 1 && selectedType !== 'SERVICE' && (
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'CURATED' | 'PRICE_ASC' | 'PRICE_DESC')}
+                aria-label="Sort items"
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--shell-border, #e8e1d7)',
+                  background: 'var(--bg, #ffffff)',
+                  color: 'var(--text-secondary, #4a4642)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                <option value="CURATED">Curated</option>
+                <option value="PRICE_ASC">Price: Low to High</option>
+                <option value="PRICE_DESC">Price: High to Low</option>
+              </select>
+            )}
+          </div>
+        )}
 
         {/* Loading Skeleton */}
         {isLoading && (
@@ -1010,19 +1065,155 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             </div>
           )}
 
-        {/* Offerings Grid */}
+        {/* Offerings: Separated Vertical Shelves on Default Explore, Focused Grid When Filtered */}
         {!isLoading && gridItems.length > 0 && (
           <>
-            <div className="lifestyle-discovery__grid">
-              {gridItems.map((item) => (
-                <OfferingCard
-                  key={item.offering.id}
-                  item={item}
-                  userLocation={deliveryLocation}
-                  onClick={handleOfferingClick}
-                />
-              ))}
-            </div>
+            {isDefaultExploreView ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+                {/* Shelf 1: Market & Foodstuff (Kitovu) */}
+                {marketShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <div>
+                        <h2 className="lifestyle-discovery__section-title">
+                          Market &amp; Foodstuff
+                        </h2>
+                        <p
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--shell-ink-muted, #7a7268)',
+                            marginTop: 2,
+                          }}
+                        >
+                          17th &amp; 30th estate drop · Lock prices 72h before delivery
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryChange('market')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--skin-primary, #c2501f)',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          cursor: 'pointer',
+                          padding: '4px 0',
+                        }}
+                      >
+                        <span>See all</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {marketShelfItems.slice(0, 6).map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Shelf 2: Home Services */}
+                {serviceShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <div>
+                        <h2 className="lifestyle-discovery__section-title">
+                          Home Services
+                        </h2>
+                        <p
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--shell-ink-muted, #7a7268)',
+                            marginTop: 2,
+                          }}
+                        >
+                          Verified pros · Get your exact price before you pay
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedType('SERVICE')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--skin-primary, #c2501f)',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          cursor: 'pointer',
+                          padding: '4px 0',
+                        }}
+                      >
+                        <span>See all</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {serviceShelfItems.map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Shelf 3: Packs & Essentials (if any additional non-spotlight items exist) */}
+                {otherShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <h2 className="lifestyle-discovery__section-title">
+                        Packs &amp; Essentials
+                      </h2>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {otherShelfItems.map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            ) : (
+              <div className="lifestyle-discovery__grid">
+                {gridItems.map((item) => (
+                  <OfferingCard
+                    key={item.offering.id}
+                    item={item}
+                    userLocation={deliveryLocation}
+                    onClick={handleOfferingClick}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Infinite scroll sentinel */}
             {hasNextPage && (

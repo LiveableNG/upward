@@ -234,6 +234,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
 
   // Master refresh
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [marketListRefreshKey, setMarketListRefreshKey] = useState(0)
   const handleRefresh = async () => {
     setIsRefreshing(true)
     if (activeTab === 'ORDERS') {
@@ -245,6 +246,8 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
       await fetchDisputes()
     } else if (activeTab === 'ZONES') {
       await fetchDeliveryZones()
+    } else if (activeTab === 'MARKET_LISTS') {
+      setMarketListRefreshKey((k) => k + 1)
     } else {
       await Promise.all([
         fetchOverview(),
@@ -677,7 +680,9 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
         />
       )}
 
-      {activeTab === 'MARKET_LISTS' && <MarketListInsightsTab token={token} />}
+      {activeTab === 'MARKET_LISTS' && (
+        <MarketListInsightsTab token={token} refreshTrigger={marketListRefreshKey} />
+      )}
 
       {/* Catalog Management Modals */}
       <CategoryModal

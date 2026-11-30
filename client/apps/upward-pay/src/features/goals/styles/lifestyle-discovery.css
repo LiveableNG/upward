@@ -9,7 +9,7 @@
   min-height: 100dvh;
   background-color: var(--shell-page-bg, #faf9f5);
   color: var(--text, #1a1714);
-  padding-bottom: calc(32px + var(--safe-bottom));
+  padding-bottom: calc(140px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .lifestyle-discovery__header {
