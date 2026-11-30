@@ -15,7 +15,8 @@ import {
   Package,
   Wrench,
   ShoppingBag,
-  ShoppingCart,
+  ClipboardList,
+  CalendarClock,
   SlidersHorizontal,
   Check,
   X,
@@ -75,7 +76,7 @@ import { fetchDeliveryZones } from '../services/goalsService'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useToast } from '@/components/common/Toast'
-import { useCart } from '../context/CartContext'
+import { useMarketList } from '../context/CartContext'
 import '../styles/goals.css'
 
 export function getGoalIconComponent(iconName?: string | null, slug?: string) {
@@ -179,8 +180,15 @@ const TYPE_FILTER_OPTIONS: Array<{
 export const LifestyleDiscoveryScreen: React.FC = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const cart = useCart()
+  const marketList = useMarketList()
   const { success, error: toastError } = useToast()
+
+  // Auto-open Market List drawer when deep-linked from push/email reminders (?marketList=open)
+  useEffect(() => {
+    if (searchParams?.get('marketList') === 'open') {
+      marketList.openMarketList()
+    }
+  }, [searchParams, marketList])
 
   // Queries
   const {
@@ -305,6 +313,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedType, setSelectedType] = useState<OfferingType | 'ALL'>('ALL')
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('ALL')
 
   const queryCategoryParam = searchParams?.get('category') || searchParams?.get('cat') || 'ALL'
   const isQueryGoalsOpen = searchParams?.get('goals') === 'open'
@@ -479,12 +488,25 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // Personalized & filtered offerings
   const displayItems = useMemo<RecommendedOfferingItem[]>(() => {
-    return getRecommendedOfferings(offerings, userGoals, categories, {
+    const base = getRecommendedOfferings(offerings, userGoals, categories, {
       categorySlug: selectedCategorySlug,
       typeFilter: selectedType,
       searchQuery,
     })
-  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery])
+    if (selectedCategorySlug === 'market' && selectedSubcategory !== 'ALL') {
+      return base.filter((i) => i.offering.subcategory === selectedSubcategory)
+    }
+    return base
+  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery, selectedSubcategory])
+
+  const marketSubcategories = useMemo<string[]>(() => {
+    if (selectedCategorySlug !== 'market') return []
+    const set = new Set<string>()
+    for (const o of offerings) {
+      if (o.subcategory) set.add(o.subcategory)
+    }
+    return Array.from(set)
+  }, [offerings, selectedCategorySlug])
 
   // Rank type filter chips dynamically by available offering count (highest first)
   const sortedTypeFilters = useMemo(() => {
@@ -611,17 +633,17 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className={`lifestyle-discovery__goals-trigger lifestyle-discovery__cart-trigger ${
-                cart.totalCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
+                marketList.totalCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
               }`}
-              onClick={cart.openCart}
-              aria-label="View shopping cart"
-              title="Your Cart"
+              onClick={marketList.openMarketList}
+              aria-label="View Market List"
+              title="Market List"
             >
-              <ShoppingCart size={14} />
-              <span>Cart</span>
-              {cart.totalCount > 0 && (
+              <ClipboardList size={14} />
+              <span>Market List</span>
+              {marketList.totalCount > 0 && (
                 <span className="lifestyle-discovery__goals-badge lifestyle-discovery__cart-badge">
-                  {cart.totalCount}
+                  {marketList.totalCount}
                 </span>
               )}
             </button>
@@ -710,12 +732,93 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className="lifestyle-discovery__category-reset"
-              onClick={() => handleCategoryChange('ALL')}
+              onClick={() => {
+                setSelectedSubcategory('ALL')
+                handleCategoryChange('ALL')
+              }}
             >
               Reset
             </button>
           )}
         </div>
+
+        {/* Market & Foodstuff Scheduled Cycle Banner + Subcategory Chips */}
+        {selectedCategorySlug === 'market' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 14,
+                background: 'rgba(217, 119, 87, 0.08)',
+                border: '1px solid rgba(217, 119, 87, 0.24)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <CalendarClock size={18} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                    Estate Drops on the 17th &amp; 30th · 72-Hour Cutoff
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                    Add items to your Market List to lock today&apos;s price until cutoff. Delivered
+                    to Amity &amp; Prindex drop-off points.
+                  </div>
+                </div>
+              </div>
+              {marketList.totalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={marketList.openMarketList}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 999,
+                    border: 'none',
+                    background: 'var(--clay, #d97757)',
+                    color: '#fff',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Open Market List ({marketList.totalCount})
+                </button>
+              )}
+            </div>
+
+            {marketSubcategories.length > 0 && (
+              <div className="lifestyle-discovery__type-scroll-wrap">
+                <div className="lifestyle-discovery__type-chips">
+                  <button
+                    type="button"
+                    className={`lifestyle-discovery__type-chip ${
+                      selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
+                    }`}
+                    onClick={() => setSelectedSubcategory('ALL')}
+                  >
+                    All Market
+                  </button>
+                  {marketSubcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      className={`lifestyle-discovery__type-chip ${
+                        selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
+                      }`}
+                      onClick={() => setSelectedSubcategory(sub)}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* E-Commerce Spotlight / Promoted Ad Hero Banner */}
         {showSpotlightHero && spotlightOffering && (

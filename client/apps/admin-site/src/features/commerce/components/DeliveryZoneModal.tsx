@@ -16,6 +16,7 @@ interface DeliveryZoneModalProps {
     isDelivering: boolean
     deliveryFeeKobo: number
     estimatedDeliveryDays?: string
+    isEstateScoped?: boolean
     pauseReason?: string
     sortOrder?: number
   }) => Promise<void>
@@ -55,6 +56,7 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
   const [isDelivering, setIsDelivering] = useState(true)
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState('0')
   const [estimatedDeliveryDays, setEstimatedDeliveryDays] = useState('1 - 2 business days')
+  const [isEstateScoped, setIsEstateScoped] = useState(false)
   const [pauseReason, setPauseReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,6 +96,7 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
       const feeNgn = zone.deliveryFeeKobo ? Number(BigInt(zone.deliveryFeeKobo) / BigInt(100)) : 0
       setDeliveryFeeNgn(String(feeNgn))
       setEstimatedDeliveryDays(zone.estimatedDeliveryDays || '1 - 2 business days')
+      setIsEstateScoped(Boolean(zone.isEstateScoped))
       setPauseReason(zone.pauseReason || '')
     } else {
       setName('')
@@ -103,6 +106,7 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
       setIsDelivering(true)
       setDeliveryFeeNgn('0')
       setEstimatedDeliveryDays('1 - 2 business days')
+      setIsEstateScoped(false)
       setPauseReason('')
     }
     setError(null)
@@ -149,6 +153,7 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
         isDelivering,
         deliveryFeeKobo: feeKobo,
         estimatedDeliveryDays: estimatedDeliveryDays.trim() || undefined,
+        isEstateScoped,
         pauseReason: !isDelivering && pauseReason.trim() ? pauseReason.trim() : undefined,
       }
 
@@ -422,6 +427,23 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
             gap: '10px',
           }}
         >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px solid var(--border)' }}>
+            <div>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>
+                Estate / Apartment Scoped Drop-off
+              </div>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                When enabled (e.g. Amity, Prindex), checkout asks tenants for their Apartment / Room Number.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={isEstateScoped}
+              onChange={(e) => setIsEstateScoped(e.target.checked)}
+              style={{ width: '18px', height: '18px', accentColor: 'var(--accent)', cursor: 'pointer' }}
+            />
+          </div>
+
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
               <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text)' }}>

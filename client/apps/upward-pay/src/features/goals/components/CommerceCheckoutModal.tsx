@@ -33,8 +33,10 @@ import {
   usePreviewCommerceOrder,
   useUserVoucher,
 } from '../hooks/useCommerceOrders'
+import { checkoutMarketList } from '../services/commerceService'
+import { useQueryClient } from '@tanstack/react-query'
+import { MARKET_LIST_QUERY_KEY, type CartItem } from '../context/CartContext'
 import type { GoalOffering } from '../types/goals.types'
-import type { CartItem } from '../context/CartContext'
 import {
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
@@ -52,6 +54,7 @@ import '../styles/checkout.css'
 import '../styles/voucher.css'
 
 interface CommerceCheckoutModalProps {
+  mode?: 'DIRECT' | 'MARKET_LIST'
   offering?: GoalOffering
   cartItems?: CartItem[]
   isOpen: boolean
@@ -83,6 +86,7 @@ function formatNgn(amount: number): string {
 import { openPaystackInline } from '../utils/paystackInline'
 
 export function CommerceCheckoutModal({
+  mode = 'DIRECT',
   offering,
   cartItems,
   isOpen,
@@ -92,8 +96,10 @@ export function CommerceCheckoutModal({
   onLocationChange,
 }: CommerceCheckoutModalProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const toast = useToast()
+  const isMarketListCheckout = mode === 'MARKET_LIST'
   const [mounted, setMounted] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -160,6 +166,7 @@ export function CommerceCheckoutModal({
                 ...prev,
                 zoneName: matched.name,
                 isDelivering: matched.isDelivering,
+                isEstateScoped: matched.isEstateScoped,
                 pauseReason: matched.pauseReason,
                 deliveryFeeKobo: matched.deliveryFeeKobo,
               }
@@ -338,11 +345,11 @@ export function CommerceCheckoutModal({
   }, [isOpen, itemsKey, selectedLocation?.zoneTag])
 
   const itemsSubtotal = effectiveItems.reduce(
-    (acc, it) => acc + it.price * it.quantity,
+    (acc, it) => acc + (it.lineTotal ?? it.price * it.quantity),
     0,
   )
   const localEligibleSubtotal = effectiveItems.reduce(
-    (acc, it) => acc + (it.voucherEligible ? it.price * it.quantity : 0),
+    (acc, it) => acc + (it.voucherEligible ? (it.lineTotal ?? it.price * it.quantity) : 0),
     0,
   )
   const availableVoucherNaira =
@@ -431,22 +438,29 @@ export function CommerceCheckoutModal({
 
       const fullDeliveryAddress = `${data.streetAddress.trim()}, ${selectedLocation.zoneName || selectedLocation.address}${data.landmark?.trim() ? ` (Near ${data.landmark.trim()})` : ''}`
 
-      // 1. Create order on the backend
-      const orderPayload = {
-        recipientName: data.recipientName,
-        recipientPhone: data.recipientPhone,
-        deliveryAddress: fullDeliveryAddress,
-        deliveryZoneTag: selectedLocation.zoneTag,
-        deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
-        applyVoucher: canApplyVoucher && applyVoucher,
-        items: effectiveItems.map((it) => ({
-          offeringUuid: it.offeringUuid,
-          offeringId: it.offeringId,
-          quantity: it.quantity,
-        })),
-      }
-
-      const orderResult = await createOrder.mutateAsync(orderPayload)
+      // 1. Create order on the backend (Market List uses authoritative locked prices + cycle date)
+      const orderResult = isMarketListCheckout
+        ? await checkoutMarketList({
+            recipientName: data.recipientName,
+            recipientPhone: data.recipientPhone,
+            deliveryAddress: fullDeliveryAddress,
+            deliveryZoneTag: selectedLocation.zoneTag,
+            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            applyVoucher: canApplyVoucher && applyVoucher,
+          })
+        : await createOrder.mutateAsync({
+            recipientName: data.recipientName,
+            recipientPhone: data.recipientPhone,
+            deliveryAddress: fullDeliveryAddress,
+            deliveryZoneTag: selectedLocation.zoneTag,
+            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            applyVoucher: canApplyVoucher && applyVoucher,
+            items: effectiveItems.map((it) => ({
+              offeringUuid: it.offeringUuid,
+              offeringId: it.offeringId,
+              quantity: it.quantity,
+            })),
+          })
       const createdOrder = orderResult.order
 
       if (!createdOrder?.uuid) {
@@ -455,6 +469,9 @@ export function CommerceCheckoutModal({
 
       // 1b. If 100% covered by Upward Voucher, order is already confirmed & PAID
       if (orderResult.paymentRequired === false) {
+        if (isMarketListCheckout) {
+          queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+        }
         toast.success('Order confirmed and paid with your Upward voucher!')
         onSuccess?.()
         onClose()
@@ -480,16 +497,25 @@ export function CommerceCheckoutModal({
             console.warn('Payment direct verification note:', verifyErr)
           }
 
+          if (isMarketListCheckout) {
+            queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+          }
           toast.success('Payment confirmed! Your order has been placed.')
           onSuccess?.()
           onClose()
           router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
         } catch (popupErr: any) {
           if (popupErr?.message === 'Payment cancelled') {
-            toast.info('Payment was cancelled. You can resume at any time from My Orders.')
-            onSuccess?.()
+            toast.info(
+              isMarketListCheckout
+                ? 'Payment cancelled. Your Market List items & locked prices are still saved!'
+                : 'Payment was cancelled. You can resume at any time from My Orders.',
+            )
             onClose()
-            router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+            if (!isMarketListCheckout) {
+              onSuccess?.()
+              router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+            }
           } else if (paymentInit.authorizationUrl) {
             window.location.href = paymentInit.authorizationUrl
           } else {
@@ -779,9 +805,11 @@ export function CommerceCheckoutModal({
             <div className="checkout-sheet__field">
               <div className="saved-address-picker__header">
                 <label className="checkout-sheet__label" htmlFor="streetAddress" style={{ marginBottom: 0 }}>
-                  {isService
-                    ? 'Service Address & House / Apartment Number'
-                    : 'Specific Street Address & House / Unit Number'}{' '}
+                  {selectedLocation.isEstateScoped || isMarketListCheckout
+                    ? 'Apartment / Flat / Room Number'
+                    : isService
+                      ? 'Service Address & House / Apartment Number'
+                      : 'Specific Street Address & House / Unit Number'}{' '}
                   <span style={{ color: 'var(--clay)' }}>*</span>
                 </label>
                 {savedRentalAddresses.length === 1 &&

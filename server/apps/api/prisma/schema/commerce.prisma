@@ -110,6 +110,8 @@ model upward_commerce_order {
   deliveryAddress       String                  @db.Text
   deliveryNotes         String?                 @db.Text
   deliveryZoneTag       String?                 @db.VarChar(100)
+  scheduledDeliveryAt   DateTime?
+  deliveryCycleKey      String?                 @db.VarChar(20)
   
   user                  upward_user             @relation(fields: [userId], references: [id], onDelete: Restrict)
   subOrders             upward_commerce_vendor_suborder[]
@@ -393,6 +395,7 @@ model upward_commerce_delivery_zone {
   isDelivering          Boolean                  @default(true)
   deliveryFeeKobo       BigInt                   @default(0)
   estimatedDeliveryDays String?                  @db.VarChar(100)
+  isEstateScoped        Boolean                  @default(false)
   pauseReason           String?                  @db.VarChar(255)
   sortOrder             Int                      @default(0)
   createdAt             DateTime                 @default(now())
@@ -401,4 +404,35 @@ model upward_commerce_delivery_zone {
   @@index([state])
   @@index([isDelivering])
   @@index([sortOrder])
+}
+
+model upward_market_list_item {
+  id                    Int                    @id @default(autoincrement())
+  uuid                  String                 @unique @default(uuid())
+  userId                Int
+  offeringId            Int
+  vendorId              Int
+  quantity              Int                    @default(1)
+  lockedQuantity        Int                    @default(1)
+  lockedUnitPriceKobo   BigInt
+  previousUnitPriceKobo BigInt?
+  priceChangeDirection  String?                @db.VarChar(10) // 'UP' | 'DOWN' | null
+  priceChangedAt        DateTime?
+  cycleKey              String                 @db.VarChar(20) // e.g. '2026-12-17'
+  cycleDeliveryAt       DateTime
+  cycleCutoffAt         DateTime
+  lastReminderSentAt    DateTime?
+  lastReminderTier      String?                @db.VarChar(30) // '5D' | '48H' | '12H' | 'PRICE_HIKE' | 'PRICE_DROP' | 'ROLLOVER'
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  user                  upward_user            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offering              upward_offering        @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  vendor                upward_commerce_vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, offeringId])
+  @@index([userId])
+  @@index([vendorId, cycleKey])
+  @@index([offeringId])
+  @@index([cycleCutoffAt])
 }

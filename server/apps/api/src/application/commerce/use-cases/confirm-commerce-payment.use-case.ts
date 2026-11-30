@@ -13,6 +13,10 @@ import {
   VOUCHER_REPOSITORY,
   VoucherRepository,
 } from '../../../domains/vouchers/voucher.repository'
+import {
+  MARKET_LIST_REPOSITORY,
+  MarketListRepository,
+} from '../../../domains/commerce/market-list.repository'
 import { SendCommerceReceiptEmailUseCase } from './send-commerce-receipt-email.use-case'
 
 export interface PaystackPaymentWebhookData {
@@ -45,6 +49,9 @@ export class ConfirmCommercePaymentUseCase {
     @Optional()
     @Inject(VOUCHER_REPOSITORY)
     private readonly voucherRepo?: VoucherRepository,
+    @Optional()
+    @Inject(MARKET_LIST_REPOSITORY)
+    private readonly marketListRepo?: MarketListRepository,
   ) {}
 
   async execute(data: PaystackPaymentWebhookData): Promise<ConfirmCommercePaymentResult> {
@@ -172,6 +179,18 @@ export class ConfirmCommercePaymentUseCase {
         this.logger.error(
           `Failed to finalize voucher redemption for paid order #${order.id}`,
           voucherErr,
+        )
+      }
+    }
+
+    // Clear user's Market List after confirmed payment for scheduled-cycle orders
+    if (this.marketListRepo && order.deliveryCycleKey && order.userId) {
+      try {
+        await this.marketListRepo.clearByUserId(order.userId)
+      } catch (mlErr) {
+        this.logger.warn(
+          `Failed to clear Market List for user #${order.userId} after order #${order.id}`,
+          mlErr,
         )
       }
     }

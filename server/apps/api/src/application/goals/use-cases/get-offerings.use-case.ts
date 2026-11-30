@@ -59,6 +59,10 @@ export class GetOfferingsUseCase {
           isActive: item.vendor.isActive,
           defaultDeliveryCoverage: item.vendor.defaultDeliveryCoverage,
           defaultDeliveryZones: item.vendor.defaultDeliveryZones,
+          fulfillmentMode: item.vendor.fulfillmentMode,
+          deliveryDaysOfMonth: item.vendor.deliveryDaysOfMonth,
+          cutoffHoursBeforeDelivery: item.vendor.cutoffHoursBeforeDelivery,
+          deliveryScheduleNote: item.vendor.deliveryScheduleNote,
         }
       }
       return item

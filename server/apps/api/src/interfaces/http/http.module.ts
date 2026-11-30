@@ -53,6 +53,7 @@ import { PublicGoalsController } from './public/public-goals.controller'
 import { UserGoalsController } from './user/user-goals.controller'
 import { AdminGoalsController } from './admin/admin-goals.controller'
 import { TenantCommerceController } from './user/tenant-commerce.controller'
+import { TenantMarketListController } from './user/tenant-market-list.controller'
 import { AdminCommerceController } from './admin/admin-commerce.controller'
 import { AdminVoucherController } from './admin/admin-voucher.controller'
 import { UserVoucherController } from './user/user-voucher.controller'
@@ -245,6 +246,7 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     UserGoalsController,
     AdminGoalsController,
     TenantCommerceController,
+    TenantMarketListController,
     AdminCommerceController,
     AdminVoucherController,
     UserVoucherController,

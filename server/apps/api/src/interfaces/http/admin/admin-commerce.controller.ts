@@ -29,6 +29,7 @@ import { AdminCreateDeliveryZoneUseCase } from '../../../application/commerce/us
 import { AdminUpdateDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-update-delivery-zone.use-case'
 import { AdminToggleDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-toggle-delivery-zone.use-case'
 import { AdminDeleteDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-delete-delivery-zone.use-case'
+import { AdminGetMarketListInsightsUseCase } from '../../../application/commerce/use-cases/admin/admin-get-market-list-insights.use-case'
 import {
   AdminGetCommerceOrdersFilterDto,
   AdminUpdateFulfilmentDto,
@@ -62,7 +63,22 @@ export class AdminCommerceController {
     private readonly updateDeliveryZoneUseCase: AdminUpdateDeliveryZoneUseCase,
     private readonly toggleDeliveryZoneUseCase: AdminToggleDeliveryZoneUseCase,
     private readonly deleteDeliveryZoneUseCase: AdminDeleteDeliveryZoneUseCase,
+    private readonly getMarketListInsightsUseCase: AdminGetMarketListInsightsUseCase,
   ) {}
+
+  @Get('market-lists')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.CUSTOMER_SUPPORT, AdminRole.DEVELOPER)
+  @HttpCode(HttpStatus.OK)
+  async getMarketLists(
+    @Query('vendorId') vendorId?: string,
+    @Query('cycleKey') cycleKey?: string,
+  ) {
+    const data = await this.getMarketListInsightsUseCase.execute({
+      vendorId: vendorId ? Number(vendorId) : undefined,
+      cycleKey: cycleKey || undefined,
+    })
+    return { data }
+  }
 
   @Get('disputes')
   @Roles(AdminRole.SUPERADMIN, AdminRole.CUSTOMER_SUPPORT, AdminRole.DEVELOPER)

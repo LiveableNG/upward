@@ -29,6 +29,7 @@ export class GetDeliveryZonesUseCase {
       isDelivering: zone.isDelivering,
       deliveryFeeKobo: zone.deliveryFeeKobo.toString(),
       estimatedDeliveryDays: zone.estimatedDeliveryDays,
+      isEstateScoped: Boolean(zone.isEstateScoped),
       pauseReason: zone.pauseReason,
       sortOrder: zone.sortOrder,
       createdAt: zone.createdAt,
