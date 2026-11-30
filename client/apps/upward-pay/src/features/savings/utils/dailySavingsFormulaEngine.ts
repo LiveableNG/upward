@@ -6,7 +6,10 @@ import {
   toIsoDateUtc,
   type EnginePlanId,
 } from './savingsFormulaEngine'
-import { getRentProtecMinimumDepositPct } from '../services/savingsService'
+import {
+  assessRentProtecEligibility,
+  getRentProtecMinimumDepositPct,
+} from '../services/savingsService'
 
 export interface DailyEngineInputs {
   targetRentNaira: number
@@ -120,6 +123,7 @@ export interface DailyEngineCalculationResult {
   numberOfDeposits: number
   // Rent Protec
   isRentProtecEligible: boolean
+  rentProtecIneligibilityReason?: string
   minUpfrontPct: number
   minUpfrontNaira: number
   requestedUpfront: number
@@ -233,7 +237,9 @@ export function computeDailySavingsEngine(
 
   const daysUntilRent = Math.max(1, Math.round((rentDueMs - startMs) / DAY_MS))
   const activeCompoundingDays = Math.max(1, Math.round((unlockMs - startMs) / DAY_MS))
-  const isRentProtecEligible = daysUntilRent >= 6 * 28
+  const rpEligibility = assessRentProtecEligibility({ rawDaysToDueDate: daysUntilRent })
+  const isRentProtecEligible = rpEligibility.eligible
+  const rentProtecIneligibilityReason = rpEligibility.reason
 
   const dailyRate = getDailyCompoundingRate(annualRateDecimal)
   const effectiveAnnualYieldPct = (Math.pow(1 + dailyRate, 365) - 1) * 100
@@ -633,6 +639,7 @@ export function computeDailySavingsEngine(
     payFirstMonthOnStartDay,
     numberOfDeposits,
     isRentProtecEligible,
+    rentProtecIneligibilityReason,
     minUpfrontPct,
     minUpfrontNaira,
     requestedUpfront,

@@ -28,9 +28,11 @@ import {
 } from '../hooks/useRentSavings'
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
+  assessRentProtecEligibility,
   calculatePayLessPlan,
   RENT_PROTEC_BUFFER_DECIMAL,
   RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+  getEffectiveRentProtecMinMonths,
   getRentProtecActiveCompoundingDays,
   getRentProtecMinimumDepositPct,
   verifyRentVaultFunding,
@@ -201,7 +203,28 @@ export function RentCalculatorView({
         ),
       )
     : 330
-  const isRentProtecEligible = rawDaysRemaining >= (platformRates.rentProtecMinMonths || 6) * 28
+  const liveArmGrossPct = Math.max(
+    platformRates.savingsAnnualRatePct,
+    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+  )
+  const rentProtecSpreadDecimal = Math.max(
+    0,
+    (liveArmGrossPct - platformRates.rentProtecRatePct) / 100,
+  )
+  const rentProtecTargetCostDecimal =
+    (platformRates.insurancePremiumPct || 2.0) / 100 + RENT_PROTEC_BUFFER_DECIMAL
+  const rentProtecEligibility = assessRentProtecEligibility({
+    rawDaysToDueDate: rawDaysRemaining,
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  })
+  const effectiveRentProtecMinMonths = getEffectiveRentProtecMinMonths({
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  })
+  const isRentProtecEligible = rentProtecEligibility.eligible
   const chosenProductOption: SavingsProductOption | null =
     selectedProductOption === 'RENT_PROTEC' && !isRentProtecEligible
       ? null
@@ -1035,7 +1058,7 @@ export function RentCalculatorView({
         label: 'Min. Timeline',
         flexible: 'No minimum',
         locked: 'No minimum',
-        rentProtec: `${platformRates.rentProtecMinMonths}+ months`,
+        rentProtec: `${effectiveRentProtecMinMonths}+ months`,
       },
     ]
 
@@ -1231,7 +1254,7 @@ export function RentCalculatorView({
 
               {!isRentProtecEligible && (
                 <div className="plan-card__ineligible">
-                  Requires at least {platformRates.rentProtecMinMonths} months before rent is due.
+                  Requires at least {effectiveRentProtecMinMonths} months before rent is due.
                 </div>
               )}
             </button>

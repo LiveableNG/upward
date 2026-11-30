@@ -455,7 +455,10 @@ export function SavingsFormulaEnginePage() {
                 {watched.planId === 'RENT_PROTEC' && !calc.isRentProtecEligible && (
                   <div className="savings-engine__note savings-engine__note--warn">
                     <AlertTriangle size={14} />
-                    <span>Rent Protec needs at least 6 months before rent day (5+ saving mo).</span>
+                    <span>
+                      {calc.rentProtecIneligibilityReason ||
+                        'Rent Protec requires at least 7 months before your rent due date at current market yields.'}
+                    </span>
                   </div>
                 )}
               </div>
