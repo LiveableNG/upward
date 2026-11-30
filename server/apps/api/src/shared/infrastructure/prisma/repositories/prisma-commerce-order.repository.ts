@@ -39,6 +39,8 @@ export class PrismaCommerceOrderRepository implements CommerceOrderRepository {
           deliveryAddress: data.deliveryAddress,
           deliveryNotes: data.deliveryNotes,
           deliveryZoneTag: data.deliveryZoneTag,
+          scheduledDeliveryAt: data.scheduledDeliveryAt ?? null,
+          deliveryCycleKey: data.deliveryCycleKey ?? null,
           status: 'PENDING',
           paymentStatus: 'UNPAID',
         },

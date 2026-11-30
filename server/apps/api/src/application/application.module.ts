@@ -43,6 +43,13 @@ import { AdminGetGoalsOverviewUseCase } from './goals/use-cases/admin/admin-get-
 // Commerce Domain Use Cases
 import { PreviewCommerceOrderUseCase } from './commerce/use-cases/preview-commerce-order.use-case'
 import { CreateCommerceOrderUseCase } from './commerce/use-cases/create-commerce-order.use-case'
+import { GetMarketListUseCase } from './commerce/use-cases/get-market-list.use-case'
+import { AddToMarketListUseCase } from './commerce/use-cases/add-to-market-list.use-case'
+import { UpdateMarketListItemUseCase } from './commerce/use-cases/update-market-list-item.use-case'
+import { RemoveMarketListItemUseCase } from './commerce/use-cases/remove-market-list-item.use-case'
+import { ClearMarketListUseCase } from './commerce/use-cases/clear-market-list.use-case'
+import { CheckoutMarketListUseCase } from './commerce/use-cases/checkout-market-list.use-case'
+import { AdminGetMarketListInsightsUseCase } from './commerce/use-cases/admin/admin-get-market-list-insights.use-case'
 import { GetTenantOrdersUseCase } from './commerce/use-cases/get-tenant-orders.use-case'
 import { GetTenantOrderDetailUseCase } from './commerce/use-cases/get-tenant-order-detail.use-case'
 import { CancelExpiredCommerceOrdersUseCase } from './commerce/use-cases/cancel-expired-commerce-orders.use-case'
@@ -1262,6 +1269,13 @@ const UseCases: any[] = [
   // Commerce Use Cases
   PreviewCommerceOrderUseCase,
   CreateCommerceOrderUseCase,
+  GetMarketListUseCase,
+  AddToMarketListUseCase,
+  UpdateMarketListItemUseCase,
+  RemoveMarketListItemUseCase,
+  ClearMarketListUseCase,
+  CheckoutMarketListUseCase,
+  AdminGetMarketListInsightsUseCase,
   GetTenantOrdersUseCase,
   GetTenantOrderDetailUseCase,
   CancelExpiredCommerceOrdersUseCase,

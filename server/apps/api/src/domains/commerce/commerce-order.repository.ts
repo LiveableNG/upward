@@ -174,6 +174,8 @@ export interface CommerceOrder {
   deliveryAddress: string
   deliveryNotes?: string | null
   deliveryZoneTag?: string | null
+  scheduledDeliveryAt?: Date | null
+  deliveryCycleKey?: string | null
   subOrders?: CommerceVendorSuborder[]
   paymentAttempts?: CommercePaymentAttempt[]
   auditLogs?: CommerceOrderAudit[]
@@ -198,6 +200,8 @@ export interface CreateOrderData {
   deliveryAddress: string
   deliveryNotes?: string
   deliveryZoneTag?: string
+  scheduledDeliveryAt?: Date
+  deliveryCycleKey?: string
   subOrders: Array<{
     vendorId: number
     subOrderNumber: string

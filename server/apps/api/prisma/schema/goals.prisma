@@ -24,6 +24,11 @@ enum DeliveryCoverageType {
   PICKUP_ONLY
 }
 
+enum OfferingFulfillmentMode {
+  STANDARD
+  SCHEDULED_CYCLE
+}
+
 enum UserGoalStatus {
   ACTIVE
   PAUSED
@@ -166,14 +171,19 @@ model upward_commerce_vendor {
   website     String?              @db.VarChar(255)
   rating      Float                @default(5.0)
   isActive    Boolean              @default(true)
-  defaultDeliveryCoverage DeliveryCoverageType @default(NATIONWIDE)
-  defaultDeliveryZones    String[]             @default([])
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+  defaultDeliveryCoverage    DeliveryCoverageType    @default(NATIONWIDE)
+  defaultDeliveryZones       String[]                @default([])
+  fulfillmentMode            OfferingFulfillmentMode @default(STANDARD)
+  deliveryDaysOfMonth        Int[]                   @default([])
+  cutoffHoursBeforeDelivery  Int                     @default(72)
+  deliveryScheduleNote       String?                 @db.VarChar(255)
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
 
-  offerings   upward_offering[]
-  subOrders   upward_commerce_vendor_suborder[]
-  payables    upward_commerce_vendor_payable[]
+  offerings                  upward_offering[]
+  subOrders                  upward_commerce_vendor_suborder[]
+  payables                   upward_commerce_vendor_payable[]
+  marketListItems            upward_market_list_item[]
 
   @@index([slug])
   @@index([isActive])
@@ -205,6 +215,9 @@ model upward_offering {
   isFeatured         Boolean              @default(false)
   isPromoted         Boolean              @default(false)
   voucherEligible    Boolean              @default(false)
+  supportsMarketList Boolean              @default(false)
+  packSize           String?              @db.VarChar(100)
+  subcategory        String?              @db.VarChar(100)
   promoBadge         String?              @db.VarChar(50)
   promoTitle         String?              @db.VarChar(150)
   promoSubtitle      String?              @db.VarChar(255)
@@ -220,10 +233,12 @@ model upward_offering {
   packageItems       upward_package_item[]   @relation("PackageParent")
   partOfPackages     upward_package_item[]   @relation("PackageComponent")
   orderItems         upward_commerce_order_item[]
+  marketListItems    upward_market_list_item[]
 
   @@index([type, status])
   @@index([vendorId])
   @@index([isPromoted, status])
+  @@index([supportsMarketList, status])
 }
 
 model upward_offering_media {

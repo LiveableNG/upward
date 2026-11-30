@@ -357,3 +357,90 @@ export async function declineServiceQuote(
   )
   return res.data
 }
+
+// ── MARKET LIST API ──
+
+export async function fetchMarketList(): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list',
+    { method: 'GET' },
+  )
+  return res.data
+}
+
+export async function addMarketListItem(payload: {
+  offeringId?: number
+  offeringUuid?: string
+  quantity?: number
+}): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list/items',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return res.data
+}
+
+export async function updateMarketListItem(
+  offeringId: number,
+  quantity: number,
+): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    `/user/market-list/items/${offeringId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity }),
+    },
+  )
+  return res.data
+}
+
+export async function removeMarketListItem(
+  offeringId: number,
+): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    `/user/market-list/items/${offeringId}`,
+    {
+      method: 'DELETE',
+    },
+  )
+  return res.data
+}
+
+export async function clearMarketList(): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list',
+    {
+      method: 'DELETE',
+    },
+  )
+  return res.data
+}
+
+export async function checkoutMarketList(payload: {
+  recipientName: string
+  recipientPhone: string
+  deliveryAddress: string
+  deliveryZoneTag?: string
+  deliveryNotes?: string
+  applyVoucher?: boolean
+  idempotencyKey?: string
+}): Promise<{
+  message: string
+  order: TenantOrderDetailDto
+  paymentRequired: boolean
+}> {
+  const res = await request<{
+    data: {
+      message: string
+      order: TenantOrderDetailDto
+      paymentRequired: boolean
+    }
+  }>('/user/market-list/checkout', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}

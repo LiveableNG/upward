@@ -8,12 +8,13 @@ import {
   ShoppingBag,
   Truck,
   ArrowUpRight,
-  MapPinOff,
-  ShoppingCart,
+  ClipboardList,
+  Zap,
 } from 'lucide-react'
-import { useCart } from '../context/CartContext'
+import { useMarketList } from '../context/CartContext'
 import {
   isVendorVerified,
+  isOfferingMarketListEligible,
   type GoalOffering,
   type CommerceVendor,
 } from '../types/goals.types'
@@ -83,10 +84,13 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
   userLocation,
   onClick,
 }) => {
-  const cart = useCart()
+  const marketList = useMarketList()
   const offering = item.offering
   const isGoalMatch = item.isGoalMatch
-  const laymanType = getOfferingTypeDisplay(offering.type)
+  const isMarketListItem = isOfferingMarketListEligible(offering)
+  const laymanType = isMarketListItem
+    ? { label: offering.packSize || 'Market', icon: ClipboardList }
+    : getOfferingTypeDisplay(offering.type)
   const TypeIcon = laymanType.icon
 
   const candidateImages = React.useMemo(() => {
@@ -198,16 +202,6 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
               <Truck size={12} />
             </span>
           )}
-
-          {!deliveryCheck.isDeliverable && (
-            <span
-              className="offering-card__undeliverable-badge"
-              title="Unavailable in your current delivery zone"
-            >
-              <MapPinOff size={10} strokeWidth={2.2} />
-              <span>Unavailable in your area</span>
-            </span>
-          )}
         </div>
 
         <h3 className="offering-card__title">{title}</h3>
@@ -244,24 +238,39 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
             <button
               type="button"
               className="offering-card__cart-btn"
-              title={isQuoteService ? 'Request Price / Details' : 'Add to Cart'}
+              title={
+                isQuoteService
+                  ? 'Request Price / Details'
+                  : isMarketListItem
+                    ? 'Add to Market List'
+                    : 'Checkout Now'
+              }
               onClick={(e) => {
                 e.stopPropagation()
                 if (isQuoteService) {
-                  // Direct service booking / quotes to the detail page flow
                   onClick?.(offering)
+                } else if (isMarketListItem) {
+                  void marketList.addItem(offering, { quantity: 1 })
                 } else {
-                  cart.addItem(offering, { quantity: 1 })
-                  cart.openCart()
+                  // Home Refresh & standard items: direct checkout via detail screen (no Cart)
+                  onClick?.(offering)
                 }
               }}
             >
               {isQuoteService ? (
                 <Wrench size={12} strokeWidth={2.4} />
+              ) : isMarketListItem ? (
+                <ClipboardList size={12} strokeWidth={2.4} />
               ) : (
-                <ShoppingCart size={12} strokeWidth={2.4} />
+                <Zap size={12} strokeWidth={2.4} />
               )}
-              <span>{isQuoteService ? 'Request Price' : 'Add'}</span>
+              <span>
+                {isQuoteService
+                  ? 'Request Price'
+                  : isMarketListItem
+                    ? 'Add to List'
+                    : 'Checkout'}
+              </span>
             </button>
             {!isQuoteService && (
               <span className="offering-card__action-btn" aria-hidden="true">

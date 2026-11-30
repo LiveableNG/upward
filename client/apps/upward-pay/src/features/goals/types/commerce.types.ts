@@ -183,3 +183,75 @@ export interface UserVoucherSummaryDto {
   wallet: UserVoucherWalletDto
   ledger: UserVoucherLedgerEntryDto[]
 }
+
+export type MarketListPriceStatus =
+  | 'UNCHANGED'
+  | 'LOCKED_PROTECTED'
+  | 'PRICE_DROPPED'
+  | 'PRICE_UPDATED_AFTER_CUTOFF'
+
+export interface MarketListItemDto {
+  id: number
+  uuid: string
+  offeringId: number
+  offeringUuid: string
+  title: string
+  subtitle?: string | null
+  packSize?: string | null
+  subcategory?: string | null
+  imageUrl?: string | null
+  currency: string
+  quantity: number
+  lockedQuantity: number
+  overflowQuantity: number
+  lockedUnitPriceKobo: string
+  currentUnitPriceKobo: string
+  previousUnitPriceKobo: string | null
+  lineTotalKobo: string
+  catalogLineTotalKobo: string
+  savingsKobo: string
+  priceStatus: MarketListPriceStatus
+  priceChangeDirection: string | null
+  priceChangedAt: string | null
+  cycleKey: string
+  cycleDeliveryAt: string
+  cycleCutoffAt: string
+  voucherEligible: boolean
+  inStock: boolean
+  deliveryAvailable: boolean
+  deliveryCoverageType?: string
+  deliveryZones?: string[]
+  vendorId: number
+  vendorName: string
+  vendorSlug: string
+  vendorDefaultCoverage?: string
+  vendorDefaultZones?: string[]
+  vendorDeliveryDaysOfMonth?: number[]
+  vendorCutoffHours?: number
+  vendorDeliveryScheduleNote?: string | null
+}
+
+export interface MarketListCycleDto {
+  cycleKey: string
+  deliveryAt: string
+  cutoffAt: string
+  nextCycleKey: string
+  nextDeliveryAt: string
+  cutoffHoursBeforeDelivery: number
+  deliveryDaysOfMonth: number[]
+  scheduleNote: string | null
+}
+
+export interface MarketListResponseDto {
+  items: MarketListItemDto[]
+  totalCount: number
+  subtotalKobo: string
+  catalogSubtotalKobo: string
+  totalSavingsKobo: string
+  voucherEligibleSubtotalKobo: string
+  availableVoucherKobo: string
+  hasPriceIncreasesAfterCutoff: boolean
+  hasPriceDrops: boolean
+  hasLockedSavings: boolean
+  activeCycle: MarketListCycleDto | null
+}

@@ -10,6 +10,7 @@ import { useCommerceAdmin } from '../features/commerce/hooks/useCommerceAdmin'
 import { CommerceOrdersTable } from '../features/commerce/components/CommerceOrdersTable'
 import { CommerceDisputesTable } from '../features/commerce/components/CommerceDisputesTable'
 import { DeliveryZonesTable } from '../features/commerce/components/DeliveryZonesTable'
+import { MarketListInsightsTab } from '../features/commerce/components/MarketListInsightsTab'
 import {
   type GoalCategory,
   type Goal,
@@ -41,6 +42,7 @@ export type WorkspaceTab =
   | 'ORDERS'
   | 'DISPUTES'
   | 'ZONES'
+  | 'MARKET_LISTS'
 
 interface CommerceWorkspaceProps {
   token?: string
@@ -64,6 +66,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
     'ORDERS',
     'DISPUTES',
     'ZONES',
+    'MARKET_LISTS',
   ]
 
   const activeTab: WorkspaceTab =
@@ -673,6 +676,8 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
           onDeleteZone={deleteDeliveryZone}
         />
       )}
+
+      {activeTab === 'MARKET_LISTS' && <MarketListInsightsTab token={token} />}
 
       {/* Catalog Management Modals */}
       <CategoryModal

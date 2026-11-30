@@ -196,6 +196,7 @@ export interface AdminDeliveryZone {
   isDelivering: boolean
   deliveryFeeKobo: string
   estimatedDeliveryDays?: string | null
+  isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder: number
   createdAt: string
