@@ -142,7 +142,10 @@ export class RentReminderWorkflowUseCase {
         }
     })
 
-    const baseUrl = process.env.FRONTEND_URL || 'https://upward.goodtenants.io'
+    const baseUrl = (process.env.FRONTEND_URL || 'https://upward.goodtenants.io')
+      .split(',')[0]!
+      .trim()
+      .replace(/\/$/, '')
 
     // 2. Send Email
     await this.emailService.sendEmailWithRetry({

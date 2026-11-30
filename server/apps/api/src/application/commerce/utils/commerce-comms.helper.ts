@@ -91,7 +91,12 @@ export async function notifyCustomerCommerceMilestone(params: {
 
   // 2. Dispatch Email if user has an email address; otherwise fallback to SMS
   const hasValidEmail = Boolean(userEmail && userEmail.includes('@'))
-  const webBase = (process.env.FRONTEND_URL || process.env.UPWARD_PAY_URL || 'https://pay.goodtenants.africa').replace(/\/$/, '')
+  const rawBase =
+    process.env.PAY_APP_URL ||
+    process.env.UPWARD_PAY_URL ||
+    process.env.FRONTEND_URL ||
+    'https://upward.goodtenants.io'
+  const webBase = rawBase.split(',')[0]!.trim().replace(/\/$/, '')
   const fullUrl = url.startsWith('http') ? url : `${webBase}${url}`
 
   if (hasValidEmail && emailService) {
