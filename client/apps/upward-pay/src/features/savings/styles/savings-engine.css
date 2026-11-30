@@ -664,6 +664,115 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* Plain-English Formula Glossary */
+.savings-engine__glossary {
+  background: var(--bg);
+  border: 1px solid var(--shell-border, #f0e9df);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.savings-engine__glossary-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--shell-border, #f0e9df);
+}
+
+.savings-engine__glossary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--skin-primary, #c2501f);
+}
+
+.savings-engine__glossary-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.savings-engine__glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .savings-engine__glossary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.savings-engine__glossary-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--oat);
+}
+
+.savings-engine__glossary-sym {
+  flex-shrink: 0;
+  min-width: 34px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--shell-border, #f0e9df);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--skin-primary, #c2501f);
+}
+
+.savings-engine__glossary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.savings-engine__glossary-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.savings-engine__glossary-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dark);
+}
+
+.savings-engine__glossary-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--skin-primary, #c2501f);
+  white-space: nowrap;
+}
+
+.savings-engine__glossary-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
 /* 4 Clean Step Rows */
 .savings-engine__steps {
   display: flex;

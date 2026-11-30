@@ -30,6 +30,7 @@ import {
   type EnginePlanId,
 } from '../utils/savingsFormulaEngine'
 import { computeDailySavingsEngine } from '../utils/dailySavingsFormulaEngine'
+import { FormulaGlossary } from './FormulaGlossary'
 import '../styles/savings-engine.css'
 
 const dailyEngineFormSchema = z.object({
@@ -983,6 +984,75 @@ export function DailySavingsEnginePage() {
                       </button>
                     </div>
                   </div>
+
+                  <FormulaGlossary
+                    plainSummary="In plain words: subtract what your upfront deposit grows to from your target rent, then divide across all scheduled paydays weighted by how many days each deposit earns daily interest."
+                    items={[
+                      {
+                        symbol: 'P',
+                        name: 'Monthly deposit',
+                        description: 'Amount you deposit on each scheduled payday',
+                        liveValue: formatNaira(calc.scheduledDeposit),
+                      },
+                      {
+                        symbol: 'R',
+                        name: 'Target rent',
+                        description: 'Your full annual rent goal to hit at T−30 unlock',
+                        liveValue: formatNaira(calc.targetRent),
+                      },
+                      {
+                        symbol: (
+                          <>
+                            B<sub>t</sub>
+                          </>
+                        ),
+                        name: 'Upfront deposit',
+                        description: 'Starting cash placed into the vault on Day 0',
+                        liveValue: formatNaira(calc.effectiveUpfront),
+                      },
+                      {
+                        symbol: (
+                          <>
+                            r<sub>d</sub>
+                          </>
+                        ),
+                        name: 'Daily interest rate',
+                        description: `Daily compound rate equal to ${calc.annualRatePct}% a year`,
+                        liveValue: `${(calc.dailyRate * 100).toFixed(4)}%/day`,
+                      },
+                      {
+                        symbol: (
+                          <>
+                            D<sub>t</sub>
+                          </>
+                        ),
+                        name: 'Active days left',
+                        description: 'Calendar days from start date to unlock (30d before rent)',
+                        liveValue: `${calc.activeCompoundingDays}d`,
+                      },
+                      {
+                        symbol: 'Σ (k=1..n)',
+                        name: 'Sum of all paydays',
+                        description: `Adds up the growth power of all ${calc.numberOfDeposits} monthly deposits`,
+                        liveValue: `F = ${calc.dailyGrowthFactor.toFixed(2)}`,
+                      },
+                      {
+                        symbol: (
+                          <>
+                            d<sub>k</sub>
+                          </>
+                        ),
+                        name: 'Days deposit #k earns',
+                        description: 'Exact days each payday deposit compounds before unlock',
+                        liveValue: `${calc.numberOfDeposits} dates`,
+                      },
+                      {
+                        symbol: '⌈ … ⌉',
+                        name: 'Round up to ₦1',
+                        description: 'Always rounds up to the next whole Naira so rent never falls short',
+                      },
+                    ]}
+                  />
 
                   <div className="savings-engine__steps">
                     <div className="savings-engine__step-row">
