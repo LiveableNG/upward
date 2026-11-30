@@ -19,7 +19,11 @@ import {
   useSavingsOnboardingPrefill,
 } from '../hooks/useRentSavings'
 import {
+  assessRentProtecEligibility,
   calculatePayLessPlan,
+  getEffectiveRentProtecMinMonths,
+  RENT_PROTEC_BUFFER_DECIMAL,
+  RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
   type SavingsCadence,
   type SavingsPlanPattern,
   type SavingsProductOption,
@@ -216,7 +220,27 @@ export function SavingsInvestorKycModal({
 
   // Work-backwards compound yield calculation ("Pay Less" plan)
   const { rates: platformRates } = usePlatformRates()
-  const isRentProtecEligible = runwayDays >= (platformRates.rentProtecMinMonths || 6) * 28
+  const liveArmGrossPct = Math.max(
+    platformRates.savingsAnnualRatePct,
+    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
+  )
+  const rentProtecSpreadDecimal = Math.max(
+    0,
+    (liveArmGrossPct - platformRates.rentProtecRatePct) / 100,
+  )
+  const rentProtecTargetCostDecimal =
+    (platformRates.insurancePremiumPct || 2.0) / 100 + RENT_PROTEC_BUFFER_DECIMAL
+  const isRentProtecEligible = assessRentProtecEligibility({
+    rawDaysToDueDate: runwayDays,
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  }).eligible
+  const effectiveRentProtecMinMonths = getEffectiveRentProtecMinMonths({
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  })
   const activeProductOption: SavingsProductOption =
     selectedProductOption === 'RENT_PROTEC' && !isRentProtecEligible
       ? 'SAVE_AND_EARN'
@@ -631,7 +655,7 @@ export function SavingsInvestorKycModal({
 
               {!isRentProtecEligible && (
                 <p style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', margin: '6px 0 0', lineHeight: 1.35 }}>
-                  Rent Protec requires at least {platformRates.rentProtecMinMonths} months before your rent is due.
+                  Rent Protec requires at least {effectiveRentProtecMinMonths} months before your rent is due.
                 </p>
               )}
             </div>
