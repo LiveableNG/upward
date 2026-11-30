@@ -29,6 +29,7 @@ import {
   toIsoDateUtc,
   type EnginePlanId,
 } from '../utils/savingsFormulaEngine'
+import { FormulaGlossary } from './FormulaGlossary'
 import '../styles/savings-engine.css'
 
 const engineFormSchema = z.object({
@@ -785,6 +786,47 @@ export function SavingsFormulaEnginePage() {
                       </button>
                     </div>
                   </div>
+
+                  <FormulaGlossary
+                    plainSummary="In plain words: subtract what your upfront deposit grows to from your rent target, then divide by the monthly compounding factor across your scheduled deposits."
+                    items={[
+                      {
+                        symbol: 'M',
+                        name: 'Monthly deposit',
+                        description: 'Amount you deposit each payday cycle',
+                        liveValue: formatNaira(calc.monthlyDeposit),
+                      },
+                      {
+                        symbol: 'R',
+                        name: 'Target rent',
+                        description: 'Total rent goal you want ready by T−30 unlock',
+                        liveValue: formatNaira(calc.targetRent),
+                      },
+                      {
+                        symbol: 'D',
+                        name: 'Upfront deposit',
+                        description: 'Initial deposit locked in on Day 0',
+                        liveValue: formatNaira(calc.effectiveUpfront),
+                      },
+                      {
+                        symbol: 'I',
+                        name: 'Monthly interest rate',
+                        description: `Effective monthly rate for ${calc.annualRatePct}% p.a.`,
+                        liveValue: `${(calc.monthlyRate * 100).toFixed(2)}%/mo`,
+                      },
+                      {
+                        symbol: 'n',
+                        name: 'Number of months',
+                        description: 'Monthly compounding cycles before unlock',
+                        liveValue: `${calc.months} mos`,
+                      },
+                      {
+                        symbol: '⌈ … ⌉',
+                        name: 'Round up to ₦1',
+                        description: 'Rounds up to the next whole Naira so rent is covered',
+                      },
+                    ]}
+                  />
 
                   {/* 4 Clean One-Line Steps (with collapsible Why? explainers on I & F) */}
                   <div className="savings-engine__steps">

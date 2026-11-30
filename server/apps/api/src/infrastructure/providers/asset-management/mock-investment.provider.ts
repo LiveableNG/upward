@@ -23,6 +23,9 @@ export class MockInvestmentProvider implements IAssetManagementProvider {
       dailyYieldRate: Math.pow(1 + 0.16, 1 / 365) - 1,
       productCode,
       productName: 'ARM Money Market Fund (Mock)',
+      minimumInvestmentNaira: 1000,
+      minimumAdditionalInvestmentNaira: 1000,
+      isActive: true,
       canInvest: true,
       isLive: false,
     }
@@ -77,6 +80,12 @@ export class MockInvestmentProvider implements IAssetManagementProvider {
       marketValueKobo: 250000000n,
       currentBalanceKobo: 250000000n,
       accruedInterestKobo: 1540000n,
+      pendingInflowUnits: 0,
+      pendingInflowKobo: 0n,
+      pendingOutflowUnits: 0,
+      pendingOutflowKobo: 0n,
+      bookBalanceKobo: 250000000n,
+      reInvest: true,
     }
   }
 }

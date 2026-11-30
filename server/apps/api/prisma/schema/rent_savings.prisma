@@ -35,6 +35,7 @@ model upward_rent_vault {
   providerMembershipId    String?                          // e.g. ARM B2B2C customer membershipId
   providerAccountNumber   String?                          // e.g. ARM productAccountNumber for withdrawals
   providerCrmStatus       String?                          // Submitted, Approved, Rejected
+  armHoldingMembershipId  String?                          // Actual ARM membershipId holding settled units (individual or omnibus)
   armPurchaseId           String?                          // Latest ARM mutual fund purchase ID
   armWithdrawalId         String?                          // Settlement redemption ID from ARM
   lastYieldSyncAt         DateTime?                        // Timestamp of last ARM portfolio reconciliation
@@ -52,6 +53,7 @@ model upward_rent_vault {
   treasurySummary         upward_vault_treasury_summary?
   internalLedgerEntries   upward_savings_internal_ledger[]
   cashbackGrants          upward_savings_cashback_grant[]
+  armHoldings             upward_arm_vault_holding[]
 
   @@index([userId])
   @@index([lockStatus])
@@ -274,6 +276,38 @@ model upward_savings_internal_ledger {
   @@index([vaultId, entryDate])
   @@index([entryType])
   @@index([productOption])
+}
+
+model upward_arm_portfolio_checkpoint {
+  id                       Int       @id @default(autoincrement())
+  membershipId             String    @unique
+  accountNumber            String?
+  lastUnits                Float     @default(0)
+  lastUnitPrice            Float     @default(1.0)
+  lastMarketValueKobo      BigInt    @default(0)
+  lastCurrentBalanceKobo   BigInt    @default(0)
+  lastAccruedInterestKobo  BigInt    @default(0)
+  lastTotalValueKobo       BigInt    @default(0)
+  lastSyncedAt             DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @default(now()) @updatedAt
+}
+
+model upward_arm_vault_holding {
+  id                   Int               @id @default(autoincrement())
+  vaultId              Int
+  membershipId         String
+  productCode          String            @default("ARMMMF")
+  productAccountNumber String?
+  principalKobo        BigInt            @default(0)
+  redeemedKobo         BigInt            @default(0)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @default(now()) @updatedAt
+
+  vault                upward_rent_vault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@unique([vaultId, membershipId, productCode])
+  @@index([membershipId])
 }
 
 model upward_savings_cashback_campaign {

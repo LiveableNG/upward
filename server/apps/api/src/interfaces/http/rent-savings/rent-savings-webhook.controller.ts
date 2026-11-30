@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Logger, Post, Req } from '@nestjs/common'
+import { Body, Controller, Headers, HttpCode, HttpStatus, Logger, Post, Query, Req } from '@nestjs/common'
 import {
   PaystackWebhookPayload,
   ProcessPaystackSavingsWebhookUseCase,
@@ -31,8 +31,17 @@ export class RentSavingsWebhookController {
 
   @Post('arm')
   @HttpCode(HttpStatus.OK)
-  async handleArmWebhook(@Body() payload: ArmWebhookPayload) {
-    this.logger.log(`Received ARM Connect webhook: ${JSON.stringify(payload)}`)
-    return this.processArmWebhookUseCase.execute(payload)
+  async handleArmWebhook(
+    @Body() payload: ArmWebhookPayload,
+    @Query('token') queryToken?: string,
+    @Headers('x-arm-webhook-secret') headerSecret?: string,
+  ) {
+    this.logger.log(
+      `Received ARM Connect webhook: status=${String(payload?.approvalStatus || payload?.eventType || payload?.status || 'UNKNOWN')}`,
+    )
+    return this.processArmWebhookUseCase.execute(payload, {
+      token: queryToken,
+      headerSecret,
+    })
   }
 }
