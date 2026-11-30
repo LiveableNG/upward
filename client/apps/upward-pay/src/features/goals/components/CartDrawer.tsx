@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { usePathname, useSearchParams } from 'next/navigation'
 import {
   X,
   Trash2,
@@ -9,6 +10,7 @@ import {
   Minus,
   ClipboardList,
   ArrowRight,
+  ChevronRight,
   Truck,
   AlertCircle,
   MapPin,
@@ -79,6 +81,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     subtotal,
     totalSavings,
   } = useMarketList()
+
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const isDetailRoute = Boolean(
+    searchParams?.get('id') ||
+      (pathname &&
+        pathname.startsWith('/dashboard/lifestyle/') &&
+        !pathname.startsWith('/dashboard/lifestyle/orders')),
+  )
 
   const [mounted, setMounted] = useState(false)
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
@@ -636,8 +647,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         document.body,
       )}
 
-      {/* Persistent Floating Market List Pill */}
-      {totalCount > 0 && !isOpen && (
+      {/* Persistent Floating Market List Pill (hidden on product detail pages to avoid colliding with sticky dock) */}
+      {totalCount > 0 && !isOpen && !isDetailRoute && (
         <button
           type="button"
           className={`floating-cart-pill ${
@@ -649,17 +660,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             } catch (_) {}
             openMarketList()
           }}
-          aria-label={`View Market List with ${totalCount} items`}
+          aria-label={`View Market List with ${totalCount} items totaling ${formatNgn(subtotal)}`}
         >
-          <div className="floating-cart-pill__icon">
-            <ClipboardList size={17} strokeWidth={2.3} />
+          <div className="floating-cart-pill__icon-wrap">
+            <ClipboardList size={16} strokeWidth={2.3} />
             <span className="floating-cart-pill__badge">{totalCount}</span>
           </div>
           <span className="floating-cart-pill__label">Market List</span>
           <span className="floating-cart-pill__divider" />
-          <span className="floating-cart-pill__amount">
+          <span className="floating-cart-pill__price">
             {formatNgn(subtotal)}
           </span>
+          <ChevronRight size={15} strokeWidth={2.4} className="floating-cart-pill__arrow" />
         </button>
       )}
 
