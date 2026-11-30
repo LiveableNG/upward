@@ -549,19 +549,21 @@ export function RentProtecEconomicsPage() {
               </div>
 
               <div className="rp-econ__kpi">
-                <div className="rp-econ__kpi-label">Upward Net &amp; Risk</div>
+                <div className="rp-econ__kpi-label">Upward Cash Net &amp; Carry</div>
                 <div
                   className={`rp-econ__kpi-val ${
-                    sim.netMarginAfterCarryNaira >= 0
+                    sim.netMarginBeforeCarryNaira >= 0
                       ? 'rp-econ__kpi-val--positive'
                       : 'rp-econ__kpi-val--danger'
                   }`}
                 >
-                  {sim.netMarginAfterCarryNaira >= 0 ? '+' : ''}
-                  {formatNaira(sim.netMarginAfterCarryNaira)} net
+                  {sim.netMarginBeforeCarryNaira >= 0 ? '+' : ''}
+                  {formatNaira(sim.netMarginBeforeCarryNaira)} cash
                 </div>
                 <div className="rp-econ__kpi-sub">
-                  <strong>{formatNaira(sim.upwardLossNaira)} loss risk</strong> · After{' '}
+                  <strong>{formatNaira(sim.upwardLossNaira)} loss risk</strong> &middot;{' '}
+                  {sim.netMarginAfterCarryNaira >= 0 ? '+' : ''}
+                  {formatNaira(sim.netMarginAfterCarryNaira)} after{' '}
                   {formatNaira(sim.axaCarryCostNaira)} AXA carry
                 </div>
               </div>
@@ -849,7 +851,7 @@ export function RentProtecEconomicsPage() {
                         <th>Monthly</th>
                         <th>ARM Spread</th>
                         <th>2% AXA</th>
-                        <th>Upward Net</th>
+                        <th>Upward Cash Net</th>
                         <th>Loss Risk</th>
                       </tr>
                     </thead>
