@@ -278,7 +278,9 @@ model upward_kyc_verification {
   // ARM Connect B2B2C Sync Status
   armCustomerMembershipId String?    // Populated once ARM webhook approves member
   armCrmAccountNumber    String?     // ARM CRM Account Number
-  armSyncStatus          String?     @default("PENDING") // PENDING | SUBMITTED | APPROVED | FAILED
+  armZanibalId           String?     // Zanibal CRM ID from approval webhook
+  armSyncStatus          String?     @default("PENDING") // PENDING | SUBMITTED | APPROVED | FAILED | REJECTED
+  armFailureReason       String?     @db.Text // Exact 422 / CRM rejection reason from ARM
   armCompletedSections   Int         @default(0) // Bitmask tracking (Target: 63)
 
   createdAt       DateTime     @default(now())

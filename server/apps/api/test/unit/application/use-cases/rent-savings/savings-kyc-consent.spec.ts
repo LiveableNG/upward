@@ -355,6 +355,193 @@ describe('ARM KYC Document Upload, Consent Mandate & Provider Mapping', () => {
       expect(res.failureReason).toMatch(/bank account linked to your BVN/i)
       expect(fetchSpy).not.toHaveBeenCalled()
     })
+
+    it('separates settled units from purchaseUnits (pendingInflow) in getPortfolio()', async () => {
+      const provider = new ArmConnectInvestmentProvider(new ConfigService({}))
+      ;(provider as any).getValidToken = jest.fn().mockResolvedValue('mock-jwt')
+      ;(provider as any).fetchWithAuth = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            {
+              productCode: 'ARMMMF',
+              units: 0,
+              purchaseUnits: 16454968,
+              pendingInflow: 16454968,
+              redemptionUnits: 0,
+              pendingOutflow: 0,
+              currentPrice: 1,
+              marketValue: 0,
+              currentBalance: 0,
+              bookBalance: 16454968,
+              accruedInterest: 0,
+              accountNumber: '3005679-ARMMMF-01',
+              reInvest: false,
+            },
+          ],
+        }),
+      })
+
+      const pf = await provider.getPortfolio('3005679')
+      expect(pf.units).toBe(0)
+      expect(pf.marketValueKobo).toBe(0n)
+      expect(pf.currentBalanceKobo).toBe(0n)
+      expect(pf.pendingInflowUnits).toBe(16454968)
+      expect(pf.pendingInflowKobo).toBe(1645496800n)
+      expect(pf.bookBalanceKobo).toBe(1645496800n)
+      expect(pf.accountNumber).toBe('3005679-ARMMMF-01')
+      expect(pf.reInvest).toBe(false)
+    })
+
+    it('validates withdrawals against live portfolio currentBalance and inspects all bulk items on HTTP 200', async () => {
+      const provider = new ArmConnectInvestmentProvider(new ConfigService({}))
+      ;(provider as any).getValidToken = jest.fn().mockResolvedValue('mock-jwt')
+      ;(provider as any).getPortfolio = jest.fn().mockResolvedValue({
+        membershipId: '3005679',
+        productCode: 'ARMMMF',
+        accountNumber: '3005679-ARMMMF-01',
+        units: 5000,
+        unitPrice: 1,
+        marketValueKobo: 500_000n,
+        currentBalanceKobo: 500_000n, // NGN 5,000 settled
+        accruedInterestKobo: 0n,
+      })
+
+      await expect(
+        provider.redeem({
+          membershipId: '3005679',
+          productCode: 'ARMMMF',
+          productAccountNumber: '1234567890',
+          amountKobo: 1_000_000n, // NGN 10,000 > NGN 5,000
+          reference: 'RED-OVER-1',
+        }),
+      ).rejects.toThrow(/exceeds settled currentBalance/i)
+
+      // Partial batch item failure on HTTP 200 must throw ArmOperationError cleanly
+      ;(provider as any).fetchWithAuth = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          statusCode: 200,
+          data: [
+            { status: true, purchaseId: 'p-1' },
+            { status: false, message: 'Insufficient wallet balance to cover purchase' },
+          ],
+        }),
+      })
+
+      await expect(
+        provider.subscribe({
+          membershipId: '3005679',
+          productCode: 'ARMMMF',
+          amountKobo: 500_000n,
+          reference: 'SUB-INSUFF-1',
+        }),
+      ).rejects.toMatchObject({
+        retryable: true,
+        message: expect.stringMatching(/Insufficient wallet balance/i),
+      })
+    })
+
+    it('blocks synthetic passport fallback in production runtime and preserves 422 HTTP status', async () => {
+      const prevNodeEnv = process.env.NODE_ENV
+      process.env.NODE_ENV = 'production'
+      try {
+        const provider = new ArmConnectInvestmentProvider(new ConfigService({}))
+        ;(provider as any).getValidToken = jest.fn().mockResolvedValue('mock-jwt')
+        ;(provider as any).getMerchantOverview = jest.fn().mockResolvedValue({ customers: [] })
+        const validImgBase64 = Buffer.from('mock-id-image-bytes').toString('base64')
+
+        const noPassportRes = await provider.onboardInvestor({
+          customerEmail: 'prod@example.com',
+          personalDetails: {
+            surname: 'Obi',
+            firstName: 'Ada',
+            dateOfBirth: '1995-03-10',
+            gender: 'Female',
+            mobilePhone: '08031112233',
+          },
+          address: {
+            addressNumber: '5',
+            streetName: 'Marina',
+            town: 'Lagos',
+            residentialStateCode: 'Lagos',
+          },
+          kycDetails: {
+            bvn: '22305055680',
+            nin: '11305055680',
+            meansOfIdentification: 'NIN',
+          },
+          bankDetails: {
+            bankCode: '058',
+            bankName: 'GTBank',
+            accountNumber: '0123456789',
+            accountName: 'Ada Obi',
+          },
+          documents: {
+            passport: 'base64 image content',
+            id_card: { base64: validImgBase64, mimeType: 'image/png', fileName: 'id.png' },
+            utility_bill: { base64: validImgBase64, mimeType: 'image/png', fileName: 'bill.png' },
+          },
+        })
+
+        expect(noPassportRes.success).toBe(false)
+        expect(noPassportRes.httpStatus).toBe(400)
+        expect(noPassportRes.failureReason).toMatch(/passport photograph is required/i)
+
+        // With real passport, 422 CRM rejection preserves httpStatus 422
+        ;(provider as any).fetchWithAuth = jest.fn().mockResolvedValue({
+          ok: false,
+          status: 422,
+          json: async () => ({
+            status: false,
+            message: 'CRM rejected invalid ID expiry date',
+          }),
+        })
+
+        const crmRejectedRes = await provider.onboardInvestor({
+          customerEmail: 'prod@example.com',
+          personalDetails: {
+            surname: 'Obi',
+            firstName: 'Ada',
+            dateOfBirth: '1995-03-10',
+            gender: 'Female',
+            mobilePhone: '08031112233',
+          },
+          address: {
+            addressNumber: '5',
+            streetName: 'Marina',
+            town: 'Lagos',
+            residentialStateCode: 'Lagos',
+          },
+          kycDetails: {
+            bvn: '22305055680',
+            nin: '11305055680',
+            meansOfIdentification: 'NIN',
+          },
+          bankDetails: {
+            bankCode: '058',
+            bankName: 'GTBank',
+            accountNumber: '0123456789',
+            accountName: 'Ada Obi',
+          },
+          documents: {
+            passport: { base64: validImgBase64, mimeType: 'image/png', fileName: 'p.png' },
+            bvn_passport: { base64: validImgBase64, mimeType: 'image/png', fileName: 'bp.png' },
+            id_card: { base64: validImgBase64, mimeType: 'image/png', fileName: 'id.png' },
+            utility_bill: { base64: validImgBase64, mimeType: 'image/png', fileName: 'bill.png' },
+          },
+        })
+
+        expect(crmRejectedRes.success).toBe(false)
+        expect(crmRejectedRes.httpStatus).toBe(422)
+        expect(crmRejectedRes.failureReason).toMatch(/CRM rejected invalid ID expiry date/i)
+      } finally {
+        process.env.NODE_ENV = prevNodeEnv
+      }
+    })
   })
 
   describe('OnboardSavingsInvestorUseCase — Bank Account Resolution & BVN Name Match', () => {

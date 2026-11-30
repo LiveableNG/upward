@@ -255,6 +255,18 @@ export class CreateRentVaultUseCase {
     const rawDaysRemaining = RentSavingsCalculatorEngine.calculateDaysRemaining(dueDate, now)
     const activeCompoundingDays =
       RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRemaining)
+    if (this.providerRegistry) {
+      try {
+        const armMetrics = await this.providerRegistry.getProvider('ARM').getYieldMetrics('ARMMMF')
+        if (armMetrics?.isLive && (armMetrics.canInvest === false || armMetrics.isActive === false)) {
+          throw new BadRequestException(
+            'ARM Money Market Fund subscriptions are temporarily unavailable. Please try again later.',
+          )
+        }
+      } catch (err: any) {
+        if (err instanceof BadRequestException) throw err
+      }
+    }
     const armGrossAnnualRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
       ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
           rates?.savingsAnnualRatePct ?? 16.0,

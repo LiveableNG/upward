@@ -329,9 +329,16 @@ export class WithdrawMaturedRentVaultUseCase {
               maxAttempts: 5,
               payload: {
                 provider: freshVault.investmentProvider,
-                membershipId: freshVault.providerMembershipId || 'OMNIBUS_MASTER',
+                membershipId:
+                  (freshVault as any).armHoldingMembershipId ||
+                  freshVault.providerMembershipId ||
+                  'OMNIBUS_MASTER',
                 productCode: 'ARMMMF',
-                productAccountNumber: freshVault.providerAccountNumber || 'OMNIBUS_FLOAT_01',
+                productAccountNumber:
+                  (freshVault as any).armHoldingMembershipId &&
+                  (freshVault as any).armHoldingMembershipId !== freshVault.providerMembershipId
+                    ? `${(freshVault as any).armHoldingMembershipId}-ARMMMF-01`
+                    : freshVault.providerAccountNumber || 'OMNIBUS_FLOAT_01',
                 amountKobo: freshArmRedeemKobo.toString(),
                 armReference: `RED-${withdrawalReference}`,
                 reason: 'MATURED_SELF_WITHDRAWAL',
@@ -363,9 +370,16 @@ export class WithdrawMaturedRentVaultUseCase {
         try {
           const provider = this.providerRegistry.getProvider(vault.investmentProvider)
           const redeemRes = await provider.redeem({
-            membershipId: vault.providerMembershipId || 'OMNIBUS_MASTER',
+            membershipId:
+              (vault as any).armHoldingMembershipId ||
+              vault.providerMembershipId ||
+              'OMNIBUS_MASTER',
             productCode: 'ARMMMF',
-            productAccountNumber: vault.providerAccountNumber || 'OMNIBUS_FLOAT_01',
+            productAccountNumber:
+              (vault as any).armHoldingMembershipId &&
+              (vault as any).armHoldingMembershipId !== vault.providerMembershipId
+                ? `${(vault as any).armHoldingMembershipId}-ARMMMF-01`
+                : vault.providerAccountNumber || 'OMNIBUS_FLOAT_01',
             amountKobo: armRedeemableBalanceKobo,
             reference: withdrawalReference,
           })

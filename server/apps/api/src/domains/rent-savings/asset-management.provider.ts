@@ -8,7 +8,9 @@ export interface YieldMetrics {
   valuationDate?: string
   rateUpdatedAtUtc?: string
   minimumInvestmentNaira?: number
+  minimumAdditionalInvestmentNaira?: number
   factSheetLink?: string
+  isActive?: boolean
   canInvest: boolean
   isLive?: boolean
 }
@@ -66,6 +68,7 @@ export interface InvestorOnboardingRequest {
     accountName: string
     accountNumber: string
     bankCode: string
+    nibbsCode?: string
   }
   nextOfKin?: {
     name: string
@@ -87,11 +90,13 @@ export interface InvestorOnboardingRequest {
 export interface InvestorOnboardingResponse {
   success: boolean
   status: 'Submitted' | 'Approved' | 'InProgress' | 'Failed'
+  httpStatus?: number
   customerId?: string
   trackingId?: string
   customerMembershipId?: string
   crmAccountNumber?: string
   crmApprovalStatus?: string
+  zanibalId?: string
   completedSections?: number
   failureReason?: string
 }
@@ -200,6 +205,12 @@ export interface PortfolioSummary {
   marketValueKobo: bigint
   currentBalanceKobo: bigint
   accruedInterestKobo: bigint
+  pendingInflowUnits?: number
+  pendingInflowKobo?: bigint
+  pendingOutflowUnits?: number
+  pendingOutflowKobo?: bigint
+  bookBalanceKobo?: bigint
+  reInvest?: boolean
 }
 
 export interface IAssetManagementProvider {

@@ -48,6 +48,7 @@ export interface RentVault {
   providerMembershipId?: string | null
   providerAccountNumber?: string | null
   providerCrmStatus?: string | null
+  armHoldingMembershipId?: string | null
   armPurchaseId?: string | null
   armWithdrawalId?: string | null
   lastYieldSyncAt?: Date | null
