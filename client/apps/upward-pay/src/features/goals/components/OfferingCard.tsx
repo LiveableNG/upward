@@ -6,21 +6,18 @@ import {
   Layers,
   Wrench,
   ShoppingBag,
-  Truck,
-  ArrowUpRight,
-  MapPinOff,
-  ShoppingCart,
+  ClipboardList,
+  Plus,
+  Minus,
+  Trash2,
 } from 'lucide-react'
-import { useCart } from '../context/CartContext'
+import { useMarketList } from '../context/CartContext'
 import {
-  isVendorVerified,
+  isOfferingMarketListEligible,
   type GoalOffering,
   type CommerceVendor,
 } from '../types/goals.types'
-import {
-  type UserDeliveryLocation,
-  isOfferingDeliverableToLocation,
-} from '../utils/deliveryLocation'
+import { type UserDeliveryLocation } from '../utils/deliveryLocation'
 import type { RecommendedOfferingItem } from '../utils/recommendationEngine'
 
 interface OfferingCardProps {
@@ -37,7 +34,12 @@ export function formatOfferingPrice(offering: GoalOffering): string {
     return 'Price on Request'
   }
   const currency = offering.currency || 'NGN'
-  return formatCurrencyValue(offering.price, currency) || (offering.minPrice != null ? `From ${formatCurrencyValue(offering.minPrice, currency)}` : 'Price on Request')
+  return (
+    formatCurrencyValue(offering.price, currency) ||
+    (offering.minPrice != null
+      ? `From ${formatCurrencyValue(offering.minPrice, currency)}`
+      : 'Price on Request')
+  )
 }
 
 export function formatCurrencyValue(val?: number | null, currency = 'NGN'): string {
@@ -56,14 +58,14 @@ export function formatCurrencyValue(val?: number | null, currency = 'NGN'): stri
 export function getOfferingTypeDisplay(type: string): { label: string; icon: any } {
   switch (type) {
     case 'BUNDLE':
-      return { label: 'Bundle Set', icon: Layers }
+      return { label: 'Bundle', icon: Layers }
     case 'PACKAGE':
       return { label: 'Pack', icon: Package }
     case 'SERVICE':
       return { label: 'Service', icon: Wrench }
     case 'PRODUCT':
     default:
-      return { label: 'Single Item', icon: ShoppingBag }
+      return { label: 'Item', icon: ShoppingBag }
   }
 }
 
@@ -80,14 +82,26 @@ function normalizeImageUrl(raw?: string | null): string | null {
 
 export const OfferingCard: React.FC<OfferingCardProps> = ({
   item,
-  userLocation,
   onClick,
 }) => {
-  const cart = useCart()
+  const marketList = useMarketList()
   const offering = item.offering
   const isGoalMatch = item.isGoalMatch
-  const laymanType = getOfferingTypeDisplay(offering.type)
+  const isMarketListItem = isOfferingMarketListEligible(offering)
+  const isUnavailable = offering.inStock === false
+
+  const laymanType = isMarketListItem
+    ? { label: offering.packSize || 'Market', icon: ClipboardList }
+    : getOfferingTypeDisplay(offering.type)
   const TypeIcon = laymanType.icon
+
+  const inListItem = React.useMemo(
+    () =>
+      isMarketListItem
+        ? marketList.items.find((i) => i.offeringId === offering.id)
+        : undefined,
+    [isMarketListItem, marketList.items, offering.id],
+  )
 
   const candidateImages = React.useMemo(() => {
     const rawList: Array<string | null | undefined> = [
@@ -124,23 +138,30 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
   const activeImgIdx = imgIndexState.key === offeringKey ? imgIndexState.idx : 0
   const primaryImage = candidateImages[activeImgIdx] || null
 
-  const deliveryCheck = userLocation
-    ? isOfferingDeliverableToLocation(offering, userLocation)
-    : { isDeliverable: true }
-
   const showImage = Boolean(primaryImage)
   const title = offering.title || offering.name || 'Untitled Item'
   const vendor = offering.vendor
-  const verified = isVendorVerified(vendor)
   const isQuoteService =
-    offering.type === 'SERVICE' || offering.pricingModel === 'QUOTE_REQUIRED' || !offering.price
-  const compareAtPrice = offering.compareAtPrice ?? (offering.pricingModel === 'FIXED' ? offering.maxPrice : null)
-  const hasDiscount = compareAtPrice != null && offering.price != null && compareAtPrice > offering.price
-  const discountPercent = hasDiscount ? Math.round(((compareAtPrice! - offering.price!) / compareAtPrice!) * 100) : 0
+    offering.type === 'SERVICE' ||
+    offering.pricingModel === 'QUOTE_REQUIRED' ||
+    !offering.price
+  const compareAtPrice =
+    offering.compareAtPrice ??
+    (offering.pricingModel === 'FIXED' ? offering.maxPrice : null)
+  const hasDiscount =
+    compareAtPrice != null &&
+    offering.price != null &&
+    compareAtPrice > offering.price
+
+  const secondaryMeta = isMarketListItem
+    ? offering.subcategory || vendor?.name || 'Kitovu Market'
+    : vendor?.name || 'Upward Partner'
 
   return (
     <article
-      className={`offering-card ${isGoalMatch ? 'offering-card--recommended' : ''} ${offering.isPromoted ? 'offering-card--promoted' : ''}`}
+      className={`offering-card ${isGoalMatch ? 'offering-card--recommended' : ''} ${
+        isUnavailable ? 'offering-card--unavailable' : ''
+      }`}
       onClick={() => onClick?.(offering)}
       tabIndex={0}
       role="button"
@@ -151,7 +172,7 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
         }
       }}
     >
-      {/* Thumbnail area */}
+      {/* Consistent 4:3 Product Media */}
       <div className="offering-card__media">
         {showImage ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -169,105 +190,120 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
           />
         ) : (
           <div className="offering-card__placeholder">
-            <TypeIcon size={32} strokeWidth={1.6} />
+            <TypeIcon size={28} strokeWidth={1.6} />
           </div>
         )}
 
-        {/* Layman Type Badge */}
+        {/* Package Size / Offering Type Pill */}
         <span
           className={`offering-card__type-badge offering-card__type-badge--${offering.type.toLowerCase()}`}
         >
-          <TypeIcon size={11} strokeWidth={2.3} />
           <span>{laymanType.label}</span>
         </span>
+
+        {/* Subtle Muted Availability Pill */}
+        {isUnavailable && (
+          <span className="offering-card__unavailable-pill">Out of stock</span>
+        )}
       </div>
 
-      {/* Content Area */}
+      {/* Card Body: Merchant/Category -> Title -> Price -> Action */}
       <div className="offering-card__content">
-        <div className="offering-card__meta-top">
-          {vendor ? (
-            <span className="offering-card__vendor-label">
-              <span className="offering-card__vendor-name">{vendor.name}</span>
-            </span>
-          ) : (
-            <span className="offering-card__vendor-label">Upward Partner</span>
-          )}
-
-          {offering.deliveryAvailable && (
-            <span className="offering-card__delivery-chip" title="Delivery included">
-              <Truck size={12} />
-            </span>
-          )}
-
-          {!deliveryCheck.isDeliverable && (
-            <span
-              className="offering-card__undeliverable-badge"
-              title="Unavailable in your current delivery zone"
-            >
-              <MapPinOff size={10} strokeWidth={2.2} />
-              <span>Unavailable in your area</span>
-            </span>
-          )}
-        </div>
+        <span className="offering-card__vendor-name">{secondaryMeta}</span>
 
         <h3 className="offering-card__title">{title}</h3>
 
-        {offering.subtitle && (
-          <p className="offering-card__subtitle">{offering.subtitle}</p>
-        )}
-
-        <div className={`offering-card__footer ${isQuoteService ? 'offering-card__footer--quote' : ''}`}>
-          <div className={`offering-card__price-group ${isQuoteService ? 'offering-card__price-group--stacked' : ''}`}>
+        <div className="offering-card__footer">
+          <div className="offering-card__price-group">
             <span className="offering-card__price">
               {formatOfferingPrice(offering)}
             </span>
             {hasDiscount && (
-              <>
-                <span className="offering-card__compare-price">
-                  {formatCurrencyValue(compareAtPrice, offering.currency)}
-                </span>
-                <span className="offering-card__discount-badge">
-                  -{discountPercent}%
-                </span>
-              </>
-            )}
-            {(offering.type === 'SERVICE' || (offering.pricingModel && offering.pricingModel !== 'FIXED')) && (
-              <span className="offering-card__pricing-model">
-                {offering.type === 'SERVICE' || offering.pricingModel === 'QUOTE_REQUIRED'
-                  ? 'Based on your need'
-                  : offering.pricingModel?.toLowerCase().replace('_', ' ')}
+              <span className="offering-card__compare-price">
+                {formatCurrencyValue(compareAtPrice, offering.currency)}
               </span>
             )}
           </div>
 
-          <div className="offering-card__actions-wrap">
-            <button
-              type="button"
-              className="offering-card__cart-btn"
-              title={isQuoteService ? 'Request Price / Details' : 'Add to Cart'}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (isQuoteService) {
-                  // Direct service booking / quotes to the detail page flow
-                  onClick?.(offering)
-                } else {
-                  cart.addItem(offering, { quantity: 1 })
-                  cart.openCart()
-                }
-              }}
-            >
-              {isQuoteService ? (
-                <Wrench size={12} strokeWidth={2.4} />
-              ) : (
-                <ShoppingCart size={12} strokeWidth={2.4} />
-              )}
-              <span>{isQuoteService ? 'Request Price' : 'Add'}</span>
-            </button>
-            {!isQuoteService && (
-              <span className="offering-card__action-btn" aria-hidden="true">
-                <span>Details</span>
-                <ArrowUpRight size={14} />
-              </span>
+          <div
+            className="offering-card__actions-wrap"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isUnavailable ? (
+              <button
+                type="button"
+                className="offering-card__action-pill offering-card__action-pill--disabled"
+                disabled
+              >
+                Unavailable
+              </button>
+            ) : isMarketListItem && inListItem ? (
+              <div
+                className="offering-card__qty-control"
+                aria-label={`Quantity in Market List: ${inListItem.quantity}`}
+              >
+                <button
+                  type="button"
+                  className="offering-card__qty-btn"
+                  disabled={marketList.isMutating}
+                  onClick={() => void marketList.updateQuantity(offering.id, -1)}
+                  aria-label="Decrease quantity"
+                >
+                  {inListItem.quantity === 1 ? (
+                    <Trash2 size={13} />
+                  ) : (
+                    <Minus size={13} strokeWidth={2.5} />
+                  )}
+                </button>
+                <span className="offering-card__qty-value">
+                  {inListItem.quantity}
+                </span>
+                <button
+                  type="button"
+                  className="offering-card__qty-btn"
+                  disabled={marketList.isMutating}
+                  onClick={() => void marketList.updateQuantity(offering.id, 1)}
+                  aria-label="Increase quantity"
+                >
+                  <Plus size={13} strokeWidth={2.5} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={`offering-card__action-pill ${
+                  isMarketListItem
+                    ? 'offering-card__action-pill--market'
+                    : 'offering-card__action-pill--primary'
+                }`}
+                disabled={marketList.isMutating}
+                onClick={() => {
+                  if (isQuoteService) {
+                    onClick?.(offering)
+                  } else if (isMarketListItem) {
+                    void marketList.addItem(offering, {
+                      quantity: 1,
+                      openDrawer: false,
+                    })
+                  } else {
+                    onClick?.(offering)
+                  }
+                }}
+              >
+                {isQuoteService ? (
+                  <>
+                    <Wrench size={12} strokeWidth={2.2} />
+                    <span>Request Price</span>
+                  </>
+                ) : isMarketListItem ? (
+                  <>
+                    <Plus size={13} strokeWidth={2.5} />
+                    <span>Add to List</span>
+                  </>
+                ) : (
+                  <span>Checkout</span>
+                )}
+              </button>
             )}
           </div>
         </div>

@@ -22,6 +22,8 @@ import {
   Search,
   Ticket,
   Home,
+  Wallet,
+  CreditCard,
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useToast } from '@/components/common/Toast'
@@ -32,9 +34,15 @@ import {
   useVerifyCommercePayment,
   usePreviewCommerceOrder,
   useUserVoucher,
+  useCommerceWallet,
+  usePayCommerceOrderWithWallet,
+  useInitializeCommerceWalletFunding,
+  useVerifyCommerceWalletFunding,
 } from '../hooks/useCommerceOrders'
+import { checkoutMarketList } from '../services/commerceService'
+import { useQueryClient } from '@tanstack/react-query'
+import { MARKET_LIST_QUERY_KEY, type CartItem } from '../context/CartContext'
 import type { GoalOffering } from '../types/goals.types'
-import type { CartItem } from '../context/CartContext'
 import {
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
@@ -52,6 +60,7 @@ import '../styles/checkout.css'
 import '../styles/voucher.css'
 
 interface CommerceCheckoutModalProps {
+  mode?: 'DIRECT' | 'MARKET_LIST'
   offering?: GoalOffering
   cartItems?: CartItem[]
   isOpen: boolean
@@ -83,6 +92,7 @@ function formatNgn(amount: number): string {
 import { openPaystackInline } from '../utils/paystackInline'
 
 export function CommerceCheckoutModal({
+  mode = 'DIRECT',
   offering,
   cartItems,
   isOpen,
@@ -92,8 +102,10 @@ export function CommerceCheckoutModal({
   onLocationChange,
 }: CommerceCheckoutModalProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const toast = useToast()
+  const isMarketListCheckout = mode === 'MARKET_LIST'
   const [mounted, setMounted] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -112,6 +124,21 @@ export function CommerceCheckoutModal({
   const verifyPayment = useVerifyCommercePayment()
   const previewOrder = usePreviewCommerceOrder()
   const { data: voucherSummary } = useUserVoucher(isOpen)
+  const { data: commerceWallet } = useCommerceWallet(isOpen)
+  const payWithWallet = usePayCommerceOrderWithWallet()
+  const initWalletFunding = useInitializeCommerceWalletFunding()
+  const verifyWalletFunding = useVerifyCommerceWalletFunding()
+
+  const walletAvailableKobo = BigInt(commerceWallet?.availableBalanceKobo || '0')
+  const walletAvailableNaira = Number(walletAvailableKobo) / 100
+  const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'PAYSTACK'>('WALLET')
+  const [hasChosenMethod, setHasChosenMethod] = useState(false)
+
+  useEffect(() => {
+    if (!hasChosenMethod && commerceWallet) {
+      setPaymentMethod(walletAvailableNaira > 0 ? 'WALLET' : 'PAYSTACK')
+    }
+  }, [commerceWallet, walletAvailableNaira, hasChosenMethod])
   const [applyVoucher, setApplyVoucher] = useState(false)
   const [serverVoucherMeta, setServerVoucherMeta] = useState<{
     availableNaira: number
@@ -160,6 +187,7 @@ export function CommerceCheckoutModal({
                 ...prev,
                 zoneName: matched.name,
                 isDelivering: matched.isDelivering,
+                isEstateScoped: matched.isEstateScoped,
                 pauseReason: matched.pauseReason,
                 deliveryFeeKobo: matched.deliveryFeeKobo,
               }
@@ -338,11 +366,11 @@ export function CommerceCheckoutModal({
   }, [isOpen, itemsKey, selectedLocation?.zoneTag])
 
   const itemsSubtotal = effectiveItems.reduce(
-    (acc, it) => acc + it.price * it.quantity,
+    (acc, it) => acc + (it.lineTotal ?? it.price * it.quantity),
     0,
   )
   const localEligibleSubtotal = effectiveItems.reduce(
-    (acc, it) => acc + (it.voucherEligible ? it.price * it.quantity : 0),
+    (acc, it) => acc + (it.voucherEligible ? (it.lineTotal ?? it.price * it.quantity) : 0),
     0,
   )
   const availableVoucherNaira =
@@ -431,22 +459,29 @@ export function CommerceCheckoutModal({
 
       const fullDeliveryAddress = `${data.streetAddress.trim()}, ${selectedLocation.zoneName || selectedLocation.address}${data.landmark?.trim() ? ` (Near ${data.landmark.trim()})` : ''}`
 
-      // 1. Create order on the backend
-      const orderPayload = {
-        recipientName: data.recipientName,
-        recipientPhone: data.recipientPhone,
-        deliveryAddress: fullDeliveryAddress,
-        deliveryZoneTag: selectedLocation.zoneTag,
-        deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
-        applyVoucher: canApplyVoucher && applyVoucher,
-        items: effectiveItems.map((it) => ({
-          offeringUuid: it.offeringUuid,
-          offeringId: it.offeringId,
-          quantity: it.quantity,
-        })),
-      }
-
-      const orderResult = await createOrder.mutateAsync(orderPayload)
+      // 1. Create order on the backend (Market List uses authoritative locked prices + cycle date)
+      const orderResult = isMarketListCheckout
+        ? await checkoutMarketList({
+            recipientName: data.recipientName,
+            recipientPhone: data.recipientPhone,
+            deliveryAddress: fullDeliveryAddress,
+            deliveryZoneTag: selectedLocation.zoneTag,
+            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            applyVoucher: canApplyVoucher && applyVoucher,
+          })
+        : await createOrder.mutateAsync({
+            recipientName: data.recipientName,
+            recipientPhone: data.recipientPhone,
+            deliveryAddress: fullDeliveryAddress,
+            deliveryZoneTag: selectedLocation.zoneTag,
+            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            applyVoucher: canApplyVoucher && applyVoucher,
+            items: effectiveItems.map((it) => ({
+              offeringUuid: it.offeringUuid,
+              offeringId: it.offeringId,
+              quantity: it.quantity,
+            })),
+          })
       const createdOrder = orderResult.order
 
       if (!createdOrder?.uuid) {
@@ -455,6 +490,9 @@ export function CommerceCheckoutModal({
 
       // 1b. If 100% covered by Upward Voucher, order is already confirmed & PAID
       if (orderResult.paymentRequired === false) {
+        if (isMarketListCheckout) {
+          queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+        }
         toast.success('Order confirmed and paid with your Upward voucher!')
         onSuccess?.()
         onClose()
@@ -462,7 +500,67 @@ export function CommerceCheckoutModal({
         return
       }
 
-      // 2. Initialize Paystack payment for this order
+      // 2. Payment execution: Wallet (full or shortfall top-up) OR Direct Paystack
+      const orderTotalKobo = BigInt(
+        createdOrder.totalAmountKobo || String(Math.round(grandTotal * 100)),
+      )
+
+      if (paymentMethod === 'WALLET') {
+        if (walletAvailableKobo >= orderTotalKobo) {
+          // 1-tap instant move: Available -> Held in Upward Escrow
+          await payWithWallet.mutateAsync(createdOrder.uuid)
+          if (isMarketListCheckout) {
+            queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+          }
+          toast.success('Paid from Shopping Wallet! Funds are protected in Upward Escrow.')
+          onSuccess?.()
+          onClose()
+          router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+          return
+        }
+
+        // Top up exact shortfall via Paystack, then atomically lock full order total into Escrow
+        const shortfallKobo = orderTotalKobo - walletAvailableKobo
+        const shortfallNaira = Math.ceil(Number(shortfallKobo) / 100)
+        const fundInit = await initWalletFunding.mutateAsync({
+          amountKobo: Number(shortfallKobo),
+          orderUuid: createdOrder.uuid,
+        })
+
+        if (fundInit.accessCode) {
+          try {
+            const paidRef = await openPaystackInline(fundInit.accessCode, shortfallNaira)
+            await verifyWalletFunding.mutateAsync({
+              reference: paidRef || fundInit.reference,
+              orderUuid: createdOrder.uuid,
+            })
+            if (isMarketListCheckout) {
+              queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+            }
+            toast.success('Wallet topped up & order paid! Funds are protected in Upward Escrow.')
+            onSuccess?.()
+            onClose()
+            router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+            return
+          } catch (popupErr: any) {
+            if (popupErr?.message === 'Payment cancelled') {
+              toast.info(
+                isMarketListCheckout
+                  ? 'Top-up cancelled. Your Market List items & locked prices are still saved!'
+                  : 'Top-up was cancelled. You can resume payment anytime from My Orders.',
+              )
+              onClose()
+              return
+            }
+            throw popupErr
+          }
+        } else if (fundInit.authorizationUrl) {
+          window.location.href = fundInit.authorizationUrl
+          return
+        }
+      }
+
+      // 2b. Direct Paystack payment (also lands in Upward Escrow)
       const paymentInit = await initializePayment.mutateAsync(createdOrder.uuid)
 
       // 3. Open Paystack Inline Checkout popup
@@ -480,16 +578,25 @@ export function CommerceCheckoutModal({
             console.warn('Payment direct verification note:', verifyErr)
           }
 
+          if (isMarketListCheckout) {
+            queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+          }
           toast.success('Payment confirmed! Your order has been placed.')
           onSuccess?.()
           onClose()
           router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
         } catch (popupErr: any) {
           if (popupErr?.message === 'Payment cancelled') {
-            toast.info('Payment was cancelled. You can resume at any time from My Orders.')
-            onSuccess?.()
+            toast.info(
+              isMarketListCheckout
+                ? 'Payment cancelled. Your Market List items & locked prices are still saved!'
+                : 'Payment was cancelled. You can resume at any time from My Orders.',
+            )
             onClose()
-            router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+            if (!isMarketListCheckout) {
+              onSuccess?.()
+              router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
+            }
           } else if (paymentInit.authorizationUrl) {
             window.location.href = paymentInit.authorizationUrl
           } else {
@@ -779,9 +886,11 @@ export function CommerceCheckoutModal({
             <div className="checkout-sheet__field">
               <div className="saved-address-picker__header">
                 <label className="checkout-sheet__label" htmlFor="streetAddress" style={{ marginBottom: 0 }}>
-                  {isService
-                    ? 'Service Address & House / Apartment Number'
-                    : 'Specific Street Address & House / Unit Number'}{' '}
+                  {selectedLocation.isEstateScoped || isMarketListCheckout
+                    ? 'Apartment / Flat / Room Number'
+                    : isService
+                      ? 'Service Address & House / Apartment Number'
+                      : 'Specific Street Address & House / Unit Number'}{' '}
                   <span style={{ color: 'var(--clay)' }}>*</span>
                 </label>
                 {savedRentalAddresses.length === 1 &&
@@ -978,6 +1087,164 @@ export function CommerceCheckoutModal({
             </div>
           </div>
 
+          {/* Payment Method Selector (Wallet / Shortfall Top-Up / Paystack) */}
+          {grandTotal > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                  color: 'var(--text-muted, #7a736a)',
+                }}
+              >
+                Payment Method
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setHasChosenMethod(true)
+                  setPaymentMethod('WALLET')
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  border:
+                    paymentMethod === 'WALLET'
+                      ? '1.5px solid var(--clay, #d97757)'
+                      : '1px solid var(--border, #e5dfd6)',
+                  background:
+                    paymentMethod === 'WALLET' ? 'rgba(217, 119, 87, 0.06)' : '#ffffff',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  width: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Wallet
+                    size={18}
+                    style={{
+                      color:
+                        paymentMethod === 'WALLET'
+                          ? 'var(--clay, #d97757)'
+                          : 'var(--text-muted, #7a736a)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                      Upward Shopping Wallet
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                      {walletAvailableNaira >= grandTotal
+                        ? `Available: ${formatNgn(walletAvailableNaira)} · Instant 1-tap checkout`
+                        : walletAvailableNaira > 0
+                        ? `Use ${formatNgn(walletAvailableNaira)} balance + top up ${formatNgn(Math.max(0, grandTotal - walletAvailableNaira))}`
+                        : `Balance: ₦0 · Fund ${formatNgn(grandTotal)} via Paystack & pay`}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    border:
+                      paymentMethod === 'WALLET'
+                        ? '5px solid var(--clay, #d97757)'
+                        : '1.5px solid #cbd5e1',
+                    flexShrink: 0,
+                  }}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setHasChosenMethod(true)
+                  setPaymentMethod('PAYSTACK')
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  border:
+                    paymentMethod === 'PAYSTACK'
+                      ? '1.5px solid var(--clay, #d97757)'
+                      : '1px solid var(--border, #e5dfd6)',
+                  background:
+                    paymentMethod === 'PAYSTACK' ? 'rgba(217, 119, 87, 0.06)' : '#ffffff',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  width: '100%',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <CreditCard
+                    size={18}
+                    style={{
+                      color:
+                        paymentMethod === 'PAYSTACK'
+                          ? 'var(--clay, #d97757)'
+                          : 'var(--text-muted, #7a736a)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                      Pay Directly via Paystack
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                      Bank transfer · Protected in Upward Escrow
+                    </div>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    border:
+                      paymentMethod === 'PAYSTACK'
+                        ? '5px solid var(--clay, #d97757)'
+                        : '1.5px solid #cbd5e1',
+                    flexShrink: 0,
+                  }}
+                />
+              </button>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 12,
+                  background: 'rgba(16, 185, 129, 0.08)',
+                  border: '1px solid rgba(16, 185, 129, 0.2)',
+                  fontSize: 11.5,
+                  lineHeight: 1.4,
+                  color: '#065f46',
+                }}
+              >
+                <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  <strong>Protected by Upward Escrow:</strong> Your payment remains visible in your
+                  Escrow Wallet until you confirm delivery of your items.
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Checkout CTA */}
           <div className="checkout-sheet__footer">
             {!isZoneDeliverable ? (
@@ -998,13 +1265,38 @@ export function CommerceCheckoutModal({
                 {isProcessing ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
-                    <span>{grandTotal === 0 ? 'Confirming Order...' : 'Connecting to Paystack...'}</span>
+                    <span>
+                      {grandTotal === 0
+                        ? 'Confirming Order...'
+                        : paymentMethod === 'WALLET' && walletAvailableNaira >= grandTotal
+                        ? 'Locking Funds in Escrow...'
+                        : 'Connecting to Paystack...'}
+                    </span>
                   </>
                 ) : grandTotal === 0 ? (
                   <>
                     <Ticket size={16} />
                     <span>Confirm Order with Voucher (₦0)</span>
                   </>
+                ) : paymentMethod === 'WALLET' ? (
+                  walletAvailableNaira >= grandTotal ? (
+                    <>
+                      <Wallet size={16} />
+                      <span>Pay {formatNgn(grandTotal)} from Wallet</span>
+                    </>
+                  ) : walletAvailableNaira > 0 ? (
+                    <>
+                      <Wallet size={16} />
+                      <span>
+                        Top Up {formatNgn(Math.max(0, grandTotal - walletAvailableNaira))} &amp; Pay
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Wallet size={16} />
+                      <span>Fund {formatNgn(grandTotal)} &amp; Pay via Wallet</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <Lock size={16} />
@@ -1018,7 +1310,9 @@ export function CommerceCheckoutModal({
             <p className="checkout-sheet__security-note">
               {grandTotal === 0
                 ? 'Fully covered by your Upward voucher balance.'
-                : 'Payments are processed securely via Paystack.'}
+                : paymentMethod === 'WALLET' && walletAvailableNaira >= grandTotal
+                ? 'Instant move from your Shopping Wallet into Upward Escrow.'
+                : 'Payments are processed securely via Paystack and protected by Upward Escrow.'}
             </p>
           </div>
         </form>

@@ -60,6 +60,11 @@ export interface AdminCommerceItem {
   quantity: number
   unitPriceKobo: string
   totalPriceKobo: string
+  escrowAmountKobo?: string
+  confirmationStatus?: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'REFUNDED'
+  confirmedAt?: string | null
+  issueReason?: string | null
+  issueNotes?: string | null
   snapshotData?: Record<string, any>
 }
 
@@ -196,6 +201,7 @@ export interface AdminDeliveryZone {
   isDelivering: boolean
   deliveryFeeKobo: string
   estimatedDeliveryDays?: string | null
+  isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder: number
   createdAt: string

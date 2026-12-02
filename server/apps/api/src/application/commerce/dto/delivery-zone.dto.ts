@@ -40,6 +40,10 @@ export class CreateDeliveryZoneDto {
   estimatedDeliveryDays?: string
 
   @IsOptional()
+  @IsBoolean()
+  isEstateScoped?: boolean
+
+  @IsOptional()
   @IsString()
   pauseReason?: string
 
@@ -82,6 +86,10 @@ export class UpdateDeliveryZoneDto {
   @IsOptional()
   @IsString()
   estimatedDeliveryDays?: string
+
+  @IsOptional()
+  @IsBoolean()
+  isEstateScoped?: boolean
 
   @IsOptional()
   @IsString()

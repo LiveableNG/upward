@@ -15,7 +15,8 @@ import {
   Package,
   Wrench,
   ShoppingBag,
-  ShoppingCart,
+  ClipboardList,
+  CalendarClock,
   SlidersHorizontal,
   Check,
   X,
@@ -43,6 +44,7 @@ import {
   Mic,
   Palette,
   Shield,
+  Wallet,
 } from 'lucide-react'
 import {
   useGoalCategories,
@@ -50,7 +52,8 @@ import {
   useUserGoals,
   useSetUserGoals,
 } from '../hooks/useGoals'
-import { useTenantOrders } from '../hooks/useCommerceOrders'
+import { useTenantOrders, useCommerceWallet } from '../hooks/useCommerceOrders'
+import { CommerceWalletSheet } from './CommerceWalletSheet'
 import {
   getRecommendedOfferings,
   type RecommendedOfferingItem,
@@ -59,6 +62,7 @@ import { OfferingCard, formatOfferingPrice } from './OfferingCard'
 import {
   getGoalTitle,
   getCategoryTitle,
+  isOfferingMarketListEligible,
   type GoalCategory,
   type UserGoal,
   type Goal,
@@ -75,7 +79,7 @@ import { fetchDeliveryZones } from '../services/goalsService'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useToast } from '@/components/common/Toast'
-import { useCart } from '../context/CartContext'
+import { useMarketList } from '../context/CartContext'
 import '../styles/goals.css'
 
 export function getGoalIconComponent(iconName?: string | null, slug?: string) {
@@ -179,8 +183,15 @@ const TYPE_FILTER_OPTIONS: Array<{
 export const LifestyleDiscoveryScreen: React.FC = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const cart = useCart()
+  const marketList = useMarketList()
   const { success, error: toastError } = useToast()
+
+  // Auto-open Market List drawer when deep-linked from push/email reminders (?marketList=open)
+  useEffect(() => {
+    if (searchParams?.get('marketList') === 'open') {
+      marketList.openMarketList()
+    }
+  }, [searchParams, marketList])
 
   // Queries
   const {
@@ -305,6 +316,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedType, setSelectedType] = useState<OfferingType | 'ALL'>('ALL')
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('ALL')
+  const [sortBy, setSortBy] = useState<'CURATED' | 'PRICE_ASC' | 'PRICE_DESC'>('CURATED')
 
   const queryCategoryParam = searchParams?.get('category') || searchParams?.get('cat') || 'ALL'
   const isQueryGoalsOpen = searchParams?.get('goals') === 'open'
@@ -367,6 +380,10 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   }, [parsedQueryGoalId])
 
   const [isGoalSheetOpen, setIsGoalSheetOpen] = useState(() => isQueryGoalsOpen)
+  const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false)
+  const { data: commerceWallet } = useCommerceWallet(true)
+  const walletAvailableNaira = Math.floor(Number(commerceWallet?.availableBalanceKobo || 0) / 100)
+  const walletEscrowNaira = Math.floor(Number(commerceWallet?.escrowBalanceKobo || 0) / 100)
   const [selectedActiveGoalId, setSelectedActiveGoalId] = useState<number | 'ALL'>(initialGoalId)
 
   const [prevInitialGoalId, setPrevInitialGoalId] = useState(initialGoalId)
@@ -479,12 +496,25 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // Personalized & filtered offerings
   const displayItems = useMemo<RecommendedOfferingItem[]>(() => {
-    return getRecommendedOfferings(offerings, userGoals, categories, {
+    const base = getRecommendedOfferings(offerings, userGoals, categories, {
       categorySlug: selectedCategorySlug,
       typeFilter: selectedType,
       searchQuery,
     })
-  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery])
+    if (selectedCategorySlug === 'market' && selectedSubcategory !== 'ALL') {
+      return base.filter((i) => i.offering.subcategory === selectedSubcategory)
+    }
+    return base
+  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery, selectedSubcategory])
+
+  const marketSubcategories = useMemo<string[]>(() => {
+    if (selectedCategorySlug !== 'market') return []
+    const set = new Set<string>()
+    for (const o of offerings) {
+      if (o.subcategory) set.add(o.subcategory)
+    }
+    return Array.from(set)
+  }, [offerings, selectedCategorySlug])
 
   // Rank type filter chips dynamically by available offering count (highest first)
   const sortedTypeFilters = useMemo(() => {
@@ -539,15 +569,49 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // If spotlight hero is active, avoid duplicating the exact same offering as item #1 in the grid
   const gridItems = useMemo<RecommendedOfferingItem[]>(() => {
-    if (showSpotlightHero && spotlightOffering) {
-      return displayItems.filter(
-        (item) =>
-          item.offering.id !== spotlightOffering.id &&
-          item.offering.uuid !== spotlightOffering.uuid
+    let list =
+      showSpotlightHero && spotlightOffering
+        ? displayItems.filter(
+            (item) =>
+              item.offering.id !== spotlightOffering.id &&
+              item.offering.uuid !== spotlightOffering.uuid,
+          )
+        : displayItems
+
+    if (sortBy === 'PRICE_ASC') {
+      list = [...list].sort(
+        (a, b) => Number(a.offering.price ?? Infinity) - Number(b.offering.price ?? Infinity),
+      )
+    } else if (sortBy === 'PRICE_DESC') {
+      list = [...list].sort(
+        (a, b) => Number(b.offering.price ?? -1) - Number(a.offering.price ?? -1),
       )
     }
-    return displayItems
-  }, [displayItems, showSpotlightHero, spotlightOffering])
+    return list
+  }, [displayItems, showSpotlightHero, spotlightOffering, sortBy])
+
+  // Separated Vertical Shelves for default Explore view (prevents mixing Services with Kitovu Market items)
+  const isDefaultExploreView =
+    selectedCategorySlug === 'ALL' &&
+    selectedType === 'ALL' &&
+    !searchQuery.trim() &&
+    selectedActiveGoalId === 'ALL'
+
+  const marketShelfItems = useMemo(
+    () => gridItems.filter((i) => isOfferingMarketListEligible(i.offering)),
+    [gridItems],
+  )
+  const serviceShelfItems = useMemo(
+    () => gridItems.filter((i) => i.offering.type === 'SERVICE'),
+    [gridItems],
+  )
+  const otherShelfItems = useMemo(
+    () =>
+      gridItems.filter(
+        (i) => !isOfferingMarketListEligible(i.offering) && i.offering.type !== 'SERVICE',
+      ),
+    [gridItems],
+  )
 
   const activeCategory = useMemo(() => {
     if (selectedCategorySlug === 'ALL') return null
@@ -593,6 +657,38 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className={`lifestyle-discovery__goals-trigger ${
+                walletAvailableNaira > 0 || walletEscrowNaira > 0
+                  ? 'lifestyle-discovery__goals-trigger--active'
+                  : ''
+              }`}
+              onClick={() => setIsWalletSheetOpen(true)}
+              aria-label="Open Shopping Wallet"
+              title="Shopping Wallet & Escrow"
+            >
+              <Wallet size={14} />
+              <span>
+                {walletAvailableNaira > 0
+                  ? `₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                  : 'Wallet'}
+              </span>
+              {walletEscrowNaira > 0 && (
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: '#10b981',
+                    display: 'inline-block',
+                    marginLeft: 1,
+                  }}
+                  title={`₦${walletEscrowNaira.toLocaleString('en-NG')} held in escrow`}
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`lifestyle-discovery__goals-trigger ${
                 activeOrdersCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
               }`}
               onClick={() => router.push('/dashboard/lifestyle/orders')}
@@ -611,17 +707,17 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className={`lifestyle-discovery__goals-trigger lifestyle-discovery__cart-trigger ${
-                cart.totalCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
+                marketList.totalCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
               }`}
-              onClick={cart.openCart}
-              aria-label="View shopping cart"
-              title="Your Cart"
+              onClick={marketList.openMarketList}
+              aria-label="View Market List"
+              title="Market List"
             >
-              <ShoppingCart size={14} />
-              <span>Cart</span>
-              {cart.totalCount > 0 && (
+              <ClipboardList size={14} />
+              <span>Market List</span>
+              {marketList.totalCount > 0 && (
                 <span className="lifestyle-discovery__goals-badge lifestyle-discovery__cart-badge">
-                  {cart.totalCount}
+                  {marketList.totalCount}
                 </span>
               )}
             </button>
@@ -710,12 +806,93 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className="lifestyle-discovery__category-reset"
-              onClick={() => handleCategoryChange('ALL')}
+              onClick={() => {
+                setSelectedSubcategory('ALL')
+                handleCategoryChange('ALL')
+              }}
             >
               Reset
             </button>
           )}
         </div>
+
+        {/* Market & Foodstuff Scheduled Cycle Banner + Subcategory Chips */}
+        {selectedCategorySlug === 'market' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 14,
+                background: 'rgba(217, 119, 87, 0.08)',
+                border: '1px solid rgba(217, 119, 87, 0.24)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <CalendarClock size={18} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                    Estate Drops on the 17th &amp; 30th · 72-Hour Cutoff
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                    Add items to your Market List to lock today&apos;s price until cutoff. Delivered
+                    to Amity &amp; Prindex drop-off points.
+                  </div>
+                </div>
+              </div>
+              {marketList.totalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={marketList.openMarketList}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 999,
+                    border: 'none',
+                    background: 'var(--clay, #d97757)',
+                    color: '#fff',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Open Market List ({marketList.totalCount})
+                </button>
+              )}
+            </div>
+
+            {marketSubcategories.length > 0 && (
+              <div className="lifestyle-discovery__type-scroll-wrap">
+                <div className="lifestyle-discovery__type-chips">
+                  <button
+                    type="button"
+                    className={`lifestyle-discovery__type-chip ${
+                      selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
+                    }`}
+                    onClick={() => setSelectedSubcategory('ALL')}
+                  >
+                    All Market
+                  </button>
+                  {marketSubcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      className={`lifestyle-discovery__type-chip ${
+                        selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
+                      }`}
+                      onClick={() => setSelectedSubcategory(sub)}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* E-Commerce Spotlight / Promoted Ad Hero Banner */}
         {showSpotlightHero && spotlightOffering && (
@@ -800,22 +977,41 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           </section>
         )}
 
-        {/* Section Header */}
-        <div className="lifestyle-discovery__section-header">
-          <h2 className="lifestyle-discovery__section-title">
-            {selectedActiveGoalId !== 'ALL'
-              ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
-              : activeCategory
-                ? activeCategory.title || activeCategory.name
-                : 'Explore Perks'}
-          </h2>
-          {!isLoading && (
-            <span className="lifestyle-discovery__count-badge">
-              {gridItems.length}{' '}
-              {gridItems.length === 1 ? 'item' : 'items'}
-            </span>
-          )}
-        </div>
+        {/* Section Header (only for filtered / category views; default Explore uses separated vertical shelves) */}
+        {!isDefaultExploreView && (
+          <div className="lifestyle-discovery__section-header">
+            <h2 className="lifestyle-discovery__section-title">
+              {selectedActiveGoalId !== 'ALL'
+                ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
+                : activeCategory
+                  ? activeCategory.title || activeCategory.name
+                  : selectedType === 'SERVICE'
+                    ? 'Home Services'
+                    : 'Explore'}
+            </h2>
+            {!isLoading && gridItems.length > 1 && selectedType !== 'SERVICE' && (
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'CURATED' | 'PRICE_ASC' | 'PRICE_DESC')}
+                aria-label="Sort items"
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--shell-border, #e8e1d7)',
+                  background: 'var(--bg, #ffffff)',
+                  color: 'var(--text-secondary, #4a4642)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                <option value="CURATED">Curated</option>
+                <option value="PRICE_ASC">Price: Low to High</option>
+                <option value="PRICE_DESC">Price: High to Low</option>
+              </select>
+            )}
+          </div>
+        )}
 
         {/* Loading Skeleton */}
         {isLoading && (
@@ -907,19 +1103,155 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             </div>
           )}
 
-        {/* Offerings Grid */}
+        {/* Offerings: Separated Vertical Shelves on Default Explore, Focused Grid When Filtered */}
         {!isLoading && gridItems.length > 0 && (
           <>
-            <div className="lifestyle-discovery__grid">
-              {gridItems.map((item) => (
-                <OfferingCard
-                  key={item.offering.id}
-                  item={item}
-                  userLocation={deliveryLocation}
-                  onClick={handleOfferingClick}
-                />
-              ))}
-            </div>
+            {isDefaultExploreView ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+                {/* Shelf 1: Market & Foodstuff (Kitovu) */}
+                {marketShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <div>
+                        <h2 className="lifestyle-discovery__section-title">
+                          Market &amp; Foodstuff
+                        </h2>
+                        <p
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--shell-ink-muted, #7a7268)',
+                            marginTop: 2,
+                          }}
+                        >
+                          17th &amp; 30th estate drop · Lock prices 72h before delivery
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryChange('market')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--skin-primary, #c2501f)',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          cursor: 'pointer',
+                          padding: '4px 0',
+                        }}
+                      >
+                        <span>See all</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {marketShelfItems.slice(0, 6).map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Shelf 2: Home Services */}
+                {serviceShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <div>
+                        <h2 className="lifestyle-discovery__section-title">
+                          Home Services
+                        </h2>
+                        <p
+                          style={{
+                            fontSize: 11.5,
+                            color: 'var(--shell-ink-muted, #7a7268)',
+                            marginTop: 2,
+                          }}
+                        >
+                          Verified pros · Get your exact price before you pay
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedType('SERVICE')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--skin-primary, #c2501f)',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          cursor: 'pointer',
+                          padding: '4px 0',
+                        }}
+                      >
+                        <span>See all</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {serviceShelfItems.map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Shelf 3: Packs & Essentials (if any additional non-spotlight items exist) */}
+                {otherShelfItems.length > 0 && (
+                  <section>
+                    <div
+                      className="lifestyle-discovery__section-header"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <h2 className="lifestyle-discovery__section-title">
+                        Packs &amp; Essentials
+                      </h2>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {otherShelfItems.map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            ) : (
+              <div className="lifestyle-discovery__grid">
+                {gridItems.map((item) => (
+                  <OfferingCard
+                    key={item.offering.id}
+                    item={item}
+                    userLocation={deliveryLocation}
+                    onClick={handleOfferingClick}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Infinite scroll sentinel */}
             {hasNextPage && (
@@ -1075,6 +1407,11 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           )}
         </div>
       </BottomSheetModal>
+
+      <CommerceWalletSheet
+        isOpen={isWalletSheetOpen}
+        onClose={() => setIsWalletSheetOpen(false)}
+      />
     </div>
   )
 }

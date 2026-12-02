@@ -640,7 +640,10 @@ export class ReviewManualPaymentUseCase {
   private async sendRejectionNotification(user: any, property: any, remarks?: string) {
     const address = property?.location?.address || property?.location?.area || 'your property'
     const name = user.firstName || 'Tenant'
-    const baseUrl = process.env.FRONTEND_URL || 'https://upward.goodtenants.io'
+    const baseUrl = (process.env.FRONTEND_URL || 'https://upward.goodtenants.io')
+      .split(',')[0]!
+      .trim()
+      .replace(/\/$/, '')
     const reasonText = remarks ? ` Reason: ${remarks}` : ''
     
     await this.notificationService.notifyUser(user.id, {

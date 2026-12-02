@@ -23,6 +23,7 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
       isDelivering: record.isDelivering,
       deliveryFeeKobo: BigInt(record.deliveryFeeKobo ?? 0),
       estimatedDeliveryDays: record.estimatedDeliveryDays,
+      isEstateScoped: Boolean(record.isEstateScoped),
       pauseReason: record.pauseReason,
       sortOrder: record.sortOrder,
       createdAt: record.createdAt,
@@ -76,6 +77,7 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
         isDelivering: input.isDelivering ?? true,
         deliveryFeeKobo: input.deliveryFeeKobo ?? 0n,
         estimatedDeliveryDays: input.estimatedDeliveryDays?.trim() || null,
+        isEstateScoped: input.isEstateScoped ?? false,
         pauseReason: input.pauseReason?.trim() || null,
         sortOrder: input.sortOrder ?? 0,
       },
@@ -99,6 +101,7 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
     if (input.isDelivering !== undefined) data.isDelivering = input.isDelivering
     if (input.deliveryFeeKobo !== undefined) data.deliveryFeeKobo = input.deliveryFeeKobo
     if (input.estimatedDeliveryDays !== undefined) data.estimatedDeliveryDays = input.estimatedDeliveryDays?.trim() || null
+    if (input.isEstateScoped !== undefined) data.isEstateScoped = input.isEstateScoped
     if (input.pauseReason !== undefined) data.pauseReason = input.pauseReason?.trim() || null
     if (input.sortOrder !== undefined) data.sortOrder = input.sortOrder
 

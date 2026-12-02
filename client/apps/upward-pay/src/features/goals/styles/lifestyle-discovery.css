@@ -9,7 +9,7 @@
   min-height: 100dvh;
   background-color: var(--shell-page-bg, #faf9f5);
   color: var(--text, #1a1714);
-  padding-bottom: calc(32px + var(--safe-bottom));
+  padding-bottom: calc(140px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .lifestyle-discovery__header {
@@ -640,15 +640,15 @@
 
 .lifestyle-discovery__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
   width: 100%;
 }
 
-@media (max-width: 540px) {
+@media (max-width: 640px) {
   .lifestyle-discovery__grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 

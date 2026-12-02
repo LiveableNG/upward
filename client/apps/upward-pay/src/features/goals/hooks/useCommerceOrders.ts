@@ -14,6 +14,10 @@ import {
   createServiceQuoteOrder,
   postCommerceOrderMessage,
   declineServiceQuote,
+  fetchCommerceWallet,
+  initializeCommerceWalletFunding,
+  verifyCommerceWalletFunding,
+  payCommerceOrderWithWallet,
   type PreviewCommerceOrderInput,
   type CreateCommerceOrderInput,
   type CreateServiceQuoteOrderInput,
@@ -82,6 +86,7 @@ export function useConfirmSubOrderReceipt() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order'] })
+      queryClient.invalidateQueries({ queryKey: ['commerce-wallet'] })
     },
   })
 }
@@ -147,6 +152,7 @@ export function useVerifyCommercePayment() {
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order', variables.orderUuid] })
       queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['commerce-wallet'] })
     },
   })
 }
@@ -215,6 +221,49 @@ export function useDeclineServiceQuote() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order', variables.orderUuid] })
+      queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
+    },
+  })
+}
+
+export function useCommerceWallet(enabled = true) {
+  return useQuery({
+    queryKey: ['commerce-wallet'],
+    queryFn: () => fetchCommerceWallet(),
+    enabled,
+    staleTime: 20 * 1000,
+    retry: false,
+  })
+}
+
+export function useInitializeCommerceWalletFunding() {
+  return useMutation({
+    mutationFn: initializeCommerceWalletFunding,
+  })
+}
+
+export function useVerifyCommerceWalletFunding() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: verifyCommerceWalletFunding,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['commerce-wallet'] })
+      queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
+      queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order'] })
+      queryClient.invalidateQueries({ queryKey: ['market-list'] })
+    },
+  })
+}
+
+export function usePayCommerceOrderWithWallet() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (orderUuid: string) => payCommerceOrderWithWallet(orderUuid),
+    onSuccess: (_data, orderUuid) => {
+      queryClient.invalidateQueries({ queryKey: ['commerce-wallet'] })
+      queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
+      queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order', orderUuid] })
+      queryClient.invalidateQueries({ queryKey: ['market-list'] })
       queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
     },
   })

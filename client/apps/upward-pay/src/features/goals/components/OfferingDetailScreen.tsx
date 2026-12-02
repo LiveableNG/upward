@@ -25,17 +25,21 @@ import {
   MessageSquare,
   Send,
   MapPin,
-  ShoppingCart,
+  ClipboardList,
   Wrench,
+  Plus,
+  Minus,
+  Trash2,
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { useCart, type CartItem } from '../context/CartContext'
+import { useMarketList, type CartItem } from '../context/CartContext'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useGoalOfferingDetail, usePublicOfferings } from '../hooks/useGoals'
 import { useCreateCommerceInquiry } from '../hooks/useCommerceOrders'
 import {
   getGoalTitle,
   isVendorVerified,
+  isOfferingMarketListEligible,
   type GoalOffering,
 } from '../types/goals.types'
 import {
@@ -71,6 +75,38 @@ function formatNgn(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount)
+}
+
+function formatOrdinalDay(day: number): string {
+  const mod100 = day % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`
+  switch (day % 10) {
+    case 1:
+      return `${day}st`
+    case 2:
+      return `${day}nd`
+    case 3:
+      return `${day}rd`
+    default:
+      return `${day}th`
+  }
+}
+
+function formatScheduledCycleSummary(offering: GoalOffering): string {
+  const days = offering.vendor?.deliveryDaysOfMonth
+  const cutoff = offering.vendor?.cutoffHoursBeforeDelivery ?? 72
+  if (Array.isArray(days) && days.length > 0) {
+    const formattedDays = days
+      .slice()
+      .sort((a, b) => a - b)
+      .map(formatOrdinalDay)
+      .join(' & ')
+    return `Estate drop on ${formattedDays} · ${cutoff}h cutoff`
+  }
+  if (offering.vendor?.deliveryScheduleNote) {
+    return offering.vendor.deliveryScheduleNote
+  }
+  return `Scheduled estate drop · ${cutoff}h cutoff`
 }
 
 function getSafeExternalUrl(raw?: string | null): string | null {
@@ -579,7 +615,16 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isInquiryOpen])
 
-  const cart = useCart()
+  const marketList = useMarketList()
+  const isMarketListItem = isOfferingMarketListEligible(offering)
+  const inMarketListItem = useMemo(
+    () =>
+      offering && isMarketListItem
+        ? marketList.items.find((i) => i.offeringId === offering.id)
+        : undefined,
+    [offering, isMarketListItem, marketList.items],
+  )
+  const isOutOfStock = offering?.inStock === false
 
   const isBundle = Boolean(
     offering && (offering.type === 'BUNDLE' || offering.type === 'PACKAGE'),
@@ -770,33 +815,9 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
     return []
   }, [offering, packageItems, selectedPackageItems, isLockedPackage])
 
-  const handleAddToCart = () => {
-    if (!offering) return
-    if (isLockedPackage) {
-      cart.addItem(offering, { quantity: 1 })
-      cart.openCart()
-      return
-    }
-    if (packageItems.length > 0) {
-      const componentsToAdd = selectedPackageItems.map((p) => {
-        const comp = (p.component || p.itemOffering || offering) as GoalOffering
-        const overridePrice =
-          p.overridePrice != null
-            ? Number(p.overridePrice)
-            : comp.price
-              ? Number(comp.price)
-              : Number(offering.price || 0) / Math.max(1, packageItems.length)
-        return {
-          offering: comp,
-          overridePrice,
-          quantity: p.quantity || 1,
-        }
-      })
-      cart.addBundleItems(offering, componentsToAdd)
-    } else {
-      cart.addItem(offering, { quantity: 1 })
-    }
-    cart.openCart()
+  const handleAddToMarketList = () => {
+    if (!offering || !isMarketListItem) return
+    void marketList.addItem(offering, { quantity: 1 })
   }
 
   if (isLoading) {
@@ -896,13 +917,13 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
               <button
                 type="button"
                 className="bundle-showcase__cart-trigger"
-                onClick={cart.openCart}
+                onClick={marketList.openMarketList}
               >
-                <ShoppingCart size={15} />
-                <span>Cart</span>
-                {cart.totalCount > 0 && (
+                <ClipboardList size={15} />
+                <span>Market List</span>
+                {marketList.totalCount > 0 && (
                   <span className="bundle-showcase__cart-badge">
-                    {cart.totalCount}
+                    {marketList.totalCount}
                   </span>
                 )}
               </button>
@@ -949,15 +970,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                 </div>
 
                 <div className="bundle-showcase__sticky-actions">
-                  <button
-                    type="button"
-                    className="bundle-showcase__sticky-add-btn"
-                    onClick={handleAddToCart}
-                    tabIndex={showStickySummary ? 0 : -1}
-                  >
-                    <ShoppingCart size={14} strokeWidth={2.3} />
-                    <span>Add</span>
-                  </button>
                   <button
                     type="button"
                     className="bundle-showcase__sticky-checkout-btn"
@@ -1028,24 +1040,11 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
               <div ref={bundleHeroCtaRef} className="bundle-showcase__top-actions">
                 <button
                   type="button"
-                  className="bundle-showcase__top-add-btn"
-                  onClick={handleAddToCart}
-                >
-                  <ShoppingCart size={15} strokeWidth={2.3} />
-                  <span>
-                    {isLockedPackage
-                      ? 'Add Package to Cart'
-                      : isAllComponentsSelected
-                        ? 'Add to Cart'
-                        : `Add (${selectedPackageItems.length}) to Cart`}
-                  </span>
-                </button>
-                <button
-                  type="button"
                   className="bundle-showcase__top-checkout-btn"
                   onClick={() => setIsCheckoutOpen(true)}
+                  style={{ width: '100%' }}
                 >
-                  <span>Checkout</span>
+                  <span>Checkout Now · {formatNgn(customBundlePrice)}</span>
                 </button>
               </div>
             </div>
@@ -1265,13 +1264,13 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
             <button
               type="button"
               className="bundle-showcase__cart-trigger"
-              onClick={cart.openCart}
+              onClick={marketList.openMarketList}
             >
-              <ShoppingCart size={15} />
-              <span>Cart</span>
-              {cart.totalCount > 0 && (
+              <ClipboardList size={15} />
+              <span>Market List</span>
+              {marketList.totalCount > 0 && (
                 <span className="bundle-showcase__cart-badge">
-                  {cart.totalCount}
+                  {marketList.totalCount}
                 </span>
               )}
             </button>
@@ -1331,8 +1330,11 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                 <span
                   className={`offering-card__type-badge offering-card__type-badge--${offering.type.toLowerCase()}`}
                 >
-                  <TypeIcon size={12} strokeWidth={2.3} />
-                  <span>{offering.type}</span>
+                  <span>
+                    {isMarketListItem && offering.packSize
+                      ? offering.packSize
+                      : offering.type}
+                  </span>
                 </span>
 
                 {showActiveImage && (
@@ -1386,8 +1388,23 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
             <section className="offering-detail__card">
               <div className="offering-detail__title-row">
                 <h1 className="offering-detail__title">{title}</h1>
-                {offering.subtitle && (
-                  <p className="offering-detail__subtitle">{offering.subtitle}</p>
+                {(offering.packSize || offering.subcategory) ? (
+                  <div className="offering-detail__meta-pills">
+                    {offering.packSize && (
+                      <span className="offering-detail__meta-pill">
+                        {offering.packSize}
+                      </span>
+                    )}
+                    {offering.subcategory && (
+                      <span className="offering-detail__meta-pill offering-detail__meta-pill--muted">
+                        {offering.subcategory}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  offering.subtitle && (
+                    <p className="offering-detail__subtitle">{offering.subtitle}</p>
+                  )
                 )}
               </div>
 
@@ -1560,9 +1577,11 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                       <span>
                         {offering.type === 'SERVICE'
                           ? 'On-site service visit • Flexible scheduling'
-                          : offering.leadTimeDays === 0
-                            ? 'Same-day delivery turnaround'
-                            : `${offering.leadTimeDays || 1}-day doorstep delivery`}
+                          : isMarketListItem
+                            ? formatScheduledCycleSummary(offering)
+                            : offering.leadTimeDays === 0
+                              ? 'Same-day delivery turnaround'
+                              : `${offering.leadTimeDays || 1}-day doorstep delivery`}
                       </span>
                     ) : (
                       <span className="offering-detail__fulfillment-reason">
@@ -1613,7 +1632,26 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                     </button>
                   )
                 ) : deliveryCheck.isDeliverable ? (
-                  <>
+                  isMarketListItem ? (
+                    <>
+                      <button
+                        type="button"
+                        className="offering-detail__primary-cta"
+                        onClick={handleAddToMarketList}
+                      >
+                        <ClipboardList size={16} />
+                        <span>Add to Market List</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="offering-detail__cart-cta"
+                        onClick={() => setIsCheckoutOpen(true)}
+                      >
+                        <span>Buy Now · {formatNgn(Number(offering.price || 0))}</span>
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       className="offering-detail__primary-cta"
@@ -1621,24 +1659,11 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                     >
                       <span>
                         {packageItems.length > 0
-                          ? `Order Selected (${selectedPackageItems.length}) • ${formatNgn(customBundlePrice)}`
-                          : 'Order Now'}
+                          ? `Checkout Selected (${selectedPackageItems.length}) • ${formatNgn(customBundlePrice)}`
+                          : `Checkout Now • ${formatNgn(Number(offering.price || 0))}`}
                       </span>
                     </button>
-
-                    <button
-                      type="button"
-                      className="offering-detail__cart-cta"
-                      onClick={handleAddToCart}
-                    >
-                      <ShoppingCart size={16} />
-                      <span>
-                        {packageItems.length > 0
-                          ? `Add ${selectedPackageItems.length} Items to Cart`
-                          : 'Add to Cart'}
-                      </span>
-                    </button>
-                  </>
+                  )
                 ) : (
                   <button
                     type="button"
@@ -1686,16 +1711,30 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                       {isQuoteFlow ? 'Price on Request' : formatOfferingPrice(offering)}
                     </span>
                     <span className="offering-detail__mobile-dock-sub">
-                      {!deliveryCheck.isDeliverable
-                        ? 'Outside delivery area'
-                        : isQuoteFlow
-                          ? 'Quote before you pay'
-                          : 'Verified partner'}
+                      {isOutOfStock
+                        ? 'Currently out of stock'
+                        : !deliveryCheck.isDeliverable
+                          ? 'Outside delivery area'
+                          : isQuoteFlow
+                            ? 'Quote before you pay'
+                            : isMarketListItem && inMarketListItem
+                              ? `In Market List · ${inMarketListItem.quantity} added`
+                              : isMarketListItem && offering.packSize
+                                ? offering.packSize
+                                : 'Verified partner'}
                     </span>
                   </div>
 
                   <div className="offering-detail__mobile-dock-actions">
-                    {!deliveryCheck.isDeliverable ? (
+                    {isOutOfStock ? (
+                      <button
+                        type="button"
+                        className="offering-detail__mobile-dock-primary offering-detail__mobile-dock-primary--disabled"
+                        disabled
+                      >
+                        <span>Unavailable</span>
+                      </button>
+                    ) : !deliveryCheck.isDeliverable ? (
                       <button
                         type="button"
                         className="offering-detail__mobile-dock-primary"
@@ -1713,24 +1752,66 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                         <Wrench size={15} />
                         <span>Request Price</span>
                       </button>
-                    ) : (
+                    ) : isMarketListItem && inMarketListItem ? (
                       <>
-                        <button
-                          type="button"
-                          className="offering-detail__mobile-dock-secondary"
-                          onClick={handleAddToCart}
-                        >
-                          <ShoppingCart size={15} />
-                          <span>Add</span>
-                        </button>
+                        <div className="offering-detail__mobile-dock-qty">
+                          <button
+                            type="button"
+                            className="offering-detail__mobile-dock-qty-btn"
+                            disabled={marketList.isMutating}
+                            onClick={() =>
+                              void marketList.updateQuantity(offering.id, -1)
+                            }
+                            aria-label="Decrease quantity"
+                          >
+                            {inMarketListItem.quantity === 1 ? (
+                              <Trash2 size={14} />
+                            ) : (
+                              <Minus size={14} strokeWidth={2.5} />
+                            )}
+                          </button>
+                          <span className="offering-detail__mobile-dock-qty-val">
+                            {inMarketListItem.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            className="offering-detail__mobile-dock-qty-btn"
+                            disabled={marketList.isMutating}
+                            onClick={() =>
+                              void marketList.updateQuantity(offering.id, 1)
+                            }
+                            aria-label="Increase quantity"
+                          >
+                            <Plus size={14} strokeWidth={2.5} />
+                          </button>
+                        </div>
                         <button
                           type="button"
                           className="offering-detail__mobile-dock-primary"
-                          onClick={() => setIsCheckoutOpen(true)}
+                          onClick={marketList.openMarketList}
                         >
-                          <span>Order Now</span>
+                          <ClipboardList size={15} />
+                          <span>View List</span>
                         </button>
                       </>
+                    ) : isMarketListItem ? (
+                      <button
+                        type="button"
+                        className="offering-detail__mobile-dock-primary"
+                        disabled={marketList.isMutating}
+                        onClick={handleAddToMarketList}
+                      >
+                        <Plus size={16} strokeWidth={2.5} />
+                        <span>Add to Market List</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="offering-detail__mobile-dock-primary"
+                        onClick={() => setIsCheckoutOpen(true)}
+                      >
+                        <span>Checkout Now</span>
+                      </button>
                     )}
                   </div>
                 </div>

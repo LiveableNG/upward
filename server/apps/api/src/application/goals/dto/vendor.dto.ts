@@ -9,7 +9,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator'
-import { DeliveryCoverageType } from '@prisma/client'
+import { DeliveryCoverageType, OfferingFulfillmentMode } from '@prisma/client'
 
 export class CreateVendorDto {
   @IsString()
@@ -83,6 +83,24 @@ export class CreateVendorDto {
   @IsString({ each: true })
   @IsOptional()
   defaultDeliveryZones?: string[]
+
+  @IsEnum(OfferingFulfillmentMode)
+  @IsOptional()
+  fulfillmentMode?: OfferingFulfillmentMode
+
+  @IsArray()
+  @IsNumber({}, { each: true })
+  @IsOptional()
+  deliveryDaysOfMonth?: number[]
+
+  @IsNumber()
+  @IsOptional()
+  cutoffHoursBeforeDelivery?: number
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(255)
+  deliveryScheduleNote?: string
 }
 
 export class UpdateVendorDto {
@@ -157,5 +175,23 @@ export class UpdateVendorDto {
   @IsString({ each: true })
   @IsOptional()
   defaultDeliveryZones?: string[]
+
+  @IsEnum(OfferingFulfillmentMode)
+  @IsOptional()
+  fulfillmentMode?: OfferingFulfillmentMode
+
+  @IsArray()
+  @IsNumber({}, { each: true })
+  @IsOptional()
+  deliveryDaysOfMonth?: number[]
+
+  @IsNumber()
+  @IsOptional()
+  cutoffHoursBeforeDelivery?: number
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(255)
+  deliveryScheduleNote?: string
 }
 

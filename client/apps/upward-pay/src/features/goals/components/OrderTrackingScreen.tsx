@@ -147,6 +147,9 @@ export function OrderTrackingScreen({
 
   const [activeDisputeSubOrder, setActiveDisputeSubOrder] = useState<TenantSubOrderDetailDto | null>(null)
   const [subOrderToConfirm, setSubOrderToConfirm] = useState<TenantSubOrderDetailDto | null>(null)
+  const [checkedItemUuids, setCheckedItemUuids] = useState<Set<string>>(new Set())
+  const [flaggedReasons, setFlaggedReasons] = useState<Record<string, string>>({})
+  const [flaggedNotes, setFlaggedNotes] = useState<Record<string, string>>({})
   const [rating, setRating] = useState<number>(5)
   const [feedback, setFeedback] = useState<string>('')
   const [messageDrafts, setMessageDrafts] = useState<Record<string, string>>({})
@@ -240,15 +243,51 @@ export function OrderTrackingScreen({
     }
   }
 
+  const openConfirmChecklist = (subOrder: TenantSubOrderDetailDto) => {
+    const pendingUuids = (subOrder.items || [])
+      .filter((it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING')
+      .map((it) => it.uuid)
+    setCheckedItemUuids(new Set(pendingUuids))
+    setFlaggedReasons({})
+    setFlaggedNotes({})
+    setRating(5)
+    setFeedback('')
+    setHoveredRating(null)
+    setSubOrderToConfirm(subOrder)
+  }
+
   const executeConfirmReceipt = async () => {
     if (!subOrderToConfirm) return
+    const pendingItems = (subOrderToConfirm.items || []).filter(
+      (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
+    )
+    const confirmedItemUuids = pendingItems
+      .filter((it) => checkedItemUuids.has(it.uuid))
+      .map((it) => it.uuid)
+    const flaggedItems = pendingItems
+      .filter((it) => !checkedItemUuids.has(it.uuid))
+      .map((it) => ({
+        itemUuid: it.uuid,
+        reason: flaggedReasons[it.uuid] || 'Missing or damaged item',
+        notes: flaggedNotes[it.uuid]?.trim() || undefined,
+      }))
+
     try {
-      await confirmReceipt.mutateAsync({
+      const res = await confirmReceipt.mutateAsync({
         subOrderUuid: subOrderToConfirm.uuid,
         rating,
         feedback: feedback.trim() || undefined,
+        confirmedItemUuids,
+        flaggedItems,
       })
-      toast.success('Delivery receipt confirmed! Thank you for rating.')
+      if (flaggedItems.length > 0) {
+        toast.info(
+          res?.message ||
+            `${confirmedItemUuids.length} item(s) confirmed. ${flaggedItems.length} flagged item(s) remain safely held in Upward Escrow for review.`,
+        )
+      } else {
+        toast.success('Delivery confirmed! Thank you for rating.')
+      }
       setSubOrderToConfirm(null)
       setRating(5)
       setFeedback('')
@@ -662,15 +701,10 @@ export function OrderTrackingScreen({
                     <button
                       type="button"
                       className="order-tracking__confirm-btn"
-                      onClick={() => {
-                        setSubOrderToConfirm(subOrder)
-                        setRating(5)
-                        setFeedback('')
-                        setHoveredRating(null)
-                      }}
+                      onClick={() => openConfirmChecklist(subOrder)}
                     >
                       <CheckCircle2 size={13} />
-                      <span>Confirm Received</span>
+                      <span>Confirm Delivery</span>
                     </button>
                   )}
 
@@ -685,6 +719,139 @@ export function OrderTrackingScreen({
                   </button>
                 </div>
               </div>
+
+              {/* Upward Escrow Protection & 48h Confirmation Status Strip */}
+              {order.paymentStatus === 'PAID' && (() => {
+                const subItems = subOrder.items || []
+                const pendingItems = subItems.filter(
+                  (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
+                )
+                const disputedItems = subItems.filter(
+                  (it) => it.confirmationStatus === 'DISPUTED',
+                )
+                const heldKobo = [...pendingItems, ...disputedItems].reduce(
+                  (sum, it) => sum + Number(it.escrowAmountKobo || 0),
+                  0,
+                )
+                const disputedKobo = disputedItems.reduce(
+                  (sum, it) => sum + Number(it.escrowAmountKobo || 0),
+                  0,
+                )
+                const isAwaitingConfirm =
+                  ['DELIVERED', 'SERVICE_COMPLETED'].includes(subOrder.customerStatus) &&
+                  pendingItems.length > 0
+                const hoursLeft = subOrder.coolingPeriodEndsAt
+                  ? Math.max(
+                      0,
+                      Math.ceil(
+                        (new Date(subOrder.coolingPeriodEndsAt).getTime() - Date.now()) /
+                          (1000 * 60 * 60),
+                      ),
+                    )
+                  : null
+
+                if (heldKobo <= 0 && disputedItems.length === 0) return null
+
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      marginBottom: 14,
+                    }}
+                  >
+                    {heldKobo > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          background: isAwaitingConfirm
+                            ? 'rgba(217, 119, 87, 0.08)'
+                            : 'rgba(16, 185, 129, 0.08)',
+                          border: isAwaitingConfirm
+                            ? '1px solid rgba(217, 119, 87, 0.28)'
+                            : '1px solid rgba(16, 185, 129, 0.22)',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <ShieldCheck
+                            size={16}
+                            style={{
+                              color: isAwaitingConfirm ? 'var(--clay, #d97757)' : '#059669',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div style={{ fontSize: 12, lineHeight: 1.35, color: 'var(--text, #1a1714)' }}>
+                            <strong>
+                              ₦{Math.round(heldKobo / 100).toLocaleString('en-NG')} held in Upward Escrow
+                            </strong>
+                            {isAwaitingConfirm && hoursLeft !== null ? (
+                              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted, #6b6560)' }}>
+                                Please check &amp; confirm your items. Auto-confirms in ~{hoursLeft}h if no issues are reported.
+                              </span>
+                            ) : (
+                              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted, #6b6560)' }}>
+                                Safely protected in your Upward Escrow until you confirm delivery.
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {isAwaitingConfirm && (
+                          <button
+                            type="button"
+                            onClick={() => openConfirmChecklist(subOrder)}
+                            style={{
+                              border: 'none',
+                              borderRadius: 9,
+                              padding: '7px 12px',
+                              background: 'var(--clay, #d97757)',
+                              color: '#ffffff',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Review &amp; Confirm Items
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {disputedItems.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          background: 'rgba(245, 158, 11, 0.09)',
+                          border: '1px solid rgba(245, 158, 11, 0.28)',
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                          color: '#92400e',
+                        }}
+                      >
+                        <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                        <span>
+                          <strong>
+                            {disputedItems.length} item{disputedItems.length > 1 ? 's' : ''} under Upward review
+                          </strong>{' '}
+                          — ₦{Math.round(disputedKobo / 100).toLocaleString('en-NG')} remains safely
+                          held in your Escrow Wallet while our team reviews your report.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
 
               {/* Stepper Progression or Cancelled State */}
               {order.status === 'CANCELLED' || subOrder.customerStatus === 'CANCELLED' ? (
@@ -1506,15 +1673,206 @@ export function OrderTrackingScreen({
             </div>
 
             <div className="order-tracking__confirm-items-box">
-              <div className="order-tracking__confirm-items-title">Items in this Delivery</div>
-              <div className="order-tracking__confirm-items-list">
-                {subOrderToConfirm.items.map((item) => (
-                  <div key={item.uuid} className="order-tracking__confirm-item-row">
-                    <span className="order-tracking__confirm-item-title">• {item.snapshotData?.title || 'Package Item'}</span>
-                    <span className="order-tracking__confirm-item-qty">Qty: {item.quantity}</span>
-                  </div>
-                ))}
+              <div className="order-tracking__confirm-items-title">
+                Check off items received in good condition
               </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginBottom: 10 }}>
+                All items are pre-checked. Uncheck any item with an issue — its funds will stay
+                safely held in Upward Escrow for admin review.
+              </div>
+              <div
+                className="order-tracking__confirm-items-list"
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                {subOrderToConfirm.items
+                  .filter((it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING')
+                  .map((item) => {
+                    const isChecked = checkedItemUuids.has(item.uuid)
+                    const itemAmountNgn = Math.round(
+                      Number(item.escrowAmountKobo || item.totalPriceKobo || 0) / 100,
+                    )
+                    const selectedReason = flaggedReasons[item.uuid] || 'Missing item'
+                    return (
+                      <div
+                        key={item.uuid}
+                        style={{
+                          border: isChecked
+                            ? '1px solid rgba(16, 185, 129, 0.25)'
+                            : '1px solid rgba(245, 158, 11, 0.45)',
+                          background: isChecked
+                            ? 'rgba(16, 185, 129, 0.04)'
+                            : 'rgba(245, 158, 11, 0.06)',
+                          borderRadius: 12,
+                          padding: '10px 12px',
+                        }}
+                      >
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                setCheckedItemUuids((prev) => {
+                                  const next = new Set(prev)
+                                  if (next.has(item.uuid)) {
+                                    next.delete(item.uuid)
+                                    setFlaggedReasons((r) => ({
+                                      ...r,
+                                      [item.uuid]: r[item.uuid] || 'Missing item',
+                                    }))
+                                  } else {
+                                    next.add(item.uuid)
+                                  }
+                                  return next
+                                })
+                              }}
+                              style={{ width: 17, height: 17, accentColor: '#059669', flexShrink: 0 }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                  color: 'var(--text, #1a1714)',
+                                }}
+                              >
+                                {item.title || item.snapshotData?.title || 'Order Item'}
+                              </div>
+                              <div style={{ fontSize: 11, color: 'var(--text-muted, #6b6560)' }}>
+                                Qty: {item.quantity} · ₦{itemAmountNgn.toLocaleString('en-NG')}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: isChecked ? '#059669' : '#b45309',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {isChecked ? 'Received' : 'Hold in Escrow'}
+                          </span>
+                        </label>
+
+                        {!isChecked && (
+                          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              {['Missing item', 'Damaged / spoiled', 'Wrong item', 'Quality issue'].map(
+                                (reasonOpt) => (
+                                  <button
+                                    key={reasonOpt}
+                                    type="button"
+                                    onClick={() =>
+                                      setFlaggedReasons((prev) => ({
+                                        ...prev,
+                                        [item.uuid]: reasonOpt,
+                                      }))
+                                    }
+                                    style={{
+                                      border:
+                                        selectedReason === reasonOpt
+                                          ? '1px solid #d97706'
+                                          : '1px solid var(--border, #e5dfd6)',
+                                      background:
+                                        selectedReason === reasonOpt ? '#fef3c7' : '#ffffff',
+                                      color:
+                                        selectedReason === reasonOpt ? '#92400e' : 'var(--text, #1a1714)',
+                                      borderRadius: 999,
+                                      padding: '4px 10px',
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {reasonOpt}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              value={flaggedNotes[item.uuid] || ''}
+                              onChange={(e) =>
+                                setFlaggedNotes((prev) => ({
+                                  ...prev,
+                                  [item.uuid]: e.target.value,
+                                }))
+                              }
+                              placeholder="Optional note for Upward review..."
+                              maxLength={250}
+                              style={{
+                                width: '100%',
+                                border: '1px solid var(--border, #e5dfd6)',
+                                borderRadius: 8,
+                                padding: '7px 10px',
+                                fontSize: 12,
+                                background: '#ffffff',
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+              </div>
+
+              {/* Live Settlement vs Escrow Hold Summary */}
+              {(() => {
+                const pending = subOrderToConfirm.items.filter(
+                  (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
+                )
+                const confirmed = pending.filter((it) => checkedItemUuids.has(it.uuid))
+                const flagged = pending.filter((it) => !checkedItemUuids.has(it.uuid))
+                const confirmedNgn = Math.round(
+                  confirmed.reduce(
+                    (s, it) => s + Number(it.escrowAmountKobo || it.totalPriceKobo || 0),
+                    0,
+                  ) / 100,
+                )
+                const flaggedNgn = Math.round(
+                  flagged.reduce(
+                    (s, it) => s + Number(it.escrowAmountKobo || it.totalPriceKobo || 0),
+                    0,
+                  ) / 100,
+                )
+                return (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg, #faf8f5)',
+                      border: '1px solid var(--border, #ebe6df)',
+                      fontSize: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
+                      <span>Confirming {confirmed.length} item(s)</span>
+                      <span style={{ color: '#059669' }}>
+                        ₦{confirmedNgn.toLocaleString('en-NG')}
+                      </span>
+                    </div>
+                    {flagged.length > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: '#b45309' }}>
+                        <span>Holding {flagged.length} item(s) in Escrow for review</span>
+                        <span>₦{flaggedNgn.toLocaleString('en-NG')}</span>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
             </div>
 
             <div className="order-tracking__modal-actions">

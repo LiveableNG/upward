@@ -148,6 +148,11 @@ export interface AdminCommerceOrderItemDto {
   quantity: number
   unitPriceKobo: string
   totalPriceKobo: string
+  escrowAmountKobo?: string
+  confirmationStatus?: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'REFUNDED'
+  confirmedAt?: Date | null
+  issueReason?: string | null
+  issueNotes?: string | null
   snapshotData: Record<string, any>
   createdAt?: Date
 }

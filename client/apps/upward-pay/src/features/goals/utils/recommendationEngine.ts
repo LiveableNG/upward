@@ -211,8 +211,16 @@ export function getRecommendedOfferings(
     }
   })
 
-  // Sort descending by calculated priority
-  items.sort((a, b) => b.priority - a.priority)
+  // Sort deterministically: priority DESC -> subcategory ASC -> title ASC
+  items.sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority
+    const subA = (a.offering.subcategory || '').toLowerCase()
+    const subB = (b.offering.subcategory || '').toLowerCase()
+    if (subA !== subB) return subA.localeCompare(subB)
+    const titleA = (a.offering.title || a.offering.name || '').toLowerCase()
+    const titleB = (b.offering.title || b.offering.name || '').toLowerCase()
+    return titleA.localeCompare(titleB)
+  })
 
   if (limit && limit > 0) {
     return items.slice(0, limit)

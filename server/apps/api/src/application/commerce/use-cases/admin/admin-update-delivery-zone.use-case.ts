@@ -26,6 +26,7 @@ export class AdminUpdateDeliveryZoneUseCase {
       isDelivering: dto.isDelivering,
       deliveryFeeKobo: dto.deliveryFeeKobo !== undefined ? BigInt(dto.deliveryFeeKobo) : undefined,
       estimatedDeliveryDays: dto.estimatedDeliveryDays,
+      isEstateScoped: dto.isEstateScoped,
       pauseReason: dto.pauseReason,
       sortOrder: dto.sortOrder,
     })
@@ -42,6 +43,7 @@ export class AdminUpdateDeliveryZoneUseCase {
         isDelivering: zone.isDelivering,
         deliveryFeeKobo: zone.deliveryFeeKobo.toString(),
         estimatedDeliveryDays: zone.estimatedDeliveryDays,
+        isEstateScoped: Boolean(zone.isEstateScoped),
         pauseReason: zone.pauseReason,
         sortOrder: zone.sortOrder,
         createdAt: zone.createdAt,

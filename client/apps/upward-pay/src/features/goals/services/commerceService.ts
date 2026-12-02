@@ -1,5 +1,6 @@
 import { request, requestBlob } from '@/lib/api-client'
 import type {
+  CommerceWalletSummaryDto,
   TenantOrderDetailDto,
   TenantOrderSummaryDto,
   UserVoucherSummaryDto,
@@ -150,18 +151,41 @@ export async function createCommerceInquiry(data: {
   return res.data
 }
 
+export interface FlaggedOrderItemInput {
+  itemUuid: string
+  reason: string
+  notes?: string
+}
+
 export interface ConfirmSubOrderReceiptInput {
   subOrderUuid: string
   rating?: number
   feedback?: string
+  confirmedItemUuids?: string[]
+  flaggedItems?: FlaggedOrderItemInput[]
 }
 
 export async function confirmSubOrderReceipt(
   input: string | ConfirmSubOrderReceiptInput,
-): Promise<{ message: string; subOrder: any }> {
+): Promise<{
+  message: string
+  subOrder?: any
+  confirmedCount?: number
+  flaggedCount?: number
+  settledAmountKobo?: string
+  heldInEscrowKobo?: string
+}> {
   const uuid = typeof input === 'string' ? input : input.subOrderUuid
-  const payload = typeof input === 'string' ? {} : { rating: input.rating, feedback: input.feedback }
-  const res = await request<{ data: { message: string; subOrder: any } }>(
+  const payload =
+    typeof input === 'string'
+      ? {}
+      : {
+          rating: input.rating,
+          feedback: input.feedback,
+          confirmedItemUuids: input.confirmedItemUuids,
+          flaggedItems: input.flaggedItems,
+        }
+  const res = await request<{ data: any }>(
     `/user/commerce/sub-orders/${uuid}/confirm-receipt`,
     {
       method: 'POST',
@@ -355,5 +379,162 @@ export async function declineServiceQuote(
       body: JSON.stringify({ reason }),
     },
   )
+  return res.data
+}
+
+// ── MARKET LIST API ──
+
+export async function fetchMarketList(): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list',
+    { method: 'GET' },
+  )
+  return res.data
+}
+
+export async function addMarketListItem(payload: {
+  offeringId?: number
+  offeringUuid?: string
+  quantity?: number
+}): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list/items',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return res.data
+}
+
+export async function updateMarketListItem(
+  offeringId: number,
+  quantity: number,
+): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    `/user/market-list/items/${offeringId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity }),
+    },
+  )
+  return res.data
+}
+
+export async function removeMarketListItem(
+  offeringId: number,
+): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    `/user/market-list/items/${offeringId}`,
+    {
+      method: 'DELETE',
+    },
+  )
+  return res.data
+}
+
+export async function clearMarketList(): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list',
+    {
+      method: 'DELETE',
+    },
+  )
+  return res.data
+}
+
+export async function checkoutMarketList(payload: {
+  recipientName: string
+  recipientPhone: string
+  deliveryAddress: string
+  deliveryZoneTag?: string
+  deliveryNotes?: string
+  applyVoucher?: boolean
+  idempotencyKey?: string
+}): Promise<{
+  message: string
+  order: TenantOrderDetailDto
+  paymentRequired: boolean
+}> {
+  const res = await request<{
+    data: {
+      message: string
+      order: TenantOrderDetailDto
+      paymentRequired: boolean
+    }
+  }>('/user/market-list/checkout', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function fetchCommerceWallet(): Promise<CommerceWalletSummaryDto> {
+  const res = await request<{ data: CommerceWalletSummaryDto }>('/user/commerce/wallet', {
+    method: 'GET',
+  })
+  return res.data
+}
+
+export async function initializeCommerceWalletFunding(payload: {
+  amountKobo: number
+  orderUuid?: string
+  voucherCode?: string
+}): Promise<{
+  reference: string
+  authorizationUrl: string
+  accessCode: string
+  amountKobo: string
+  amountNaira: number
+  currency: string
+  email: string
+  orderUuid: string | null
+}> {
+  const res = await request<{ data: any }>('/user/commerce/wallet/fund/initialize', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function verifyCommerceWalletFunding(payload: {
+  reference: string
+  orderUuid?: string
+  voucherCode?: string
+}): Promise<{
+  success: boolean
+  alreadyProcessed: boolean
+  creditedAmountKobo: string
+  availableBalanceKobo: string
+  escrowBalanceKobo: string
+  orderPayment?: {
+    success: boolean
+    orderUuid: string
+    orderNumber: string
+    status: string
+    paymentStatus: string
+  } | null
+}> {
+  const res = await request<{ data: any }>('/user/commerce/wallet/fund/verify', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function payCommerceOrderWithWallet(orderUuid: string): Promise<{
+  success: boolean
+  alreadyPaid: boolean
+  orderUuid: string
+  orderNumber: string
+  status: string
+  paymentStatus: string
+  availableBalanceKobo: string
+  escrowBalanceKobo: string
+}> {
+  const res = await request<{ data: any }>(`/user/commerce/orders/${orderUuid}/pay-wallet`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
   return res.data
 }

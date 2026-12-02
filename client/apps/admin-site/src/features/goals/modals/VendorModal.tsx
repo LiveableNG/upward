@@ -66,6 +66,10 @@ export const VendorModal: React.FC<VendorModalProps> = ({
   const [isActive, setIsActive] = useState(true)
   const [defaultDeliveryCoverage, setDefaultDeliveryCoverage] = useState('NATIONWIDE')
   const [defaultDeliveryZones, setDefaultDeliveryZones] = useState<string[]>([])
+  const [fulfillmentMode, setFulfillmentMode] = useState<'STANDARD' | 'SCHEDULED_CYCLE'>('STANDARD')
+  const [deliveryDaysInput, setDeliveryDaysInput] = useState('17, 30')
+  const [cutoffHoursBeforeDelivery, setCutoffHoursBeforeDelivery] = useState('72')
+  const [deliveryScheduleNote, setDeliveryScheduleNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Strictly populated from live database configured delivery zones only
@@ -98,6 +102,14 @@ export const VendorModal: React.FC<VendorModalProps> = ({
         ),
       )
       setDefaultDeliveryZones(normalized)
+      setFulfillmentMode(vendor.fulfillmentMode || 'STANDARD')
+      setDeliveryDaysInput(
+        vendor.deliveryDaysOfMonth && vendor.deliveryDaysOfMonth.length > 0
+          ? vendor.deliveryDaysOfMonth.join(', ')
+          : '17, 30',
+      )
+      setCutoffHoursBeforeDelivery(String(vendor.cutoffHoursBeforeDelivery ?? 72))
+      setDeliveryScheduleNote(vendor.deliveryScheduleNote || '')
     } else {
       setName('')
       setSlug('')
@@ -115,6 +127,10 @@ export const VendorModal: React.FC<VendorModalProps> = ({
       setIsActive(true)
       setDefaultDeliveryCoverage('NATIONWIDE')
       setDefaultDeliveryZones([])
+      setFulfillmentMode('STANDARD')
+      setDeliveryDaysInput('17, 30')
+      setCutoffHoursBeforeDelivery('72')
+      setDeliveryScheduleNote('')
     }
   }, [vendor, isOpen, availableZones])
 
@@ -149,6 +165,20 @@ export const VendorModal: React.FC<VendorModalProps> = ({
         defaultDeliveryCoverage,
         defaultDeliveryZones:
           defaultDeliveryCoverage === 'NATIONWIDE' ? [] : defaultDeliveryZones,
+        fulfillmentMode,
+        deliveryDaysOfMonth:
+          fulfillmentMode === 'SCHEDULED_CYCLE'
+            ? deliveryDaysInput
+                .split(',')
+                .map((s) => Number(s.trim()))
+                .filter((n) => Number.isInteger(n) && n >= 1 && n <= 31)
+            : [],
+        cutoffHoursBeforeDelivery:
+          fulfillmentMode === 'SCHEDULED_CYCLE'
+            ? Math.max(1, Number(cutoffHoursBeforeDelivery) || 72)
+            : 72,
+        deliveryScheduleNote:
+          fulfillmentMode === 'SCHEDULED_CYCLE' ? deliveryScheduleNote.trim() || undefined : undefined,
       })
       onClose()
     } catch {
@@ -415,6 +445,81 @@ export const VendorModal: React.FC<VendorModalProps> = ({
               style={{ height: '36px', fontSize: '13px' }}
             />
           </div>
+        </div>
+
+        {/* Scheduled Delivery Cycle / Market List Configuration */}
+        <div
+          style={{
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            background: 'var(--surface2, #faf9f5)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+              Fulfillment Mode (Market List / Scheduled Cycles)
+            </label>
+            <select
+              className="input"
+              value={fulfillmentMode}
+              onChange={(e) => setFulfillmentMode(e.target.value as 'STANDARD' | 'SCHEDULED_CYCLE')}
+              style={{ width: '210px', height: '32px', fontSize: '12px' }}
+            >
+              <option value="STANDARD">Standard (One-Click Checkout)</option>
+              <option value="SCHEDULED_CYCLE">Scheduled Cycle (Market List)</option>
+            </select>
+          </div>
+
+          {fulfillmentMode === 'SCHEDULED_CYCLE' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    Delivery Days of Month (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="e.g. 17, 30"
+                    value={deliveryDaysInput}
+                    onChange={(e) => setDeliveryDaysInput(e.target.value)}
+                    style={{ height: '34px', fontSize: '13px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    Payment Cutoff (Hours Before Delivery)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    className="input"
+                    placeholder="72"
+                    value={cutoffHoursBeforeDelivery}
+                    onChange={(e) => setCutoffHoursBeforeDelivery(e.target.value)}
+                    style={{ height: '34px', fontSize: '13px' }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  Delivery Schedule Note (shown to tenants)
+                </label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="e.g. Delivered to estate drop-off on the 17th & 30th. Pay 72h before delivery."
+                  value={deliveryScheduleNote}
+                  onChange={(e) => setDeliveryScheduleNote(e.target.value)}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '6px' }}>

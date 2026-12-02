@@ -45,6 +45,10 @@ export interface CommerceVendor {
   rating?: number | null
   defaultDeliveryCoverage?: string
   defaultDeliveryZones?: string[]
+  fulfillmentMode?: 'STANDARD' | 'SCHEDULED_CYCLE'
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
+  deliveryScheduleNote?: string | null
   createdAt?: string
   updatedAt?: string
 }
@@ -116,6 +120,9 @@ export interface GoalOffering {
   isFeatured?: boolean
   isPromoted?: boolean
   voucherEligible?: boolean
+  supportsMarketList?: boolean
+  packSize?: string | null
+  subcategory?: string | null
   promoBadge?: string | null
   promoTitle?: string | null
   promoSubtitle?: string | null
@@ -276,4 +283,13 @@ export function isVendorVerified(vendor?: CommerceVendor | null): boolean {
   if (!vendor) return false
   if (typeof vendor.isVerified === 'boolean') return vendor.isVerified
   return vendor.isActive !== false
+}
+
+export function isOfferingMarketListEligible(offering?: GoalOffering | null): boolean {
+  if (!offering) return false
+  if (offering.type === 'PACKAGE' || offering.type === 'SERVICE') return false
+  if (offering.pricingModel === 'QUOTE_REQUIRED' || !offering.price) return false
+  return Boolean(
+    offering.supportsMarketList || offering.vendor?.fulfillmentMode === 'SCHEDULED_CYCLE',
+  )
 }
