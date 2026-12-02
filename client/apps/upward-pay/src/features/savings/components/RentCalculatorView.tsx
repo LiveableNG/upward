@@ -25,6 +25,7 @@ import {
   useOnboardSavingsInvestor,
   useCreateRentVault,
   useVerifyVaultFunding,
+  useSimulateVaultDeposit,
 } from '../hooks/useRentSavings'
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
@@ -283,6 +284,8 @@ export function RentCalculatorView({
   const onboardMutation = useOnboardSavingsInvestor()
   const createVaultMutation = useCreateRentVault()
   const verifyFundingMutation = useVerifyVaultFunding()
+  const simulateDepositMutation = useSimulateVaultDeposit()
+  const isNonProd = process.env.NODE_ENV !== 'production'
   const [successVerifyNotice, setSuccessVerifyNotice] = useState<string | null>(null)
   const [isArmKycFormValid, setIsArmKycFormValid] = useState(false)
   const [kycStep, setKycStep] = useState<KycFormStep>(1)
@@ -904,6 +907,28 @@ export function RentCalculatorView({
     }
   }
 
+  const handleSimulateInitialDeposit = async () => {
+    if (!isNonProd || !createdDva?.account_number) return
+    if (!parsedSuccessDeposit || parsedSuccessDeposit < 1000) {
+      toastError('Please enter a valid deposit amount (minimum ₦1,000)')
+      return
+    }
+    try {
+      await simulateDepositMutation.mutateAsync({
+        accountNumber: createdDva.account_number,
+        amountKobo: Math.round(parsedSuccessDeposit * 100),
+        depositKind: effectivePlanPattern === 'INITIAL_DEPOSIT' ? 'INITIAL_DEPOSIT' : 'MONTHLY',
+      })
+      toastSuccess(
+        `Simulated deposit of ${formatCurrency(parsedSuccessDeposit, 'NGN')} received! Crediting your vault now.`,
+      )
+      await handleFinish()
+    } catch (err: unknown) {
+      const error = err as { message?: string }
+      toastError(error?.message || 'Simulated transfer failed. Make sure the API server is running.')
+    }
+  }
+
   // Auto-detect incoming transfer while on SUCCESS stage
   useEffect(() => {
     if (stage !== 'SUCCESS') return
@@ -1082,9 +1107,9 @@ export function RentCalculatorView({
       },
       {
         label: 'Early Withdrawal',
-        flexible: 'Anytime · ₦0 fee',
-        locked: '10% p.a. · ₦0 fee',
-        rentProtec: '7% p.a. · 1.5% fee',
+        flexible: 'Anytime · 1.5% ARM fee',
+        locked: '10% p.a. · 1.5% ARM fee',
+        rentProtec: 'After cover recovery · 7% p.a. · 1.5% fee',
       },
       {
         label: 'Rent Protection',
@@ -1216,7 +1241,9 @@ export function RentCalculatorView({
                         {platformRates.flexibleSavingsAnnualRatePct}% p.a.
                       </span>
                     </div>
-                    <p className="plan-suboption__desc">Withdraw anytime. No fee.</p>
+                    <p className="plan-suboption__desc">
+                      Withdraw anytime. Temporary 1.5% ARM withdrawal fee.
+                    </p>
                   </button>
 
                   <button
@@ -2312,10 +2339,30 @@ export function RentCalculatorView({
             <PayFlowPrimaryButton
               onClick={handleSuccessConfirmTransfer}
               loading={verifyFundingMutation.isPending}
-              disabled={verifyFundingMutation.isPending}
+              disabled={verifyFundingMutation.isPending || simulateDepositMutation.isPending}
             >
               {verifyFundingMutation.isPending ? 'Checking Transfer...' : 'I Have Transferred'}
             </PayFlowPrimaryButton>
+
+            {isNonProd && createdDva?.account_number && (
+              <button
+                type="button"
+                className="vault-btn-secondary"
+                onClick={handleSimulateInitialDeposit}
+                disabled={simulateDepositMutation.isPending || verifyFundingMutation.isPending}
+                style={{ width: '100%', height: 40, fontSize: '0.8125rem' }}
+              >
+                {simulateDepositMutation.isPending ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Simulating Transfer...
+                  </>
+                ) : (
+                  <span>
+                    Simulate Instant Transfer ({formatCurrency(parsedSuccessDeposit || 0, 'NGN')})
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"

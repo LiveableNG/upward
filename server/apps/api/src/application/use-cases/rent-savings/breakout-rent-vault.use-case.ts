@@ -70,7 +70,15 @@ export class BreakoutRentVaultUseCase {
     // Guard matured non-flexible vaults from accidentally calling early breakout & forfeiting yield
     if (!isFlexible && isMatured) {
       throw new BadRequestException(
-        'Your rent savings have already reached maturity. Use Matured Self-Withdrawal (₦0 fee, 100% interest) or Pay Landlord instead of early breakout.',
+        'Your rent savings have already reached maturity. Use Matured Self-Withdrawal (100% interest) or Pay Landlord (₦0 fee) instead of early breakout.',
+      )
+    }
+
+    // Disable Rent Protec early withdrawal until Upward's upfront insurance premium is recovered via returns
+    if (quote.isEarlyWithdrawalLocked) {
+      throw new BadRequestException(
+        quote.earlyWithdrawalLockReason ||
+          'Early withdrawal is unavailable on Rent Protec until your returns cover the rent protection premium.',
       )
     }
 
@@ -80,13 +88,17 @@ export class BreakoutRentVaultUseCase {
 
     const txType = isRentProtec ? 'LIQUIDATION_PENALTY' : 'BREAKOUT_PAYOUT'
     const txAmount = netPayoutKobo
+    const feePhrase =
+      adminFeeKobo > 0n
+        ? `${adminFeeRatePct.toFixed(1)}% transaction & maintenance fee applied`
+        : '₦0 fee'
     const narration = isFlexible
-      ? `Flexible savings withdrawal executed: 100% principal & accrued yield returned with ₦0 exit fee`
+      ? `Flexible savings withdrawal executed: 100% principal & accrued yield returned, ${feePhrase}`
       : isFullLock
-        ? `Early Full Lock withdrawal executed: ${recalculationAnnualRatePct.toFixed(1)}% p.a. per-deposit yield applied, ₦0 admin fee`
+        ? `Early Full Lock withdrawal executed: ${recalculationAnnualRatePct.toFixed(1)}% p.a. per-deposit yield applied, ${feePhrase}`
         : premiumRecoveryDeductionKobo > 0n
-          ? `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${adminFeeRatePct.toFixed(1)}% admin fee & unrecovered Rent Protec premium deducted`
-          : `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${adminFeeRatePct.toFixed(1)}% admin fee deducted`
+          ? `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${adminFeeRatePct.toFixed(1)}% fee & unrecovered Rent Protec premium deducted`
+          : `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${feePhrase}`
 
     // Liquidate underlying MMF units via BullMQ durable outbox job (or direct fallback in tests)
     let armWithdrawalId: string | undefined

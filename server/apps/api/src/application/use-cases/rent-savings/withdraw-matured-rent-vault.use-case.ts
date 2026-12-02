@@ -121,8 +121,20 @@ export class WithdrawMaturedRentVaultUseCase {
         ? totalAccumulatedBalance - uninvestedArmKobo
         : 0n
 
-    // Offset any active emergency advance
-    let netPayoutKobo = totalAccumulatedBalance
+    // Temporary ARM transaction & maintenance fee (1.5% on principal) while funds are held with ARM
+    const adminFeeRateDecimal = RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
+      investmentProvider: vault.investmentProvider,
+      isRentProtec: false,
+    })
+    const adminFeeRatePct = Math.round(adminFeeRateDecimal * 1000) / 10
+    const adminFeeKobo = RentSavingsCalculatorEngine.calculateWithdrawalFeeKobo(
+      vault.currentPrincipalKobo,
+      adminFeeRateDecimal,
+    )
+
+    // Offset transaction fee and any active emergency advance
+    let netPayoutKobo =
+      totalAccumulatedBalance > adminFeeKobo ? totalAccumulatedBalance - adminFeeKobo : 0n
     const activeAdvance = await this.rentAdvanceRepo.findActiveByVaultId(vault.id)
     let advanceDeductionKobo = 0n
     if (activeAdvance && activeAdvance.status === 'ACTIVE') {
@@ -130,9 +142,7 @@ export class WithdrawMaturedRentVaultUseCase {
       const penalties = activeAdvance.latePenaltiesKobo
       advanceDeductionKobo = outstanding + penalties
       netPayoutKobo =
-        totalAccumulatedBalance > advanceDeductionKobo
-          ? totalAccumulatedBalance - advanceDeductionKobo
-          : 0n
+        netPayoutKobo > advanceDeductionKobo ? netPayoutKobo - advanceDeductionKobo : 0n
     }
 
     // Under-funded Rent Protec Maturity Guardrail:
@@ -220,6 +230,8 @@ export class WithdrawMaturedRentVaultUseCase {
               destinationAccountName: verifiedBank.accountName,
               principalKobo: Number(freshVault.currentPrincipalKobo),
               accruedYieldKobo: Number(freshVault.accruedYieldKobo),
+              adminFeeRatePct,
+              adminFeeKobo: Number(adminFeeKobo),
               advanceDeductionKobo: Number(advanceDeductionKobo),
               premiumRecoveryDeductionKobo: Number(premiumRecoveryDeductionKobo),
               netPayoutKobo: Number(netPayoutKobo),
@@ -412,6 +424,8 @@ export class WithdrawMaturedRentVaultUseCase {
           destinationAccountName: verifiedBank.accountName,
           principalKobo: Number(vault.currentPrincipalKobo),
           accruedYieldKobo: Number(vault.accruedYieldKobo),
+          adminFeeRatePct,
+          adminFeeKobo: Number(adminFeeKobo),
           advanceDeductionKobo: Number(advanceDeductionKobo),
           premiumRecoveryDeductionKobo: Number(premiumRecoveryDeductionKobo),
           netPayoutKobo: Number(netPayoutKobo),
@@ -431,39 +445,72 @@ export class WithdrawMaturedRentVaultUseCase {
       })
     }
 
-    // Record internal treasury recovery if under-funded Rent Protec premium was offset
+    // Record internal treasury recovery / fee revenue on matured withdrawal
     if (
-      premiumRecoveryDeductionKobo > 0n &&
-      treasurySummary &&
+      (premiumRecoveryDeductionKobo > 0n || adminFeeKobo > 0n) &&
       this.prisma?.upward_vault_treasury_summary &&
       this.prisma?.upward_savings_internal_ledger
     ) {
-      const nextUnrecovered =
-        treasurySummary.unrecoveredPremiumKobo > premiumRecoveryDeductionKobo
-          ? treasurySummary.unrecoveredPremiumKobo - premiumRecoveryDeductionKobo
-          : 0n
-      await this.prisma.upward_vault_treasury_summary
-        .update({
-          where: { vaultId: vault.id },
-          data: {
-            premiumRecoveredKobo: { increment: premiumRecoveryDeductionKobo },
-            unrecoveredPremiumKobo: nextUnrecovered,
-          },
-        })
-        .catch(() => {})
-      await this.prisma.upward_savings_internal_ledger
-        .create({
-          data: {
-            vaultId: vault.id,
-            entryType: 'MATURITY_RECOVERY',
-            productOption: vault.productOption || 'RENT_PROTEC',
-            principalBaseKobo: vault.currentPrincipalKobo,
-            premiumRecoveryAppliedKobo: premiumRecoveryDeductionKobo,
-            reference: `MAT_WD_REC_${withdrawalReference}`,
-            notes: `Recovered unrecovered upfront 2% Rent Protec premium on matured self-withdrawal`,
-          },
-        })
-        .catch(() => {})
+      if (premiumRecoveryDeductionKobo > 0n && treasurySummary) {
+        const nextUnrecovered =
+          treasurySummary.unrecoveredPremiumKobo > premiumRecoveryDeductionKobo
+            ? treasurySummary.unrecoveredPremiumKobo - premiumRecoveryDeductionKobo
+            : 0n
+        await this.prisma.upward_vault_treasury_summary
+          .update({
+            where: { vaultId: vault.id },
+            data: {
+              premiumRecoveredKobo: { increment: premiumRecoveryDeductionKobo },
+              unrecoveredPremiumKobo: nextUnrecovered,
+              ...(adminFeeKobo > 0n
+                ? {
+                    platformSpreadAccruedKobo: { increment: adminFeeKobo },
+                    netPlatformMarginKobo: { increment: adminFeeKobo },
+                  }
+                : {}),
+            },
+          })
+          .catch(() => {})
+        await this.prisma.upward_savings_internal_ledger
+          .create({
+            data: {
+              vaultId: vault.id,
+              entryType: 'MATURITY_RECOVERY',
+              productOption: vault.productOption || 'RENT_PROTEC',
+              principalBaseKobo: vault.currentPrincipalKobo,
+              premiumRecoveryAppliedKobo: premiumRecoveryDeductionKobo,
+              reference: `MAT_WD_REC_${withdrawalReference}`,
+              notes: `Recovered unrecovered upfront 2% Rent Protec premium on matured self-withdrawal`,
+            },
+          })
+          .catch(() => {})
+      } else if (adminFeeKobo > 0n) {
+        await this.prisma.upward_vault_treasury_summary
+          .update({
+            where: { vaultId: vault.id },
+            data: {
+              platformSpreadAccruedKobo: { increment: adminFeeKobo },
+              netPlatformMarginKobo: { increment: adminFeeKobo },
+            },
+          })
+          .catch(() => {})
+      }
+
+      if (adminFeeKobo > 0n) {
+        await this.prisma.upward_savings_internal_ledger
+          .create({
+            data: {
+              vaultId: vault.id,
+              entryType: 'MATURITY_WITHDRAWAL_FEE',
+              productOption: vault.productOption || 'SAVE_AND_EARN',
+              principalBaseKobo: vault.currentPrincipalKobo,
+              netMarginDeltaKobo: adminFeeKobo,
+              reference: `MAT_WD_FEE_${withdrawalReference}`,
+              notes: `ARM ${adminFeeRatePct.toFixed(1)}% transaction & maintenance fee on matured self-withdrawal`,
+            },
+          })
+          .catch(() => {})
+      }
     }
 
     return {
@@ -472,6 +519,8 @@ export class WithdrawMaturedRentVaultUseCase {
         withdrawal_reference: withdrawalReference,
         principal_kobo: Number(vault.currentPrincipalKobo),
         accrued_yield_kobo: Number(vault.accruedYieldKobo),
+        admin_fee_rate_pct: adminFeeRatePct,
+        admin_fee_kobo: Number(adminFeeKobo),
         advance_deduction_kobo: Number(advanceDeductionKobo),
         premium_recovery_deduction_kobo: Number(premiumRecoveryDeductionKobo),
         net_payout_kobo: Number(netPayoutKobo),

@@ -78,7 +78,7 @@ const PRESETS: Array<{ id: string; label: string; values: Partial<EconomicsFormV
   },
   {
     id: 'rp-7m',
-    label: '7m Plan (52% Start)',
+    label: '7m Plan (51.7% Start)',
     values: { monthsToDueDate: 7, behavior: 'FULL_PLAN', useCustomUpfront: false, armGrossAnnualRatePct: 16.55 },
   },
   {
@@ -96,40 +96,21 @@ const PRESETS: Array<{ id: string; label: string; values: Partial<EconomicsFormV
 const SIMPLE_SCENARIOS: Array<{
   id: 'FULL' | 'EARLY_EXIT' | 'STOP_AFTER_START' | 'BELOW_MIN'
   title: string
-  hint: string
   behavior: EconomicsBehaviorMode
 }> = [
-  {
-    id: 'FULL',
-    title: 'Completes full plan',
-    hint: 'Upfront deposit + monthly savings until unlock',
-    behavior: 'FULL_PLAN',
-  },
-  {
-    id: 'EARLY_EXIT',
-    title: 'Withdraws early',
-    hint: 'Breaks lock early (7% yield + 1.5% fee)',
-    behavior: 'EARLY_EXIT_90',
-  },
-  {
-    id: 'STOP_AFTER_START',
-    title: 'Starts then stops saving',
-    hint: 'Pays upfront deposit, makes no monthly top-ups',
-    behavior: 'UNDER_FUNDED',
-  },
-  {
-    id: 'BELOW_MIN',
-    title: 'Below minimum upfront',
-    hint: 'Never reaches floor — cover stays inactive',
-    behavior: 'GHOST_UNBOUND',
-  },
+  { id: 'FULL', title: 'Full Plan', behavior: 'FULL_PLAN' },
+  { id: 'EARLY_EXIT', title: 'Early Exit', behavior: 'EARLY_EXIT_90' },
+  { id: 'STOP_AFTER_START', title: 'Stops Saving', behavior: 'UNDER_FUNDED' },
+  { id: 'BELOW_MIN', title: 'Below Floor', behavior: 'GHOST_UNBOUND' },
 ]
 
 export function RentProtecEconomicsPage() {
   const { rates: platformRates } = usePlatformRates()
   const [activePreset, setActivePreset] = useState<string>('rp-10m')
   const [activeTab, setActiveTab] = useState<'overview' | 'matrix' | 'axa'>('overview')
+  const [showCustomDates, setShowCustomDates] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showFormulas, setShowFormulas] = useState(false)
 
   const { control, setValue, reset } = useForm<EconomicsFormValues>({
     resolver: zodResolver(economicsFormSchema),
@@ -358,61 +339,30 @@ export function RentProtecEconomicsPage() {
               </div>
             </div>
 
-            {/* 2. Dates & Months to Due Date */}
+            {/* 2. Timeline & Saving Months */}
             <div className="rp-econ__field">
               <div className="rp-econ__label-row">
-                <span className="rp-econ__label">Months Until Rent Due</span>
-                <span className="rp-econ__value-pill">
-                  {sim.rawDaysToDueDate}d due · {sim.activeCompoundingDays}d active
-                </span>
-              </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 8,
-                  marginBottom: 8,
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor="rp-start-date"
-                    style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
-                  >
-                    Start Date
-                  </label>
-                  <input
-                    id="rp-start-date"
-                    type="date"
-                    className="savings-engine__date-input"
-                    value={values.startDateIso}
-                    onChange={(e) => {
-                      if (!e.target.value) return
-                      setActivePreset('')
-                      setValue('startDateIso', e.target.value)
+                <span className="rp-econ__label">Months Until Rent</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="rp-econ__value-pill">{sim.activeCompoundingDays}d active</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomDates((prev) => !prev)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--clay)',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      padding: 0,
                     }}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="rp-rent-date"
-                    style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
                   >
-                    Rent Due Date
-                  </label>
-                  <input
-                    id="rp-rent-date"
-                    type="date"
-                    className="savings-engine__date-input"
-                    value={values.rentDueDateIso}
-                    onChange={(e) => {
-                      if (!e.target.value) return
-                      setActivePreset('')
-                      setValue('rentDueDateIso', e.target.value)
-                    }}
-                  />
+                    {showCustomDates ? 'Hide dates' : 'Dates'}
+                  </button>
                 </div>
               </div>
+
               <div className="rp-econ__months-grid">
                 {matrix.map((opt) => (
                   <button
@@ -433,57 +383,114 @@ export function RentProtecEconomicsPage() {
                   </button>
                 ))}
               </div>
-              {sim.maxMonthlyDeposits > 1 && (
-                <div style={{ marginTop: 10 }}>
-                  <div className="rp-econ__label-row" style={{ marginBottom: 4 }}>
-                    <label className="rp-econ__label" htmlFor="rp-finish-months">
-                      Finish Deposits In (N−1)
+
+              {showCustomDates && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 8,
+                    marginTop: 10,
+                  }}
+                >
+                  <div>
+                    <label
+                      htmlFor="rp-start-date"
+                      style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
+                    >
+                      Start Date
                     </label>
-                    <span className="rp-econ__value-pill">
-                      {sim.numMonthlyDeposits} deposit{sim.numMonthlyDeposits === 1 ? '' : 's'}
-                    </span>
+                    <input
+                      id="rp-start-date"
+                      type="date"
+                      className="savings-engine__date-input"
+                      value={values.startDateIso}
+                      onChange={(e) => {
+                        if (!e.target.value) return
+                        setActivePreset('')
+                        setValue('startDateIso', e.target.value)
+                      }}
+                    />
                   </div>
+                  <div>
+                    <label
+                      htmlFor="rp-rent-date"
+                      style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
+                    >
+                      Rent Due Date
+                    </label>
+                    <input
+                      id="rp-rent-date"
+                      type="date"
+                      className="savings-engine__date-input"
+                      value={values.rentDueDateIso}
+                      onChange={(e) => {
+                        if (!e.target.value) return
+                        setActivePreset('')
+                        setValue('rentDueDateIso', e.target.value)
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {sim.maxMonthlyDeposits > 1 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    marginTop: 10,
+                  }}
+                >
+                  <label className="rp-econ__label" htmlFor="rp-finish-months" style={{ whiteSpace: 'nowrap' }}>
+                    How many months?
+                  </label>
                   <select
                     id="rp-finish-months"
                     className="savings-engine__date-input"
-                    value={effectiveFinishMonths}
-                    onChange={(e) => setValue('targetSavingMonths', Number(e.target.value) || 0)}
+                    style={{ width: 'auto', minWidth: 68 }}
+                    value={effectiveFinishMonths || sim.maxMonthlyDeposits}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      setValue(
+                        'targetSavingMonths',
+                        val > 0 && val < sim.maxMonthlyDeposits ? val : 0,
+                      )
+                    }}
                   >
-                    <option value={0}>
-                      Full {sim.maxMonthlyDeposits} mo (stops ≥1m before unlock)
-                    </option>
-                    {Array.from({ length: sim.maxMonthlyDeposits - 1 }, (_, idx) => idx + 1).map(
-                      (m) => (
-                        <option key={m} value={m}>
-                          {m} {m === 1 ? 'month' : 'months'} (early finish, earns to Day{' '}
-                          {sim.activeCompoundingDays})
-                        </option>
-                      ),
-                    )}
+                    {Array.from(
+                      { length: sim.maxMonthlyDeposits },
+                      (_, idx) => sim.maxMonthlyDeposits - idx,
+                    ).map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}
             </div>
 
-            {/* 3. Customer Scenario */}
+            {/* 3. Customer Scenario (Compact 2x2 Grid) */}
             <div className="rp-econ__field">
               <div className="rp-econ__label-row">
-                <span className="rp-econ__label">What Happens</span>
+                <span className="rp-econ__label">Scenario</span>
               </div>
-              <div className="rp-econ__behavior-list">
+              <div className="rp-econ__segmented">
                 {SIMPLE_SCENARIOS.map((item) => {
                   const isActive = selectedSimpleScenario === item.id
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className={`rp-econ__behavior-btn ${
-                        isActive ? 'rp-econ__behavior-btn--active' : ''
+                      className={`rp-econ__seg-btn ${
+                        isActive ? 'rp-econ__seg-btn--active' : ''
                       }`}
                       onClick={() => setValue('behavior', item.behavior)}
                     >
-                      <span className="rp-econ__behavior-title">{item.title}</span>
-                      <span className="rp-econ__behavior-hint">{item.hint}</span>
+                      {item.title}
                     </button>
                   )
                 })}
@@ -634,7 +641,7 @@ export function RentProtecEconomicsPage() {
                 </div>
                 <div className="rp-econ__kpi-sub">
                   {sim.coverageActivated
-                    ? `Then ${formatNaira(sim.monthlyDepositNaira)}/mo × ${sim.numMonthlyDeposits} mo (last Day ${sim.lastDepositDay} · earns to Day ${sim.activeCompoundingDays})`
+                    ? `Then ${formatNaira(sim.monthlyDepositNaira)}/mo × ${sim.numMonthlyDeposits} months`
                     : 'Below minimum upfront — cover stays off'}
                 </div>
               </div>
@@ -872,8 +879,23 @@ export function RentProtecEconomicsPage() {
                   </div>
                 </div>
 
-                {/* Always-Visible Clean Formulas */}
-                <div className="rp-econ__formula-card">
+                {/* Collapsible Core Formulas */}
+                <button
+                  type="button"
+                  className="rp-econ__accordion-btn"
+                  style={{ marginTop: 14 }}
+                  onClick={() => setShowFormulas((prev) => !prev)}
+                  aria-expanded={showFormulas}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Calculator size={14} color="var(--clay)" />
+                    <span>Show Formula Breakdown</span>
+                  </span>
+                  {showFormulas ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
+
+                {showFormulas && (
+                <div className="rp-econ__formula-card" style={{ marginTop: 10 }}>
                   <div className="rp-econ__formula-title">
                     <Calculator size={15} color="var(--clay)" />
                     <span>Core Formulas</span>
@@ -939,13 +961,13 @@ export function RentProtecEconomicsPage() {
                         lineHeight: 1.45,
                       }}
                     >
-                      Includes a 0.45% buffer for monthly deposit timing + AXA carry. At 16.55% ARM,
-                      9&ndash;11m needs <strong>20%</strong>, 8m needs <strong>30%</strong>, 7m needs{' '}
-                      <strong>52%</strong>, and any condition needing &gt;60% upfront or &lt;2.5%
-                      spread is auto-blocked to protect Upward.
+                      At {values.armGrossAnnualRatePct.toFixed(2)}% ARM, shorter plans need a higher
+                      upfront deposit; any timeline needing &gt;60% upfront or &lt;2.5% spread is
+                      auto-blocked.
                     </p>
                   </div>
                 </div>
+                )}
               </section>
             )}
 

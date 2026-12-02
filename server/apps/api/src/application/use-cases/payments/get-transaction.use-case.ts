@@ -249,8 +249,16 @@ export class GetTransactionUseCase {
                 ...(meta.adminFeeKobo && Number(meta.adminFeeKobo) > 0
                   ? [
                       {
-                        label: `Early Withdrawal Fee (${meta.adminFeeRatePct ?? 1.5}%)`,
-                        name: `Early Withdrawal Fee (${meta.adminFeeRatePct ?? 1.5}%)`,
+                        label:
+                          meta.withdrawalKind === 'MATURED_SELF_WITHDRAWAL' ||
+                          meta.withdrawalKind === 'FLEXIBLE_WITHDRAWAL'
+                            ? `Transaction & Maintenance Fee (${meta.adminFeeRatePct ?? 1.5}%)`
+                            : `Early Withdrawal Fee (${meta.adminFeeRatePct ?? 1.5}%)`,
+                        name:
+                          meta.withdrawalKind === 'MATURED_SELF_WITHDRAWAL' ||
+                          meta.withdrawalKind === 'FLEXIBLE_WITHDRAWAL'
+                            ? `Transaction & Maintenance Fee (${meta.adminFeeRatePct ?? 1.5}%)`
+                            : `Early Withdrawal Fee (${meta.adminFeeRatePct ?? 1.5}%)`,
                         amount: -(Number(meta.adminFeeKobo) / 100),
                         category: 'Rent Savings',
                       },

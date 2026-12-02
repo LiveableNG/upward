@@ -414,7 +414,7 @@ export class GetMyRentVaultUseCase {
           })
         : null
 
-    const [latestConsent, latestArmKyc] = this.prisma
+    const [latestConsent, latestArmKyc, vaultTreasurySummary] = this.prisma
       ? await Promise.all([
           this.prisma.upward_savings_consent
             ?.findFirst({
@@ -434,8 +434,32 @@ export class GetMyRentVaultUseCase {
               select: { id: true, addressVerificationStatus: true },
             })
             .catch(() => null),
+          resolvedProductOption === 'RENT_PROTEC' && this.prisma.upward_vault_treasury_summary
+            ? this.prisma.upward_vault_treasury_summary
+                .findUnique({
+                  where: { vaultId: vault.id },
+                  select: {
+                    upfrontPremiumObligationKobo: true,
+                    premiumRecoveredKobo: true,
+                    unrecoveredPremiumKobo: true,
+                  },
+                })
+                .catch(() => null)
+            : Promise.resolve(null),
         ])
-      : [null, null]
+      : [null, null, null]
+
+    const unrecoveredPremiumKobo =
+      resolvedProductOption === 'RENT_PROTEC' &&
+      vaultTreasurySummary?.unrecoveredPremiumKobo &&
+      vaultTreasurySummary.unrecoveredPremiumKobo > 0n
+        ? vaultTreasurySummary.unrecoveredPremiumKobo
+        : 0n
+    const isEarlyWithdrawalLocked =
+      resolvedProductOption === 'RENT_PROTEC' && unrecoveredPremiumKobo > 0n
+    const earlyWithdrawalLockReason = isEarlyWithdrawalLocked
+      ? 'Early withdrawal unlocks on Rent Protec once your returns cover the rent protection premium.'
+      : null
 
     return {
       status: 'success',
@@ -469,6 +493,20 @@ export class GetMyRentVaultUseCase {
         target_saving_months: (vault as any).targetSavingMonths ?? null,
         is_rent_protec: resolvedProductOption === 'RENT_PROTEC',
         insurance_premium_pct: insurancePremiumPct,
+        unrecovered_premium_kobo: Number(unrecoveredPremiumKobo),
+        premium_recovered_kobo: Number(vaultTreasurySummary?.premiumRecoveredKobo ?? 0n),
+        upfront_premium_obligation_kobo: Number(
+          vaultTreasurySummary?.upfrontPremiumObligationKobo ?? 0n,
+        ),
+        is_early_withdrawal_locked: isEarlyWithdrawalLocked,
+        early_withdrawal_lock_reason: earlyWithdrawalLockReason,
+        withdrawal_fee_rate_pct:
+          Math.round(
+            RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
+              investmentProvider: vault.investmentProvider,
+              isRentProtec: resolvedProductOption === 'RENT_PROTEC',
+            }) * 1000,
+          ) / 10,
         has_completed_arm_kyc: Boolean(latestArmKyc),
         address_verification_status: latestArmKyc?.addressVerificationStatus || null,
         consent: latestConsent

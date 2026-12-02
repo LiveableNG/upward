@@ -57,10 +57,10 @@ export function SavingsConsentCard({
 
         <p className="savings-consent__lock-summary">
           {isFlexible
-            ? 'Withdraw anytime with ₦0 fee.'
+            ? 'Withdraw anytime. A temporary 1.5% ARM transaction & maintenance fee applies to bank withdrawals.'
             : productOption === 'RENT_PROTEC'
-              ? 'Unlocks 30 days before rent day. Early exit earns 7% p.a. (1.5% fee).'
-              : 'Unlocks 30 days before rent day. Early exit earns 10% p.a. with ₦0 fee.'}
+              ? 'Unlocks 30 days before rent day. Early exit opens after cover cost recovery (7% p.a. · 1.5% fee). Direct rent payment is ₦0 fee.'
+              : 'Unlocks 30 days before rent day. Early exit earns 10% p.a. with a temporary 1.5% ARM withdrawal fee (direct rent payment is ₦0 fee).'}
         </p>
 
         <div className="savings-consent__checkboxes">

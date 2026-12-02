@@ -67,6 +67,12 @@ interface VaultDashboardViewProps {
     target_saving_months?: number | null
     is_rent_protec?: boolean
     insurance_premium_pct?: number
+    unrecovered_premium_kobo?: number
+    premium_recovered_kobo?: number
+    upfront_premium_obligation_kobo?: number
+    is_early_withdrawal_locked?: boolean
+    early_withdrawal_lock_reason?: string | null
+    withdrawal_fee_rate_pct?: number
     has_completed_arm_kyc?: boolean
     address_verification_status?: string | null
     consent?: {
@@ -722,27 +728,39 @@ export function VaultDashboardView({
                 setShowMaturedWithdrawModal(true)
               }}
             >
-              Withdraw to My Bank (₦0 Fee)
+              {(vault.withdrawal_fee_rate_pct ?? 1.5) > 0
+                ? `Withdraw to My Bank (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+                : 'Withdraw to My Bank (₦0 Fee)'}
             </button>
           )}
 
-          {currentBalanceNaira > 0 && daysRemaining > 30 && (
-            <button
-              type="button"
-              className="vault-dashboard__text-action"
-              style={
-                isFlexiblePlan
-                  ? undefined
-                  : { color: 'var(--text-muted)', fontSize: '0.8125rem' }
-              }
-              onClick={() => {
-                onPinVault?.()
-                setShowBreakoutModal(true)
-              }}
-            >
-              {isFlexiblePlan ? 'Withdraw Savings (₦0 Fee)' : 'Need your money early? Withdraw'}
-            </button>
-          )}
+          {currentBalanceNaira > 0 &&
+            daysRemaining > 30 &&
+            !(
+              vault.is_early_withdrawal_locked ??
+              ((vault.product_option === 'RENT_PROTEC' || vault.is_rent_protec) &&
+                (vault.unrecovered_premium_kobo ?? 0) > 0)
+            ) && (
+              <button
+                type="button"
+                className="vault-dashboard__text-action"
+                style={
+                  isFlexiblePlan
+                    ? undefined
+                    : { color: 'var(--text-muted)', fontSize: '0.8125rem' }
+                }
+                onClick={() => {
+                  onPinVault?.()
+                  setShowBreakoutModal(true)
+                }}
+              >
+                {isFlexiblePlan
+                  ? (vault.withdrawal_fee_rate_pct ?? 1.5) > 0
+                    ? `Withdraw Savings (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+                    : 'Withdraw Savings (₦0 Fee)'
+                  : 'Need your money early? Withdraw'}
+              </button>
+            )}
         </div>
       </div>
 
@@ -996,6 +1014,7 @@ export function VaultDashboardView({
           vaultId={vault.vault_id}
           principalKobo={vault.principal_kobo ?? vault.current_balance_kobo}
           accruedYieldKobo={vault.accrued_yield_kobo ?? 0}
+          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? 1.5}
           onClose={() => {
             setShowMaturedWithdrawModal(false)
             onUnpinVault?.()

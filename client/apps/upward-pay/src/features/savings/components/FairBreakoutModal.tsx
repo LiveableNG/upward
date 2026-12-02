@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle2, X, Shield, Landmark, Clock } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, X, Shield, Landmark, Clock, Lock } from 'lucide-react'
 import { useBreakoutPreview, useBreakoutRentVault } from '../hooks/useRentSavings'
 import type {
   BreakoutResultData,
@@ -68,6 +68,7 @@ export function FairBreakoutModal({
   if (!isClient || typeof document === 'undefined') return null
 
   const preview = previewQuery.data
+  const isEarlyWithdrawalLocked = Boolean(preview?.early_withdrawal_locked)
   const resolvedTier =
     preview?.tier ??
     (productOption === 'RENT_PROTEC'
@@ -89,7 +90,7 @@ export function FairBreakoutModal({
 
   const recalcRatePct =
     preview?.recalculation_rate_pct ?? (isFlexible ? annualRate : isFullLock ? 10 : 7)
-  const adminFeeRatePct = preview?.admin_fee_rate_pct ?? (isRentProtec ? 1.5 : 0)
+  const adminFeeRatePct = preview?.admin_fee_rate_pct ?? 1.5
   const scorePenaltyPoints = preview?.score_penalty_points ?? (isFlexible ? 0 : 30)
 
   const principalKoboDisplay = preview?.original_principal_kobo ?? principalKobo
@@ -221,7 +222,9 @@ export function FairBreakoutModal({
               {breakoutResult.admin_fee_kobo > 0 && (
                 <div className="vault-fee-breakdown__row">
                   <span>
-                    Early Withdrawal Fee ({breakoutResult.admin_fee_rate_pct ?? adminFeeRatePct}%)
+                    {isRentProtec
+                      ? `Early Withdrawal Fee (${breakoutResult.admin_fee_rate_pct ?? adminFeeRatePct}%)`
+                      : `Transaction & Maintenance Fee (${breakoutResult.admin_fee_rate_pct ?? adminFeeRatePct}%)`}
                   </span>
                   <span style={{ color: 'var(--error)' }}>
                     -{formatExactNaira(breakoutResult.admin_fee_kobo)}
@@ -266,9 +269,13 @@ export function FairBreakoutModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {isFlexible
-                ? `Withdrawing closes this plan and returns 100% of your savings and ${annualRate}% p.a. interest with ₦0 fee.`
+                ? adminFeeRatePct > 0
+                  ? `Withdrawing closes this plan and returns 100% of your savings and ${annualRate}% p.a. interest, subject to a temporary ${adminFeeRatePct}% ARM transaction & maintenance fee.`
+                  : `Withdrawing closes this plan and returns 100% of your savings and ${annualRate}% p.a. interest with ₦0 fee.`
                 : isFullLock
-                  ? `Withdrawing early closes this plan and adjusts your interest to ${recalcRatePct}% p.a. with ₦0 fee.`
+                  ? adminFeeRatePct > 0
+                    ? `Withdrawing early closes this plan, adjusts your interest to ${recalcRatePct}% p.a., and applies a temporary ${adminFeeRatePct}% ARM transaction & maintenance fee.`
+                    : `Withdrawing early closes this plan and adjusts your interest to ${recalcRatePct}% p.a. with ₦0 fee.`
                   : `Withdrawing early closes this plan, adjusts interest to ${recalcRatePct}% p.a., and applies a ${adminFeeRatePct}% fee plus any unrecovered cover cost.`}
             </p>
 
@@ -325,7 +332,9 @@ export function FairBreakoutModal({
                   <div className="vault-fee-breakdown__row">
                     <span>
                       {adminFeeRatePct > 0
-                        ? `Early Withdrawal Fee (${adminFeeRatePct}%)`
+                        ? isRentProtec
+                          ? `Early Withdrawal Fee (${adminFeeRatePct}%)`
+                          : `Transaction & Maintenance Fee (${adminFeeRatePct}%)`
                         : 'Withdrawal Fee'}
                     </span>
                     <span
@@ -389,7 +398,30 @@ export function FairBreakoutModal({
               </>
             )}
 
-            {!isFlexible && scorePenaltyPoints > 0 && (
+            {isEarlyWithdrawalLocked && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  background: 'var(--clay-faint)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-md, 10px)',
+                  padding: '12px 14px',
+                  fontSize: '0.8125rem',
+                  color: 'var(--text-secondary)',
+                  lineHeight: 1.45,
+                }}
+              >
+                <Lock size={16} color="var(--clay)" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  {preview?.early_withdrawal_lock_reason ||
+                    'Early withdrawal is unavailable on Rent Protec until your returns cover the rent protection premium.'}
+                </span>
+              </div>
+            )}
+
+            {!isFlexible && !isEarlyWithdrawalLocked && scorePenaltyPoints > 0 && (
               <div
                 style={{
                   background: 'rgba(239, 68, 68, 0.08)',
@@ -412,14 +444,28 @@ export function FairBreakoutModal({
                 <span>Keep Saving</span>
               </button>
 
-              {!confirmStep ? (
+              {isEarlyWithdrawalLocked ? (
+                <button
+                  type="button"
+                  className="vault-btn-destructive"
+                  disabled
+                  style={{ opacity: 0.55, cursor: 'not-allowed' }}
+                >
+                  <Lock size={15} />
+                  <span>Early Withdrawal Locked</span>
+                </button>
+              ) : !confirmStep ? (
                 <button
                   type="button"
                   className={isFlexible ? 'vault-btn-secondary' : 'vault-btn-destructive'}
                   disabled={previewQuery.isLoading || previewQuery.isError}
                   onClick={() => setConfirmStep(true)}
                 >
-                  {isFlexible ? 'Withdraw Savings (₦0 Fee)' : 'I Understand, Withdraw Early'}
+                  {isFlexible
+                    ? adminFeeRatePct > 0
+                      ? `Withdraw Savings (${adminFeeRatePct}% Fee)`
+                      : 'Withdraw Savings (₦0 Fee)'
+                    : 'I Understand, Withdraw Early'}
                 </button>
               ) : (
                 <button

@@ -26,6 +26,9 @@ export interface ComputedBreakoutQuote {
   advanceDeductionKobo: bigint
   activeAdvance: RentAdvance | null
   premiumRecoveryDeductionKobo: bigint
+  unrecoveredPremiumKobo: bigint
+  isEarlyWithdrawalLocked: boolean
+  earlyWithdrawalLockReason: string | null
   treasurySummary: {
     id: number
     unrecoveredPremiumKobo: bigint
@@ -84,6 +87,10 @@ export async function computeEarlyBreakoutQuote(params: {
   const isFlexible = !isRentProtec && vault.lockMode === 'FLEXIBLE'
   const isFullLock = !isRentProtec && !isFlexible
   const tier: BreakoutTier = isFlexible ? 'FLEXIBLE' : isRentProtec ? 'RENT_PROTEC' : 'FULL_LOCK'
+  const withdrawalFeeRateDecimal = RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
+    investmentProvider: vault.investmentProvider,
+    isRentProtec,
+  })
 
   let principalKobo = vault.currentPrincipalKobo
   let recalculatedYieldKobo: bigint
@@ -98,15 +105,20 @@ export async function computeEarlyBreakoutQuote(params: {
   )
 
   if (isFlexible) {
-    // Flexible Save & Earn: 100% principal + 100% accrued yield, ₦0 fee, 0 score penalty.
+    // Flexible Save & Earn: 100% principal + 100% accrued yield, 0 score penalty,
+    // plus temporary 1.5% ARM transaction & maintenance fee when backed by ARM.
     recalculatedYieldKobo = vault.accruedYieldKobo
-    adminFeeKobo = 0n
-    netPayoutKobo = vault.currentPrincipalKobo + vault.accruedYieldKobo
+    adminFeeRatePct = Math.round(withdrawalFeeRateDecimal * 1000) / 10
+    adminFeeKobo = RentSavingsCalculatorEngine.calculateWithdrawalFeeKobo(
+      vault.currentPrincipalKobo,
+      withdrawalFeeRateDecimal,
+    )
+    const grossFlexiblePayout = vault.currentPrincipalKobo + vault.accruedYieldKobo
+    netPayoutKobo = grossFlexiblePayout > adminFeeKobo ? grossFlexiblePayout - adminFeeKobo : 0n
     recalculationAnnualRatePct = vault.appliedAnnualRatePct ?? 12.0
-    adminFeeRatePct = 0
   } else {
-    // Full Lock Save & Earn: 10.0% p.a. per-deposit replay + 0% admin fee.
-    // Rent Protec: 7.0% p.a. per-deposit replay + 1.5% admin fee.
+    // Full Lock Save & Earn: 10.0% p.a. per-deposit replay (+ 1.5% fee when backed by ARM).
+    // Rent Protec: 7.0% p.a. per-deposit replay + 1.5% fee (unlocked once cover cost is recovered).
     const rawTxs =
       typeof rentVaultRepo.findTransactionsByVaultId === 'function'
         ? await rentVaultRepo.findTransactionsByVaultId(vault.id, 500)
@@ -131,9 +143,7 @@ export async function computeEarlyBreakoutQuote(params: {
       recalculationAnnualRateDecimal: isFullLock
         ? RentSavingsCalculatorEngine.FULL_LOCK_EARLY_EXIT_ANNUAL_RATE
         : RentSavingsCalculatorEngine.BASE_BREAKOUT_YIELD,
-      adminFeeRateDecimal: isFullLock
-        ? RentSavingsCalculatorEngine.FULL_LOCK_EARLY_EXIT_ADMIN_FEE_RATE
-        : RentSavingsCalculatorEngine.BREAKOUT_ADMIN_FEE_RATE,
+      adminFeeRateDecimal: withdrawalFeeRateDecimal,
     })
 
     principalKobo = replay.principalKobo
@@ -236,6 +246,15 @@ export async function computeEarlyBreakoutQuote(params: {
     }
   }
 
+  const unrecoveredPremiumKobo =
+    isRentProtec && treasurySummary?.unrecoveredPremiumKobo && treasurySummary.unrecoveredPremiumKobo > 0n
+      ? treasurySummary.unrecoveredPremiumKobo
+      : 0n
+  const isEarlyWithdrawalLocked = isRentProtec && unrecoveredPremiumKobo > 0n
+  const earlyWithdrawalLockReason = isEarlyWithdrawalLocked
+    ? 'Early withdrawal is unavailable on Rent Protec until your returns cover the rent protection premium.'
+    : null
+
   return {
     vault,
     tier,
@@ -255,6 +274,9 @@ export async function computeEarlyBreakoutQuote(params: {
     advanceDeductionKobo,
     activeAdvance,
     premiumRecoveryDeductionKobo,
+    unrecoveredPremiumKobo,
+    isEarlyWithdrawalLocked,
+    earlyWithdrawalLockReason,
     treasurySummary,
     netPayoutKobo,
     uninvestedArmKobo,
