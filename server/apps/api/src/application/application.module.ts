@@ -46,6 +46,7 @@ import { CreateCommerceOrderUseCase } from './commerce/use-cases/create-commerce
 import { GetMarketListUseCase } from './commerce/use-cases/get-market-list.use-case'
 import { AddToMarketListUseCase } from './commerce/use-cases/add-to-market-list.use-case'
 import { UpdateMarketListItemUseCase } from './commerce/use-cases/update-market-list-item.use-case'
+import { UpdateMarketListScheduleUseCase } from './commerce/use-cases/update-market-list-schedule.use-case'
 import { RemoveMarketListItemUseCase } from './commerce/use-cases/remove-market-list-item.use-case'
 import { ClearMarketListUseCase } from './commerce/use-cases/clear-market-list.use-case'
 import { CheckoutMarketListUseCase } from './commerce/use-cases/checkout-market-list.use-case'
@@ -1277,6 +1278,7 @@ const UseCases: any[] = [
   GetMarketListUseCase,
   AddToMarketListUseCase,
   UpdateMarketListItemUseCase,
+  UpdateMarketListScheduleUseCase,
   RemoveMarketListItemUseCase,
   ClearMarketListUseCase,
   CheckoutMarketListUseCase,

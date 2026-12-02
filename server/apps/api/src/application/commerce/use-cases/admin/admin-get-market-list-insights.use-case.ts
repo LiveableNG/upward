@@ -113,6 +113,7 @@ export class AdminGetMarketListInsightsUseCase {
         tenantEmail: string
         tenantPhone: string
         cycleKey: string
+        cycleDeliveryAt: string
         cycleCutoffAt: string
         totalItemsCount: number
         subtotalKobo: bigint
@@ -193,6 +194,7 @@ export class AdminGetMarketListInsightsUseCase {
           tenantEmail,
           tenantPhone,
           cycleKey: item.cycleKey,
+          cycleDeliveryAt: item.cycleDeliveryAt.toISOString(),
           cycleCutoffAt: item.cycleCutoffAt.toISOString(),
           totalItemsCount: 0,
           subtotalKobo: 0n,

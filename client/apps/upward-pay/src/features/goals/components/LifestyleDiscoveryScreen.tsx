@@ -77,6 +77,7 @@ import {
   saveStoredDeliveryLocation,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
+import { updateMarketListSchedule } from '../services/commerceService'
 import {
   resolveUpcomingEstateSlots,
   getStoredPreferredCycleKey,
@@ -361,6 +362,12 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     setPreferredCycleKey(cycleKey)
     if (deliveryLocation.zoneTag) {
       savePreferredCycleKey(deliveryLocation.zoneTag, cycleKey)
+      if (marketList.totalCount > 0) {
+        void updateMarketListSchedule({
+          deliveryZoneTag: deliveryLocation.zoneTag,
+          preferredCycleKey: cycleKey,
+        }).catch(() => {})
+      }
     }
   }
 

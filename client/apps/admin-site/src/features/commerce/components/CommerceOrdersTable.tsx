@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   CheckCircle2,
   Wallet,
+  Calendar,
 } from 'lucide-react'
 import { Modal } from '../../../components/common/modal/Modal'
 import type {
@@ -270,6 +271,23 @@ export function CommerceOrdersTable({
                   const subOrdersCount = (order.subOrders || []).length
                   const isPaid = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
                   const allOrderItems = (order.subOrders || []).flatMap((s) => s.items || [])
+                  const scheduledDeliveryIso = allOrderItems
+                    .map(
+                      (it) =>
+                        it.snapshotData?.priceLock?.cycleDeliveryAt ||
+                        (it.snapshotData?.priceLock?.cycleKey
+                          ? `${it.snapshotData.priceLock.cycleKey}T09:00:00+01:00`
+                          : null),
+                    )
+                    .find(Boolean) as string | undefined
+                  const scheduledDeliveryLabel = scheduledDeliveryIso
+                    ? new Date(scheduledDeliveryIso).toLocaleDateString('en-NG', {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : null
                   const flaggedItemsCount = allOrderItems.filter((i) => i.confirmationStatus === 'DISPUTED').length
                   const primarySubOrder = (order.subOrders || [])[0]
                   const primaryStatusBadge =
@@ -369,6 +387,26 @@ export function CommerceOrdersTable({
                             <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-muted)' }} />
                             <span>{order.deliveryAddress}</span>
                           </div>
+                          {scheduledDeliveryLabel && (
+                            <div
+                              style={{
+                                marginTop: 6,
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                color: 'var(--clay, #C2501F)',
+                                background: 'rgba(182, 91, 55, 0.08)',
+                                border: '1px solid rgba(182, 91, 55, 0.22)',
+                                borderRadius: 6,
+                                padding: '3px 8px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              <Calendar size={11} style={{ flexShrink: 0 }} />
+                              <span>Scheduled Delivery: {scheduledDeliveryLabel}</span>
+                            </div>
+                          )}
                           {(order.deliveryNotes || order.deliveryInstructions) && (
                             isServiceOrder ? (
                               <div

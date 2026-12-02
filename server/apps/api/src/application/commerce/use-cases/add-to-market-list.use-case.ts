@@ -3,7 +3,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
+import {
+  COMMERCE_DELIVERY_ZONE_REPOSITORY,
+  CommerceDeliveryZoneRepository,
+} from '../../../domains/commerce/commerce-delivery-zone.repository'
 import {
   MARKET_LIST_REPOSITORY,
   MarketListRepository,
@@ -27,6 +32,9 @@ export class AddToMarketListUseCase {
     @Inject(USER_REPOSITORY)
     private readonly userRepo: UserRepository,
     private readonly getMarketListUseCase: GetMarketListUseCase,
+    @Optional()
+    @Inject(COMMERCE_DELIVERY_ZONE_REPOSITORY)
+    private readonly zoneRepo?: CommerceDeliveryZoneRepository,
   ) {}
 
   async execute(
@@ -84,11 +92,40 @@ export class AddToMarketListUseCase {
     const qtyToAdd = Math.max(1, Math.floor(dto.quantity ?? 1))
     const now = new Date()
     const currentPriceKobo = BigInt(Math.round(Number(offering.price) * 100))
-    const activeCycle = MarketCycleResolver.resolveActiveCycle({
-      deliveryDaysOfMonth: offering.vendor.deliveryDaysOfMonth,
-      cutoffHoursBeforeDelivery: offering.vendor.cutoffHoursBeforeDelivery,
+
+    let deliveryDaysOfMonth = offering.vendor.deliveryDaysOfMonth
+    let cutoffHoursBeforeDelivery = offering.vendor.cutoffHoursBeforeDelivery
+    if (dto.deliveryZoneTag && this.zoneRepo) {
+      const zone = await this.zoneRepo.findByTag(dto.deliveryZoneTag.trim().toUpperCase())
+      if (zone && zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0) {
+        deliveryDaysOfMonth = zone.deliveryDaysOfMonth
+        cutoffHoursBeforeDelivery = zone.cutoffHoursBeforeDelivery ?? 72
+      }
+    }
+
+    const upcomingSlots = MarketCycleResolver.resolveUpcomingSlots({
+      deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery,
       now,
     })
+    const chosenSlot =
+      (dto.preferredCycleKey
+        ? upcomingSlots.find((s) => s.cycleKey === dto.preferredCycleKey?.trim())
+        : null) || upcomingSlots[0]
+
+    const fallbackCycle = MarketCycleResolver.resolveActiveCycle({
+      deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery,
+      now,
+    })
+
+    const activeCycle = chosenSlot
+      ? {
+          cycleKey: chosenSlot.cycleKey,
+          deliveryAt: chosenSlot.deliveryAt,
+          cutoffAt: chosenSlot.cutoffAt,
+        }
+      : fallbackCycle
 
     const existing = await this.marketListRepo.findByUserAndOffering(userId, offering.id)
 

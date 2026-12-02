@@ -55,6 +55,7 @@ interface MarketListInsightsData {
     tenantEmail: string
     tenantPhone: string
     cycleKey: string
+    cycleDeliveryAt?: string
     cycleCutoffAt: string
     totalItemsCount: number
     subtotalKobo: string
@@ -358,9 +359,32 @@ export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({
                     onClick={() => setExpandedUserId(isExpanded ? null : tenant.userId)}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '14px' }}>{tenant.tenantName}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, fontSize: '14px' }}>{tenant.tenantName}</span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: 'rgba(182, 91, 55, 0.1)',
+                            color: 'var(--clay, #C2501F)',
+                            border: '1px solid rgba(182, 91, 55, 0.24)',
+                          }}
+                        >
+                          <CalendarClock size={11} />
+                          <span>
+                            Delivery:{' '}
+                            {formatDate(tenant.cycleDeliveryAt || `${tenant.cycleKey}T09:00:00+01:00`)}
+                          </span>
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                         {[tenant.tenantEmail, tenant.tenantPhone].filter(Boolean).join(' · ')}
+                        {tenant.cycleCutoffAt ? ` · Cutoff ${formatDate(tenant.cycleCutoffAt)}` : ''}
                       </div>
                     </div>
 
@@ -370,7 +394,7 @@ export const MarketListInsightsTab: React.FC<MarketListInsightsTabProps> = ({
                           {formatNgnFromKobo(tenant.subtotalKobo)}
                         </div>
                         <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                          {tenant.totalItemsCount} item(s) · Cycle {tenant.cycleKey}
+                          {tenant.totalItemsCount} item(s)
                         </div>
                       </div>
                       {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
