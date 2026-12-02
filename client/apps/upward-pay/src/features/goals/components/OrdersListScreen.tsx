@@ -20,7 +20,6 @@ import {
 import {
   useTenantOrders,
   useDownloadCommerceReceipt,
-  useCreateCommerceDispute,
 } from '../hooks/useCommerceOrders'
 import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
 import type { CustomerFulfilmentStatus, TenantOrderSummaryDto } from '../types/commerce.types'
@@ -66,6 +65,18 @@ function getStatusBadge(
       className: 'orders-hub__badge--cancelled',
     }
   }
+  if (orderStatus === 'PARTIALLY_REFUNDED') {
+    return {
+      label: 'Partially Refunded',
+      className: 'orders-hub__badge--delivered',
+    }
+  }
+  if (orderStatus === 'COMPLETED') {
+    return {
+      label: 'Completed',
+      className: 'orders-hub__badge--delivered',
+    }
+  }
   if (status === 'QUOTE_REQUESTED') {
     return {
       label: 'Under Review',
@@ -85,7 +96,7 @@ function getStatusBadge(
     }
   }
 
-  if (paymentStatus && paymentStatus !== 'PAID') {
+  if (paymentStatus && !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(paymentStatus)) {
     return {
       label: 'Awaiting Payment',
       className: 'orders-hub__badge--unpaid',
@@ -132,7 +143,7 @@ function getStatusBadge(
       }
     case 'DISPUTED':
       return {
-        label: 'Inquiry Logged',
+        label: 'Issue Under Review',
         className: 'orders-hub__badge--disputed',
       }
     default:
@@ -205,21 +216,20 @@ export function OrdersListScreen() {
   )
   const nowMs = useEscrowNow(hasAwaitingConfirmation)
 
-  const activeOrders = allOrders.filter((ord) => {
-    if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
-    if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
-      return (ord.pendingConfirmationCount ?? 1) > 0
+  const isOrderHistory = (ord: TenantOrderSummaryDto) => {
+    if (['COMPLETED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(ord.status)) {
+      return true
     }
-    return ord.primaryStatus !== 'RECEIVED_CONFIRMED'
-  })
-
-  const pastOrders = allOrders.filter((ord) => {
-    if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return true
+    if (ord.primaryStatus === 'RECEIVED_CONFIRMED') return true
+    if (ord.primaryStatus === 'DISPUTED' && ord.disputedItemsCount === 0) return true
     if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
       return (ord.pendingConfirmationCount ?? 1) <= 0
     }
-    return ord.primaryStatus === 'RECEIVED_CONFIRMED'
-  })
+    return false
+  }
+
+  const activeOrders = allOrders.filter((ord) => !isOrderHistory(ord))
+  const pastOrders = allOrders.filter((ord) => isOrderHistory(ord))
 
   const displayedOrders = activeTab === 'ACTIVE' ? activeOrders : pastOrders
 
@@ -315,7 +325,9 @@ export function OrdersListScreen() {
                 order.status,
               )
               const isDownloading = downloadingUuid === order.uuid
-              const isUnpaid = !isCancelled && order.paymentStatus !== 'PAID'
+              const isUnpaid =
+                !isCancelled &&
+                !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
 
               return (
                 <div key={order.uuid} className="orders-hub__card">

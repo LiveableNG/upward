@@ -2,9 +2,6 @@
 
 import React, { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import {
   ArrowLeft,
   Truck,
@@ -20,7 +17,6 @@ import {
   ChevronRight,
   ChevronDown,
   MessageSquare,
-  HelpCircle,
   X,
   Loader2,
   MapPin,
@@ -40,7 +36,6 @@ import {
   useTenantOrderDetail,
   useDownloadCommerceReceipt,
   useConfirmSubOrderReceipt,
-  useCreateCommerceDispute,
   useInitializeCommercePayment,
   useVerifyCommercePayment,
   usePostCommerceOrderMessage,
@@ -82,13 +77,6 @@ function formatDateTime(dateStr?: string | null): string {
     return dateStr
   }
 }
-
-const disputeSchema = z.object({
-  reason: z.string().min(3, 'Please select or enter a reason'),
-  explanation: z.string().min(10, 'Please provide at least 10 characters of explanation'),
-})
-
-type DisputeFormData = z.infer<typeof disputeSchema>
 
 export function OrderTrackingScreen({
   orderUuid: propOrderUuid,
@@ -138,7 +126,6 @@ export function OrderTrackingScreen({
   )
   const downloadReceipt = useDownloadCommerceReceipt()
   const confirmReceipt = useConfirmSubOrderReceipt()
-  const createDispute = useCreateCommerceDispute()
   const initializePayment = useInitializeCommercePayment()
   const verifyPayment = useVerifyCommercePayment()
   const postOrderMessage = usePostCommerceOrderMessage()
@@ -146,7 +133,6 @@ export function OrderTrackingScreen({
   const { data: voucherSummary } = useUserVoucher()
   const [applyQuoteVoucher, setApplyQuoteVoucher] = useState(false)
 
-  const [activeDisputeSubOrder, setActiveDisputeSubOrder] = useState<TenantSubOrderDetailDto | null>(null)
   const [subOrderToConfirm, setSubOrderToConfirm] = useState<TenantSubOrderDetailDto | null>(null)
   const [checkedItemUuids, setCheckedItemUuids] = useState<Set<string>>(new Set())
   const [flaggedReasons, setFlaggedReasons] = useState<Record<string, string>>({})
@@ -171,19 +157,6 @@ export function OrderTrackingScreen({
     ),
   )
   const nowMs = useEscrowNow(hasCoolingCountdown)
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<DisputeFormData>({
-    resolver: zodResolver(disputeSchema),
-    defaultValues: {
-      reason: 'Damaged or incorrect item',
-      explanation: '',
-    },
-  })
 
   if (isLoading) {
     return (
@@ -303,22 +276,6 @@ export function OrderTrackingScreen({
       setHoveredRating(null)
     } catch (err: any) {
       toast.error(err?.message || 'Could not confirm delivery.')
-    }
-  }
-
-  const onSubmitDispute = async (formData: DisputeFormData) => {
-    if (!activeDisputeSubOrder) return
-    try {
-      await createDispute.mutateAsync({
-        subOrderUuid: activeDisputeSubOrder.uuid,
-        reason: formData.reason,
-        explanation: formData.explanation,
-      })
-      toast.success('Your inquiry has been logged. Upward Support is reviewing it.')
-      setActiveDisputeSubOrder(null)
-      reset()
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to submit inquiry.')
     }
   }
 
@@ -716,16 +673,6 @@ export function OrderTrackingScreen({
                       <span>Confirm Delivery</span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    className="order-tracking__dispute-btn"
-                    onClick={() => setActiveDisputeSubOrder(subOrder)}
-                    title="Report issue or ask customer support"
-                  >
-                    <HelpCircle size={13} />
-                    <span>Customer Support</span>
-                  </button>
                 </div>
               </div>
 
@@ -1422,6 +1369,58 @@ export function OrderTrackingScreen({
                               ? 'Price Requested'
                               : `Qty: ${item.quantity} · ${formatKoboToNgn(item.unitPriceKobo)} each`}
                           </div>
+                          {order.paymentStatus !== 'UNPAID' && item.confirmationStatus && (
+                            <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                              {item.confirmationStatus === 'CONFIRMED' && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    color: '#047857',
+                                    background: 'rgba(16, 185, 129, 0.12)',
+                                    padding: '2px 7px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Confirmed
+                                </span>
+                              )}
+                              {item.confirmationStatus === 'DISPUTED' && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    color: '#b45309',
+                                    background: 'rgba(245, 158, 11, 0.14)',
+                                    padding: '2px 7px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Under Review — Held in Escrow
+                                </span>
+                              )}
+                              {item.confirmationStatus === 'REFUNDED' && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    color: '#6d28d9',
+                                    background: 'rgba(124, 58, 237, 0.12)',
+                                    padding: '2px 7px',
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  Refunded to Shopping Wallet
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {item.confirmationStatus === 'DISPUTED' && item.issueReason && (
+                            <div style={{ marginTop: 3, fontSize: 11, color: '#92400e', lineHeight: 1.35 }}>
+                              Reported: <strong>{item.issueReason}</strong>
+                              {item.issueNotes ? ` — ${item.issueNotes}` : ''}
+                            </div>
+                          )}
                         </div>
                         <div className="order-tracking__item-price">
                           {isService && Number(item.totalPriceKobo || 0) <= 0 ? (
@@ -1518,77 +1517,6 @@ export function OrderTrackingScreen({
           </p>
         </div>
       )}
-
-      {/* Customer Support / Dispute Modal */}
-      <BottomSheetModal
-        isOpen={!!activeDisputeSubOrder}
-        onClose={() => setActiveDisputeSubOrder(null)}
-        title="Upward Customer Support"
-        icon={<ShieldCheck size={18} color="var(--clay)" />}
-        maxWidth="480px"
-      >
-        {activeDisputeSubOrder && (
-          <form onSubmit={handleSubmit(onSubmitDispute)} className="order-tracking__form">
-            <p className="order-tracking__form-intro">
-              Reporting an issue for{' '}
-              {order.subOrders.length > 1 ? (
-                <>package <strong>{activeDisputeSubOrder.subOrderNumber}</strong></>
-              ) : (
-                <>order <strong>{order.orderNumber}</strong></>
-              )}
-              . Our support team will coordinate directly with the partner to resolve this for you.
-            </p>
-
-            <div className="order-tracking__form-field">
-              <label className="order-tracking__form-label">Nature of Issue</label>
-              <select {...register('reason')} className="order-tracking__select">
-                <option value="Damaged or incorrect item received">Damaged or incorrect item received</option>
-                <option value="Item not delivered / severe transit delay">Item not delivered / severe transit delay</option>
-                <option value="Technician did not show up for appointment">Technician did not show up for appointment</option>
-                <option value="Service quality does not match specification">Service quality does not match specification</option>
-                <option value="Other complaint or question">Other complaint or question</option>
-              </select>
-              {errors.reason && (
-                <span className="order-tracking__error">{errors.reason.message}</span>
-              )}
-            </div>
-
-            <div className="order-tracking__form-field">
-              <label className="order-tracking__form-label">Detailed Explanation</label>
-              <textarea
-                {...register('explanation')}
-                rows={4}
-                className="order-tracking__textarea"
-                placeholder="Please describe what happened in detail..."
-              />
-              {errors.explanation && (
-                <span className="order-tracking__error">{errors.explanation.message}</span>
-              )}
-            </div>
-
-            <div className="order-tracking__modal-actions">
-              <button
-                type="button"
-                className="order-tracking__cancel-btn"
-                onClick={() => setActiveDisputeSubOrder(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="order-tracking__submit-btn"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <span>Submit to Support</span>
-                )}
-              </button>
-            </div>
-          </form>
-        )}
-      </BottomSheetModal>
 
       {/* Confirm Delivery Receipt BottomSheet Modal */}
       <BottomSheetModal

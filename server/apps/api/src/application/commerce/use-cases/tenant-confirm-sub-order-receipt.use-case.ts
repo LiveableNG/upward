@@ -18,11 +18,26 @@ import {
 import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service'
+import { EmailService } from '../../../shared/infrastructure/email/email.service'
+import { SmsService } from '../../../shared/infrastructure/sms/sms.service'
+import {
+  notifyAdminCommerceEvent,
+  notifyCustomerCommerceMilestone,
+} from '../utils/commerce-comms.helper'
 import {
   ConfirmSubOrderReceiptInputDto,
   ConfirmSubOrderReceiptResultDto,
 } from '../dto/confirm-receipt.dto'
 import { SendCommerceThankYouEmailUseCase } from './send-commerce-thank-you-email.use-case'
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 
 @Injectable()
 export class TenantConfirmSubOrderReceiptUseCase {
@@ -42,6 +57,10 @@ export class TenantConfirmSubOrderReceiptUseCase {
     private readonly thankYouEmailUseCase?: SendCommerceThankYouEmailUseCase,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly emailService?: EmailService,
+    @Optional()
+    private readonly smsService?: SmsService,
   ) {}
 
   async execute(
@@ -165,36 +184,67 @@ export class TenantConfirmSubOrderReceiptUseCase {
       }
     }
 
-    // Create a single dispute ticket if any items were flagged
-    if (itemsToFlag.length > 0 && this.prisma) {
-      const summaryLines = itemsToFlag.map((it) => {
+    // Notify both Admin (email alert) and Customer (in-app + push + email/SMS) when items are flagged
+    // NOTE: Do NOT log flagged escrow items into the generic support/inquiry dispute table —
+    // item-level escrow issues are resolved & refunded directly on the Commerce Orders admin desk.
+    if (itemsToFlag.length > 0) {
+      const formattedHeld = `₦${(Number(heldInEscrowKobo) / 100).toLocaleString('en-NG')}`
+      const formattedSettled = `₦${(Number(settledAmountKobo) / 100).toLocaleString('en-NG')}`
+      const customerName =
+        [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+        order.recipientName ||
+        'Customer'
+
+      const flaggedItemHtmlLines = itemsToFlag.map((it) => {
         const snap = (it.snapshotData as Record<string, any>) || {}
         const flag = flaggedMap.get(it.uuid)!
-        const title = snap.title || snap.name || 'Item'
-        return `${title} (Qty ${it.quantity}): ${flag.reason}${flag.notes ? ` — ${flag.notes}` : ''}`
+        const title = escapeHtml(String(snap.title || snap.name || 'Order Item'))
+        const reason = escapeHtml(String(flag.reason || 'Issue reported'))
+        const notes = flag.notes?.trim() ? ` — ${escapeHtml(flag.notes.trim())}` : ''
+        const itemEscrowNgn = `₦${(Number(it.escrowAmountKobo ?? 0n) / 100).toLocaleString('en-NG')}`
+        return `• <strong>${title}</strong> (Qty ${it.quantity}, ${itemEscrowNgn}): ${reason}${notes}`
       })
 
-      await this.prisma.upward_commerce_dispute.create({
-        data: {
-          subOrderId: subOrder.id!,
-          userId: user.id,
-          reason: `Item delivery issue (${itemsToFlag.length} item${itemsToFlag.length > 1 ? 's' : ''})`,
-          explanation: summaryLines.join('\n'),
-          status: 'OPEN',
-        },
+      void notifyAdminCommerceEvent({
+        emailService: this.emailService,
+        subject: `Action Required: ${itemsToFlag.length} Flagged Item${itemsToFlag.length > 1 ? 's' : ''} on Order ${order.orderNumber}`,
+        title: `Escrow Item Issue Reported — ${order.orderNumber}`,
+        lines: [
+          `<strong>Customer:</strong> ${escapeHtml(customerName)} (${escapeHtml(user.email || 'No email')}${user.phone ? ` · ${escapeHtml(user.phone)}` : ''})`,
+          `<strong>Order / Sub-order:</strong> ${escapeHtml(order.orderNumber)} / ${escapeHtml(subOrder.subOrderNumber)}`,
+          itemsToConfirm.length > 0
+            ? `<strong>Confirmed &amp; Settled:</strong> ${itemsToConfirm.length} item(s) (${formattedSettled})`
+            : '<strong>Confirmed &amp; Settled:</strong> 0 items',
+          `<strong>Held in Escrow for Review:</strong> ${itemsToFlag.length} item(s) (${formattedHeld})`,
+          ...flaggedItemHtmlLines,
+          'Please review these flagged item(s) in the Admin Console under <strong>Commerce → Orders</strong> to refund to the customer’s Shopping Wallet or mark as settled.',
+        ],
+        type: 'ADMIN_ESCROW_ITEM_FLAGGED',
       })
 
-      if (this.notificationService) {
-        const formattedHeld = `₦${(Number(heldInEscrowKobo) / 100).toLocaleString('en-NG')}`
-        this.notificationService
-          .notifyUser(user.id, {
-            title: 'Funds Held Safely in Upward Escrow',
-            message: `${formattedHeld} for ${itemsToFlag.length} flagged item${itemsToFlag.length > 1 ? 's' : ''} on order ${order.orderNumber} is safely held in escrow while our team reviews your report.`,
-            type: 'PAYMENT',
-            url: `/dashboard/lifestyle/orders/${order.uuid}`,
-          })
-          .catch((err) => this.logger.error('Failed to send escrow hold notification', err))
-      }
+      void notifyCustomerCommerceMilestone({
+        notificationService: this.notificationService,
+        emailService: this.emailService,
+        smsService: this.smsService,
+        userId: user.id,
+        userEmail: user.email,
+        userPhone: user.phone || order.recipientPhone,
+        title: 'Item Issue Received — Funds Held in Escrow',
+        message: `${formattedHeld} for ${itemsToFlag.length} flagged item${itemsToFlag.length > 1 ? 's' : ''} on order ${order.orderNumber} is safely held in Upward Escrow while our team reviews your report.`,
+        emailSubject: `Order ${order.orderNumber}: Your flagged item report is under review`,
+        emailLines: [
+          `Hi ${escapeHtml(customerName)},`,
+          itemsToConfirm.length > 0
+            ? `We confirmed ${itemsToConfirm.length} item(s) (${formattedSettled}) from your order <strong>${escapeHtml(order.orderNumber)}</strong>.`
+            : `We received your delivery report for order <strong>${escapeHtml(order.orderNumber)}</strong>.`,
+          `${formattedHeld} for the ${itemsToFlag.length} flagged item(s) below remains safely protected in your Upward Escrow while our operations team reviews it:`,
+          ...flaggedItemHtmlLines,
+          'We will notify you as soon as your review is completed or refunded to your Shopping Wallet.',
+        ],
+        url: `/dashboard/lifestyle/orders/${order.uuid}`,
+        ctaLabel: 'View Order Status',
+        type: 'COMMERCE_ESCROW_HOLD',
+      })
     }
 
     // Check remaining item states on this sub-order

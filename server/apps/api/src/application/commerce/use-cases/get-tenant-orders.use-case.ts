@@ -93,10 +93,41 @@ export class GetTenantOrdersUseCase {
       }
     }
 
+    // Compute item confirmation breakdown and earliest active 48-hour confirmation deadline
+    let coolingPeriodEndsAt: Date | null = null
+    let pendingConfirmationCount = 0
+    let disputedItemsCount = 0
+    let refundedItemsCount = 0
+    let confirmedItemsCount = 0
+
+    for (const sub of subOrders) {
+      const subItems = sub.items || []
+      for (const it of subItems) {
+        if (it.confirmationStatus === 'DISPUTED') disputedItemsCount += 1
+        else if (it.confirmationStatus === 'REFUNDED') refundedItemsCount += 1
+        else if (it.confirmationStatus === 'CONFIRMED') confirmedItemsCount += 1
+      }
+
+      if (['DELIVERED', 'SERVICE_COMPLETED'].includes(sub.customerStatus)) {
+        const subPendingCount = subItems.filter(
+          (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
+        ).length
+        pendingConfirmationCount += subPendingCount
+        if (subPendingCount > 0 && sub.coolingPeriodEndsAt) {
+          const endDate = new Date(sub.coolingPeriodEndsAt)
+          if (!coolingPeriodEndsAt || endDate.getTime() < coolingPeriodEndsAt.getTime()) {
+            coolingPeriodEndsAt = endDate
+          }
+        }
+      }
+    }
+
     let primaryStatus: any = 'ORDER_CONFIRMED'
-    if (subOrders.length > 0) {
+    if (['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.status)) {
+      primaryStatus = 'RECEIVED_CONFIRMED'
+    } else if (subOrders.length > 0) {
       const statuses = subOrders.map((s) => s.customerStatus)
-      if (statuses.some((s) => s === 'DISPUTED')) {
+      if (disputedItemsCount > 0 || statuses.some((s) => s === 'DISPUTED')) {
         primaryStatus = 'DISPUTED'
       } else if (
         statuses.every((s) =>
@@ -115,24 +146,6 @@ export class GetTenantOrdersUseCase {
         ]
         const found = activePriority.find((p) => statuses.includes(p as any))
         if (found) primaryStatus = found
-      }
-    }
-
-    // Compute earliest active 48-hour confirmation deadline and count of items awaiting confirmation
-    let coolingPeriodEndsAt: Date | null = null
-    let pendingConfirmationCount = 0
-    for (const sub of subOrders) {
-      if (['DELIVERED', 'SERVICE_COMPLETED'].includes(sub.customerStatus)) {
-        const subPendingCount = (sub.items || []).filter(
-          (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
-        ).length
-        pendingConfirmationCount += subPendingCount
-        if (subPendingCount > 0 && sub.coolingPeriodEndsAt) {
-          const endDate = new Date(sub.coolingPeriodEndsAt)
-          if (!coolingPeriodEndsAt || endDate.getTime() < coolingPeriodEndsAt.getTime()) {
-            coolingPeriodEndsAt = endDate
-          }
-        }
       }
     }
 
@@ -159,6 +172,9 @@ export class GetTenantOrdersUseCase {
       primaryStatus,
       coolingPeriodEndsAt,
       pendingConfirmationCount,
+      disputedItemsCount,
+      refundedItemsCount,
+      confirmedItemsCount,
       createdAt: order.createdAt || new Date(),
       subOrders: subOrders.map((sub) => ({
         uuid: sub.uuid,

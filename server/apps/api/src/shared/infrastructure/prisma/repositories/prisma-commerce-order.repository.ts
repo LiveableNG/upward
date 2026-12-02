@@ -397,12 +397,12 @@ export class PrismaCommerceOrderRepository implements CommerceOrderRepository {
       if (paymentStatus === 'UNPAID') {
         where.paymentStatus = { in: ['UNPAID', 'INITIATED'] }
       } else if (paymentStatus === 'PAID') {
-        // Actionable admin view: include both PAID orders AND active Service Quote requests
+        // Actionable admin view: include PAID, PARTIALLY_REFUNDED, REFUNDED orders AND active Service Quote requests
         where.AND = [
           ...(where.AND || []),
           {
             OR: [
-              { paymentStatus: 'PAID' },
+              { paymentStatus: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
               {
                 status: { notIn: ['CANCELLED', 'REFUNDED'] },
                 subOrders: {

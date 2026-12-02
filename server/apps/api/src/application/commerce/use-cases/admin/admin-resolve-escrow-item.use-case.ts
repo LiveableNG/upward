@@ -12,10 +12,22 @@ import {
 } from '../../../../domains/commerce/commerce-wallet.repository'
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service'
 import { NotificationService } from '../../../../shared/infrastructure/common/notification.service'
+import { EmailService } from '../../../../shared/infrastructure/email/email.service'
+import { SmsService } from '../../../../shared/infrastructure/sms/sms.service'
+import { notifyCustomerCommerceMilestone } from '../../utils/commerce-comms.helper'
 import {
   AdminEscrowResolutionAction,
   AdminResolveEscrowItemDto,
 } from '../../dto/commerce-wallet.dto'
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 
 @Injectable()
 export class AdminResolveEscrowItemUseCase {
@@ -27,6 +39,10 @@ export class AdminResolveEscrowItemUseCase {
     private readonly prisma: PrismaService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly emailService?: EmailService,
+    @Optional()
+    private readonly smsService?: SmsService,
   ) {}
 
   async execute(
@@ -39,7 +55,19 @@ export class AdminResolveEscrowItemUseCase {
       include: {
         subOrder: {
           include: {
-            order: true,
+            order: {
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    email: true,
+                    firstName: true,
+                    lastName: true,
+                    phone: true,
+                  },
+                },
+              },
+            },
             items: true,
           },
         },
@@ -53,8 +81,8 @@ export class AdminResolveEscrowItemUseCase {
     const subOrder = item.subOrder
     const order = subOrder.order
 
-    if (order.paymentStatus !== 'PAID') {
-      throw new BadRequestException('Cannot resolve escrow on an unpaid order')
+    if (order.paymentStatus !== 'PAID' && order.paymentStatus !== 'PARTIALLY_REFUNDED') {
+      throw new BadRequestException('Cannot resolve escrow on an unpaid or fully refunded order')
     }
 
     if (item.confirmationStatus === 'CONFIRMED' || item.confirmationStatus === 'REFUNDED') {
@@ -70,6 +98,12 @@ export class AdminResolveEscrowItemUseCase {
     const escrowAmountKobo = item.escrowAmountKobo
     const snap = (item.snapshotData as Record<string, any>) || {}
     const itemTitle = snap.title || snap.name || 'Order Item'
+    const formattedAmount = `₦${(Number(escrowAmountKobo) / 100).toLocaleString('en-NG')}`
+    const trimmedNotes = dto.notes?.trim() || ''
+    const customerName =
+      [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ').trim() ||
+      order.recipientName ||
+      'Customer'
     const now = new Date()
 
     if (dto.action === AdminEscrowResolutionAction.REFUND_TO_WALLET) {
@@ -84,7 +118,7 @@ export class AdminResolveEscrowItemUseCase {
           narration: `Refund to Shopping Wallet — ${itemTitle} (${order.orderNumber})`,
           metadata: {
             adminActorId,
-            notes: dto.notes || null,
+            notes: trimmedNotes || null,
             itemUuid: item.uuid,
           },
         })
@@ -95,9 +129,21 @@ export class AdminResolveEscrowItemUseCase {
         data: {
           confirmationStatus: 'REFUNDED',
           confirmedAt: now,
-          issueNotes: dto.notes
-            ? `${item.issueNotes ? `${item.issueNotes} | ` : ''}Admin refund: ${dto.notes}`
+          issueNotes: trimmedNotes
+            ? `${item.issueNotes ? `${item.issueNotes} | ` : ''}Admin refund: ${trimmedNotes}`
             : item.issueNotes,
+        },
+      })
+
+      await this.prisma.upward_commerce_fulfilment_event.create({
+        data: {
+          subOrderId: subOrder.id,
+          status: subOrder.customerStatus,
+          title: 'Item Refunded to Shopping Wallet',
+          description: `${formattedAmount} for ${itemTitle} (Qty ${item.quantity}) was refunded to your Upward Shopping Wallet.${trimmedNotes ? ` Note: ${trimmedNotes}` : ''}`,
+          isCustomerVisible: true,
+          actorType: 'ADMIN',
+          actorId: adminActorId,
         },
       })
 
@@ -113,22 +159,31 @@ export class AdminResolveEscrowItemUseCase {
             itemUuid: item.uuid,
             itemTitle,
             refundedKobo: escrowAmountKobo.toString(),
-            notes: dto.notes,
+            notes: trimmedNotes || null,
           },
         },
       })
 
-      if (this.notificationService) {
-        const formattedAmount = `₦${(Number(escrowAmountKobo) / 100).toLocaleString('en-NG')}`
-        this.notificationService
-          .notifyUser(order.userId, {
-            title: 'Escrow Refunded to Shopping Wallet',
-            message: `${formattedAmount} for ${itemTitle} (${order.orderNumber}) has been credited back to your Upward Shopping Wallet.`,
-            type: 'PAYMENT',
-            url: `/dashboard/lifestyle/orders/${order.uuid}`,
-          })
-          .catch((err) => this.logger.error('Failed to notify tenant of escrow refund', err))
-      }
+      void notifyCustomerCommerceMilestone({
+        notificationService: this.notificationService,
+        emailService: this.emailService,
+        smsService: this.smsService,
+        userId: order.userId,
+        userEmail: order.user?.email,
+        userPhone: order.user?.phone || order.recipientPhone,
+        title: 'Escrow Refunded to Shopping Wallet',
+        message: `${formattedAmount} for ${itemTitle} (${order.orderNumber}) has been credited back to your Upward Shopping Wallet.`,
+        emailSubject: `Refund Processed: ${formattedAmount} credited for Order ${order.orderNumber}`,
+        emailLines: [
+          `Hi ${escapeHtml(customerName)},`,
+          `Our team has completed reviewing your report on order <strong>${escapeHtml(order.orderNumber)}</strong>.`,
+          `<strong>${formattedAmount}</strong> for <strong>${escapeHtml(itemTitle)}</strong> (Qty ${item.quantity}) has been refunded to your Upward Shopping Wallet and is available for immediate use.`,
+          ...(trimmedNotes ? [`<strong>Resolution Note:</strong> ${escapeHtml(trimmedNotes)}`] : []),
+        ],
+        url: `/dashboard/lifestyle/orders/${order.uuid}`,
+        ctaLabel: 'View Order & Wallet',
+        type: 'PAYMENT',
+      })
     } else {
       // SETTLE_TO_UPWARD: 100% routes to Upward balance, no automated vendor payout
       if (escrowAmountKobo > 0n) {
@@ -142,7 +197,7 @@ export class AdminResolveEscrowItemUseCase {
           narration: `Confirmed & Settled — ${itemTitle} (${order.orderNumber})`,
           metadata: {
             adminActorId,
-            notes: dto.notes || null,
+            notes: trimmedNotes || null,
             itemUuid: item.uuid,
             settlementDestination: 'UPWARD_BALANCE',
           },
@@ -154,9 +209,21 @@ export class AdminResolveEscrowItemUseCase {
         data: {
           confirmationStatus: 'CONFIRMED',
           confirmedAt: now,
-          issueNotes: dto.notes
-            ? `${item.issueNotes ? `${item.issueNotes} | ` : ''}Admin resolved: ${dto.notes}`
+          issueNotes: trimmedNotes
+            ? `${item.issueNotes ? `${item.issueNotes} | ` : ''}Admin resolved: ${trimmedNotes}`
             : item.issueNotes,
+        },
+      })
+
+      await this.prisma.upward_commerce_fulfilment_event.create({
+        data: {
+          subOrderId: subOrder.id,
+          status: subOrder.customerStatus,
+          title: 'Item Review Resolved',
+          description: `Review for ${itemTitle} (Qty ${item.quantity}) was completed and escrow settled.${trimmedNotes ? ` Note: ${trimmedNotes}` : ''}`,
+          isCustomerVisible: true,
+          actorType: 'ADMIN',
+          actorId: adminActorId,
         },
       })
 
@@ -172,21 +239,31 @@ export class AdminResolveEscrowItemUseCase {
             itemUuid: item.uuid,
             itemTitle,
             settledKobo: escrowAmountKobo.toString(),
-            notes: dto.notes,
+            notes: trimmedNotes || null,
           },
         },
       })
 
-      if (this.notificationService) {
-        this.notificationService
-          .notifyUser(order.userId, {
-            title: 'Order Item Review Completed',
-            message: `Your review for ${itemTitle} (${order.orderNumber}) has been completed and settled.`,
-            type: 'PAYMENT',
-            url: `/dashboard/lifestyle/orders/${order.uuid}`,
-          })
-          .catch((err) => this.logger.error('Failed to notify tenant of escrow settlement', err))
-      }
+      void notifyCustomerCommerceMilestone({
+        notificationService: this.notificationService,
+        emailService: this.emailService,
+        smsService: this.smsService,
+        userId: order.userId,
+        userEmail: order.user?.email,
+        userPhone: order.user?.phone || order.recipientPhone,
+        title: 'Order Item Review Completed',
+        message: `Your review for ${itemTitle} (${order.orderNumber}) has been completed and settled.`,
+        emailSubject: `Review Completed for Order ${order.orderNumber}`,
+        emailLines: [
+          `Hi ${escapeHtml(customerName)},`,
+          `Our operations team has completed reviewing your report for <strong>${escapeHtml(itemTitle)}</strong> (Qty ${item.quantity}) on order <strong>${escapeHtml(order.orderNumber)}</strong>.`,
+          `The item has been marked resolved and the escrow balance (${formattedAmount}) has been settled.`,
+          ...(trimmedNotes ? [`<strong>Resolution Note:</strong> ${escapeHtml(trimmedNotes)}`] : []),
+        ],
+        url: `/dashboard/lifestyle/orders/${order.uuid}`,
+        ctaLabel: 'View Order Details',
+        type: 'COMMERCE_ORDER',
+      })
     }
 
     // Check if all items in sub-order are now resolved (no PENDING or DISPUTED left)
@@ -196,6 +273,8 @@ export class AdminResolveEscrowItemUseCase {
         confirmationStatus: { in: ['PENDING', 'DISPUTED'] },
       },
     })
+
+    let nextOrderStatus = order.status
 
     if (remainingUnresolved === 0) {
       await this.prisma.upward_commerce_vendor_suborder.update({
@@ -207,6 +286,37 @@ export class AdminResolveEscrowItemUseCase {
         },
       })
 
+      if (subOrder.customerStatus === 'DISPUTED') {
+        await this.prisma.upward_commerce_fulfilment_event.create({
+          data: {
+            subOrderId: subOrder.id,
+            status: 'RECEIVED_CONFIRMED',
+            title: 'Order Review Completed',
+            description: 'All flagged items on this package have been resolved.',
+            isCustomerVisible: true,
+            actorType: 'ADMIN',
+            actorId: adminActorId,
+          },
+        })
+      }
+
+      // Close any legacy open dispute records tied to this sub-order so nothing lingers
+      const subOrderRefundedCount = await this.prisma.upward_commerce_order_item.count({
+        where: { subOrderId: subOrder.id, confirmationStatus: 'REFUNDED' },
+      })
+      await this.prisma.upward_commerce_dispute.updateMany({
+        where: {
+          subOrderId: subOrder.id,
+          status: { in: ['OPEN', 'UNDER_INVESTIGATION'] },
+        },
+        data: {
+          status: subOrderRefundedCount > 0 ? 'RESOLVED_REFUND' : 'RESOLVED_PAYOUT',
+          resolutionNotes: trimmedNotes || 'Resolved via Commerce Orders Escrow Desk',
+          resolvedAt: now,
+          resolvedBy: adminActorId,
+        },
+      })
+
       const otherOpenSubOrders = await this.prisma.upward_commerce_vendor_suborder.count({
         where: {
           orderId: order.id,
@@ -215,9 +325,38 @@ export class AdminResolveEscrowItemUseCase {
       })
 
       if (otherOpenSubOrders === 0) {
+        const allOrderItems = await this.prisma.upward_commerce_order_item.findMany({
+          where: { subOrder: { orderId: order.id } },
+          select: { confirmationStatus: true },
+        })
+        const refundedCount = allOrderItems.filter((i) => i.confirmationStatus === 'REFUNDED').length
+        const allRefunded = allOrderItems.length > 0 && refundedCount === allOrderItems.length
+        const someRefunded = refundedCount > 0 && !allRefunded
+
+        nextOrderStatus = allRefunded
+          ? 'REFUNDED'
+          : someRefunded
+          ? 'PARTIALLY_REFUNDED'
+          : 'COMPLETED'
+
         await this.prisma.upward_commerce_order.update({
           where: { id: order.id },
-          data: { status: 'COMPLETED' },
+          data: {
+            status: nextOrderStatus,
+            ...(allRefunded
+              ? { paymentStatus: 'REFUNDED' }
+              : someRefunded
+              ? { paymentStatus: 'PARTIALLY_REFUNDED' }
+              : {}),
+          },
+        })
+      }
+    } else if (dto.action === AdminEscrowResolutionAction.REFUND_TO_WALLET) {
+      // Even while other items are still being reviewed, reflect partial refund on paymentStatus
+      if (order.paymentStatus === 'PAID') {
+        await this.prisma.upward_commerce_order.update({
+          where: { id: order.id },
+          data: { paymentStatus: 'PARTIALLY_REFUNDED' },
         })
       }
     }
@@ -232,6 +371,8 @@ export class AdminResolveEscrowItemUseCase {
           ? 'REFUNDED'
           : 'CONFIRMED',
       escrowAmountKobo: escrowAmountKobo.toString(),
+      orderStatus: nextOrderStatus,
+      subOrderResolved: remainingUnresolved === 0,
     }
   }
 }
