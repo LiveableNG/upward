@@ -11,6 +11,10 @@ import {
   CommerceOrderRepository,
 } from '../../../../domains/commerce/commerce-order.repository'
 import {
+  COMMERCE_WALLET_REPOSITORY,
+  CommerceWalletRepository,
+} from '../../../../domains/commerce/commerce-wallet.repository'
+import {
   VOUCHER_REPOSITORY,
   VoucherRepository,
 } from '../../../../domains/vouchers/voucher.repository'
@@ -25,6 +29,15 @@ import { SmsService } from '../../../../shared/infrastructure/sms/sms.service'
 import { notifyCustomerCommerceMilestone } from '../../utils/commerce-comms.helper'
 import { AdminCancelOrderDto } from '../../dto/admin-cancel-order.dto'
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 @Injectable()
 export class AdminCancelCommerceOrderUseCase {
   private readonly logger = new Logger(AdminCancelCommerceOrderUseCase.name)
@@ -34,6 +47,9 @@ export class AdminCancelCommerceOrderUseCase {
     private readonly orderRepo: CommerceOrderRepository,
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
+    @Optional()
+    @Inject(COMMERCE_WALLET_REPOSITORY)
+    private readonly walletRepo?: CommerceWalletRepository,
     @Optional()
     @Inject(VOUCHER_REPOSITORY)
     private readonly voucherRepo?: VoucherRepository,
@@ -56,13 +72,37 @@ export class AdminCancelCommerceOrderUseCase {
       throw new BadRequestException('Order has already been cancelled')
     }
 
-    if (order.status === 'COMPLETED') {
-      throw new BadRequestException('Cannot cancel an order that has already been completed')
+    if (order.status === 'COMPLETED' || order.status === 'REFUNDED' || order.status === 'PARTIALLY_REFUNDED') {
+      throw new BadRequestException(
+        `Cannot cancel an order in status '${order.status}'. Use per-item escrow resolution for post-delivery issues.`,
+      )
+    }
+
+    const subOrders = await this.prisma.upward_commerce_vendor_suborder.findMany({
+      where: { orderId: order.id },
+      include: { items: true },
+    })
+
+    const hasDeliveredOrConfirmedSubOrder = subOrders.some((s) =>
+      ['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED', 'DISPUTED'].includes(s.customerStatus),
+    )
+    const hasSettledOrRefundedItem = subOrders.some((s) =>
+      (s.items || []).some((it) =>
+        it.confirmationStatus === 'CONFIRMED' || it.confirmationStatus === 'REFUNDED',
+      ),
+    )
+
+    if (hasDeliveredOrConfirmedSubOrder || hasSettledOrRefundedItem) {
+      throw new BadRequestException(
+        'Cannot cancel an order that has already been delivered or has confirmed/refunded items. Resolve individual items from Escrow instead.',
+      )
     }
 
     const previousStatus = order.status
     const reason = dto.reason.trim()
     const actorIdStr = String(adminId)
+    const isPaid = order.paymentStatus === 'PAID'
+    const now = new Date()
 
     this.logger.log(`Cancelling commerce order #${order.orderNumber} (UUID: ${order.uuid}) by admin ${actorIdStr}`)
 
@@ -85,18 +125,55 @@ export class AdminCancelCommerceOrderUseCase {
       }
     }
 
-    // 2. Transition master order to CANCELLED in DB
+    // 1c. If PAID, refund all held item escrow from escrowBalanceKobo back into the customer's Shopping Wallet
+    let totalRefundedKobo = 0n
+    if (isPaid) {
+      for (const sub of subOrders) {
+        for (const item of sub.items || []) {
+          const escrowKobo = item.escrowAmountKobo ?? 0n
+          if (this.walletRepo && escrowKobo > 0n) {
+            const snap = (item.snapshotData as Record<string, any>) || {}
+            const itemTitle = snap.title || snap.name || 'Order Item'
+            await this.walletRepo.refundEscrowToWallet({
+              userId: order.userId,
+              orderId: order.id,
+              subOrderId: sub.id,
+              orderItemId: item.id,
+              amountKobo: escrowKobo,
+              reference: `UPW-ESC-CXL-${item.uuid.slice(0, 12).toUpperCase()}`,
+              narration: `Order Cancelled Refund — ${itemTitle} (${order.orderNumber})`,
+              metadata: {
+                adminActorId: actorIdStr,
+                reason,
+                itemUuid: item.uuid,
+              },
+            })
+            totalRefundedKobo += escrowKobo
+          }
+
+          await this.prisma.upward_commerce_order_item.update({
+            where: { id: item.id },
+            data: {
+              confirmationStatus: 'REFUNDED',
+              confirmedAt: now,
+              issueNotes: `Order cancelled by operations: ${reason}`,
+            },
+          })
+        }
+      }
+    }
+
+    // 2. Transition master order to CANCELLED (and paymentStatus to REFUNDED if paid) in DB
     const updatedOrder = await this.prisma.upward_commerce_order.update({
       where: { id: order.id },
       data: {
         status: 'CANCELLED',
+        ...(isPaid ? { paymentStatus: 'REFUNDED' } : {}),
       },
     })
 
     // 3. Transition all sub-orders to CANCELLED and log customer-visible fulfilment event
-    const subOrders = await this.prisma.upward_commerce_vendor_suborder.findMany({
-      where: { orderId: order.id },
-    })
+    const formattedRefund = `₦${(Number(totalRefundedKobo) / 100).toLocaleString('en-NG')}`
 
     for (const sub of subOrders) {
       await this.prisma.upward_commerce_vendor_suborder.update({
@@ -112,8 +189,11 @@ export class AdminCancelCommerceOrderUseCase {
         data: {
           subOrderId: sub.id,
           status: 'CANCELLED',
-          title: 'Order Cancelled',
-          description: `This order was cancelled by Upward Operations: ${reason}`,
+          title: isPaid && totalRefundedKobo > 0n ? 'Order Cancelled & Refunded to Wallet' : 'Order Cancelled',
+          description:
+            isPaid && totalRefundedKobo > 0n
+              ? `Order cancelled by Upward Operations: ${reason}. ${formattedRefund} has been credited back to your Upward Shopping Wallet.`
+              : `This order was cancelled by Upward Operations: ${reason}`,
           isCustomerVisible: true,
           actorType: 'ADMIN',
           actorId: actorIdStr,
@@ -131,15 +211,19 @@ export class AdminCancelCommerceOrderUseCase {
       details: {
         reason,
         previousPaymentStatus: order.paymentStatus,
+        nextPaymentStatus: updatedOrder.paymentStatus,
+        refundedToWalletKobo: totalRefundedKobo.toString(),
         subOrdersCancelledCount: subOrders.length,
       },
     })
 
     // 5. Send in-app, push, and email (with SMS fallback) notification to the customer
-    const isPaid = order.paymentStatus === 'PAID'
-    const refundNote = isPaid
-      ? ' A full refund has been initiated to your original payment method.'
-      : ' No payment was captured for this order.'
+    const refundNote =
+      isPaid && totalRefundedKobo > 0n
+        ? ` ${formattedRefund} has been refunded to your Upward Shopping Wallet.`
+        : isPaid
+          ? ' Your order payment has been marked as refunded.'
+          : ' No payment was captured for this order.'
 
     try {
       const customerUser = this.userRepo
@@ -157,17 +241,16 @@ export class AdminCancelCommerceOrderUseCase {
         message: `Your order #${order.orderNumber} has been cancelled: ${reason}.${refundNote}`,
         emailSubject: `Order Cancelled — ${order.orderNumber}`,
         emailLines: [
-          `Hi ${order.recipientName},`,
-          `Your order <strong>${order.orderNumber}</strong> has been cancelled by Upward Operations.`,
-          `<strong>Reason:</strong> ${reason}`,
-          isPaid
-            ? 'A full refund has been initiated back to your original payment method.'
+          `Hi ${escapeHtml(order.recipientName || 'Customer')},`,
+          `Your order <strong>${escapeHtml(order.orderNumber)}</strong> has been cancelled by Upward Operations.`,
+          `<strong>Reason:</strong> ${escapeHtml(reason)}`,
+          isPaid && totalRefundedKobo > 0n
+            ? `<strong>${formattedRefund}</strong> has been credited back to your <strong>Upward Shopping Wallet</strong> and is available immediately for future orders.`
             : 'No payment was captured for this order, and any reserved voucher balance has been returned to your wallet.',
-          `If you have any questions, open your order in Upward Pay to reach our support team.`,
         ],
         smsText: `Upward: Order ${order.orderNumber} was cancelled (${reason}).${refundNote}`,
         url: `/dashboard/lifestyle/orders?uuid=${order.uuid}`,
-        ctaLabel: 'View Order Details',
+        ctaLabel: 'View Order & Wallet',
         data: {
           orderUuid: order.uuid,
           orderNumber: order.orderNumber,
@@ -179,7 +262,11 @@ export class AdminCancelCommerceOrderUseCase {
     }
 
     return {
-      message: `Order #${order.orderNumber} successfully cancelled`,
+      message:
+        isPaid && totalRefundedKobo > 0n
+          ? `Order #${order.orderNumber} cancelled and ${formattedRefund} refunded to customer's Shopping Wallet`
+          : `Order #${order.orderNumber} successfully cancelled`,
+      refundedToWalletKobo: totalRefundedKobo.toString(),
       order: {
         uuid: updatedOrder.uuid,
         orderNumber: updatedOrder.orderNumber,

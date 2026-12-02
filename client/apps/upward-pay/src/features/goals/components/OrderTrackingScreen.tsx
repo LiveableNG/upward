@@ -465,7 +465,7 @@ export function OrderTrackingScreen({
             <p style={{ fontSize: '13px', color: '#4a4238', margin: 0, lineHeight: 1.5 }}>
               This order has been cancelled by Upward Operations.
               {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
-                ? ' A full refund has been initiated to your original payment method.'
+                ? ' The refunded amount has been credited back to your Upward Shopping Wallet.'
                 : ' No payment was captured for this order.'}
             </p>
           </div>
