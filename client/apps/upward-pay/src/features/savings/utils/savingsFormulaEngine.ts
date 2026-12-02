@@ -59,6 +59,7 @@ export const MONTH_LABELS = [
 export interface EngineInputs {
   targetRentNaira: number
   planId: EnginePlanId
+  annualRatePctOverride?: number
   startDateIso: string // YYYY-MM-DD (e.g. '2026-01-17')
   rentDueDateIso: string // YYYY-MM-DD (e.g. '2027-01-01')
   upfrontDepositNaira: number
@@ -254,7 +255,10 @@ function formatUtcDate(ms: number, includeYear = false): string {
 export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationResult {
   const targetRent = Math.max(0, Math.round(inputs.targetRentNaira || 0))
   const plan = ENGINE_PLANS[inputs.planId] ?? ENGINE_PLANS.FULL_LOCK
-  const annualRatePct = plan.annualRatePct
+  const annualRatePct =
+    inputs.annualRatePctOverride !== undefined && inputs.annualRatePctOverride > 0
+      ? inputs.annualRatePctOverride
+      : plan.annualRatePct
   const annualRateDecimal = annualRatePct / 100
 
   // Exact date-driven duration matching RentSavingsCalculatorEngine.simulate():

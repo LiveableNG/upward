@@ -30,6 +30,7 @@ import {
   type EnginePlanId,
 } from '../utils/savingsFormulaEngine'
 import { FormulaGlossary } from './FormulaGlossary'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import '../styles/savings-engine.css'
 
 const engineFormSchema = z.object({
@@ -173,12 +174,27 @@ export function SavingsFormulaEnginePage() {
     mode: 'onChange',
   })
 
+  const { rates: platformRates } = usePlatformRates()
   const watched = useWatch({ control })
 
+  const getEffectivePlanRatePct = (planId: EnginePlanId) => {
+    if (planId === 'FULL_LOCK') return platformRates.savingsAnnualRatePct
+    if (planId === 'FLEXIBLE') return platformRates.flexibleSavingsAnnualRatePct
+    return platformRates.rentProtecRatePct
+  }
+
   const calc = useMemo(() => {
+    const selectedPlanId = (watched.planId as EnginePlanId) || 'FULL_LOCK'
+    const resolvedRatePct =
+      selectedPlanId === 'FULL_LOCK'
+        ? platformRates.savingsAnnualRatePct
+        : selectedPlanId === 'FLEXIBLE'
+          ? platformRates.flexibleSavingsAnnualRatePct
+          : platformRates.rentProtecRatePct
     return computeSavingsEngine({
       targetRentNaira: Number(watched.targetRentNaira) || 0,
-      planId: (watched.planId as EnginePlanId) || 'FULL_LOCK',
+      planId: selectedPlanId,
+      annualRatePctOverride: resolvedRatePct,
       startDateIso: watched.startDateIso || '2026-01-17',
       rentDueDateIso: watched.rentDueDateIso || '2026-12-17',
       upfrontDepositNaira: Number(watched.upfrontDepositNaira) || 0,
@@ -190,7 +206,7 @@ export function SavingsFormulaEnginePage() {
       depositDay: Number(watched.depositDay ?? 28),
       payFirstMonthOnStartDay: Boolean(watched.payFirstMonthOnStartDay),
     })
-  }, [watched])
+  }, [watched, platformRates.savingsAnnualRatePct, platformRates.flexibleSavingsAnnualRatePct, platformRates.rentProtecRatePct])
 
   const setRentDueByActiveMonths = (activeMonths: number) => {
     const startIso = watched.startDateIso || '2026-01-17'
@@ -377,7 +393,7 @@ export function SavingsFormulaEnginePage() {
                           setValue('planId', pid, { shouldValidate: true })
                         }}
                       >
-                        <div className="savings-engine__plan-rate">{plan.annualRatePct}%</div>
+                        <div className="savings-engine__plan-rate">{getEffectivePlanRatePct(pid)}%</div>
                         <div className="savings-engine__plan-name">{plan.shortLabel}</div>
                       </button>
                     )

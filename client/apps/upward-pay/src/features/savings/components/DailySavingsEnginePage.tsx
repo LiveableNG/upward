@@ -30,6 +30,7 @@ import {
   type EnginePlanId,
 } from '../utils/savingsFormulaEngine'
 import { computeDailySavingsEngine } from '../utils/dailySavingsFormulaEngine'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import { FormulaGlossary } from './FormulaGlossary'
 import '../styles/savings-engine.css'
 
@@ -141,12 +142,27 @@ export function DailySavingsEnginePage() {
     mode: 'onChange',
   })
 
+  const { rates: platformRates } = usePlatformRates()
   const watched = useWatch({ control })
 
+  const getEffectivePlanRatePct = (planId: EnginePlanId) => {
+    if (planId === 'FULL_LOCK') return platformRates.savingsAnnualRatePct
+    if (planId === 'FLEXIBLE') return platformRates.flexibleSavingsAnnualRatePct
+    return platformRates.rentProtecRatePct
+  }
+
   const calc = useMemo(() => {
+    const selectedPlanId = (watched.planId as EnginePlanId) || 'FULL_LOCK'
+    const resolvedRatePct =
+      selectedPlanId === 'FULL_LOCK'
+        ? platformRates.savingsAnnualRatePct
+        : selectedPlanId === 'FLEXIBLE'
+          ? platformRates.flexibleSavingsAnnualRatePct
+          : platformRates.rentProtecRatePct
     return computeDailySavingsEngine({
       targetRentNaira: Number(watched.targetRentNaira) || 0,
-      planId: (watched.planId as EnginePlanId) || 'FULL_LOCK',
+      planId: selectedPlanId,
+      annualRatePctOverride: resolvedRatePct,
       startDateIso: watched.startDateIso || '2026-11-01',
       rentDueDateIso: watched.rentDueDateIso || '2027-10-31',
       upfrontDepositNaira: Number(watched.upfrontDepositNaira) || 0,
@@ -162,7 +178,7 @@ export function DailySavingsEnginePage() {
       simMissedFullDeposit: Boolean(watched.simMissedFullDeposit),
       simPartialAmountNaira: null,
     })
-  }, [watched])
+  }, [watched, platformRates.savingsAnnualRatePct, platformRates.flexibleSavingsAnnualRatePct, platformRates.rentProtecRatePct])
 
   const setRentDueByActiveMonths = (activeMonths: number) => {
     const startIso = watched.startDateIso || '2026-11-01'
@@ -348,7 +364,7 @@ export function DailySavingsEnginePage() {
                           setValue('planId', pid, { shouldValidate: true })
                         }}
                       >
-                        <div className="savings-engine__plan-rate">{plan.annualRatePct}%</div>
+                        <div className="savings-engine__plan-rate">{getEffectivePlanRatePct(pid)}%</div>
                         <div className="savings-engine__plan-name">{plan.shortLabel}</div>
                       </button>
                     )
