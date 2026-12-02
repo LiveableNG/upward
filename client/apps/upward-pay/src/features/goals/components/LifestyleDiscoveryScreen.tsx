@@ -727,8 +727,9 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   return (
     <div className="lifestyle-discovery">
-      {/* Fixed Floating Action Bar — portaled to document.body so position:fixed isn't trapped by transformed ancestors */}
+      {/* Fixed Floating Action Bar — only shown on scroll when the user has at least 1 active order */}
       {mounted &&
+        activeOrdersCount > 0 &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
