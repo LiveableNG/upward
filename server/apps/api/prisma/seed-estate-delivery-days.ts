@@ -1,0 +1,114 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { PrismaClient } from '@prisma/client'
+
+// Load server/apps/api/.env only for variables not already provided in the shell environment
+// so callers can target any DB with: DATABASE_URL="..." pnpm seed:estate-delivery-days
+const envPath = path.join(__dirname, '../.env')
+if (fs.existsSync(envPath)) {
+  const lines = fs.readFileSync(envPath, 'utf8').split('\n')
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const eqIdx = trimmed.indexOf('=')
+    if (eqIdx === -1) continue
+    const key = trimmed.slice(0, eqIdx).trim()
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^['"]|['"]$/g, '')
+    if (!process.env[key]) process.env[key] = val
+  }
+}
+
+if (!process.env.DATABASE_URL) {
+  console.error('❌ DATABASE_URL is not set. Pass DATABASE_URL or configure server/apps/api/.env.')
+  process.exit(1)
+}
+
+const prisma = new PrismaClient({
+  datasources: {
+    db: { url: process.env.DATABASE_URL },
+  },
+  log: ['error', 'warn'],
+})
+
+interface EstateScheduleSeed {
+  tag: string
+  matchKeyword: string
+  name: string
+  state: string
+  region: string
+  areasCovered: string
+  deliveryDaysOfMonth: number[]
+  cutoffHoursBeforeDelivery: number
+  estimatedDeliveryDays: string
+  sortOrder: number
+}
+
+const ESTATE_SCHEDULES: EstateScheduleSeed[] = [
+  {
+    tag: 'AMITY',
+    matchKeyword: 'amity',
+    name: 'Amity Estate',
+    state: 'Lagos',
+    region: 'Amity Estate',
+    areasCovered: 'Amity Estate — Delivered to estate drop-off point (provide Apartment / Room No.)',
+    deliveryDaysOfMonth: [17, 30],
+    cutoffHoursBeforeDelivery: 72,
+    estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
+    sortOrder: 0,
+  },
+  {
+    tag: 'PRINDEX',
+    matchKeyword: 'prindex',
+    name: 'Prindex Estate',
+    state: 'Lagos',
+    region: 'Prindex Estate',
+    areasCovered: 'Prindex Estate — Delivered to estate drop-off point (provide Apartment / Room No.)',
+    deliveryDaysOfMonth: [12, 24],
+    cutoffHoursBeforeDelivery: 72,
+    estimatedDeliveryDays: '12th & 24th of every month (72h cutoff)',
+    sortOrder: 1,
+  },
+]
+
+async function main() {
+  const maskedUrl = process.env.DATABASE_URL!.replace(/:\/\/([^:]+):([^@]+)@/, '://$1:***@')
+  console.log(`🌱 Resetting & seeding estate delivery zones on: ${maskedUrl}`)
+
+  await prisma.$transaction(async (tx) => {
+    const deleted = await tx.upward_commerce_delivery_zone.deleteMany({})
+    console.log(`  🗑️  Cleared ${deleted.count} existing delivery zone(s)`)
+
+    for (const seed of ESTATE_SCHEDULES) {
+      const created = await tx.upward_commerce_delivery_zone.create({
+        data: {
+          tag: seed.tag,
+          name: seed.name,
+          state: seed.state,
+          region: seed.region,
+          areasCovered: seed.areasCovered,
+          isDelivering: true,
+          isEstateScoped: true,
+          deliveryFeeKobo: 0n,
+          deliveryDaysOfMonth: seed.deliveryDaysOfMonth,
+          cutoffHoursBeforeDelivery: seed.cutoffHoursBeforeDelivery,
+          estimatedDeliveryDays: seed.estimatedDeliveryDays,
+          sortOrder: seed.sortOrder,
+        },
+      })
+      console.log(
+        `  ✅ Created "${created.name}" (tag=${created.tag}): days=[${created.deliveryDaysOfMonth.join(', ')}], cutoff=${created.cutoffHoursBeforeDelivery}h`,
+      )
+    }
+  })
+
+  console.log('✨ Delivery zones reset and seeded successfully.')
+}
+
+main()
+  .catch((err) => {
+    console.error('❌ Failed to seed estate delivery schedules:', err)
+    process.exit(1)
+  })
+  .finally(async () => {
+    await prisma.$disconnect()
+  })

@@ -1,8 +1,12 @@
 import {
+  IsArray,
   IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   MinLength,
 } from 'class-validator'
 
@@ -38,6 +42,19 @@ export class CreateDeliveryZoneDto {
   @IsOptional()
   @IsString()
   estimatedDeliveryDays?: string
+
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(31, { each: true })
+  deliveryDaysOfMonth?: number[]
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  cutoffHoursBeforeDelivery?: number
 
   @IsOptional()
   @IsBoolean()
@@ -86,6 +103,19 @@ export class UpdateDeliveryZoneDto {
   @IsOptional()
   @IsString()
   estimatedDeliveryDays?: string
+
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(31, { each: true })
+  deliveryDaysOfMonth?: number[]
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  cutoffHoursBeforeDelivery?: number
 
   @IsOptional()
   @IsBoolean()

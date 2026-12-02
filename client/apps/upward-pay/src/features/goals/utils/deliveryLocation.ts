@@ -18,6 +18,8 @@ export interface DeliveryZoneItem {
   isDelivering: boolean
   deliveryFeeKobo?: string
   estimatedDeliveryDays?: string | null
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
   isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder?: number
@@ -34,6 +36,8 @@ export interface UserDeliveryLocation {
   isRentalDefault?: boolean
   pauseReason?: string | null
   deliveryFeeKobo?: string | null
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
   specificAddress?: string
   landmark?: string
   driverNotes?: string

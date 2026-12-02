@@ -209,6 +209,8 @@ export function useCommerceAdmin(token?: string) {
       isDelivering?: boolean
       deliveryFeeKobo?: number
       estimatedDeliveryDays?: string
+      deliveryDaysOfMonth?: number[]
+      cutoffHoursBeforeDelivery?: number
       pauseReason?: string
       sortOrder?: number
     }) => {

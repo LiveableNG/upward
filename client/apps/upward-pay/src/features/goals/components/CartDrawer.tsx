@@ -32,6 +32,13 @@ import {
   type DeliveryZoneItem,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
+import {
+  resolveUpcomingEstateSlots,
+  formatDeliveryDaysSummary,
+  getStoredPreferredCycleKey,
+  savePreferredCycleKey,
+  DELIVERY_CYCLE_CHANGE_EVENT,
+} from '../utils/estateDeliverySchedule'
 import { useFluidNav } from '@/features/dashboard/hooks/useFluidNav'
 import { haptics } from '@/lib/haptics'
 import '../styles/goals.css'
@@ -121,6 +128,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
               isEstateScoped: matched.isEstateScoped,
               pauseReason: matched.pauseReason,
               deliveryFeeKobo: matched.deliveryFeeKobo,
+              deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+              cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
             return updated
@@ -139,6 +148,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
               isEstateScoped: preferred.isEstateScoped,
               pauseReason: preferred.pauseReason,
               deliveryFeeKobo: preferred.deliveryFeeKobo,
+              deliveryDaysOfMonth: preferred.deliveryDaysOfMonth,
+              cutoffHoursBeforeDelivery: preferred.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
             return updated
@@ -168,6 +179,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
         isEstateScoped: matched.isEstateScoped,
         pauseReason: matched.pauseReason,
         deliveryFeeKobo: matched.deliveryFeeKobo,
+        deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
       }
       setCurrentLocation(updated)
       saveStoredDeliveryLocation(updated)
@@ -186,6 +199,34 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
   }, [items, activeLocation.zoneTag])
 
   const hasUndeliverableItems = undeliverableItems.length > 0
+
+  const estateSlots = React.useMemo(
+    () =>
+      resolveUpcomingEstateSlots({
+        deliveryDaysOfMonth: activeLocation.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: activeLocation.cutoffHoursBeforeDelivery ?? 72,
+      }),
+    [activeLocation.deliveryDaysOfMonth, activeLocation.cutoffHoursBeforeDelivery],
+  )
+
+  const [preferredCycleKey, setPreferredCycleKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPreferredCycleKey(getStoredPreferredCycleKey(activeLocation.zoneTag))
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ zoneTag: string; cycleKey: string }>).detail
+      if (detail?.zoneTag === activeLocation.zoneTag?.toUpperCase()) {
+        setPreferredCycleKey(detail.cycleKey)
+      }
+    }
+    window.addEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+    return () => window.removeEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+  }, [activeLocation.zoneTag])
+
+  const selectedSlot = React.useMemo(() => {
+    if (estateSlots.length === 0) return null
+    return estateSlots.find((s) => s.cycleKey === preferredCycleKey) || estateSlots[0] || null
+  }, [estateSlots, preferredCycleKey])
 
   useEffect(() => {
     setMounted(true)
@@ -216,8 +257,20 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
   }
 
   const deliveryFee = parseKoboToNgn(activeLocation.deliveryFeeKobo)
-  const dropDateLabel = formatCycleDate(activeCycle?.deliveryAt)
-  const cutoffDateLabel = formatCycleDate(activeCycle?.cutoffAt)
+
+  const handleSelectCycle = (cycleKey: string) => {
+    setPreferredCycleKey(cycleKey)
+    if (activeLocation.zoneTag) {
+      savePreferredCycleKey(activeLocation.zoneTag, cycleKey)
+    }
+    try {
+      haptics.selection()
+    } catch (_) {}
+  }
+
+  const dropDateLabel = selectedSlot?.shortDateLabel || formatCycleDate(activeCycle?.deliveryAt)
+  const cutoffDateLabel = selectedSlot?.cutoffShortLabel || formatCycleDate(activeCycle?.cutoffAt)
+  const estateScheduleSummary = formatDeliveryDaysSummary(activeLocation.deliveryDaysOfMonth)
 
   return (
     <>
@@ -310,8 +363,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
               </div>
             </div>
 
-            {/* Active Cycle & Price-Lock Policy Banner */}
-            {activeCycle && items.length > 0 && (
+            {/* Estate Delivery Day Picker & Price-Lock Policy Banner */}
+            {(selectedSlot || activeCycle) && items.length > 0 && (
               <div
                 style={{
                   margin: '10px 16px 0',
@@ -321,7 +374,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                   border: '1px solid rgba(217, 119, 87, 0.22)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 4,
+                  gap: 6,
                   fontSize: 12,
                   lineHeight: 1.45,
                   color: 'var(--text, #1a1714)',
@@ -330,12 +383,40 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                   <CalendarClock size={14} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
                   <span>
-                    Next Delivery: {dropDateLabel} · Pay by {cutoffDateLabel}
+                    Delivery: {dropDateLabel} · Order by {cutoffDateLabel}
                   </span>
                 </div>
+                {estateSlots.length > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {estateSlots.map((slot) => {
+                      const isSelected = selectedSlot?.cycleKey === slot.cycleKey
+                      return (
+                        <button
+                          key={slot.cycleKey}
+                          type="button"
+                          onClick={() => handleSelectCycle(slot.cycleKey)}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            border: isSelected
+                              ? '1.5px solid var(--clay, #d97757)'
+                              : '1px solid var(--border, #e5dfd6)',
+                            background: isSelected ? 'var(--clay, #d97757)' : '#ffffff',
+                            color: isSelected ? '#ffffff' : 'var(--text, #1a1714)',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {slot.shortDateLabel}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
                 <div style={{ color: 'var(--text-muted, #6b6560)', fontSize: 11.5 }}>
-                  Your original item prices are locked until cutoff. Prices may change after{' '}
-                  <strong>{cutoffDateLabel}</strong> if unpaid.
+                  Prices stay locked until <strong>{cutoffDateLabel}</strong> (
+                  {activeLocation.cutoffHoursBeforeDelivery ?? 72}h before delivery).
                 </div>
               </div>
             )}
@@ -373,8 +454,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                   </div>
                   <h3 className="cart-drawer__empty-title">Your Market List is empty</h3>
                   <p className="cart-drawer__empty-desc">
-                    Add bulk foodstuffs from Market &amp; Foodstuff to lock in today&apos;s prices
-                    ahead of the 17th &amp; 30th estate drops.
+                    Add foodstuffs from Market &amp; Foodstuff to lock in today&apos;s prices for
+                    your estate&apos;s {estateScheduleSummary} delivery drops.
                   </p>
                   <button
                     type="button"

@@ -36,6 +36,7 @@ import {
   PriceableOffering,
 } from '../../../domains/commerce/commerce-pricing.engine'
 import { DeliveryZoneResolver } from '../../../domains/commerce/delivery-zone.resolver'
+import { MarketCycleResolver, UpcomingDeliverySlot } from '../../../domains/commerce/market-cycle.resolver'
 import { CheckoutMarketListDto } from '../dto/market-list.dto'
 import { GetMarketListUseCase } from './get-market-list.use-case'
 import { CreateCommerceOrderResponse } from './create-commerce-order.use-case'
@@ -94,8 +95,9 @@ export class CheckoutMarketListUseCase {
       throw new BadRequestException('Your Market List is empty')
     }
 
-    // 3. Validate delivery zone & resolve delivery fee
+    // 3. Validate delivery zone, resolve delivery fee, and resolve per-estate delivery cycle
     let zoneDeliveryFeeKobo = 0n
+    let resolvedEstateSlot: UpcomingDeliverySlot | null = null
     if (dto.deliveryZoneTag) {
       const zone = await this.zoneRepo.findByTag(dto.deliveryZoneTag.trim().toUpperCase())
       if (zone) {
@@ -105,6 +107,15 @@ export class CheckoutMarketListUseCase {
           )
         }
         zoneDeliveryFeeKobo = zone.deliveryFeeKobo
+        if (zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0) {
+          const slots = MarketCycleResolver.resolveUpcomingSlots({
+            deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+            cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
+          })
+          const preferred = dto.preferredCycleKey?.trim()
+          resolvedEstateSlot =
+            (preferred ? slots.find((s) => s.cycleKey === preferred) : null) ?? slots[0] ?? null
+        }
       }
     }
 
@@ -162,8 +173,10 @@ export class CheckoutMarketListUseCase {
         overrideUnitPriceKobo: lockedUnitKobo,
         overrideTotalPriceKobo: lineTotalKobo,
         priceLockMetadata: {
-          cycleKey: listItem.cycleKey,
-          cycleDeliveryAt: listItem.cycleDeliveryAt,
+          cycleKey: resolvedEstateSlot?.cycleKey || listItem.cycleKey,
+          cycleDeliveryAt: resolvedEstateSlot
+            ? resolvedEstateSlot.deliveryAt.toISOString()
+            : listItem.cycleDeliveryAt,
           lockedQuantity: listItem.lockedQuantity,
           overflowQuantity: listItem.overflowQuantity,
           lockedUnitPriceKobo: listItem.lockedUnitPriceKobo,

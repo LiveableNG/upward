@@ -9,6 +9,14 @@ export interface ResolvedMarketCycle {
   deliveryDaysOfMonth: number[]
 }
 
+export interface UpcomingDeliverySlot {
+  configuredDay: number // e.g. 12, 18, 30
+  cycleKey: string // YYYY-MM-DD (actual clamped delivery date in Africa/Lagos)
+  deliveryAt: Date
+  cutoffAt: Date
+  isNextMonth: boolean
+}
+
 export type MarketListItemPriceStatus =
   | 'UNCHANGED'
   | 'LOCKED_PROTECTED'
@@ -128,6 +136,72 @@ export class MarketCycleResolver {
       cutoffHoursBeforeDelivery: cutoffHours,
       deliveryDaysOfMonth: effectiveDays,
     }
+  }
+
+  /**
+   * Returns one upcoming open delivery slot (cutoffAt > now) for EACH configured
+   * delivery day of the month, sorted chronologically (soonest first).
+   * Example: If estate has [17, 28] and today is Dec 15 (72h cutoff):
+   *   - 28 -> Dec 28 (this month, cutoff Dec 25)
+   *   - 17 -> Jan 17 next year (Dec 17 cutoff was Dec 14, so it rolls to next month)
+   * Clamps 29/30/31 cleanly for shorter months (e.g. Feb 28/29, Apr 30).
+   */
+  public static resolveUpcomingSlots(params: {
+    deliveryDaysOfMonth?: number[] | null
+    cutoffHoursBeforeDelivery?: number | null
+    now?: Date
+  }): UpcomingDeliverySlot[] {
+    const now = params.now ?? new Date()
+    const cutoffHours =
+      params.cutoffHoursBeforeDelivery && params.cutoffHoursBeforeDelivery > 0
+        ? params.cutoffHoursBeforeDelivery
+        : DEFAULT_CUTOFF_HOURS
+
+    const rawDays =
+      Array.isArray(params.deliveryDaysOfMonth) && params.deliveryDaysOfMonth.length > 0
+        ? params.deliveryDaysOfMonth
+        : DEFAULT_DELIVERY_DAYS
+
+    const effectiveDays = Array.from(
+      new Set(
+        rawDays
+          .map((d) => Math.floor(Number(d)))
+          .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31),
+      ),
+    ).sort((a, b) => a - b)
+
+    const daysToUse = effectiveDays.length > 0 ? effectiveDays : DEFAULT_DELIVERY_DAYS
+    const lagosNow = new Date(now.getTime() + LAGOS_OFFSET_MS)
+    const currentYear = lagosNow.getUTCFullYear()
+    const currentMonth = lagosNow.getUTCMonth()
+
+    const slots: UpcomingDeliverySlot[] = []
+    const seenCycleKeys = new Set<string>()
+
+    for (const day of daysToUse) {
+      for (let mOffset = 0; mOffset < 4; mOffset++) {
+        const totalMonths = currentMonth + mOffset
+        const year = currentYear + Math.floor(totalMonths / 12)
+        const month = totalMonths % 12
+        const { cycleKey, deliveryAt } = makeDeliveryDateUtc(year, month, day)
+        const cutoffAt = new Date(deliveryAt.getTime() - cutoffHours * 60 * 60 * 1000)
+        if (cutoffAt.getTime() > now.getTime()) {
+          if (!seenCycleKeys.has(cycleKey)) {
+            seenCycleKeys.add(cycleKey)
+            slots.push({
+              configuredDay: day,
+              cycleKey,
+              deliveryAt,
+              cutoffAt,
+              isNextMonth: year !== currentYear || month !== currentMonth,
+            })
+          }
+          break
+        }
+      }
+    }
+
+    return slots.sort((a, b) => a.deliveryAt.getTime() - b.deliveryAt.getTime())
   }
 
   /**
