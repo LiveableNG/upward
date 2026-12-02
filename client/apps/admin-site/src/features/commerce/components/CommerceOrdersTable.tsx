@@ -271,7 +271,13 @@ export function CommerceOrdersTable({
                   const subOrdersCount = (order.subOrders || []).length
                   const isPaid = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
                   const allOrderItems = (order.subOrders || []).flatMap((s) => s.items || [])
-                  const scheduledDeliveryIso = allOrderItems
+                  const kitovuSubOrders = (order.subOrders || []).filter((s) => {
+                    const slug = (s.vendor?.slug || '').toLowerCase()
+                    const name = (s.vendor?.name || '').toLowerCase()
+                    return slug === 'kitovu' || name.includes('kitovu')
+                  })
+                  const scheduledDeliveryIso = kitovuSubOrders
+                    .flatMap((s) => s.items || [])
                     .map(
                       (it) =>
                         it.snapshotData?.priceLock?.cycleDeliveryAt ||
