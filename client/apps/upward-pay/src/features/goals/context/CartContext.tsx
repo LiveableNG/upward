@@ -28,6 +28,8 @@ import {
   removeMarketListItem,
   clearMarketList,
 } from '../services/commerceService'
+import { getStoredDeliveryLocation } from '../utils/deliveryLocation'
+import { getStoredPreferredCycleKey } from '../utils/estateDeliverySchedule'
 
 export const MARKET_LIST_QUERY_KEY = ['commerce', 'market-list'] as const
 const SYNC_DEBOUNCE_MS = 260
@@ -376,10 +378,17 @@ export const MarketListProvider: React.FC<{ children: React.ReactNode }> = ({
         if (targetQty <= 0) {
           serverData = await removeMarketListItem(offeringId)
         } else if (!existedOnServer) {
+          const storedLoc = getStoredDeliveryLocation()
+          const preferredCycleKey = getStoredPreferredCycleKey(storedLoc.zoneTag) || undefined
           serverData = await addMarketListItem({
             offeringId,
             offeringUuid,
             quantity: targetQty,
+            deliveryZoneTag:
+              storedLoc.zoneTag && storedLoc.zoneTag !== 'UNCONFIGURED'
+                ? storedLoc.zoneTag
+                : undefined,
+            preferredCycleKey,
           })
         } else {
           serverData = await updateMarketListItem(offeringId, targetQty)

@@ -32,6 +32,7 @@ import {
   type DeliveryZoneItem,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
+import { updateMarketListSchedule } from '../services/commerceService'
 import {
   resolveUpcomingEstateSlots,
   formatDeliveryDaysSummary,
@@ -162,7 +163,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
     return () => {
       active = false
     }
-  }, [])
+  }, [isOpen])
 
   const activeLocation = currentLocation
 
@@ -184,6 +185,23 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
       }
       setCurrentLocation(updated)
       saveStoredDeliveryLocation(updated)
+      const nextZoneSlots = resolveUpcomingEstateSlots({
+        deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery ?? 72,
+      })
+      const savedForZone = getStoredPreferredCycleKey(matched.tag)
+      const nextSlot =
+        nextZoneSlots.find((s) => s.cycleKey === savedForZone) || nextZoneSlots[0]
+      if (nextSlot) {
+        setPreferredCycleKey(nextSlot.cycleKey)
+        savePreferredCycleKey(matched.tag, nextSlot.cycleKey)
+        if (items.length > 0) {
+          void updateMarketListSchedule({
+            deliveryZoneTag: matched.tag,
+            preferredCycleKey: nextSlot.cycleKey,
+          }).catch(() => {})
+        }
+      }
       try {
         haptics.selection()
       } catch (_) {}
@@ -262,6 +280,12 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
     setPreferredCycleKey(cycleKey)
     if (activeLocation.zoneTag) {
       savePreferredCycleKey(activeLocation.zoneTag, cycleKey)
+      if (items.length > 0) {
+        void updateMarketListSchedule({
+          deliveryZoneTag: activeLocation.zoneTag,
+          preferredCycleKey: cycleKey,
+        }).catch(() => {})
+      }
     }
     try {
       haptics.selection()

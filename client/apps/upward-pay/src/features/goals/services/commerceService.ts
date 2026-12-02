@@ -396,11 +396,27 @@ export async function addMarketListItem(payload: {
   offeringId?: number
   offeringUuid?: string
   quantity?: number
+  deliveryZoneTag?: string
+  preferredCycleKey?: string
 }): Promise<import('../types/commerce.types').MarketListResponseDto> {
   const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
     '/user/market-list/items',
     {
       method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return res.data
+}
+
+export async function updateMarketListSchedule(payload: {
+  deliveryZoneTag?: string
+  preferredCycleKey: string
+}): Promise<import('../types/commerce.types').MarketListResponseDto> {
+  const res = await request<{ data: import('../types/commerce.types').MarketListResponseDto }>(
+    '/user/market-list/schedule',
+    {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     },
   )

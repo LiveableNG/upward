@@ -21,6 +21,28 @@ export class AddMarketListItemDto {
   @Min(1)
   @IsOptional()
   quantity?: number
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  deliveryZoneTag?: string
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  preferredCycleKey?: string
+}
+
+export class UpdateMarketListScheduleDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  deliveryZoneTag?: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  preferredCycleKey!: string
 }
 
 export class UpdateMarketListItemDto {
