@@ -69,6 +69,7 @@ export class PlatformRatesService implements OnModuleInit {
 
   private async resolveLiveArmFullRatePct(): Promise<number | null> {
     if (!this.providerRegistry) return null;
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     try {
       const armProvider = this.providerRegistry.getProvider('ARM');
       if (!armProvider || typeof armProvider.getYieldMetrics !== 'function') {
@@ -76,8 +77,14 @@ export class PlatformRatesService implements OnModuleInit {
       }
       const metrics = await Promise.race([
         armProvider.getYieldMetrics(DEFAULT_FUND_CODE),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+        new Promise<'TIMEOUT'>((resolve) => {
+          timeoutHandle = setTimeout(() => resolve('TIMEOUT'), 8000);
+          timeoutHandle.unref?.();
+        }),
       ]);
+      if (metrics === 'TIMEOUT') {
+        return this.liveArmFullRatePct;
+      }
       if (!metrics || metrics.isLive === false) {
         return null;
       }
@@ -92,8 +99,10 @@ export class PlatformRatesService implements OnModuleInit {
       }
     } catch {
       // Fall back cleanly to configured savingsAnnualRatePct
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     }
-    return null;
+    return this.liveArmFullRatePct;
   }
 
   private normalizeSavingsMode(mode?: string | null, savingsEnabled?: boolean | null): SavingsMode {
@@ -106,6 +115,12 @@ export class PlatformRatesService implements OnModuleInit {
 
   async onModuleInit() {
     await this.refreshCache();
+    // Warm ARM live rate asynchronously on startup so the first user request doesn't hit cold auth
+    void this.resolveLiveArmFullRatePct().then((pct) => {
+      if (pct !== null && pct > 0) {
+        this.liveArmFullRatePct = pct;
+      }
+    });
   }
 
   async refreshCache(): Promise<void> {

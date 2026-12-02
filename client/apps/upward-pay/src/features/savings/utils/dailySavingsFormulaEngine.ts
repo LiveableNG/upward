@@ -15,6 +15,7 @@ import {
 export interface DailyEngineInputs {
   targetRentNaira: number
   planId: EnginePlanId
+  annualRatePctOverride?: number
   startDateIso: string
   rentDueDateIso: string
   upfrontDepositNaira: number
@@ -249,7 +250,10 @@ export function computeDailySavingsEngine(
 ): DailyEngineCalculationResult {
   const targetRent = Math.max(0, Math.round(inputs.targetRentNaira || 0))
   const plan = ENGINE_PLANS[inputs.planId] ?? ENGINE_PLANS.FULL_LOCK
-  const annualRatePct = plan.annualRatePct
+  const annualRatePct =
+    inputs.annualRatePctOverride !== undefined && inputs.annualRatePctOverride > 0
+      ? inputs.annualRatePctOverride
+      : plan.annualRatePct
   const annualRateDecimal = annualRatePct / 100
 
   const defaultStartMs = Date.UTC(2026, 10, 1) // Nov 1, 2026

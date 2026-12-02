@@ -19,6 +19,7 @@ import {
   Table2,
 } from 'lucide-react'
 import { UpwardLogo } from '@/components/PoweredByUpward'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import { addDaysToIso, formatNaira } from '../utils/savingsFormulaEngine'
 import {
   buildHorizonSensitivityMatrix,
@@ -125,6 +126,7 @@ const SIMPLE_SCENARIOS: Array<{
 ]
 
 export function RentProtecEconomicsPage() {
+  const { rates: platformRates } = usePlatformRates()
   const [activePreset, setActivePreset] = useState<string>('rp-10m')
   const [activeTab, setActiveTab] = useState<'overview' | 'matrix' | 'axa'>('overview')
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -153,13 +155,13 @@ export function RentProtecEconomicsPage() {
         targetSavingMonths: values.targetSavingMonths > 0 ? values.targetSavingMonths : null,
         armGrossAnnualRatePct: values.armGrossAnnualRatePct,
         rentProtecAnnualRatePct: values.rentProtecAnnualRatePct,
-        fullLockAnnualRatePct: 16.0,
+        fullLockAnnualRatePct: platformRates.savingsAnnualRatePct,
         insurancePremiumPct: values.insurancePremiumPct,
         customUpfrontPct: values.useCustomUpfront ? values.customUpfrontPct : null,
         axaTiming: values.axaTiming,
         behavior: values.behavior,
       }),
-    [values],
+    [values, platformRates.savingsAnnualRatePct],
   )
 
   const selectMonthsToDueDate = (months: number) => {
@@ -180,7 +182,7 @@ export function RentProtecEconomicsPage() {
         targetRentNaira: values.targetRentNaira,
         armGrossAnnualRatePct: values.armGrossAnnualRatePct,
         rentProtecAnnualRatePct: values.rentProtecAnnualRatePct,
-        fullLockAnnualRatePct: 16.0,
+        fullLockAnnualRatePct: platformRates.savingsAnnualRatePct,
         insurancePremiumPct: values.insurancePremiumPct,
       }),
     [
@@ -188,6 +190,7 @@ export function RentProtecEconomicsPage() {
       values.armGrossAnnualRatePct,
       values.rentProtecAnnualRatePct,
       values.insurancePremiumPct,
+      platformRates.savingsAnnualRatePct,
     ],
   )
 

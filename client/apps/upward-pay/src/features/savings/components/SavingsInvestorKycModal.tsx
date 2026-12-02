@@ -229,10 +229,10 @@ export function SavingsInvestorKycModal({
 
   // Work-backwards compound yield calculation ("Pay Less" plan)
   const { rates: platformRates } = usePlatformRates()
-  const liveArmGrossPct = Math.max(
-    platformRates.savingsAnnualRatePct,
-    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
-  )
+  const liveArmGrossPct =
+    platformRates.savingsRateSource === 'ARM_LIVE'
+      ? platformRates.savingsAnnualRatePct
+      : Math.max(platformRates.savingsAnnualRatePct, RENT_PROTEC_DEFAULT_ARM_GROSS_PCT)
   const rentProtecSpreadDecimal = Math.max(
     0,
     (liveArmGrossPct - platformRates.rentProtecRatePct) / 100,

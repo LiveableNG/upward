@@ -204,10 +204,10 @@ export function RentCalculatorView({
         ),
       )
     : 330
-  const liveArmGrossPct = Math.max(
-    platformRates.savingsAnnualRatePct,
-    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
-  )
+  const liveArmGrossPct =
+    platformRates.savingsRateSource === 'ARM_LIVE'
+      ? platformRates.savingsAnnualRatePct
+      : Math.max(platformRates.savingsAnnualRatePct, RENT_PROTEC_DEFAULT_ARM_GROSS_PCT)
   const rentProtecSpreadDecimal = Math.max(
     0,
     (liveArmGrossPct - platformRates.rentProtecRatePct) / 100,
@@ -344,10 +344,7 @@ export function RentCalculatorView({
   const previewRentAmount = targetAmountNaira || 2_500_000
 
   // Formula-derived minimum upfront deposit for Rent Protec over active compounding days (T - 30)
-  const armGrossForCalcPct = Math.max(
-    RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
-    platformRates.savingsAnnualRatePct,
-  )
+  const armGrossForCalcPct = liveArmGrossPct
   const minRentProtecDepositPct = getRentProtecMinimumDepositPct(
     getRentProtecActiveCompoundingDays(rawDaysRemaining),
     (armGrossForCalcPct - platformRates.rentProtecRatePct) / 100,
