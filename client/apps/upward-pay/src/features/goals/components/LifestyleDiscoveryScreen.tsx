@@ -75,6 +75,7 @@ import {
   type UserDeliveryLocation,
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
+  DELIVERY_LOCATION_CHANGE_EVENT,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
 import { updateMarketListSchedule } from '../services/commerceService'
@@ -323,6 +324,24 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     return () => {
       isMounted = false
     }
+  }, [])
+
+  // Keep Lifestyle page estate instantly synced when location changes in CartDrawer or Location Picker
+  useEffect(() => {
+    const handleLocationSync = (e: Event) => {
+      const next = (e as CustomEvent<UserDeliveryLocation>).detail
+      if (!next?.zoneTag) return
+      setDeliveryLocation((prev) =>
+        prev.zoneTag === next.zoneTag &&
+        prev.zoneName === next.zoneName &&
+        JSON.stringify(prev.deliveryDaysOfMonth || []) ===
+          JSON.stringify(next.deliveryDaysOfMonth || [])
+          ? prev
+          : next,
+      )
+    }
+    window.addEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
+    return () => window.removeEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
   }, [])
 
   // Per-estate scheduled delivery slots (handles 72h cutoff, short months, and year rollovers)
@@ -1068,18 +1087,26 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                   <CalendarClock size={17} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
-                      Choose your delivery day
+                      Choose delivery day
                       {deliveryLocation.zoneName ? ` · ${deliveryLocation.zoneName}` : ''}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        color: 'var(--text-muted, #6b6560)',
+                        lineHeight: 1.4,
+                      }}
+                    >
                       {selectedDeliverySlot ? (
                         <>
-                          Delivering <strong>{selectedDeliverySlot.shortDateLabel}</strong> · Order
-                          by <strong>{selectedDeliverySlot.cutoffShortLabel}</strong> to lock
-                          today&apos;s prices
+                          Order by{' '}
+                          <strong style={{ whiteSpace: 'nowrap' }}>
+                            {selectedDeliverySlot.cutoffShortLabel}
+                          </strong>{' '}
+                          to lock prices
                         </>
                       ) : (
-                        'Pick a delivery date to lock in today’s prices.'
+                        'Pick a date to lock today’s prices.'
                       )}
                     </div>
                   </div>
@@ -1400,25 +1427,53 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                       <h2 className="lifestyle-discovery__section-title">
                         Market &amp; Foodstuff
                       </h2>
-                      <p className="lifestyle-discovery__section-subtitle">
-                        {selectedDeliverySlot
-                          ? `Next delivery ${selectedDeliverySlot.shortDateLabel}${
-                              deliveryLocation.zoneName ? ` to ${deliveryLocation.zoneName}` : ''
-                            } · Order by ${selectedDeliverySlot.cutoffShortLabel}`
-                          : 'Pick your estate delivery day · Lock today’s prices until cutoff'}
+                      <p
+                        className="lifestyle-discovery__section-subtitle"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '4px 6px',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {selectedDeliverySlot ? (
+                          <>
+                            {deliveryLocation.zoneName && (
+                              <span style={{ fontWeight: 600, color: 'var(--text, #1a1714)' }}>
+                                {deliveryLocation.zoneName}
+                              </span>
+                            )}
+                            {deliveryLocation.zoneName && <span aria-hidden="true">·</span>}
+                            <span style={{ whiteSpace: 'nowrap' }}>
+                              Order by <strong>{selectedDeliverySlot.cutoffShortLabel}</strong>
+                            </span>
+                          </>
+                        ) : (
+                          'Pick your estate delivery day · Lock prices until cutoff'
+                        )}
                       </p>
-                      {estateDeliverySlots.length > 1 && (
+                      {estateDeliverySlots.length > 0 && (
                         <div
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             gap: 6,
-                            flexWrap: 'wrap',
+                            flexWrap: 'nowrap',
+                            overflowX: 'auto',
                             marginTop: 6,
+                            paddingBottom: 2,
                           }}
                         >
-                          <span style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', fontWeight: 600 }}>
-                            Delivery day:
+                          <span
+                            style={{
+                              fontSize: 11.5,
+                              color: 'var(--text-muted, #6b6560)',
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Delivery:
                           </span>
                           {estateDeliverySlots.map((slot) => {
                             const isSelected = selectedDeliverySlot?.cycleKey === slot.cycleKey
@@ -1441,6 +1496,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                                     : 'var(--text, #1a1714)',
                                   fontSize: 11.5,
                                   fontWeight: 700,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
                                   cursor: 'pointer',
                                 }}
                               >

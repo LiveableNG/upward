@@ -561,18 +561,84 @@ export function OrderTrackingScreen({
       )}
 
       {/* Destination Card */}
-      <div className="order-tracking__destination-card">
-        <div className="order-tracking__destination-icon">
-          <MapPin size={18} color="var(--clay)" />
-        </div>
-        <div className="order-tracking__destination-info">
-          <div className="order-tracking__destination-title">Fulfillment Destination</div>
-          <div className="order-tracking__destination-address">{order.deliveryAddress}</div>
-          <div className="order-tracking__destination-contact">
-            Recipient: {order.recipientName} ({order.recipientPhone})
+      {(() => {
+        const kitovuSubOrders = (order.subOrders || []).filter((s) => {
+          const slug = (s.vendor?.slug || s.vendorSlug || '').toLowerCase()
+          const name = (s.vendor?.name || s.vendorName || '').toLowerCase()
+          return slug === 'kitovu' || name.includes('kitovu')
+        })
+
+        const scheduledIso = kitovuSubOrders
+          .flatMap((s) => s.items || [])
+          .map(
+            (it) =>
+              (it.snapshotData as any)?.priceLock?.cycleDeliveryAt ||
+              ((it.snapshotData as any)?.priceLock?.cycleKey
+                ? `${(it.snapshotData as any).priceLock.cycleKey}T09:00:00+01:00`
+                : null),
+          )
+          .find(Boolean) as string | undefined
+
+        const isAlreadyDelivered =
+          kitovuSubOrders.length > 0 &&
+          kitovuSubOrders.every((s) =>
+            ['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED'].includes(s.customerStatus),
+          )
+
+        const expectedDeliveryLabel =
+          scheduledIso && order.status !== 'CANCELLED'
+            ? new Date(scheduledIso).toLocaleDateString('en-NG', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                timeZone: 'Africa/Lagos',
+              })
+            : null
+
+        return (
+          <div className="order-tracking__destination-card">
+            <div className="order-tracking__destination-icon">
+              <MapPin size={18} color="var(--clay)" />
+            </div>
+            <div className="order-tracking__destination-info">
+              <div className="order-tracking__destination-title">Fulfillment Destination</div>
+              <div className="order-tracking__destination-address">{order.deliveryAddress}</div>
+              <div className="order-tracking__destination-contact">
+                Recipient: {order.recipientName} ({order.recipientPhone})
+              </div>
+              {expectedDeliveryLabel && (
+                <div
+                  style={{
+                    marginTop: 7,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: isAlreadyDelivered ? '#047857' : 'var(--clay, #d97757)',
+                    background: isAlreadyDelivered
+                      ? 'rgba(16, 185, 129, 0.1)'
+                      : 'rgba(217, 119, 87, 0.1)',
+                    border: isAlreadyDelivered
+                      ? '1px solid rgba(16, 185, 129, 0.24)'
+                      : '1px solid rgba(217, 119, 87, 0.24)',
+                    borderRadius: 999,
+                    padding: '3px 9px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Calendar size={11} style={{ flexShrink: 0 }} />
+                  <span>
+                    {isAlreadyDelivered ? 'Scheduled Drop: ' : 'Expected Delivery: '}
+                    {expectedDeliveryLabel}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        )
+      })()}
 
       {/* Sub-Orders Section */}
       <div className="order-tracking__suborders">

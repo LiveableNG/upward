@@ -418,11 +418,18 @@ export function getStoredDeliveryLocation(
   }
 }
 
+export const DELIVERY_LOCATION_CHANGE_EVENT = 'upward-delivery-location-changed'
+
 export function saveStoredDeliveryLocation(loc: UserDeliveryLocation): void {
   if (typeof window !== 'undefined') {
     try {
       if (loc && loc.zoneTag) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(loc))
+        window.dispatchEvent(
+          new CustomEvent<UserDeliveryLocation>(DELIVERY_LOCATION_CHANGE_EVENT, {
+            detail: loc,
+          }),
+        )
       }
     } catch {
       // ignore

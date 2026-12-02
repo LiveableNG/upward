@@ -26,6 +26,7 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import {
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
+  DELIVERY_LOCATION_CHANGE_EVENT,
   isItemDeliverableToZone,
   parseKoboToNgn,
   type UserDeliveryLocation,
@@ -164,6 +165,24 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
       active = false
     }
   }, [isOpen])
+
+  // Stay synced when estate changes from Lifestyle page or DeliveryLocationBar
+  useEffect(() => {
+    const handleLocationSync = (e: Event) => {
+      const next = (e as CustomEvent<UserDeliveryLocation>).detail
+      if (!next?.zoneTag) return
+      setCurrentLocation((prev) =>
+        prev.zoneTag === next.zoneTag &&
+        prev.zoneName === next.zoneName &&
+        JSON.stringify(prev.deliveryDaysOfMonth || []) ===
+          JSON.stringify(next.deliveryDaysOfMonth || [])
+          ? prev
+          : next,
+      )
+    }
+    window.addEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
+    return () => window.removeEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
+  }, [])
 
   const activeLocation = currentLocation
 
@@ -404,13 +423,25 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                   color: 'var(--text, #1a1714)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                  <CalendarClock size={14} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
-                  <span>
-                    Delivery: {dropDateLabel} · Order by {cutoffDateLabel}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                    fontWeight: 700,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                    <CalendarClock size={14} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                    <span>Delivery: {dropDateLabel}</span>
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted, #6b6560)', whiteSpace: 'nowrap' }}>
+                    Pay by <strong style={{ color: 'var(--text, #1a1714)' }}>{cutoffDateLabel}</strong>
                   </span>
                 </div>
-                {estateSlots.length > 1 && (
+                {estateSlots.length > 0 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {estateSlots.map((slot) => {
                       const isSelected = selectedSlot?.cycleKey === slot.cycleKey
@@ -429,6 +460,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                             color: isSelected ? '#ffffff' : 'var(--text, #1a1714)',
                             fontSize: 11.5,
                             fontWeight: 700,
+                            whiteSpace: 'nowrap',
                             cursor: 'pointer',
                           }}
                         >
@@ -438,9 +470,8 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                     })}
                   </div>
                 )}
-                <div style={{ color: 'var(--text-muted, #6b6560)', fontSize: 11.5 }}>
-                  Prices stay locked until <strong>{cutoffDateLabel}</strong> (
-                  {activeLocation.cutoffHoursBeforeDelivery ?? 72}h before delivery).
+                <div style={{ color: 'var(--text-muted, #6b6560)', fontSize: 11 }}>
+                  Prices locked until cutoff ({activeLocation.cutoffHoursBeforeDelivery ?? 72}h before delivery).
                 </div>
               </div>
             )}
