@@ -156,6 +156,7 @@ export class AddToMarketListUseCase {
         cycleKey: activeCycle.cycleKey,
         cycleDeliveryAt: activeCycle.deliveryAt,
         cycleCutoffAt: activeCycle.cutoffAt,
+        deliveryZoneTag: dto.deliveryZoneTag?.trim().toUpperCase() || null,
       })
     } else {
       // Item already exists in the current active cycle:

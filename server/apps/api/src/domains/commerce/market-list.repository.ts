@@ -13,6 +13,7 @@ export interface MarketListItemRecord {
   cycleKey: string
   cycleDeliveryAt: Date
   cycleCutoffAt: Date
+  deliveryZoneTag?: string | null
   lastReminderSentAt?: Date | null
   lastReminderTier?: string | null
   createdAt: Date
@@ -35,6 +36,7 @@ export interface UpsertMarketListItemInput {
   cycleKey: string
   cycleDeliveryAt: Date
   cycleCutoffAt: Date
+  deliveryZoneTag?: string | null
 }
 
 export interface MarketListRepository {
@@ -56,6 +58,7 @@ export interface MarketListRepository {
       cycleKey: string
       cycleDeliveryAt: Date
       cycleCutoffAt: Date
+      deliveryZoneTag: string | null
       lastReminderSentAt: Date | null
       lastReminderTier: string | null
     }>,

@@ -71,12 +71,17 @@ export class UpdateMarketListScheduleUseCase {
       slots.find((s) => s.cycleKey === dto.preferredCycleKey.trim()) || slots[0]
 
     if (targetSlot) {
+      const normalizedZoneTag = dto.deliveryZoneTag?.trim().toUpperCase()
       await this.prisma.upward_market_list_item.updateMany({
         where: { userId },
         data: {
           cycleKey: targetSlot.cycleKey,
           cycleDeliveryAt: targetSlot.deliveryAt,
           cycleCutoffAt: targetSlot.cutoffAt,
+          ...(normalizedZoneTag ? { deliveryZoneTag: normalizedZoneTag } : {}),
+          // Reset reminder tracking so the user receives timely reminders for the newly chosen date
+          lastReminderTier: null,
+          lastReminderSentAt: null,
         },
       })
     }
