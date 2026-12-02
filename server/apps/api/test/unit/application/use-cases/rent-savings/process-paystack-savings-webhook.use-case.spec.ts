@@ -374,4 +374,110 @@ describe('ProcessPaystackSavingsWebhookUseCase', () => {
     expect(armJobQueue.enqueueJob).toHaveBeenCalledTimes(1)
     expect(mockEventBus.publish).toHaveBeenCalledTimes(1)
   })
+
+  it('reconciles ARM redemption DVA settlements on closed vaults without double-crediting upward_wallet', async () => {
+    const walletUpsert = jest.fn().mockResolvedValue({ id: 55 })
+    const walletUpdate = jest.fn().mockResolvedValue({ id: 55 })
+    const walletTxCreate = jest.fn().mockResolvedValue({ id: 99 })
+    const armJobUpdate = jest.fn().mockResolvedValue({ id: 12 })
+
+    rentVaultRepo.findByDvaAccountNumber.mockResolvedValue({
+      id: 1,
+      uuid: 'vault-closed-1',
+      userId: 42,
+      lockStatus: 'BROKEN_OUT',
+      dvaAccountNumber: '9912345678',
+    } as any)
+
+    paymentGateway.verifyTransaction.mockResolvedValue({
+      status: true,
+      gatewayStatus: 'success',
+      amount: 1035000,
+      amountKobo: 103500000n,
+      currency: 'NGN',
+      channel: 'dedicated_nuban',
+      reference: 'ARM_SETTLE_9912345678',
+      receiverAccountNumber: '9912345678',
+    } as any)
+
+    const closedTxClient = {
+      upward_wallet: {
+        upsert: walletUpsert,
+        update: walletUpdate,
+      },
+      upward_wallet_transaction: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: walletTxCreate,
+        update: jest.fn().mockResolvedValue({}),
+      },
+      upward_arm_job: {
+        update: armJobUpdate,
+      },
+    }
+
+    const customPrisma: any = {
+      ...prisma,
+      upward_arm_job: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 12,
+            uuid: 'arm-redeem-12',
+            jobType: 'REDEEM',
+            status: 'COMPLETED',
+            reference: 'UPW_BREAKOUT_1',
+            payload: { amountKobo: '103500000' },
+          },
+        ]),
+      },
+      upward_wallet: { upsert: walletUpsert, update: walletUpdate },
+      upward_wallet_transaction: { findUnique: jest.fn(), create: walletTxCreate },
+      $transaction: jest.fn(async (cb: any) => cb(closedTxClient)),
+    }
+
+    const webhookUc = new ProcessPaystackSavingsWebhookUseCase(
+      configService,
+      rentVaultRepo,
+      paymentGateway,
+      customPrisma,
+      encryption,
+      armJobQueue,
+    )
+
+    const payload: PaystackWebhookPayload = {
+      event: 'charge.success',
+      data: {
+        reference: 'ARM_SETTLE_9912345678',
+        amount: 103500000,
+        currency: 'NGN',
+        dedicated_account: {
+          account_number: '9912345678',
+        },
+      },
+    }
+    const { rawBody, signature } = signPayload(payload)
+
+    const result = await webhookUc.execute(payload, signature, rawBody)
+
+    expect(result.status).toBe('arm_redemption_settled')
+    expect((result as any).funding_type).toBe('ARM_REDEMPTION_SETTLEMENT')
+    expect(walletUpdate).not.toHaveBeenCalled()
+    expect(walletTxCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'ARM_REDEMPTION_SETTLEMENT',
+          reference: 'ARM_SETTLE_9912345678',
+        }),
+      }),
+    )
+    expect(armJobUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 12 },
+        data: expect.objectContaining({
+          payload: expect.objectContaining({
+            dvaSettlementReference: 'ARM_SETTLE_9912345678',
+          }),
+        }),
+      }),
+    )
+  })
 })

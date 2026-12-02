@@ -8,9 +8,11 @@ import type {
   BreakoutResultData,
   SavingsLockMode,
   SavingsProductOption,
+  WithdrawalDestinationBankPayload,
 } from '../services/savingsService'
 import { useToast } from '@/components/common/Toast'
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
+import { PayoutBankSelectorCard } from './PayoutBankSelectorCard'
 
 interface FairBreakoutModalProps {
   vaultId: string
@@ -46,6 +48,7 @@ export function FairBreakoutModal({
 }: FairBreakoutModalProps) {
   const [breakoutResult, setBreakoutResult] = useState<BreakoutResultData | null>(null)
   const [confirmStep, setConfirmStep] = useState(false)
+  const [inlineBank, setInlineBank] = useState<WithdrawalDestinationBankPayload | null>(null)
 
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -106,11 +109,15 @@ export function FairBreakoutModal({
       : Math.max(0, principalKoboDisplay + recalculatedYieldKoboDisplay - adminFeeKoboDisplay)
 
   const payoutDestination = breakoutResult?.payout_destination ?? preview?.payout_destination ?? null
+  const hasPayoutBank = Boolean(payoutDestination || inlineBank)
   const isProcessingRedemption = breakoutResult?.payout_status === 'PROCESSING_REDEMPTION'
 
   const handleExecuteBreakout = async () => {
     try {
-      const res = await breakoutMutation.mutateAsync(vaultId)
+      const res = await breakoutMutation.mutateAsync({
+        vaultId,
+        ...(inlineBank || {}),
+      })
       setBreakoutResult(res)
       toastSuccess(
         res.payout_status === 'PROCESSING_REDEMPTION'
@@ -199,7 +206,9 @@ export function FairBreakoutModal({
               >
                 <Clock size={16} color="var(--clay)" style={{ flexShrink: 0 }} />
                 <span>
-                  Your payout is on the way and arrives in your bank account within 24 hours.
+                  {breakoutResult.estimated_settlement_window
+                    ? `Your redemption is submitted (${breakoutResult.estimated_settlement_window}) and will be paid to your bank once ARM settles.`
+                    : 'Your withdrawal is queued on ARM (T+1 settlement) and arrives in your bank account in 1 business day.'}
                 </span>
               </div>
             )}
@@ -367,7 +376,7 @@ export function FairBreakoutModal({
                   </div>
                 </div>
 
-                {payoutDestination && (
+                {payoutDestination ? (
                   <div
                     style={{
                       display: 'flex',
@@ -394,7 +403,12 @@ export function FairBreakoutModal({
                       </div>
                     </div>
                   </div>
-                )}
+                ) : !isEarlyWithdrawalLocked ? (
+                  <PayoutBankSelectorCard
+                    disabled={breakoutMutation.isPending}
+                    onChange={setInlineBank}
+                  />
+                ) : null}
               </>
             )}
 
@@ -438,6 +452,28 @@ export function FairBreakoutModal({
               </div>
             )}
 
+            {!isEarlyWithdrawalLocked && !previewQuery.isLoading && !previewQuery.isError && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-md, 10px)',
+                  background: 'var(--clay-faint)',
+                  fontSize: '0.78rem',
+                  color: 'var(--text-secondary)',
+                  lineHeight: 1.45,
+                }}
+              >
+                <Clock size={15} color="var(--clay)" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  <strong>Settlement timing (T+1):</strong> Redemptions from ARM Money Market Fund
+                  settle in 1 business day (T+1) before payout to your bank account.
+                </span>
+              </div>
+            )}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
               <button type="button" className="vault-btn-primary" onClick={onClose}>
                 <Shield size={18} />
@@ -458,7 +494,7 @@ export function FairBreakoutModal({
                 <button
                   type="button"
                   className={isFlexible ? 'vault-btn-secondary' : 'vault-btn-destructive'}
-                  disabled={previewQuery.isLoading || previewQuery.isError}
+                  disabled={previewQuery.isLoading || previewQuery.isError || !hasPayoutBank}
                   onClick={() => setConfirmStep(true)}
                 >
                   {isFlexible
@@ -472,7 +508,7 @@ export function FairBreakoutModal({
                   type="button"
                   className={isFlexible ? 'vault-btn-primary' : 'vault-btn-destructive'}
                   style={isFlexible ? undefined : { background: 'var(--error)', color: '#ffffff' }}
-                  disabled={breakoutMutation.isPending || previewQuery.isLoading}
+                  disabled={breakoutMutation.isPending || previewQuery.isLoading || !hasPayoutBank}
                   onClick={handleExecuteBreakout}
                 >
                   {breakoutMutation.isPending

@@ -133,6 +133,7 @@ export interface BreakoutResultData {
   tier?: 'FLEXIBLE' | 'FULL_LOCK' | 'RENT_PROTEC'
   lock_mode?: SavingsLockMode
   payout_status?: string
+  estimated_settlement_window?: string
   original_principal_kobo: number
   forfeited_yield_kobo: number
   forfeited_spread_kobo?: number
@@ -1032,6 +1033,17 @@ export async function executeLandlordSettlement(
   return res.data
 }
 
+export interface WithdrawalDestinationBankPayload {
+  destination_bank_code: string
+  destination_bank_name?: string
+  destination_account_number: string
+  destination_account_name?: string
+}
+
+export interface WithdrawMaturedPayload extends Partial<WithdrawalDestinationBankPayload> {
+  reason?: string
+}
+
 export async function getBreakoutPreview(vaultId: string): Promise<BreakoutPreviewData> {
   const res = await request<{ status: string; data: BreakoutPreviewData }>(
     `/rent-vaults/${vaultId}/breakout/preview`,
@@ -1042,11 +1054,15 @@ export async function getBreakoutPreview(vaultId: string): Promise<BreakoutPrevi
   return res.data
 }
 
-export async function breakoutRentVault(vaultId: string): Promise<BreakoutResultData> {
+export async function breakoutRentVault(
+  vaultId: string,
+  payload?: Partial<WithdrawalDestinationBankPayload>,
+): Promise<BreakoutResultData> {
   const res = await request<{ status: string; data: BreakoutResultData }>(
     `/rent-vaults/${vaultId}/breakout`,
     {
       method: 'POST',
+      body: JSON.stringify(payload || {}),
     },
   )
   return res.data
@@ -1054,13 +1070,17 @@ export async function breakoutRentVault(vaultId: string): Promise<BreakoutResult
 
 export async function withdrawMaturedRentVault(
   vaultId: string,
-  reason?: string,
+  payloadOrReason?: string | WithdrawMaturedPayload,
 ): Promise<MaturedWithdrawalResultData> {
+  const bodyObj: WithdrawMaturedPayload =
+    typeof payloadOrReason === 'string'
+      ? { reason: payloadOrReason }
+      : payloadOrReason || {}
   const res = await request<{ status: string; data: MaturedWithdrawalResultData }>(
     `/rent-vaults/${vaultId}/withdraw-matured`,
     {
       method: 'POST',
-      body: JSON.stringify(reason ? { reason } : {}),
+      body: JSON.stringify(bodyObj),
     },
   )
   return res.data

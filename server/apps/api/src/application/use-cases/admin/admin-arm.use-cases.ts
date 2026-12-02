@@ -150,9 +150,21 @@ export class GetArmPortfolioStatsUseCase {
           cashWalletBalanceNaira: armOverview?.cashWalletBalanceNaira ?? 0,
           virtualAccounts: armOverview?.virtualAccounts || [],
           onboardedCustomersCount: armOverview?.customers?.length ?? 0,
+          masterPortfolioAccountNumber: armOverview?.masterPortfolio?.accountNumber || null,
           masterPortfolioUnits: armOverview?.masterPortfolio?.units ?? 0,
+          masterPortfolioUnitPrice: armOverview?.masterPortfolio?.unitPrice ?? 1,
           masterPortfolioMarketValueNaira:
             Number(armOverview?.masterPortfolio?.marketValueKobo ?? 0n) / 100,
+          masterPortfolioCurrentBalanceNaira:
+            Number(armOverview?.masterPortfolio?.currentBalanceKobo ?? 0n) / 100,
+          masterPortfolioPendingInflowNaira:
+            Number(armOverview?.masterPortfolio?.pendingInflowKobo ?? 0n) / 100,
+          masterPortfolioPendingOutflowNaira:
+            Number(armOverview?.masterPortfolio?.pendingOutflowKobo ?? 0n) / 100,
+          masterPortfolioAccruedInterestNaira:
+            Number(armOverview?.masterPortfolio?.accruedInterestKobo ?? 0n) / 100,
+          masterPortfolioBookBalanceNaira:
+            Number(armOverview?.masterPortfolio?.bookBalanceKobo ?? 0n) / 100,
         },
         jobQueueSummary,
       },

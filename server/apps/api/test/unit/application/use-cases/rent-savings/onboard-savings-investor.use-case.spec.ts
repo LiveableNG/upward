@@ -80,6 +80,13 @@ describe('OnboardSavingsInvestorUseCase', () => {
         bankCode: '058',
       }),
       createDedicatedVirtualAccount: jest.fn(),
+      createDedicatedAccount: jest.fn().mockResolvedValue({
+        data: {
+          account_number: '9912345678',
+          bank: { name: 'Paystack-Titan', code: '100039' },
+          account_name: 'Upward / Chinedu Okonkwo',
+        },
+      }),
       chargeAuthorization: jest.fn(),
       checkTransactionStatus: jest.fn(),
       createCustomer: jest.fn().mockResolvedValue({ customerCode: 'CUST_123' }),
@@ -261,15 +268,37 @@ describe('OnboardSavingsInvestorUseCase', () => {
     )
   })
 
-  it('should reject KYC when settlement bank details are missing', async () => {
-    await expect(
-      useCase.execute(42, {
-        ...validBaseDto,
-      }),
-    ).rejects.toThrow(BadRequestException)
+  it('should complete KYC without personal bank details and onboard to ARM with the generated Paystack-Titan DVA', async () => {
+    const result = await useCase.execute(42, {
+      ...validBaseDto,
+    })
 
-    expect(userRepo.update).not.toHaveBeenCalled()
+    expect(result.status).toBe('success')
+    expect(result.data.dedicated_account).toEqual(
+      expect.objectContaining({
+        bank_name: 'Paystack-Titan',
+        account_number: '9912345678',
+        account_name: 'Upward / Chinedu Okonkwo',
+      }),
+    )
+    expect(userRepo.update).toHaveBeenCalledTimes(1)
     expect(prisma.upward_user_bank_details.upsert).not.toHaveBeenCalled()
+    expect((paymentGateway as any).createDedicatedAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preferredBank: 'titan-paystack',
+      }),
+    )
+    expect(armProvider.onboardInvestor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bankDetails: expect.objectContaining({
+          bankName: 'Paystack-Titan',
+          accountName: 'Upward / Chinedu Okonkwo',
+          accountNumber: '9912345678',
+          bankCode: '100039',
+          nibbsCode: '100039',
+        }),
+      }),
+    )
   })
 
   it('should reject if BVN has already been registered and verified by another user', async () => {

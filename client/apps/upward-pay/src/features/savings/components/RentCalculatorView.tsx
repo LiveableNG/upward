@@ -737,26 +737,6 @@ export function RentCalculatorView({
         ...kycData,
         next_of_kin_email: prefill?.next_of_kin_email || undefined,
         next_of_kin_address: prefill?.next_of_kin_address || undefined,
-        settlement_bank_code:
-          kycData.settlement_bank_code ||
-          prefill?.settlement_bank?.bank_code ||
-          prefill?.settlement_bank_code ||
-          undefined,
-        settlement_account_number:
-          kycData.settlement_account_number ||
-          prefill?.settlement_bank?.account_number ||
-          prefill?.settlement_account_number ||
-          undefined,
-        settlement_account_name:
-          kycData.settlement_account_name ||
-          prefill?.settlement_bank?.account_name ||
-          prefill?.settlement_account_name ||
-          undefined,
-        settlement_bank_name:
-          kycData.settlement_bank_name ||
-          prefill?.settlement_bank?.bank_name ||
-          prefill?.settlement_bank_name ||
-          undefined,
         target_amount: targetAmountNaira,
         rent_due_date: contractualDueDate,
         cadence: 'MONTHLY',
@@ -780,8 +760,8 @@ export function RentCalculatorView({
       } else if (process.env.NODE_ENV !== 'production') {
         const fallbackAccSuffix = nowTimestamp.toString().slice(-8)
         setCreatedDva({
-          bank_name: 'Wema Bank',
-          account_number: `02${fallbackAccSuffix}`,
+          bank_name: 'Paystack-Titan',
+          account_number: `99${fallbackAccSuffix}`,
           account_name: `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
         })
       } else {
@@ -843,7 +823,7 @@ export function RentCalculatorView({
         res?.dedicated_account ||
         (res?.dva_account_number
           ? {
-              bank_name: res.dva_bank_name || 'Wema Bank',
+              bank_name: res.dva_bank_name || 'Paystack-Titan',
               account_number: res.dva_account_number,
               account_name:
                 res.dva_account_name ||

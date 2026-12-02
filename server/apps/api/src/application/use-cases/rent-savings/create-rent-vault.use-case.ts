@@ -232,14 +232,14 @@ export class CreateRentVaultUseCase {
         })
       : null
 
-    let dvaBankName = existingDvaRecord?.dvaBankName || 'Wema Bank'
+    let dvaBankName = existingDvaRecord?.dvaBankName || 'Paystack-Titan'
     let dvaAccountNumber: string | null = existingDvaRecord?.dvaAccountNumber || null
     let dvaAssignmentStatus = existingDvaRecord?.dvaAssignmentStatus || 'PENDING'
 
     const isNonProd = !isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
     if (!dvaAccountNumber && isNonProd) {
-      dvaBankName = 'Wema Bank'
-      const randomAcc = '02' + Math.floor(10000000 + Math.random() * 90000000).toString()
+      dvaBankName = 'Paystack-Titan'
+      const randomAcc = '99' + Math.floor(10000000 + Math.random() * 90000000).toString()
       dvaAccountNumber = randomAcc
       dvaAssignmentStatus = 'ACTIVE'
     }

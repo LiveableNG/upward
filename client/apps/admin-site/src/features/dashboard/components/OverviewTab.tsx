@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { Square, CheckSquare } from './Checkbox'
 import { LifestyleCommerceCard } from './LifestyleCommerceCard'
+import { ArmBalanceCard } from './ArmBalanceCard'
 import type { FlatMetrics, SignedUpRecord, InvitedRecord } from '../types'
 import * as XLSX from 'xlsx'
 import { showToast } from '@upward/client-core'
@@ -949,6 +950,9 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                 tooltip="Total number of active login/authorization sessions created for both Tenants and PMs in the selected timeframe."
               />
             </div>
+
+            {/* ── Live ARM Account & MMF Balances ── */}
+            <ArmBalanceCard token={token} />
 
             {/* ── Lifestyle Goals & Commerce Hub ── */}
             <LifestyleCommerceCard token={token} />

@@ -144,7 +144,17 @@ export function useBreakoutPreview(vaultId: string | undefined, enabled = false)
 export function useBreakoutRentVault() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (vaultId: string) => savingsService.breakoutRentVault(vaultId),
+    mutationFn: (
+      arg:
+        | string
+        | ({ vaultId: string } & Partial<savingsService.WithdrawalDestinationBankPayload>),
+    ) => {
+      if (typeof arg === 'string') {
+        return savingsService.breakoutRentVault(arg)
+      }
+      const { vaultId, ...payload } = arg
+      return savingsService.breakoutRentVault(vaultId, payload)
+    },
     onSuccess: () => {
       // NOTE: Intentionally defer RENT_VAULT_QUERY_KEY invalidation until the user closes
       // the breakout receipt modal so the modal is never unmounted before they read it.
@@ -159,8 +169,11 @@ export function useBreakoutRentVault() {
 export function useWithdrawMaturedRentVault() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ vaultId, reason }: { vaultId: string; reason?: string }) =>
-      savingsService.withdrawMaturedRentVault(vaultId, reason),
+    mutationFn: ({
+      vaultId,
+      ...payload
+    }: { vaultId: string } & savingsService.WithdrawMaturedPayload) =>
+      savingsService.withdrawMaturedRentVault(vaultId, payload),
     onSuccess: () => {
       // NOTE: Intentionally defer RENT_VAULT_QUERY_KEY invalidation until the user closes
       // the matured withdrawal receipt modal so the modal stays mounted cleanly.
