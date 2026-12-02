@@ -509,7 +509,7 @@ export function getRentProtecMinimumDepositPct(
     RENT_PROTEC_MAX_UPFRONT_RATIO,
     Math.max(RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
   )
-  return Math.round(clampedRatio * 100)
+  return Math.round(clampedRatio * 1000) / 10
 }
 
 export function assessRentProtecEligibility(params: {
@@ -569,7 +569,7 @@ export function assessRentProtecEligibility(params: {
     eligible: true,
     activeCompoundingDays,
     rawRatio,
-    activationThresholdPct: Math.round(clampedRatio * 100),
+    activationThresholdPct: Math.round(clampedRatio * 1000) / 10,
   }
 }
 

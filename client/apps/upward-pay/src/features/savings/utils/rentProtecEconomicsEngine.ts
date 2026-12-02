@@ -189,8 +189,8 @@ export function simulateRentProtecScenario(
     spreadRateDecimal > 0
       ? Math.round(
           ((2 * targetCostDecimal) / (spreadRateDecimal * (activeCompoundingDays / 365)) - 1) *
-            100,
-        )
+            1000,
+        ) / 10
       : 100
   const formulaMinUpfrontPct = eligibility.eligible
     ? eligibility.activationThresholdPct

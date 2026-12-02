@@ -7,12 +7,12 @@ import { PlatformRatesService } from '../../../shared/infrastructure/common/plat
 
 describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & DVA Classification', () => {
   describe('Formula-driven Rent Protec minimum upfront deposit d_min(T_active, s, c_target)', () => {
-    it('returns 20% for 9-11m, 30% for 8m, 52% for 7m, and marks 6m ineligible at 16.55% ARM (6.55% spread)', () => {
+    it('returns 20% for 9-11m, 30% for 8m, 51.7% for 7m, and marks 6m ineligible at 16.55% ARM (6.55% spread)', () => {
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(300)).toBe(20)
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(270)).toBe(20)
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(240)).toBe(20)
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(210)).toBe(30)
-      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(52)
+      expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(180)).toBe(51.7)
       // Clamped at 60% max cap
       expect(RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(120)).toBe(60)
     })
@@ -34,7 +34,7 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       expect(res6MoNormal.activeCompoundingDays).toBe(150)
       expect(res6MoNormal.isRentProtecEligible).toBe(false)
 
-      // 6 months at 19.0% ARM (9.0% spread) -> raw 32% <= 60% -> eligible!
+      // 6 months at 19.0% ARM (9.0% spread) -> raw 32.5% <= 60% -> eligible!
       const res6MoHighArm = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 300_000_000n,
         contractualDueDate: dueIn6Mo,
@@ -46,9 +46,9 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
         armGrossAnnualRatePct: 19.0,
       })
       expect(res6MoHighArm.isRentProtecEligible).toBe(true)
-      expect(res6MoHighArm.minimumInitialDepositPct).toBe(32)
+      expect(res6MoHighArm.minimumInitialDepositPct).toBe(32.5)
 
-      // 7 months (180d active) -> 52% floor at 16.55% ARM
+      // 7 months (180d active) -> 51.7% floor at 16.55% ARM
       const dueIn7Mo = new Date(asOf.getTime() + 210 * 24 * 60 * 60 * 1000)
       const res7Mo = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 300_000_000n,
@@ -60,8 +60,8 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
         asOfDate: asOf,
       })
       expect(res7Mo.isRentProtecEligible).toBe(true)
-      expect(res7Mo.minimumInitialDepositPct).toBe(52)
-      expect(res7Mo.minimumInitialDepositKobo).toBe(156_000_000n)
+      expect(res7Mo.minimumInitialDepositPct).toBe(51.7)
+      expect(res7Mo.minimumInitialDepositKobo).toBe(155_100_000n)
 
       // 8 months (210d active) -> 30% floor at 16.55% ARM
       const dueIn8Mo = new Date(asOf.getTime() + 240 * 24 * 60 * 60 * 1000)
@@ -93,7 +93,7 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       expect(res9Mo.minimumInitialDepositPct).toBe(20)
       expect(res9Mo.minimumInitialDepositKobo).toBe(60_000_000n)
 
-      // Spread compression: ARM drops to 14.5% (4.5% spread) -> 10m lifts to 47%, 9m blocked
+      // Spread compression: ARM drops to 14.5% (4.5% spread) -> 10m lifts to 47.2%, 9m blocked
       const dueIn10Mo = new Date(asOf.getTime() + 300 * 24 * 60 * 60 * 1000)
       const res10MoCompressed = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 200_000_000n,
@@ -104,7 +104,7 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
         armGrossAnnualRatePct: 14.5,
       })
       expect(res10MoCompressed.isRentProtecEligible).toBe(true)
-      expect(res10MoCompressed.minimumInitialDepositPct).toBe(47)
+      expect(res10MoCompressed.minimumInitialDepositPct).toBe(47.2)
 
       const res9MoCompressed = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo: 200_000_000n,

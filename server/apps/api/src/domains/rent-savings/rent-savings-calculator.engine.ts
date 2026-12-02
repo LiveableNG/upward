@@ -112,8 +112,8 @@ export class RentSavingsCalculatorEngine {
    * - Examples at s = 6.55%, c_target = 2.45%:
    *   9-11 months (T_active >= 240d) -> 20% (+₦1.9k to +₦13.2k spread surplus)
    *   8 months    (T_active = 210d)  -> 30% (+₦106 spread surplus)
-   *   7 months    (T_active = 180d)  -> 52% (+₦1,284 spread surplus)
-   *   6 months    (T_active = 150d)  -> 82% raw (> 60% cap -> ineligible at 16.55% ARM)
+   *   7 months    (T_active = 180d)  -> 51.7% (+₦1,284 spread surplus)
+   *   6 months    (T_active = 150d)  -> 81.8% raw (> 60% cap -> ineligible at 16.55% ARM)
    */
   static getRentProtecActiveCompoundingDays(daysToDueDate: number): number {
     return Math.max(1, Math.round(daysToDueDate) - 30)
@@ -133,7 +133,7 @@ export class RentSavingsCalculatorEngine {
       RentSavingsCalculatorEngine.RENT_PROTEC_MAX_UPFRONT_RATIO,
       Math.max(RentSavingsCalculatorEngine.RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
     )
-    return Math.round(clampedRatio * 100)
+    return Math.round(clampedRatio * 1000) / 10
   }
 
   static assessRentProtecEligibility(params: {
@@ -197,7 +197,7 @@ export class RentSavingsCalculatorEngine {
       eligible: true,
       activeCompoundingDays,
       rawRatio,
-      activationThresholdPct: Math.round(clampedRatio * 100),
+      activationThresholdPct: Math.round(clampedRatio * 1000) / 10,
     }
   }
 
