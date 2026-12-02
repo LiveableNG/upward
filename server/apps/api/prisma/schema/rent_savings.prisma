@@ -11,6 +11,7 @@ model upward_rent_vault {
   planPattern               String                           @default("INITIAL_DEPOSIT") // EQUAL, INITIAL_DEPOSIT, STEP_UP, ACCELERATED
   initialDepositKobo        BigInt                           @default(0)
   plannedMonthlyDepositKobo BigInt                           @default(0)
+  targetSavingMonths        Int?                             // Optional custom shorter contribution window (null = full N-1 runway to unlock)
   appliedAnnualRatePct      Float                            @default(16.0)
   insurancePremiumPct       Float                            @default(0)
   contractualDueDate        DateTime

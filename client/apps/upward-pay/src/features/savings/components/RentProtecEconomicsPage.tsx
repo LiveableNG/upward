@@ -19,7 +19,7 @@ import {
   Table2,
 } from 'lucide-react'
 import { UpwardLogo } from '@/components/PoweredByUpward'
-import { formatNaira } from '../utils/savingsFormulaEngine'
+import { addDaysToIso, formatNaira } from '../utils/savingsFormulaEngine'
 import {
   buildHorizonSensitivityMatrix,
   simulateRentProtecScenario,
@@ -29,9 +29,14 @@ import {
 import '../styles/savings-engine.css'
 import '../styles/rent-protec-economics.css'
 
+const DEFAULT_START_ISO = '2026-12-01'
+
 const economicsFormSchema = z.object({
   targetRentNaira: z.number().min(100_000).max(50_000_000),
-  monthsToDueDate: z.number().min(6).max(11),
+  monthsToDueDate: z.number().min(2).max(12),
+  startDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  rentDueDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  targetSavingMonths: z.number().min(0).max(11),
   armGrossAnnualRatePct: z.number().min(8).max(25),
   rentProtecAnnualRatePct: z.number().min(5).max(15),
   insurancePremiumPct: z.number().min(0.5).max(5),
@@ -52,6 +57,9 @@ type EconomicsFormValues = z.infer<typeof economicsFormSchema>
 const DEFAULT_VALUES: EconomicsFormValues = {
   targetRentNaira: 2_000_000,
   monthsToDueDate: 10,
+  startDateIso: DEFAULT_START_ISO,
+  rentDueDateIso: addDaysToIso(DEFAULT_START_ISO, 300),
+  targetSavingMonths: 0,
   armGrossAnnualRatePct: 16.55,
   rentProtecAnnualRatePct: 10.0,
   insurancePremiumPct: 2.0,
@@ -140,6 +148,9 @@ export function RentProtecEconomicsPage() {
       simulateRentProtecScenario({
         targetRentNaira: values.targetRentNaira,
         monthsToDueDate: values.monthsToDueDate,
+        startDateIso: values.startDateIso,
+        rentDueDateIso: values.rentDueDateIso,
+        targetSavingMonths: values.targetSavingMonths > 0 ? values.targetSavingMonths : null,
         armGrossAnnualRatePct: values.armGrossAnnualRatePct,
         rentProtecAnnualRatePct: values.rentProtecAnnualRatePct,
         fullLockAnnualRatePct: 16.0,
@@ -150,6 +161,18 @@ export function RentProtecEconomicsPage() {
       }),
     [values],
   )
+
+  const selectMonthsToDueDate = (months: number) => {
+    const startIso = values.startDateIso || DEFAULT_START_ISO
+    setValue('monthsToDueDate', months)
+    setValue('rentDueDateIso', addDaysToIso(startIso, months * 30))
+    setValue('targetSavingMonths', 0)
+  }
+
+  const effectiveFinishMonths =
+    values.targetSavingMonths > 0 && values.targetSavingMonths <= sim.maxMonthlyDeposits
+      ? values.targetSavingMonths
+      : 0
 
   const matrix = useMemo(
     () =>
@@ -169,7 +192,7 @@ export function RentProtecEconomicsPage() {
   )
 
   const activeMatrixRow =
-    matrix.find((r) => r.monthsToDueDate === values.monthsToDueDate) ?? matrix[4]
+    matrix.find((r) => r.monthsToDueDate === sim.monthsToDueDate) ?? matrix[4]
 
   const spreadPctOfPremium =
     sim.premiumBookedNaira > 0
@@ -271,7 +294,12 @@ export function RentProtecEconomicsPage() {
                 }`}
                 onClick={() => {
                   setActivePreset(preset.id)
-                  reset({ ...DEFAULT_VALUES, ...preset.values })
+                  const nextMonths = preset.values.monthsToDueDate ?? DEFAULT_VALUES.monthsToDueDate
+                  reset({
+                    ...DEFAULT_VALUES,
+                    ...preset.values,
+                    rentDueDateIso: addDaysToIso(DEFAULT_START_ISO, nextMonths * 30),
+                  })
                 }}
               >
                 {preset.label}
@@ -327,11 +355,60 @@ export function RentProtecEconomicsPage() {
               </div>
             </div>
 
-            {/* 2. Months to Due Date */}
+            {/* 2. Dates & Months to Due Date */}
             <div className="rp-econ__field">
               <div className="rp-econ__label-row">
                 <span className="rp-econ__label">Months Until Rent Due</span>
-                <span className="rp-econ__value-pill">{sim.activeCompoundingDays} active days</span>
+                <span className="rp-econ__value-pill">
+                  {sim.rawDaysToDueDate}d due · {sim.activeCompoundingDays}d active
+                </span>
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <div>
+                  <label
+                    htmlFor="rp-start-date"
+                    style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
+                  >
+                    Start Date
+                  </label>
+                  <input
+                    id="rp-start-date"
+                    type="date"
+                    className="savings-engine__date-input"
+                    value={values.startDateIso}
+                    onChange={(e) => {
+                      if (!e.target.value) return
+                      setActivePreset('')
+                      setValue('startDateIso', e.target.value)
+                    }}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="rp-rent-date"
+                    style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}
+                  >
+                    Rent Due Date
+                  </label>
+                  <input
+                    id="rp-rent-date"
+                    type="date"
+                    className="savings-engine__date-input"
+                    value={values.rentDueDateIso}
+                    onChange={(e) => {
+                      if (!e.target.value) return
+                      setActivePreset('')
+                      setValue('rentDueDateIso', e.target.value)
+                    }}
+                  />
+                </div>
               </div>
               <div className="rp-econ__months-grid">
                 {matrix.map((opt) => (
@@ -339,17 +416,50 @@ export function RentProtecEconomicsPage() {
                     key={opt.monthsToDueDate}
                     type="button"
                     className={`rp-econ__month-btn ${
-                      values.monthsToDueDate === opt.monthsToDueDate
+                      sim.monthsToDueDate === opt.monthsToDueDate
                         ? 'rp-econ__month-btn--active'
                         : ''
                     }`}
-                    onClick={() => setValue('monthsToDueDate', opt.monthsToDueDate)}
+                    onClick={() => {
+                      setActivePreset('')
+                      selectMonthsToDueDate(opt.monthsToDueDate)
+                    }}
                   >
                     <strong>{opt.monthsToDueDate}m</strong>
                     <span>{opt.isEligible ? `${opt.minUpfrontPct}%` : 'Blocked'}</span>
                   </button>
                 ))}
               </div>
+              {sim.maxMonthlyDeposits > 1 && (
+                <div style={{ marginTop: 10 }}>
+                  <div className="rp-econ__label-row" style={{ marginBottom: 4 }}>
+                    <label className="rp-econ__label" htmlFor="rp-finish-months">
+                      Finish Deposits In (N−1)
+                    </label>
+                    <span className="rp-econ__value-pill">
+                      {sim.numMonthlyDeposits} deposit{sim.numMonthlyDeposits === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <select
+                    id="rp-finish-months"
+                    className="savings-engine__date-input"
+                    value={effectiveFinishMonths}
+                    onChange={(e) => setValue('targetSavingMonths', Number(e.target.value) || 0)}
+                  >
+                    <option value={0}>
+                      Full {sim.maxMonthlyDeposits} mo (stops ≥1m before unlock)
+                    </option>
+                    {Array.from({ length: sim.maxMonthlyDeposits - 1 }, (_, idx) => idx + 1).map(
+                      (m) => (
+                        <option key={m} value={m}>
+                          {m} {m === 1 ? 'month' : 'months'} (early finish, earns to Day{' '}
+                          {sim.activeCompoundingDays})
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              )}
             </div>
 
             {/* 3. Customer Scenario */}
@@ -521,7 +631,7 @@ export function RentProtecEconomicsPage() {
                 </div>
                 <div className="rp-econ__kpi-sub">
                   {sim.coverageActivated
-                    ? `Then ${formatNaira(sim.monthlyDepositNaira)}/mo × ${sim.numMonthlyDeposits} months`
+                    ? `Then ${formatNaira(sim.monthlyDepositNaira)}/mo × ${sim.numMonthlyDeposits} mo (last Day ${sim.lastDepositDay} · earns to Day ${sim.activeCompoundingDays})`
                     : 'Below minimum upfront — cover stays off'}
                 </div>
               </div>
@@ -860,12 +970,15 @@ export function RentProtecEconomicsPage() {
                         <tr
                           key={row.monthsToDueDate}
                           className={
-                            row.monthsToDueDate === values.monthsToDueDate
+                            row.monthsToDueDate === sim.monthsToDueDate
                               ? 'rp-econ__row--selected'
                               : undefined
                           }
                           style={{ cursor: 'pointer' }}
-                          onClick={() => setValue('monthsToDueDate', row.monthsToDueDate)}
+                          onClick={() => {
+                            setActivePreset('')
+                            selectMonthsToDueDate(row.monthsToDueDate)
+                          }}
                         >
                           <td>
                             <strong>{row.monthsToDueDate} months</strong> ({row.activeDays}d)
@@ -917,7 +1030,7 @@ export function RentProtecEconomicsPage() {
                 <div className="rp-econ__compare-grid">
                   <div className="rp-econ__compare-card">
                     <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>
-                      Option A: Pay AXA on Day 1 ({values.monthsToDueDate}m plan)
+                      Option A: Pay AXA on Day 1 ({activeMatrixRow.monthsToDueDate}m plan)
                     </div>
                     <div className="rp-econ__kv">
                       <span>Days Money Is Tied Up</span>
@@ -985,7 +1098,7 @@ export function RentProtecEconomicsPage() {
                         <tr
                           key={row.monthsToDueDate}
                           className={
-                            row.monthsToDueDate === values.monthsToDueDate
+                            row.monthsToDueDate === sim.monthsToDueDate
                               ? 'rp-econ__row--selected'
                               : undefined
                           }

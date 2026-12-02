@@ -183,6 +183,7 @@ export function RentCalculatorView({
     }
     return 28
   })
+  const [targetSavingMonths, setTargetSavingMonths] = useState<number | null>(null)
   const [planPattern, setPlanPattern] = useState<SavingsPlanPattern>(() => {
     const saved = readSavingsRentPlan()
     if (saved?.planPattern === 'EQUAL' || saved?.planPattern === 'STEP_UP') {
@@ -331,20 +332,14 @@ export function RentCalculatorView({
   const [customStepStart, setCustomStepStart] = useState<string | null>(null)
   const [customStepIncrement, setCustomStepIncrement] = useState<string | null>(null)
 
-  const simData = simulateMutation.data
   const defaultRatePct =
     activeProductOption === 'RENT_PROTEC'
       ? platformRates.rentProtecRatePct
       : effectiveLockMode === 'FLEXIBLE'
         ? platformRates.flexibleSavingsAnnualRatePct
         : platformRates.savingsAnnualRatePct
-  const savingsAnnualRatePct =
-    simData?.product_option === activeProductOption &&
-    (simData?.lock_mode ?? 'LOCKED') === effectiveLockMode &&
-    simData?.net_annual_yield_rate
-      ? Math.round(simData.net_annual_yield_rate * 1000) / 10
-      : defaultRatePct
-  const daysRemaining = simData ? simData.days_remaining : Math.max(1, rawDaysRemaining - 30)
+  const savingsAnnualRatePct = defaultRatePct
+  const daysRemaining = Math.max(1, rawDaysRemaining - 30)
 
   const previewRentAmount = targetAmountNaira || 2_500_000
 
@@ -404,6 +399,7 @@ export function RentCalculatorView({
         rawDaysToDueDate: rawDaysRemaining,
         contractualDueDate: contractualDueDate || undefined,
         paydayDayOfMonth: preferredPaydayDay,
+        targetSavingMonths,
       },
     )
   }, [
@@ -414,6 +410,7 @@ export function RentCalculatorView({
     rawDaysRemaining,
     contractualDueDate,
     preferredPaydayDay,
+    targetSavingMonths,
     selectedCadence,
     savingsAnnualRatePct,
     activeProductOption,
@@ -436,6 +433,7 @@ export function RentCalculatorView({
         rawDaysToDueDate: rawDaysRemaining,
         contractualDueDate: contractualDueDate || undefined,
         paydayDayOfMonth: preferredPaydayDay,
+        targetSavingMonths,
       },
     )
   }, [
@@ -444,6 +442,7 @@ export function RentCalculatorView({
     rawDaysRemaining,
     contractualDueDate,
     preferredPaydayDay,
+    targetSavingMonths,
     selectedCadence,
     savingsAnnualRatePct,
     activeProductOption,
@@ -466,6 +465,7 @@ export function RentCalculatorView({
         rawDaysToDueDate: rawDaysRemaining,
         contractualDueDate: contractualDueDate || undefined,
         paydayDayOfMonth: preferredPaydayDay,
+        targetSavingMonths,
         customStepStartNaira:
           stepInputMode === 'START' && customStepStart !== null
             ? (parseCurrencyInput(customStepStart) || 0)
@@ -482,6 +482,7 @@ export function RentCalculatorView({
     rawDaysRemaining,
     contractualDueDate,
     preferredPaydayDay,
+    targetSavingMonths,
     selectedCadence,
     savingsAnnualRatePct,
     activeProductOption,
@@ -512,11 +513,18 @@ export function RentCalculatorView({
         ? planStepUpMetrics
         : planDepositMetrics
 
+  const simData = simulateMutation.data
+  const expectedSelectedMonths =
+    targetSavingMonths && targetSavingMonths > 0
+      ? Math.min(localPlan.maxAvailableMonths ?? localPlan.numberOfPayments, targetSavingMonths)
+      : null
+
   const isSimDataCurrent =
     simData &&
     simData.product_option === activeProductOption &&
     (simData.lock_mode ?? 'LOCKED') === effectiveLockMode &&
     simData.plan_pattern === effectivePlanPattern &&
+    (simData.selected_saving_months ?? null) === expectedSelectedMonths &&
     effectivePlanPattern !== 'STEP_UP' &&
     (effectivePlanPattern !== 'INITIAL_DEPOSIT' ||
       Math.abs((simData.required_initial_deposit_kobo ?? 0) - Math.round(currentDepositNairaForCalc * 100)) < 200)
@@ -528,28 +536,53 @@ export function RentCalculatorView({
     ? simData.projected_yield_kobo / 100
     : localPlan.projectedYieldNaira
 
-  // Simulate compound savings & persist exact plan details
+  // Simulate compound savings via backend (debounced; driven strictly by user inputs, never by derived outputs)
   useEffect(() => {
     if (!targetAmountNaira || !contractualDueDate) return
     if (!hasRentDetails) return
 
     const currentDepositNaira =
-      effectivePlanPattern === 'INITIAL_DEPOSIT'
-        ? currentDepositNairaForCalc
-        : 0
+      effectivePlanPattern === 'INITIAL_DEPOSIT' ? currentDepositNairaForCalc : 0
     const initialDepositKobo = Math.round(currentDepositNaira * 100)
 
-    mutateSimulate({
-      target_amount_kobo: Math.round(targetAmountNaira * 100),
-      contractual_due_date: contractualDueDate,
-      initial_deposit_kobo: initialDepositKobo,
-      cadence: selectedCadence,
-      product_option: activeProductOption,
-      lock_mode: effectiveLockMode,
-      plan_pattern: effectivePlanPattern,
-      payday_day_of_month: preferredPaydayDay,
-    })
+    const timer = setTimeout(() => {
+      mutateSimulate({
+        target_amount_kobo: Math.round(targetAmountNaira * 100),
+        contractual_due_date: contractualDueDate,
+        initial_deposit_kobo: initialDepositKobo,
+        cadence: selectedCadence,
+        product_option: activeProductOption,
+        lock_mode: effectiveLockMode,
+        plan_pattern: effectivePlanPattern,
+        payday_day_of_month: preferredPaydayDay,
+        ...(targetSavingMonths && targetSavingMonths > 0
+          ? { target_saving_months: targetSavingMonths }
+          : {}),
+      })
+    }, 150)
 
+    return () => clearTimeout(timer)
+  }, [
+    targetAmountNaira,
+    contractualDueDate,
+    activeProductOption,
+    effectiveLockMode,
+    effectivePlanPattern,
+    currentDepositNairaForCalc,
+    preferredPaydayDay,
+    targetSavingMonths,
+    selectedCadence,
+    hasRentDetails,
+    mutateSimulate,
+  ])
+
+  // Persist user plan & setup draft in localStorage
+  useEffect(() => {
+    if (!targetAmountNaira || !contractualDueDate) return
+    if (!hasRentDetails) return
+
+    const currentDepositNaira =
+      effectivePlanPattern === 'INITIAL_DEPOSIT' ? currentDepositNairaForCalc : 0
     const persistedDepositNaira =
       effectivePlanPattern === 'INITIAL_DEPOSIT'
         ? currentDepositNaira
@@ -572,6 +605,7 @@ export function RentCalculatorView({
             planPattern: effectivePlanPattern,
             initialDeposit: persistedDepositNaira,
             paydayDayOfMonth: preferredPaydayDay,
+            targetSavingMonths: targetSavingMonths ?? null,
             stepStartNaira: planStepUpMetrics.periodicDepositNaira,
             stepIncrementNaira: planStepUpMetrics.stepIncrementNaira,
           }),
@@ -600,12 +634,12 @@ export function RentCalculatorView({
     effectivePlanPattern,
     currentDepositNairaForCalc,
     preferredPaydayDay,
+    targetSavingMonths,
     planEqualMetrics.periodicDepositNaira,
     planStepUpMetrics.periodicDepositNaira,
     planStepUpMetrics.stepIncrementNaira,
     selectedCadence,
     hasRentDetails,
-    mutateSimulate,
     user?.id,
   ])
 
@@ -655,6 +689,7 @@ export function RentCalculatorView({
             rawDaysToDueDate: rawDaysRemaining,
             contractualDueDate: contractualDueDate || undefined,
             paydayDayOfMonth: preferredPaydayDay,
+            targetSavingMonths,
           },
         )
       : localPlan
@@ -734,6 +769,9 @@ export function RentCalculatorView({
             : 0,
         planned_monthly_deposit_kobo: Math.round(localPlan.periodicDepositNaira * 100),
         payday_day_of_month: preferredPaydayDay,
+        ...(targetSavingMonths && targetSavingMonths > 0
+          ? { target_saving_months: targetSavingMonths }
+          : {}),
       })
 
       const dva = res?.dedicated_account
@@ -784,6 +822,9 @@ export function RentCalculatorView({
             : 0,
         planned_monthly_deposit_kobo: Math.round(localPlan.periodicDepositNaira * 100),
         payday_day_of_month: preferredPaydayDay,
+        ...(targetSavingMonths && targetSavingMonths > 0
+          ? { target_saving_months: targetSavingMonths }
+          : {}),
         consent_accepted: true,
       })) as {
         current_principal_kobo?: number
@@ -1664,7 +1705,7 @@ export function RentCalculatorView({
                         {planDepositMetrics.numberOfPayments === 1 ? 'monthly deposit' : 'monthly deposits'} · unlocks 30 days before rent
                       </div>
                     </div>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--clay)' }}>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--clay)', fontVariantNumeric: 'tabular-nums', flexShrink: 0, whiteSpace: 'nowrap' }}>
                       {formatCurrency(planDepositMetrics.periodicDepositNaira)}
                       <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>/mo</span>
                     </div>
@@ -1700,6 +1741,8 @@ export function RentCalculatorView({
                       color: 'var(--clay)',
                       letterSpacing: '-0.02em',
                       whiteSpace: 'nowrap',
+                      fontVariantNumeric: 'tabular-nums',
+                      flexShrink: 0,
                     }}
                   >
                     {formatCurrency(planEqualMetrics.periodicDepositNaira)}
@@ -1866,6 +1909,42 @@ export function RentCalculatorView({
                     ))}
                   </select>
                 </div>
+                {(localPlan.maxAvailableMonths ?? localPlan.numberOfPayments) > 1 && (
+                  <div className="rent-protec-payday__row" style={{ marginTop: 8 }}>
+                    <span className="rent-protec-payday__label" style={{ whiteSpace: 'nowrap' }}>
+                      <Calendar size={13} color="var(--clay)" />
+                      <span>How many months?</span>
+                    </span>
+                    <select
+                      aria-label="How many months to save"
+                      className="rent-protec-payday__select"
+                      value={
+                        targetSavingMonths &&
+                        targetSavingMonths > 0 &&
+                        targetSavingMonths <=
+                          (localPlan.maxAvailableMonths ?? localPlan.numberOfPayments)
+                          ? targetSavingMonths
+                          : (localPlan.maxAvailableMonths ?? localPlan.numberOfPayments)
+                      }
+                      onChange={(e) => {
+                        const maxM = localPlan.maxAvailableMonths ?? localPlan.numberOfPayments
+                        const val = Number(e.target.value)
+                        setTargetSavingMonths(val > 0 && val < maxM ? val : null)
+                      }}
+                    >
+                      {Array.from(
+                        {
+                          length: localPlan.maxAvailableMonths ?? localPlan.numberOfPayments,
+                        },
+                        (_, idx) => (localPlan.maxAvailableMonths ?? localPlan.numberOfPayments) - idx,
+                      ).map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <p className="rent-protec-payday__hint">
                   We&apos;ll remind you on this day. You can still save anytime.
                 </p>
@@ -1903,6 +1982,8 @@ export function RentCalculatorView({
                       marginTop: 2,
                       letterSpacing: '-0.02em',
                       whiteSpace: 'nowrap',
+                      fontVariantNumeric: 'tabular-nums',
+                      flexShrink: 0,
                     }}
                   >
                     {formatCurrency(totalTenantContributionNaira)}
@@ -1931,6 +2012,8 @@ export function RentCalculatorView({
                       marginTop: 2,
                       letterSpacing: '-0.02em',
                       whiteSpace: 'nowrap',
+                      fontVariantNumeric: 'tabular-nums',
+                      flexShrink: 0,
                     }}
                   >
                     +{formatCurrency(projectedYieldNaira)}

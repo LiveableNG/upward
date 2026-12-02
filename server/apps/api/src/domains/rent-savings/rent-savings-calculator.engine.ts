@@ -39,6 +39,7 @@ export interface SimulationInput {
   paydayDayOfMonth?: number
   annualNetYieldRate?: number
   maxSavingsMonths?: number
+  targetSavingMonths?: number | null
   rentProtecMinMonths?: number
   insurancePremiumPct?: number
   armGrossAnnualRatePct?: number
@@ -70,6 +71,9 @@ export interface SimulationResult {
   minimumInitialDepositKobo: bigint
   minimumInitialDepositPct: number
   numberOfPayments: number
+  maxAvailableMonths?: number
+  selectedSavingMonths?: number | null
+  lastScheduledDepositDate?: string
   totalTenantContributionKobo: bigint
   projectedYieldKobo: bigint
   netAnnualYieldRate: number
@@ -332,8 +336,10 @@ export class RentSavingsCalculatorEngine {
     annualNetYieldRate: number
     currentPlannedMonthlyKobo?: bigint
     asOfDate?: Date
+    vaultCreatedAt?: Date | null
     paydayDayOfMonth?: number
     maxSavingsMonths?: number
+    targetSavingMonths?: number | null
     currentMonthAlreadyFulfilled?: boolean
     allowIncrease?: boolean
   }): bigint {
@@ -344,8 +350,10 @@ export class RentSavingsCalculatorEngine {
       annualNetYieldRate,
       currentPlannedMonthlyKobo = 0n,
       asOfDate = new Date(),
+      vaultCreatedAt = null,
       paydayDayOfMonth = 28,
       maxSavingsMonths = 11,
+      targetSavingMonths = null,
       currentMonthAlreadyFulfilled = false,
       allowIncrease = false,
     } = params
@@ -362,12 +370,13 @@ export class RentSavingsCalculatorEngine {
     const deficit = Math.max(0, Number(targetAmountKobo) - fvCurrent)
     if (deficit <= 0) return 0n
 
-    const allScheduledDates = this.buildScheduledDepositDatesUtc({
+    const allScheduledDates = this.resolveRemainingScheduledDatesUtc({
       startMs: startUtcMs,
       unlockMs: unlockUtcMs,
-      cadence: 'MONTHLY',
       paydayDayOfMonth,
-      maxMonths: Math.min(11, Math.max(1, maxSavingsMonths)),
+      maxSavingsMonths,
+      targetSavingMonths,
+      vaultCreatedAt,
     })
 
     const futureDates =
@@ -402,7 +411,9 @@ export class RentSavingsCalculatorEngine {
     initialDepositKobo?: bigint
     paydayDayOfMonth?: number
     asOfDate?: Date
+    vaultCreatedAt?: Date | null
     maxSavingsMonths?: number
+    targetSavingMonths?: number | null
     currentMonthFulfilled?: boolean
   }): DynamicDailyTargetResult {
     const {
@@ -415,7 +426,9 @@ export class RentSavingsCalculatorEngine {
       initialDepositKobo = 0n,
       paydayDayOfMonth = 28,
       asOfDate = new Date(),
+      vaultCreatedAt = null,
       maxSavingsMonths = 11,
+      targetSavingMonths = null,
       currentMonthFulfilled = false,
     } = params
 
@@ -444,12 +457,13 @@ export class RentSavingsCalculatorEngine {
       }
     }
 
-    const scheduledDates = this.buildScheduledDepositDatesUtc({
+    const scheduledDates = this.resolveRemainingScheduledDatesUtc({
       startMs: startUtcMs,
       unlockMs: unlockUtcMs,
-      cadence: 'MONTHLY',
       paydayDayOfMonth,
-      maxMonths: Math.min(11, Math.max(1, maxSavingsMonths)),
+      maxSavingsMonths,
+      targetSavingMonths,
+      vaultCreatedAt,
     })
 
     // Remaining future scheduled paydays strictly after today (or after current month if already fulfilled)
@@ -635,14 +649,41 @@ export class RentSavingsCalculatorEngine {
    * Generates exact UTC calendar deposit timestamps between startMs and unlockMs,
    * anchored to preferred paydayDayOfMonth (1..28) and capped at maxMonths (11).
    */
+  /**
+   * Returns 1 calendar month before `unlockMs` in UTC (`N-1` last-deposit cutoff),
+   * ensuring monthly/quarterly scheduled contributions never land days before unlock.
+   */
+  public static getOneMonthBeforeUnlockUtcMs(unlockMs: number): number {
+    const unlockDate = new Date(unlockMs)
+    const prevMonthLastDay = new Date(
+      Date.UTC(unlockDate.getUTCFullYear(), unlockDate.getUTCMonth(), 0),
+    ).getUTCDate()
+    const targetDay = Math.min(unlockDate.getUTCDate(), prevMonthLastDay)
+    return Date.UTC(unlockDate.getUTCFullYear(), unlockDate.getUTCMonth() - 1, targetDay)
+  }
+
+  /**
+   * Generates exact UTC calendar deposit dates between startMs and `unlockMs - 1 month` (N-1 rule
+   * for MONTHLY/QUARTERLY cadences), anchored to paydayDayOfMonth (1..28), optionally capped to a
+   * user-chosen shorter contribution duration (`targetSavingMonths`) so early-completed savers
+   * keep earning daily interest until `unlockMs`.
+   */
   public static buildScheduledDepositDatesUtc(params: {
     startMs: number
     unlockMs: number
     cadence: CadenceType
     paydayDayOfMonth?: number
     maxMonths?: number
+    targetSavingMonths?: number | null
   }): number[] {
-    const { startMs, unlockMs, cadence, paydayDayOfMonth = 28, maxMonths = 11 } = params
+    const {
+      startMs,
+      unlockMs,
+      cadence,
+      paydayDayOfMonth = 28,
+      maxMonths = 11,
+      targetSavingMonths,
+    } = params
     const safeUnlockMs = Math.max(startMs, unlockMs)
 
     if (cadence === 'DAILY') {
@@ -672,17 +713,82 @@ export class RentSavingsCalculatorEngine {
     const clampedDay = Math.min(28, Math.max(1, Math.round(paydayDayOfMonth || 28)))
     const firstMonthOffset = clampedDay > startDay ? 0 : 1
     const monthStep = cadence === 'QUARTERLY' ? 3 : 1
-    const maxCount = cadence === 'QUARTERLY' ? Math.max(1, Math.floor(maxMonths / 3)) : Math.min(11, Math.max(1, maxMonths))
+    const maxCount =
+      cadence === 'QUARTERLY'
+        ? Math.max(1, Math.floor(maxMonths / 3))
+        : Math.min(11, Math.max(1, maxMonths))
+    const lastDepositCutoffMs = this.getOneMonthBeforeUnlockUtcMs(safeUnlockMs)
 
-    const dates: number[] = []
-    for (let i = 0; i < 24 && dates.length < maxCount; i++) {
+    const fullDates: number[] = []
+    for (let i = 0; i < 24 && fullDates.length < maxCount; i++) {
       const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i * monthStep, clampedDay)
       if (candidateMs < startMs) continue
-      if (candidateMs > safeUnlockMs) break
-      dates.push(candidateMs)
+      if (candidateMs > lastDepositCutoffMs) break
+      fullDates.push(candidateMs)
     }
 
-    return dates.length > 0 ? dates : [safeUnlockMs]
+    // Fallback when < 1 month exists before N-1 cutoff: allow 1 pre-unlock payday or unlock date
+    if (fullDates.length === 0) {
+      for (let i = 0; i < 3; i++) {
+        const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i * monthStep, clampedDay)
+        if (candidateMs >= startMs && candidateMs <= safeUnlockMs) {
+          fullDates.push(candidateMs)
+          break
+        }
+      }
+    }
+
+    const finalDates = fullDates.length > 0 ? fullDates : [safeUnlockMs]
+    if (targetSavingMonths && Number.isFinite(targetSavingMonths) && targetSavingMonths > 0) {
+      const slicedCount = Math.max(1, Math.min(finalDates.length, Math.round(targetSavingMonths)))
+      return finalDates.slice(0, slicedCount)
+    }
+    return finalDates
+  }
+
+  /**
+   * Resolves remaining future scheduled paydays for an active vault, honoring custom
+   * shorter saving durations (`targetSavingMonths`) anchored at `vaultCreatedAt`.
+   */
+  public static resolveRemainingScheduledDatesUtc(params: {
+    startMs: number
+    unlockMs: number
+    paydayDayOfMonth?: number
+    maxSavingsMonths?: number
+    targetSavingMonths?: number | null
+    vaultCreatedAt?: Date | null
+  }): number[] {
+    const {
+      startMs,
+      unlockMs,
+      paydayDayOfMonth = 28,
+      maxSavingsMonths = 11,
+      targetSavingMonths = null,
+      vaultCreatedAt = null,
+    } = params
+    const cappedMaxMonths = Math.min(11, Math.max(1, maxSavingsMonths))
+
+    if (vaultCreatedAt && targetSavingMonths && targetSavingMonths > 0) {
+      const createdMs = this.toUtcMidnightMs(vaultCreatedAt)
+      const lifetimeSchedule = this.buildScheduledDepositDatesUtc({
+        startMs: createdMs,
+        unlockMs,
+        cadence: 'MONTHLY',
+        paydayDayOfMonth,
+        maxMonths: cappedMaxMonths,
+        targetSavingMonths,
+      })
+      return lifetimeSchedule.filter((d) => d >= startMs)
+    }
+
+    return this.buildScheduledDepositDatesUtc({
+      startMs,
+      unlockMs,
+      cadence: 'MONTHLY',
+      paydayDayOfMonth,
+      maxMonths: cappedMaxMonths,
+      targetSavingMonths,
+    })
   }
 
   /**
@@ -788,15 +894,32 @@ export class RentSavingsCalculatorEngine {
           ? providedInitialDeposit
           : 0
 
-    // Exact calendar deposit schedule anchored to paydayDayOfMonth (default 28th)
-    const scheduledDatesMs = this.buildScheduledDepositDatesUtc({
+    // Exact calendar deposit schedule anchored to paydayDayOfMonth (N-1 month before unlock, optionally shortened via targetSavingMonths)
+    const fullAvailableDatesMs = this.buildScheduledDepositDatesUtc({
       startMs: startUtcMs,
       unlockMs: unlockUtcMs,
       cadence: input.cadence,
       paydayDayOfMonth: input.paydayDayOfMonth ?? 28,
       maxMonths,
     })
+    const scheduledDatesMs = this.buildScheduledDepositDatesUtc({
+      startMs: startUtcMs,
+      unlockMs: unlockUtcMs,
+      cadence: input.cadence,
+      paydayDayOfMonth: input.paydayDayOfMonth ?? 28,
+      maxMonths,
+      targetSavingMonths: input.targetSavingMonths,
+    })
     const numberOfPayments = scheduledDatesMs.length
+    const maxAvailableMonths = fullAvailableDatesMs.length
+    const selectedSavingMonths =
+      input.targetSavingMonths && Number.isFinite(input.targetSavingMonths) && input.targetSavingMonths > 0
+        ? Math.min(maxAvailableMonths, Math.max(1, Math.round(input.targetSavingMonths)))
+        : null
+    const lastScheduledDepositMs = scheduledDatesMs[scheduledDatesMs.length - 1]
+    const lastScheduledDepositDate = lastScheduledDepositMs
+      ? new Date(lastScheduledDepositMs).toISOString().split('T')[0]
+      : undefined
 
     // Exact daily FV of initial deposit over activeCompoundingDays
     const fvInitial = effectiveInitialDeposit * Math.pow(1 + dailyRate, activeCompoundingDays)
@@ -886,6 +1009,9 @@ export class RentSavingsCalculatorEngine {
       minimumInitialDepositKobo: BigInt(requiredInitialDepositNum),
       minimumInitialDepositPct,
       numberOfPayments,
+      maxAvailableMonths,
+      selectedSavingMonths,
+      lastScheduledDepositDate,
       totalTenantContributionKobo,
       projectedYieldKobo,
       netAnnualYieldRate: effectiveAnnualYield,

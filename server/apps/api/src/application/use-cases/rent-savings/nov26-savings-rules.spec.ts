@@ -3,6 +3,7 @@ import { BreakoutRentVaultUseCase } from './breakout-rent-vault.use-case'
 import { PreviewBreakoutRentVaultUseCase } from './preview-breakout-rent-vault.use-case'
 import { CreateRentVaultUseCase } from './create-rent-vault.use-case'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 
 describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & DVA Classification', () => {
   describe('Formula-driven Rent Protec minimum upfront deposit d_min(T_active, s, c_target)', () => {
@@ -566,6 +567,58 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
           contractual_due_date: dueIn10Mo,
         }),
       ).rejects.toThrow('temporarily unavailable')
+    })
+
+    it('uses live ARM ARMMMF yield for Full Lock in PlatformRatesService and falls back to DB config offline', async () => {
+      const prisma: any = {
+        upward_platform_rate_config: {
+          findUnique: jest.fn().mockResolvedValue({
+            savingsEnabled: true,
+            savingsMode: 'LIVE',
+            savingsAnnualRatePct: 16.0,
+            flexibleSavingsAnnualRatePct: 12.0,
+            rentProtecRatePct: 10.0,
+            insurancePremiumPct: 2.0,
+            rentProtecMinMonths: 6,
+            maxSavingsMonths: 11,
+            updatedAt: new Date('2026-12-01T00:00:00Z'),
+          }),
+        },
+      }
+      const configService: any = { get: jest.fn().mockReturnValue('ARM') }
+      const armProviderLive: any = {
+        providerName: 'ARM',
+        getYieldMetrics: jest.fn().mockResolvedValue({
+          annualNetYieldRate: 0.1745,
+          dailyYieldRate: Math.pow(1.1745, 1 / 365) - 1,
+          isLive: true,
+        }),
+      }
+      const mockProvider: any = {
+        providerName: 'MOCK',
+        getYieldMetrics: jest.fn().mockResolvedValue({ annualNetYieldRate: 0.16, isLive: false }),
+      }
+      const registry = new AssetManagementProviderRegistry(
+        configService,
+        armProviderLive,
+        mockProvider,
+      )
+      const service = new PlatformRatesService(prisma, registry)
+
+      const liveRates = await service.getRates()
+      expect(liveRates.savingsAnnualRatePct).toBe(17.45)
+      expect(liveRates.savingsRateSource).toBe('ARM_LIVE')
+      expect(liveRates.flexibleSavingsAnnualRatePct).toBe(12.0)
+      expect(liveRates.rentProtecRatePct).toBe(10.0)
+
+      // When ARM reports isLive=false (e.g. offline/fallback), fall back cleanly to DB config (16.0%)
+      armProviderLive.getYieldMetrics.mockResolvedValueOnce({
+        annualNetYieldRate: 0.16,
+        isLive: false,
+      })
+      const fallbackRates = await service.getRates()
+      expect(fallbackRates.savingsAnnualRatePct).toBe(16.0)
+      expect(fallbackRates.savingsRateSource).toBe('CONFIG')
     })
   })
 })

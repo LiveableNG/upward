@@ -8,6 +8,7 @@ import {
 } from './savingsFormulaEngine'
 import {
   assessRentProtecEligibility,
+  getOneMonthBeforeUnlockUtcMs,
   getRentProtecMinimumDepositPct,
 } from '../services/savingsService'
 
@@ -19,6 +20,8 @@ export interface DailyEngineInputs {
   upfrontDepositNaira: number
   depositDay: number // 1..28
   payFirstMonthOnStartDay: boolean
+  /** Optional user-chosen shorter contribution window (null/0 = full N-1 schedule before unlock) */
+  targetSavingMonths?: number | null
   // Extra top-up on a specific date
   enableExtraTopUp: boolean
   extraTopUpDateIso: string
@@ -121,6 +124,8 @@ export interface DailyEngineCalculationResult {
   depositDay: number
   payFirstMonthOnStartDay: boolean
   numberOfDeposits: number
+  maxAvailableDeposits: number
+  selectedSavingMonths: number | null
   // Rent Protec
   isRentProtecEligible: boolean
   rentProtecIneligibilityReason?: string
@@ -184,8 +189,8 @@ export function getDailyCompoundingRate(annualRateDecimal: number): number {
 }
 
 /**
- * Generates exact calendar deposit dates between startMs and unlockMs,
- * anchored to preferred depositDay (1..28) and capped at maxDeposits (11).
+ * Generates exact calendar deposit dates between startMs and `unlockMs - 1 month` (N-1 cutoff),
+ * anchored to preferred depositDay (1..28), optionally sliced to `targetSavingMonths`.
  */
 export function buildScheduledDepositDatesMs(params: {
   startMs: number
@@ -193,8 +198,16 @@ export function buildScheduledDepositDatesMs(params: {
   depositDay: number
   payFirstMonthOnStartDay: boolean
   maxDeposits?: number
+  targetSavingMonths?: number | null
 }): number[] {
-  const { startMs, unlockMs, depositDay, payFirstMonthOnStartDay, maxDeposits = 11 } = params
+  const {
+    startMs,
+    unlockMs,
+    depositDay,
+    payFirstMonthOnStartDay,
+    maxDeposits = 11,
+    targetSavingMonths = null,
+  } = params
   const startDate = new Date(startMs)
   const startYear = startDate.getUTCFullYear()
   const startMonth = startDate.getUTCMonth()
@@ -203,21 +216,32 @@ export function buildScheduledDepositDatesMs(params: {
   const clampedDay = Math.min(28, Math.max(1, Math.round(depositDay || 28)))
   const effectivePayDay = payFirstMonthOnStartDay ? Math.min(28, startDay) : clampedDay
   const firstMonthOffset = payFirstMonthOnStartDay ? 0 : clampedDay > startDay ? 0 : 1
+  const nMinusOneCutoffMs = getOneMonthBeforeUnlockUtcMs(unlockMs)
 
   const dates: number[] = []
   for (let i = 0; i < 24 && dates.length < maxDeposits; i++) {
     const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i, effectivePayDay)
     if (candidateMs < startMs) continue
-    if (candidateMs > unlockMs) break
+    if (candidateMs > nMinusOneCutoffMs) break
     dates.push(candidateMs)
   }
 
-  // Fallback for very short timelines (< 1 month to unlock): 1 deposit on unlockMs
+  // Fallback for very short timelines (< 1 month to unlock): 1 pre-unlock payday or unlockMs
   if (dates.length === 0) {
-    dates.push(unlockMs)
+    for (let i = 0; i < 3; i++) {
+      const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i, effectivePayDay)
+      if (candidateMs >= startMs && candidateMs <= unlockMs) {
+        dates.push(candidateMs)
+        break
+      }
+    }
   }
+  const available = dates.length > 0 ? dates : [unlockMs]
 
-  return dates
+  if (targetSavingMonths && targetSavingMonths > 0) {
+    return available.slice(0, Math.min(available.length, Math.max(1, Math.round(targetSavingMonths))))
+  }
+  return available
 }
 
 export function computeDailySavingsEngine(
@@ -261,14 +285,27 @@ export function computeDailySavingsEngine(
   const depositDay = Math.min(28, Math.max(1, Math.round(inputs.depositDay || 28)))
   const payFirstMonthOnStartDay = Boolean(inputs.payFirstMonthOnStartDay)
 
-  const depositDatesMs = buildScheduledDepositDatesMs({
+  const fullAvailableDepositDatesMs = buildScheduledDepositDatesMs({
     startMs,
     unlockMs,
     depositDay,
     payFirstMonthOnStartDay,
     maxDeposits: 11,
   })
+  const depositDatesMs = buildScheduledDepositDatesMs({
+    startMs,
+    unlockMs,
+    depositDay,
+    payFirstMonthOnStartDay,
+    maxDeposits: 11,
+    targetSavingMonths: inputs.targetSavingMonths,
+  })
+  const maxAvailableDeposits = fullAvailableDepositDatesMs.length
   const numberOfDeposits = depositDatesMs.length
+  const selectedSavingMonths =
+    inputs.targetSavingMonths && inputs.targetSavingMonths > 0
+      ? Math.min(maxAvailableDeposits, Math.max(1, Math.round(inputs.targetSavingMonths)))
+      : null
 
   // Exact daily Future Value of upfront deposit over activeCompoundingDays
   const upfrontGrowthFactor = Math.pow(1 + dailyRate, activeCompoundingDays)
@@ -638,6 +675,8 @@ export function computeDailySavingsEngine(
     depositDay,
     payFirstMonthOnStartDay,
     numberOfDeposits,
+    maxAvailableDeposits,
+    selectedSavingMonths,
     isRentProtecEligible,
     rentProtecIneligibilityReason,
     minUpfrontPct,

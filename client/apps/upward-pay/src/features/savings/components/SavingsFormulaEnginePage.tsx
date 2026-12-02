@@ -38,6 +38,7 @@ const engineFormSchema = z.object({
   startDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid start date'),
   rentDueDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid rent due date'),
   upfrontDepositNaira: z.number().min(0),
+  targetSavingMonths: z.number().min(0).max(11),
   enableExtraTopUp: z.boolean(),
   extraTopUpMonth: z.number().min(1).max(10),
   extraTopUpAmountNaira: z.number().min(0).max(50_000_000),
@@ -100,6 +101,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-17',
       rentDueDateIso: '2026-12-17',
       upfrontDepositNaira: 1_200_000,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 200_000,
@@ -116,6 +118,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-01',
       rentDueDateIso: '2026-12-01',
       upfrontDepositNaira: 0,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 150_000,
@@ -132,6 +135,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-17',
       rentDueDateIso: '2026-12-17',
       upfrontDepositNaira: 400_000,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 150_000,
@@ -178,6 +182,8 @@ export function SavingsFormulaEnginePage() {
       startDateIso: watched.startDateIso || '2026-01-17',
       rentDueDateIso: watched.rentDueDateIso || '2026-12-17',
       upfrontDepositNaira: Number(watched.upfrontDepositNaira) || 0,
+      targetSavingMonths:
+        Number(watched.targetSavingMonths) > 0 ? Number(watched.targetSavingMonths) : null,
       enableExtraTopUp: Boolean(watched.enableExtraTopUp),
       extraTopUpMonth: Number(watched.extraTopUpMonth) || 4,
       extraTopUpAmountNaira: Number(watched.extraTopUpAmountNaira) || 0,
@@ -461,6 +467,44 @@ export function SavingsFormulaEnginePage() {
                     </span>
                   </div>
                 )}
+
+                {calc.maxDepositMonths > 1 && (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="savings-engine__field-top" style={{ marginBottom: 4 }}>
+                      <label className="savings-engine__mini-label" htmlFor="monthly-finish-in">
+                        Finish Deposits In (N−1)
+                      </label>
+                      <span className="savings-engine__meta">
+                        {calc.depositMonths} deposit{calc.depositMonths === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <select
+                      id="monthly-finish-in"
+                      className="savings-engine__date-input"
+                      value={
+                        Number(watched.targetSavingMonths) > 0 &&
+                        Number(watched.targetSavingMonths) <= calc.maxDepositMonths
+                          ? Number(watched.targetSavingMonths)
+                          : 0
+                      }
+                      onChange={(e) => {
+                        setActivePreset('')
+                        setValue('targetSavingMonths', parseInt(e.target.value, 10) || 0)
+                      }}
+                    >
+                      <option value={0}>
+                        Full {calc.maxDepositMonths} mos (stops ≥1m before unlock)
+                      </option>
+                      {Array.from({ length: calc.maxDepositMonths - 1 }, (_, i) => i + 1).map(
+                        (m) => (
+                          <option key={m} value={m}>
+                            {m} {m === 1 ? 'month' : 'months'} (compounds to unlock)
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* 4. Upfront Deposit */}
@@ -607,7 +651,9 @@ export function SavingsFormulaEnginePage() {
                       </>
                     ) : (
                       <>
-                        For {calc.months} months · saves{' '}
+                        For {calc.depositMonths} monthly{' '}
+                        {calc.depositMonths === 1 ? 'deposit' : 'deposits'} (compounds {calc.months}{' '}
+                        mo) · saves{' '}
                         <strong>{formatNaira(calc.monthlySavingsFromInterest)}/mo</strong> vs. plain
                         split
                       </>
@@ -941,8 +987,8 @@ export function SavingsFormulaEnginePage() {
                             </div>
                             <div className="savings-engine__step-eq">
                               &lceil; {formatNaira(calc.fundingGap)} &divide;{' '}
-                              {calc.growthFactor.toFixed(3)} &rceil; ({calc.months} pmts +{' '}
-                              {(calc.growthFactor - calc.months).toFixed(3)} interest)
+                              {calc.growthFactor.toFixed(3)} &rceil; ({calc.depositMonths} pmts +{' '}
+                              {(calc.growthFactor - calc.depositMonths).toFixed(3)} interest)
                             </div>
                           </div>
                         </div>
@@ -978,10 +1024,10 @@ export function SavingsFormulaEnginePage() {
                             </div>
                             Your earlier monthly payments sit in your vault longer, so they earn
                             interest too — not just your upfront deposit. Over{' '}
-                            <strong>{calc.months} months</strong>, your money works like{' '}
+                            <strong>{calc.months} months</strong>, your {calc.depositMonths} deposits work like{' '}
                             <strong>{calc.growthFactor.toFixed(2)} payments</strong> instead of{' '}
-                            {calc.months}: <strong>{calc.months} from your pocket</strong> +{' '}
-                            <strong>{(calc.growthFactor - calc.months).toFixed(2)} free from interest</strong>.
+                            {calc.depositMonths}: <strong>{calc.depositMonths} from your pocket</strong> +{' '}
+                            <strong>{(calc.growthFactor - calc.depositMonths).toFixed(2)} free from interest</strong>.
                           </div>
 
                           <div className="savings-engine__mini-table-wrap">
@@ -1009,7 +1055,7 @@ export function SavingsFormulaEnginePage() {
                                 ))}
                                 <tr className="savings-engine__row--unlock">
                                   <td>Total</td>
-                                  <td className="savings-engine__num">{calc.months} payments</td>
+                                  <td className="savings-engine__num">{calc.depositMonths} payments</td>
                                   <td className="savings-engine__num">
                                     {calc.growthFactor.toFixed(3)}
                                   </td>
@@ -1020,10 +1066,10 @@ export function SavingsFormulaEnginePage() {
 
                           <div className="savings-engine__explainer-benefit">
                             <strong>How this helps you:</strong> Without interest on your monthly
-                            deposits, splitting {formatNaira(calc.fundingGap)} across {calc.months}{' '}
-                            months would cost <strong>{formatNaira(calc.plainSplitMonthly)}/mo</strong>.
+                            deposits, splitting {formatNaira(calc.fundingGap)} across {calc.depositMonths}{' '}
+                            deposits would cost <strong>{formatNaira(calc.plainSplitMonthly)}/mo</strong>.
                             Because interest carries that extra{' '}
-                            {(calc.growthFactor - calc.months).toFixed(2)} share for you, you pay{' '}
+                            {(calc.growthFactor - calc.depositMonths).toFixed(2)} share for you, you pay{' '}
                             <strong>{formatNaira(calc.monthlySavingsFromInterest)} less every month</strong>{' '}
                             (<strong>{formatNaira(calc.monthlyDeposit)}/mo</strong>) — and still hit
                             your full rent even if you pay at the end of the month.
@@ -1230,7 +1276,7 @@ export function SavingsFormulaEnginePage() {
                       </div>
                       <ArrowRight size={13} className="savings-engine__timeline-arrow" />
                       <div className="savings-engine__timeline-node savings-engine__timeline-node--focus">
-                        <span>Deposit #{calc.months} (Final)</span>
+                        <span>Deposit #{calc.depositMonths} (Final)</span>
                         <strong>{calc.calendarSchedule.lastDepositDateLabel}</strong>
                       </div>
                       <ArrowRight size={13} className="savings-engine__timeline-arrow" />
@@ -1287,12 +1333,13 @@ export function SavingsFormulaEnginePage() {
                       ) : (
                         <>
                           <strong>
-                            Yes — Deposit #{calc.months} earns{' '}
+                            Yes — Deposit #{calc.depositMonths} earns{' '}
                             {calc.calendarSchedule.lastDepositDaysToCompound} days of daily interest
                             (+{formatNaira(calc.calendarSchedule.lastDepositUpwardInterest)}).
                           </strong>{' '}
-                          Because you start on day {calc.calendarSchedule.startDay} and deposit on
-                          day {calc.calendarSchedule.depositDay}, Deposit #{calc.months} lands on{' '}
+                          Because you start on day {calc.calendarSchedule.startDay} and finish
+                          deposits under the N−1 schedule on day {calc.calendarSchedule.depositDay},
+                          Deposit #{calc.depositMonths} lands on{' '}
                           <strong>{calc.calendarSchedule.lastDepositDateLabel}</strong> —{' '}
                           {calc.calendarSchedule.lastDepositDaysToCompound} days before your{' '}
                           {calc.calendarSchedule.unlockDateLabel} unlock. Upward guarantees full

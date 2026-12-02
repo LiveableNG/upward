@@ -6,7 +6,16 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { IsBoolean, IsIn, IsNumber, IsOptional, IsString } from 'class-validator'
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator'
 import { Type } from 'class-transformer'
 import * as crypto from 'crypto'
 import * as fs from 'fs/promises'
@@ -71,6 +80,13 @@ export class RecordSavingsConsentDto {
   @IsNumber()
   @Type(() => Number)
   payday_day_of_month?: number
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(11)
+  @Type(() => Number)
+  target_saving_months?: number
 }
 
 export interface ConsentRequestMeta {
@@ -275,6 +291,12 @@ export class RecordSavingsConsentUseCase {
       }
       if (dto.initial_deposit_kobo !== undefined) {
         updateData.initialDepositKobo = BigInt(Math.max(0, Math.round(dto.initial_deposit_kobo)))
+      }
+      if (dto.target_saving_months !== undefined) {
+        updateData.targetSavingMonths = Math.min(
+          11,
+          Math.max(1, Math.round(dto.target_saving_months)),
+        )
       }
       await this.prisma.upward_rent_vault.update({
         where: { id: activeVault.id },

@@ -198,6 +198,11 @@ export class OnboardSavingsInvestorDto {
   @IsNumber()
   @Type(() => Number)
   payday_day_of_month?: number
+
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  target_saving_months?: number
 }
 
 function cleanName(name: string): string {
@@ -1530,6 +1535,7 @@ export class OnboardSavingsInvestorUseCase {
             productOption: chosenOption,
             lockMode: resolvedLockMode,
             planPattern: dto.plan_pattern || 'INITIAL_DEPOSIT',
+            targetSavingMonths: dto.target_saving_months ?? activeVault.targetSavingMonths ?? null,
             annualNetYieldRate: resolvedAnnualRatePct / 100,
             maxSavingsMonths: platformRates?.maxSavingsMonths ?? 11,
             rentProtecMinMonths: platformRates?.rentProtecMinMonths ?? 6,
@@ -1547,6 +1553,9 @@ export class OnboardSavingsInvestorUseCase {
       updateData.planPattern = chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT')
       updateData.initialDepositKobo = resolvedInitKobo
       updateData.plannedMonthlyDepositKobo = plannedMonthlyKobo
+      if (dto.target_saving_months !== undefined) {
+        updateData.targetSavingMonths = dto.target_saving_months
+      }
       updateData.paydayDayOfMonth = clampReminderDay(
         dto.payday_day_of_month ?? activeVault.paydayDayOfMonth,
       )
@@ -1623,6 +1632,7 @@ export class OnboardSavingsInvestorUseCase {
             lockMode: resolvedLockMode,
             planPattern: chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT'),
             paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
+            targetSavingMonths: dto.target_saving_months ?? null,
             annualNetYieldRate: resolvedAnnualRatePct / 100,
             maxSavingsMonths: platformRates?.maxSavingsMonths ?? 11,
             rentProtecMinMonths: platformRates?.rentProtecMinMonths ?? 6,
@@ -1647,6 +1657,7 @@ export class OnboardSavingsInvestorUseCase {
           planPattern: chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT'),
           initialDepositKobo: resolvedInitKobo,
           plannedMonthlyDepositKobo: plannedMonthlyKobo,
+          targetSavingMonths: dto.target_saving_months ?? null,
           paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
           appliedAnnualRatePct: resolvedAnnualRatePct,
           insurancePremiumPct:

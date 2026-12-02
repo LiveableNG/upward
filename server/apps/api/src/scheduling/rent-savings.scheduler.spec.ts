@@ -662,8 +662,16 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
       await scheduler.executeDailyNavAccrual()
       expect(customerTxs).toHaveLength(0)
 
-      // Weekend float rebalance splits redemption cleanly across 3005679 (6M) & 3009999 (4M)
+      // Weekend float rebalance filters strictly to pending settlements / REDEEM jobs (leaves unwithdrawn T-30 vaults compounding)
       await scheduler.executeWeekendFloatRebalance()
+      expect(prisma.upward_rent_vault.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            armWithdrawalId: null,
+            OR: expect.any(Array),
+          }),
+        }),
+      )
       expect(redeemedCalls).toHaveLength(2)
       expect(redeemedCalls).toEqual(
         expect.arrayContaining([
@@ -683,5 +691,32 @@ describe('RentSavingsScheduler — Dual Ledger Daily NAV Accrual', () => {
       if (prevStrict === undefined) delete process.env.ARM_PORTFOLIO_STRICT_SYNC
       else process.env.ARM_PORTFOLIO_STRICT_SYNC = prevStrict
     }
+  })
+
+  it('keeps idle unwithdrawn T-30 vaults compounding in ARM instead of auto-redeeming in weekend float', async () => {
+    const findMany = jest.fn().mockResolvedValue([])
+    const redeemSpy = jest.fn()
+    const scheduler = new RentSavingsScheduler(
+      { upward_rent_vault: { findMany } } as any,
+      {} as any,
+      {} as any,
+      { getProvider: () => ({ redeem: redeemSpy }) } as any,
+      {} as any,
+    )
+
+    await scheduler.executeWeekendFloatRebalance()
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          armWithdrawalId: null,
+          OR: expect.arrayContaining([
+            expect.objectContaining({ settlements: expect.anything() }),
+            expect.objectContaining({ armJobs: expect.anything() }),
+          ]),
+        }),
+      }),
+    )
+    expect(redeemSpy).not.toHaveBeenCalled()
   })
 })

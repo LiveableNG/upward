@@ -85,6 +85,13 @@ export class CreateRentVaultDto {
   payday_day_of_month?: number
 
   @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(11)
+  @Type(() => Number)
+  target_saving_months?: number
+
+  @IsOptional()
   @IsString()
   card_authorization_code?: string
 
@@ -331,6 +338,7 @@ export class CreateRentVaultUseCase {
           planPattern: resolvedPlanPattern,
           asOfDate: now,
           paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
+          targetSavingMonths: dto.target_saving_months ?? null,
           annualNetYieldRate: appliedAnnualRatePct / 100,
           maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
           rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
@@ -354,6 +362,7 @@ export class CreateRentVaultUseCase {
       appliedAnnualRatePct,
       initialDepositKobo: effectiveInitialDepositKobo,
       plannedMonthlyDepositKobo,
+      targetSavingMonths: dto.target_saving_months ?? null,
       contractualDueDate: dueDate,
       unlockDate,
       lockStatus: 'LOCKED',

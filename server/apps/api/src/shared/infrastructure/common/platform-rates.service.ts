@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry';
 
 export type SavingsMode = 'COMING_SOON' | 'OPT_IN_ONLY' | 'LIVE';
 
@@ -23,6 +24,7 @@ export interface PlatformRatesSnapshot {
   partnerShortName: string;
   fundName: string;
   fundCode: string;
+  savingsRateSource?: 'ARM_LIVE' | 'CONFIG';
   updatedAt: string | null;
 }
 
@@ -58,8 +60,41 @@ export class PlatformRatesService implements OnModuleInit {
   private cachedPartnerName = DEFAULT_PARTNER_NAME;
   private cachedPartnerShortName = DEFAULT_PARTNER_SHORT_NAME;
   private cachedUpdatedAt: Date | null = null;
+  private liveArmFullRatePct: number | null = null;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly providerRegistry?: AssetManagementProviderRegistry,
+  ) {}
+
+  private async resolveLiveArmFullRatePct(): Promise<number | null> {
+    if (!this.providerRegistry) return null;
+    try {
+      const armProvider = this.providerRegistry.getProvider('ARM');
+      if (!armProvider || typeof armProvider.getYieldMetrics !== 'function') {
+        return null;
+      }
+      const metrics = await Promise.race([
+        armProvider.getYieldMetrics(DEFAULT_FUND_CODE),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+      ]);
+      if (!metrics || metrics.isLive === false) {
+        return null;
+      }
+      if (metrics.annualNetYieldRate && metrics.annualNetYieldRate > 0) {
+        const pct = Number((metrics.annualNetYieldRate * 100).toFixed(2));
+        return Number.isFinite(pct) && pct > 0 ? pct : null;
+      }
+      if (metrics.dailyYieldRate && metrics.dailyYieldRate > 0) {
+        const annual = (Math.pow(1 + metrics.dailyYieldRate, 365) - 1) * 100;
+        const pct = Number(annual.toFixed(2));
+        return Number.isFinite(pct) && pct > 0 ? pct : null;
+      }
+    } catch {
+      // Fall back cleanly to configured savingsAnnualRatePct
+    }
+    return null;
+  }
 
   private normalizeSavingsMode(mode?: string | null, savingsEnabled?: boolean | null): SavingsMode {
     if (mode === 'COMING_SOON' || mode === 'OPT_IN_ONLY' || mode === 'LIVE') {
@@ -133,14 +168,18 @@ export class PlatformRatesService implements OnModuleInit {
   }
 
   getCachedRates(): PlatformRatesSnapshot {
-    const savingsAnnualRateDecimal = this.cachedSavingsAnnualRatePct / 100;
+    const effectiveFullRatePct =
+      this.liveArmFullRatePct !== null && this.liveArmFullRatePct > 0
+        ? this.liveArmFullRatePct
+        : this.cachedSavingsAnnualRatePct;
+    const savingsAnnualRateDecimal = effectiveFullRatePct / 100;
     const flexibleSavingsAnnualRateDecimal = this.cachedFlexibleSavingsAnnualRatePct / 100;
     const rentProtecRateDecimal = this.cachedRentProtecRatePct / 100;
     const insurancePremiumRateDecimal = this.cachedInsurancePremiumPct / 100;
     return {
       savingsEnabled: this.cachedSavingsEnabled,
       savingsMode: this.cachedSavingsMode,
-      savingsAnnualRatePct: this.cachedSavingsAnnualRatePct,
+      savingsAnnualRatePct: effectiveFullRatePct,
       flexibleSavingsAnnualRatePct: this.cachedFlexibleSavingsAnnualRatePct,
       rentProtecRatePct: this.cachedRentProtecRatePct,
       insurancePremiumPct: this.cachedInsurancePremiumPct,
@@ -158,6 +197,8 @@ export class PlatformRatesService implements OnModuleInit {
       partnerShortName: this.cachedPartnerShortName,
       fundName: DEFAULT_FUND_NAME,
       fundCode: DEFAULT_FUND_CODE,
+      savingsRateSource:
+        this.liveArmFullRatePct !== null && this.liveArmFullRatePct > 0 ? 'ARM_LIVE' : 'CONFIG',
       updatedAt: this.cachedUpdatedAt ? this.cachedUpdatedAt.toISOString() : null,
     };
   }
@@ -185,6 +226,7 @@ export class PlatformRatesService implements OnModuleInit {
     } catch {
       // Fall back to cached defaults
     }
+    this.liveArmFullRatePct = await this.resolveLiveArmFullRatePct();
     return this.getCachedRates();
   }
 
@@ -222,7 +264,7 @@ export class PlatformRatesService implements OnModuleInit {
     const nextSavingsPct =
       params.savingsAnnualRatePct !== undefined
         ? Number(params.savingsAnnualRatePct)
-        : current.savingsAnnualRatePct;
+        : this.cachedSavingsAnnualRatePct;
     const nextFlexibleSavingsPct =
       params.flexibleSavingsAnnualRatePct !== undefined
         ? Number(params.flexibleSavingsAnnualRatePct)

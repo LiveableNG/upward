@@ -550,6 +550,8 @@ export class ProcessPaystackSavingsWebhookUseCase {
             annualNetYieldRate: annualRateDecimal,
             currentPlannedMonthlyKobo: existingPlannedMonthlyKobo,
             asOfDate: now,
+            vaultCreatedAt: freshVault.createdAt,
+            targetSavingMonths: (freshVault as any).targetSavingMonths ?? null,
             paydayDayOfMonth: freshVault.paydayDayOfMonth ?? 28,
             currentMonthAlreadyFulfilled:
               classificationResult.classification === 'EXTRA_TOPUP',
