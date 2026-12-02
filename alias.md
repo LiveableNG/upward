@@ -10,3 +10,7 @@ cd android
 
 
 sudo service redis-server start
+
+cd server/apps/api
+npx tsx prisma/seed-kitovu-market.ts
+pnpm seed:estate-delivery-days

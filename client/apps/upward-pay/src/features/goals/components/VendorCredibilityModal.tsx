@@ -1,8 +1,7 @@
 'use client'
 
-import React, { useEffect } from 'react'
+import React from 'react'
 import {
-  X,
   ShieldCheck,
   Mail,
   Phone,
@@ -11,7 +10,7 @@ import {
   CheckCircle2,
   Building2,
 } from 'lucide-react'
-import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import type { CommerceVendor } from '../types/goals.types'
 
 interface VendorCredibilityModalProps {
@@ -25,156 +24,107 @@ export const VendorCredibilityModal: React.FC<VendorCredibilityModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  useBodyScrollLock(isOpen)
-
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isOpen, onClose])
-
-  if (!isOpen || !vendor) return null
+  if (!vendor) return null
 
   return (
-    <div
-      className="vendor-modal__overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vendor-modal-title"
-      onClick={onClose}
-    >
-      <div
-        className="vendor-modal__container"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="vendor-modal__header">
-          <div className="vendor-modal__title-row">
-            <span className="vendor-modal__avatar-badge">
-              <Building2 size={24} />
+    <BottomSheetModal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth="md"
+      icon={<Building2 size={20} color="var(--clay)" />}
+      title={
+        <div className="vendor-modal__name-row">
+          <span>{vendor.name}</span>
+          {vendor.isVerified && (
+            <span className="vendor-modal__verified-pill">
+              <ShieldCheck size={14} />
+              Verified Merchant
             </span>
-            <div>
-              <div className="vendor-modal__name-row">
-                <h2 id="vendor-modal-title" className="vendor-modal__title">
-                  {vendor.name}
-                </h2>
-                {vendor.isVerified && (
-                  <span className="vendor-modal__verified-pill">
-                    <ShieldCheck size={14} />
-                    Verified Merchant
-                  </span>
-                )}
-              </div>
-              <p className="vendor-modal__slug">@{vendor.slug}</p>
-            </div>
+          )}
+        </div>
+      }
+      subtitle={`@${vendor.slug}`}
+      footer={
+        <button
+          type="button"
+          className="vendor-modal__done-btn"
+          onClick={onClose}
+          style={{ width: '100%' }}
+        >
+          Done
+        </button>
+      }
+    >
+      <div className="vendor-modal__body" style={{ padding: 0 }}>
+        {/* Trust Guarantee Box */}
+        <div className="vendor-modal__trust-box">
+          <CheckCircle2 size={18} className="vendor-modal__trust-icon" />
+          <div>
+            <p className="vendor-modal__trust-title">Upward Certified Merchant</p>
+            <p className="vendor-modal__trust-desc">
+              This merchant has been verified by the Upward Operations team for licensing, customer
+              satisfaction, and service delivery standards.
+            </p>
           </div>
-
-          <button
-            type="button"
-            className="vendor-modal__close-btn"
-            onClick={onClose}
-            aria-label="Close modal"
-          >
-            <X size={18} />
-          </button>
         </div>
 
-        {/* Content */}
-        <div className="vendor-modal__body">
-          {/* Trust Guarantee Box */}
-          <div className="vendor-modal__trust-box">
-            <CheckCircle2 size={18} className="vendor-modal__trust-icon" />
-            <div>
-              <p className="vendor-modal__trust-title">
-                Upward Certified Merchant
-              </p>
-              <p className="vendor-modal__trust-desc">
-                This merchant has been verified by the Upward Operations team for
-                licensing, customer satisfaction, and service delivery standards.
-              </p>
+        {/* Rating if present */}
+        {vendor.rating != null && (
+          <div className="vendor-modal__stat-card">
+            <div className="vendor-modal__rating-row">
+              <Star size={18} className="vendor-modal__star-icon" />
+              <span className="vendor-modal__rating-value">{vendor.rating.toFixed(1)}</span>
+              <span className="vendor-modal__rating-scale">/ 5.0</span>
             </div>
+            <span className="vendor-modal__rating-label">Tenant Satisfaction Score</span>
           </div>
+        )}
 
-          {/* Rating if present */}
-          {vendor.rating != null && (
-            <div className="vendor-modal__stat-card">
-              <div className="vendor-modal__rating-row">
-                <Star size={18} className="vendor-modal__star-icon" />
-                <span className="vendor-modal__rating-value">
-                  {vendor.rating.toFixed(1)}
-                </span>
-                <span className="vendor-modal__rating-scale">/ 5.0</span>
+        {/* Contact & Location Details */}
+        <div className="vendor-modal__details-list">
+          <h4 className="vendor-modal__details-heading">Merchant Information</h4>
+
+          {vendor.contactEmail && (
+            <div className="vendor-modal__detail-item">
+              <Mail size={16} className="vendor-modal__detail-icon" />
+              <div>
+                <span className="vendor-modal__detail-label">Email Support</span>
+                <a
+                  href={`mailto:${vendor.contactEmail}`}
+                  className="vendor-modal__detail-value vendor-modal__detail-link"
+                >
+                  {vendor.contactEmail}
+                </a>
               </div>
-              <span className="vendor-modal__rating-label">
-                Tenant Satisfaction Score
-              </span>
             </div>
           )}
 
-          {/* Contact & Location Details */}
-          <div className="vendor-modal__details-list">
-            <h4 className="vendor-modal__details-heading">Merchant Information</h4>
-
-            {vendor.contactEmail && (
-              <div className="vendor-modal__detail-item">
-                <Mail size={16} className="vendor-modal__detail-icon" />
-                <div>
-                  <span className="vendor-modal__detail-label">Email Support</span>
-                  <a
-                    href={`mailto:${vendor.contactEmail}`}
-                    className="vendor-modal__detail-value vendor-modal__detail-link"
-                  >
-                    {vendor.contactEmail}
-                  </a>
-                </div>
+          {vendor.contactPhone && (
+            <div className="vendor-modal__detail-item">
+              <Phone size={16} className="vendor-modal__detail-icon" />
+              <div>
+                <span className="vendor-modal__detail-label">Phone Support</span>
+                <a
+                  href={`tel:${vendor.contactPhone}`}
+                  className="vendor-modal__detail-value vendor-modal__detail-link"
+                >
+                  {vendor.contactPhone}
+                </a>
               </div>
-            )}
+            </div>
+          )}
 
-            {vendor.contactPhone && (
-              <div className="vendor-modal__detail-item">
-                <Phone size={16} className="vendor-modal__detail-icon" />
-                <div>
-                  <span className="vendor-modal__detail-label">Phone Support</span>
-                  <a
-                    href={`tel:${vendor.contactPhone}`}
-                    className="vendor-modal__detail-value vendor-modal__detail-link"
-                  >
-                    {vendor.contactPhone}
-                  </a>
-                </div>
+          {vendor.address && (
+            <div className="vendor-modal__detail-item">
+              <MapPin size={16} className="vendor-modal__detail-icon" />
+              <div>
+                <span className="vendor-modal__detail-label">Business Address</span>
+                <p className="vendor-modal__detail-value">{vendor.address}</p>
               </div>
-            )}
-
-            {vendor.address && (
-              <div className="vendor-modal__detail-item">
-                <MapPin size={16} className="vendor-modal__detail-icon" />
-                <div>
-                  <span className="vendor-modal__detail-label">Business Address</span>
-                  <p className="vendor-modal__detail-value">{vendor.address}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="vendor-modal__footer">
-          <button
-            type="button"
-            className="vendor-modal__done-btn"
-            onClick={onClose}
-          >
-            Done
-          </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </BottomSheetModal>
   )
 }
