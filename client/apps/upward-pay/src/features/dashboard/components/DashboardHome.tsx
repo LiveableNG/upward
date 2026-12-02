@@ -93,8 +93,10 @@ export function DashboardHome({
     // 1. Paid active in-flight orders + delivered orders awaiting 48h escrow confirmation
     const paid = orders
       .filter((ord) => {
-        if (ord.paymentStatus !== 'PAID') return false
-        if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
+        if (!['PAID', 'PARTIALLY_REFUNDED'].includes(ord.paymentStatus)) return false
+        if (['COMPLETED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(ord.status)) {
+          return false
+        }
         if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
           return (ord.pendingConfirmationCount ?? 1) > 0
         }
@@ -110,10 +112,12 @@ export function DashboardHome({
       })
       .sort((a, b) => getStageWeight(b.primaryStatus) - getStageWeight(a.primaryStatus))
 
-    // 2. Unpaid order awaiting payment (exclude unquoted ₦0 service quote requests)
+    // 2. Unpaid order awaiting payment (exclude paid/refunded/completed orders and unquoted ₦0 service quote requests)
     const unpaid = orders.find((ord) => {
-      if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
-      if (ord.paymentStatus === 'PAID') return false
+      if (['COMPLETED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(ord.status)) {
+        return false
+      }
+      if (['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(ord.paymentStatus)) return false
       if (ord.primaryStatus === 'QUOTE_REQUESTED' || Number(ord.totalAmountKobo || 0) <= 0) {
         return false
       }

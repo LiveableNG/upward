@@ -99,6 +99,23 @@ async function main() {
         `  ✅ Created "${created.name}" (tag=${created.tag}): days=[${created.deliveryDaysOfMonth.join(', ')}], cutoff=${created.cutoffHoursBeforeDelivery}h`,
       )
     }
+
+    const estateTags = ESTATE_SCHEDULES.map((s) => s.tag)
+    const updatedVendors = await tx.upward_commerce_vendor.updateMany({
+      data: {
+        defaultDeliveryCoverage: 'REGIONAL_ZONES',
+        defaultDeliveryZones: estateTags,
+      },
+    })
+    const updatedOfferings = await tx.upward_offering.updateMany({
+      data: {
+        deliveryCoverageType: 'REGIONAL_ZONES',
+        deliveryZones: estateTags,
+      },
+    })
+    console.log(
+      `  🔗 Scoped ${updatedVendors.count} vendor(s) and ${updatedOfferings.count} offering(s) (packages, services & products) exclusively to [${estateTags.join(', ')}]`,
+    )
   })
 
   console.log('✨ Delivery zones reset and seeded successfully.')

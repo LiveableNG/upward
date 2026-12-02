@@ -133,7 +133,7 @@ export async function seedSwisscomInteriors(client: PrismaClient) {
       rating: 4.95,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['LAGOS_ALL', 'YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
     create: {
       name: 'Swisscom Interiors',
@@ -145,7 +145,7 @@ export async function seedSwisscomInteriors(client: PrismaClient) {
       rating: 4.95,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['LAGOS_ALL', 'YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
   console.log(`  🏪 Vendor ready: ${vendor.name} (id=${vendor.id})`)
@@ -179,7 +179,7 @@ export async function seedSwisscomInteriors(client: PrismaClient) {
       inStock: true,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['LAGOS_ALL', 'YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: item.leadTimeDays,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: item.isFeatured,
