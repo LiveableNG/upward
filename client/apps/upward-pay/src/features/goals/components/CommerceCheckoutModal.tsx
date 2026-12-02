@@ -553,6 +553,18 @@ export function CommerceCheckoutModal({
         ? `${trimmedStreet}, ${zoneLabel}${trimmedLandmark ? ` (Near ${trimmedLandmark})` : ''}`
         : `${zoneLabel}${trimmedLandmark ? ` (Near ${trimmedLandmark})` : ''}`
 
+      // Generate a short, deterministic idempotency key per cart+destination+voucher fingerprint so retries/reboots never create duplicates
+      const rawSig = `${effectiveItems
+        .map((it) => `${it.offeringId}:${it.quantity}`)
+        .sort()
+        .join(',')}|${selectedLocation.zoneTag || 'std'}|${canApplyVoucher && applyVoucher ? 'v1' : 'v0'}|${Math.floor(Date.now() / (5 * 60 * 1000))}`
+      let hash = 2166136261
+      for (let i = 0; i < rawSig.length; i++) {
+        hash ^= rawSig.charCodeAt(i)
+        hash = Math.imul(hash, 16777619)
+      }
+      const checkoutKey = `chk-${(hash >>> 0).toString(36)}-${effectiveItems.length}`
+
       // 1. Create order on the backend (Market List uses authoritative locked prices + cycle date)
       const orderResult = isMarketListCheckout
         ? await checkoutMarketList({
@@ -563,6 +575,7 @@ export function CommerceCheckoutModal({
             preferredCycleKey: getStoredPreferredCycleKey(selectedLocation.zoneTag) || undefined,
             deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
+            idempotencyKey: checkoutKey,
           })
         : await createOrder.mutateAsync({
             recipientName: data.recipientName,
@@ -571,6 +584,7 @@ export function CommerceCheckoutModal({
             deliveryZoneTag: selectedLocation.zoneTag,
             deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
+            idempotencyKey: checkoutKey,
             items: effectiveItems.map((it) => ({
               offeringUuid: it.offeringUuid,
               offeringId: it.offeringId,
