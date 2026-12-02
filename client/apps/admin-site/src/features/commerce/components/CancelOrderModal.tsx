@@ -53,7 +53,11 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Cancel Order #${order.orderNumber}`}
-      description="Cancelling this order will release reserved inventory, mark all fulfillment packages as cancelled, and notify the customer via push and in-app notifications."
+      description={
+        isPaid
+          ? 'Cancelling this paid order will automatically refund the full held escrow back to the customer’s Upward Shopping Wallet, release inventory, and notify the customer.'
+          : 'Cancelling this order will release reserved inventory, mark all fulfillment packages as cancelled, and notify the customer via push and in-app notifications.'
+      }
       icon={<AlertTriangle size={22} color="#dc2626" />}
       maxWidth="480px"
       footerActions={
@@ -129,7 +133,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
               <strong style={{ color: isPaid ? '#059669' : '#d97706' }}>
                 {order.paymentStatus}
               </strong>
-              {isPaid && ' — Customer will be notified that a full refund is underway.'}
+              {isPaid && ' — Full held escrow will be credited back to their Upward Shopping Wallet.'}
             </div>
           </div>
         </div>

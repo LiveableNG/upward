@@ -583,6 +583,16 @@ export function CommerceOrdersTable({
                             {onCancelOrder &&
                               !['CANCELLED', 'COMPLETED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(
                                 order.status,
+                              ) &&
+                              !(order.subOrders || []).some((s) =>
+                                ['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED', 'DISPUTED'].includes(
+                                  s.customerStatus,
+                                ),
+                              ) &&
+                              !allOrderItems.some(
+                                (it) =>
+                                  it.confirmationStatus === 'CONFIRMED' ||
+                                  it.confirmationStatus === 'REFUNDED',
                               ) && (
                               <button
                                 type="button"
