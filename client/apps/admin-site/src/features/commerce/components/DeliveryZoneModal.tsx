@@ -16,6 +16,8 @@ interface DeliveryZoneModalProps {
     isDelivering: boolean
     deliveryFeeKobo: number
     estimatedDeliveryDays?: string
+    deliveryDaysOfMonth?: number[]
+    cutoffHoursBeforeDelivery?: number
     isEstateScoped?: boolean
     pauseReason?: string
     sortOrder?: number
@@ -56,6 +58,8 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
   const [isDelivering, setIsDelivering] = useState(true)
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState('0')
   const [estimatedDeliveryDays, setEstimatedDeliveryDays] = useState('1 - 2 business days')
+  const [deliveryDaysInput, setDeliveryDaysInput] = useState('')
+  const [cutoffHoursInput, setCutoffHoursInput] = useState('72')
   const [isEstateScoped, setIsEstateScoped] = useState(false)
   const [pauseReason, setPauseReason] = useState('')
   const [saving, setSaving] = useState(false)
@@ -96,6 +100,12 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
       const feeNgn = zone.deliveryFeeKobo ? Number(BigInt(zone.deliveryFeeKobo) / BigInt(100)) : 0
       setDeliveryFeeNgn(String(feeNgn))
       setEstimatedDeliveryDays(zone.estimatedDeliveryDays || '1 - 2 business days')
+      setDeliveryDaysInput(
+        Array.isArray(zone.deliveryDaysOfMonth) && zone.deliveryDaysOfMonth.length > 0
+          ? zone.deliveryDaysOfMonth.join(', ')
+          : '',
+      )
+      setCutoffHoursInput(String(zone.cutoffHoursBeforeDelivery ?? 72))
       setIsEstateScoped(Boolean(zone.isEstateScoped))
       setPauseReason(zone.pauseReason || '')
     } else {
@@ -106,11 +116,34 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
       setIsDelivering(true)
       setDeliveryFeeNgn('0')
       setEstimatedDeliveryDays('1 - 2 business days')
+      setDeliveryDaysInput('')
+      setCutoffHoursInput('72')
       setIsEstateScoped(false)
       setPauseReason('')
     }
     setError(null)
   }, [zone, isOpen])
+
+  const parsedDeliveryDays = useMemo(() => {
+    return Array.from(
+      new Set(
+        deliveryDaysInput
+          .split(/[\s,]+/)
+          .map((s) => Math.floor(Number(s.trim())))
+          .filter((n) => Number.isFinite(n) && n >= 1 && n <= 31),
+      ),
+    ).sort((a, b) => a - b)
+  }, [deliveryDaysInput])
+
+  const formatOrdinal = (n: number) => {
+    const mod100 = n % 100
+    if (mod100 >= 11 && mod100 <= 13) return `${n}th`
+    const mod10 = n % 10
+    if (mod10 === 1) return `${n}st`
+    if (mod10 === 2) return `${n}nd`
+    if (mod10 === 3) return `${n}rd`
+    return `${n}th`
+  }
 
   // Automatically derived tag
   const derivedTag = useMemo(() => {
@@ -153,6 +186,8 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
         isDelivering,
         deliveryFeeKobo: feeKobo,
         estimatedDeliveryDays: estimatedDeliveryDays.trim() || undefined,
+        deliveryDaysOfMonth: parsedDeliveryDays,
+        cutoffHoursBeforeDelivery: Math.max(1, Math.min(168, Number(cutoffHoursInput) || 72)),
         isEstateScoped,
         pauseReason: !isDelivering && pauseReason.trim() ? pauseReason.trim() : undefined,
       }
@@ -413,6 +448,99 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
               style={{ width: '100%', borderRadius: '8px', padding: '9px 12px', fontSize: '13.5px' }}
             />
           </div>
+        </div>
+
+        {/* Estate Scheduled Delivery Days (Market Drops) */}
+        <div
+          style={{
+            background: 'var(--surface-hover)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            padding: '14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  marginBottom: '6px',
+                }}
+              >
+                Estate Delivery Days (Days of Month)
+              </label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. 12, 18, 30 or 17, 28"
+                value={deliveryDaysInput}
+                onChange={(e) => setDeliveryDaysInput(e.target.value)}
+                style={{ width: '100%', borderRadius: '8px', padding: '9px 12px', fontSize: '13.5px' }}
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  marginBottom: '6px',
+                }}
+              >
+                Cutoff (Hours)
+              </label>
+              <input
+                type="number"
+                className="form-control"
+                min="1"
+                max="168"
+                value={cutoffHoursInput}
+                onChange={(e) => setCutoffHoursInput(e.target.value)}
+                style={{ width: '100%', borderRadius: '8px', padding: '9px 12px', fontSize: '13.5px' }}
+              />
+            </div>
+          </div>
+
+          {parsedDeliveryDays.length > 0 ? (
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Scheduled monthly drops:
+              </span>
+              {parsedDeliveryDays.map((day) => (
+                <span
+                  key={day}
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(182, 91, 55, 0.12)',
+                    color: 'var(--clay, #C2501F)',
+                    border: '1px solid rgba(182, 91, 55, 0.28)',
+                  }}
+                >
+                  {formatOrdinal(day)}
+                </span>
+              ))}
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                · {Math.max(1, Number(cutoffHoursInput) || 72)}h order cutoff
+              </span>
+            </div>
+          ) : (
+            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+              Enter comma-separated days (1–31), e.g. <strong>12, 18, 30</strong>. Customers in this
+              estate will choose from these dates (with {Math.max(1, Number(cutoffHoursInput) || 72)}h
+              pre-delivery cutoff).
+            </span>
+          )}
         </div>
 
         {/* Delivery Active Status Toggle */}

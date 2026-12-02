@@ -56,6 +56,7 @@ import {
   parseKoboToNgn,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
+import { getStoredPreferredCycleKey } from '../utils/estateDeliverySchedule'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import '../styles/goals.css'
@@ -559,6 +560,7 @@ export function CommerceCheckoutModal({
             recipientPhone: data.recipientPhone,
             deliveryAddress: fullDeliveryAddress,
             deliveryZoneTag: selectedLocation.zoneTag,
+            preferredCycleKey: getStoredPreferredCycleKey(selectedLocation.zoneTag) || undefined,
             deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
           })

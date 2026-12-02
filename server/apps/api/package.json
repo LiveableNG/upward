@@ -13,7 +13,8 @@
     "prisma:generate": "prisma generate --schema=prisma/schema",
     "postinstall": "prisma generate --schema=prisma/schema",
     "db:seed": "prisma db seed --schema=prisma/schema",
-    "seed:arm-demo": "ts-node prisma/seed-arm-demo-users.ts"
+    "seed:arm-demo": "ts-node prisma/seed-arm-demo-users.ts",
+    "seed:estate-delivery-days": "tsx prisma/seed-estate-delivery-days.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed-admin.ts"

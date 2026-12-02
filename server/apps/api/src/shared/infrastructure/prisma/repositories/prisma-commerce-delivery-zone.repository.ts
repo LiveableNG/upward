@@ -7,6 +7,17 @@ import {
   UpdateDeliveryZoneInput,
 } from '../../../../domains/commerce/commerce-delivery-zone.repository'
 
+function normalizeDeliveryDays(days?: number[] | null): number[] {
+  if (!Array.isArray(days)) return []
+  return Array.from(
+    new Set(
+      days
+        .map((d) => Math.floor(Number(d)))
+        .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31),
+    ),
+  ).sort((a, b) => a - b)
+}
+
 @Injectable()
 export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZoneRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -23,6 +34,8 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
       isDelivering: record.isDelivering,
       deliveryFeeKobo: BigInt(record.deliveryFeeKobo ?? 0),
       estimatedDeliveryDays: record.estimatedDeliveryDays,
+      deliveryDaysOfMonth: normalizeDeliveryDays(record.deliveryDaysOfMonth),
+      cutoffHoursBeforeDelivery: record.cutoffHoursBeforeDelivery ?? 72,
       isEstateScoped: Boolean(record.isEstateScoped),
       pauseReason: record.pauseReason,
       sortOrder: record.sortOrder,
@@ -77,6 +90,8 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
         isDelivering: input.isDelivering ?? true,
         deliveryFeeKobo: input.deliveryFeeKobo ?? 0n,
         estimatedDeliveryDays: input.estimatedDeliveryDays?.trim() || null,
+        deliveryDaysOfMonth: normalizeDeliveryDays(input.deliveryDaysOfMonth),
+        cutoffHoursBeforeDelivery: input.cutoffHoursBeforeDelivery ?? 72,
         isEstateScoped: input.isEstateScoped ?? false,
         pauseReason: input.pauseReason?.trim() || null,
         sortOrder: input.sortOrder ?? 0,
@@ -101,6 +116,12 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
     if (input.isDelivering !== undefined) data.isDelivering = input.isDelivering
     if (input.deliveryFeeKobo !== undefined) data.deliveryFeeKobo = input.deliveryFeeKobo
     if (input.estimatedDeliveryDays !== undefined) data.estimatedDeliveryDays = input.estimatedDeliveryDays?.trim() || null
+    if (input.deliveryDaysOfMonth !== undefined) {
+      data.deliveryDaysOfMonth = normalizeDeliveryDays(input.deliveryDaysOfMonth)
+    }
+    if (input.cutoffHoursBeforeDelivery !== undefined) {
+      data.cutoffHoursBeforeDelivery = input.cutoffHoursBeforeDelivery
+    }
     if (input.isEstateScoped !== undefined) data.isEstateScoped = input.isEstateScoped
     if (input.pauseReason !== undefined) data.pauseReason = input.pauseReason?.trim() || null
     if (input.sortOrder !== undefined) data.sortOrder = input.sortOrder

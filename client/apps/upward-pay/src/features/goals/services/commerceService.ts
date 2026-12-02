@@ -448,6 +448,7 @@ export async function checkoutMarketList(payload: {
   recipientPhone: string
   deliveryAddress: string
   deliveryZoneTag?: string
+  preferredCycleKey?: string
   deliveryNotes?: string
   applyVoucher?: boolean
   idempotencyKey?: string

@@ -51,6 +51,11 @@ export class CheckoutMarketListDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(20)
+  preferredCycleKey?: string
+
+  @IsString()
+  @IsOptional()
   deliveryNotes?: string
 
   @IsBoolean()

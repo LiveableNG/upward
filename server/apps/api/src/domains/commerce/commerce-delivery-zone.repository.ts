@@ -9,6 +9,8 @@ export interface CommerceDeliveryZone {
   isDelivering: boolean
   deliveryFeeKobo: bigint
   estimatedDeliveryDays?: string | null
+  deliveryDaysOfMonth: number[]
+  cutoffHoursBeforeDelivery: number
   isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder: number
@@ -25,6 +27,8 @@ export interface CreateDeliveryZoneInput {
   isDelivering?: boolean
   deliveryFeeKobo?: bigint
   estimatedDeliveryDays?: string | null
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
   isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder?: number
@@ -38,6 +42,8 @@ export interface UpdateDeliveryZoneInput {
   isDelivering?: boolean
   deliveryFeeKobo?: bigint
   estimatedDeliveryDays?: string | null
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
   isEstateScoped?: boolean
   pauseReason?: string | null
   sortOrder?: number

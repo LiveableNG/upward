@@ -77,6 +77,12 @@ import {
   saveStoredDeliveryLocation,
 } from '../utils/deliveryLocation'
 import { fetchDeliveryZones } from '../services/goalsService'
+import {
+  resolveUpcomingEstateSlots,
+  getStoredPreferredCycleKey,
+  savePreferredCycleKey,
+  DELIVERY_CYCLE_CHANGE_EVENT,
+} from '../utils/estateDeliverySchedule'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useToast } from '@/components/common/Toast'
@@ -285,6 +291,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
               pauseReason: matched.pauseReason,
               zoneName: matched.name,
               deliveryFeeKobo: matched.deliveryFeeKobo,
+              deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+              cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
             return updated
@@ -301,6 +309,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
               isDelivering: first.isDelivering,
               pauseReason: first.pauseReason,
               deliveryFeeKobo: first.deliveryFeeKobo,
+              deliveryDaysOfMonth: first.deliveryDaysOfMonth,
+              cutoffHoursBeforeDelivery: first.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
             return updated
@@ -313,6 +323,46 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
       isMounted = false
     }
   }, [])
+
+  // Per-estate scheduled delivery slots (handles 72h cutoff, short months, and year rollovers)
+  const estateDeliverySlots = useMemo(
+    () =>
+      resolveUpcomingEstateSlots({
+        deliveryDaysOfMonth: deliveryLocation.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: deliveryLocation.cutoffHoursBeforeDelivery ?? 72,
+      }),
+    [deliveryLocation.deliveryDaysOfMonth, deliveryLocation.cutoffHoursBeforeDelivery],
+  )
+
+  const [preferredCycleKey, setPreferredCycleKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPreferredCycleKey(getStoredPreferredCycleKey(deliveryLocation.zoneTag))
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ zoneTag: string; cycleKey: string }>).detail
+      if (detail?.zoneTag === deliveryLocation.zoneTag?.toUpperCase()) {
+        setPreferredCycleKey(detail.cycleKey)
+      }
+    }
+    window.addEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+    return () => window.removeEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+  }, [deliveryLocation.zoneTag])
+
+  const selectedDeliverySlot = useMemo(() => {
+    if (estateDeliverySlots.length === 0) return null
+    return (
+      estateDeliverySlots.find((s) => s.cycleKey === preferredCycleKey) ||
+      estateDeliverySlots[0] ||
+      null
+    )
+  }, [estateDeliverySlots, preferredCycleKey])
+
+  const handleSelectDeliverySlot = (cycleKey: string) => {
+    setPreferredCycleKey(cycleKey)
+    if (deliveryLocation.zoneTag) {
+      savePreferredCycleKey(deliveryLocation.zoneTag, cycleKey)
+    }
+  }
 
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('')
@@ -984,51 +1034,111 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           )}
         </div>
 
-        {/* Market & Foodstuff Scheduled Cycle Banner + Subcategory Chips */}
+        {/* Market & Foodstuff Per-Estate Delivery Date Selector + Subcategory Chips */}
         {selectedCategorySlug === 'market' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
             <div
               style={{
                 padding: '12px 14px',
                 borderRadius: 14,
-                background: 'rgba(217, 119, 87, 0.08)',
-                border: '1px solid rgba(217, 119, 87, 0.24)',
+                background: 'rgba(217, 119, 87, 0.07)',
+                border: '1px solid rgba(217, 119, 87, 0.22)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
+                flexDirection: 'column',
+                gap: 10,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <CalendarClock size={18} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
-                    Estate Drops on the 17th &amp; 30th · 72-Hour Cutoff
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
-                    Add items to your Market List to lock today&apos;s price until cutoff. Delivered
-                    to Amity &amp; Prindex drop-off points.
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <CalendarClock size={17} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                      Choose your delivery day
+                      {deliveryLocation.zoneName ? ` · ${deliveryLocation.zoneName}` : ''}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
+                      {selectedDeliverySlot ? (
+                        <>
+                          Delivering <strong>{selectedDeliverySlot.shortDateLabel}</strong> · Order
+                          by <strong>{selectedDeliverySlot.cutoffShortLabel}</strong> to lock
+                          today&apos;s prices
+                        </>
+                      ) : (
+                        'Pick a delivery date to lock in today’s prices.'
+                      )}
+                    </div>
                   </div>
                 </div>
+                {marketList.totalCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={marketList.openMarketList}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: 'var(--clay, #d97757)',
+                      color: '#fff',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Open Market List ({marketList.totalCount})
+                  </button>
+                )}
               </div>
-              {marketList.totalCount > 0 && (
-                <button
-                  type="button"
-                  onClick={marketList.openMarketList}
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: 999,
-                    border: 'none',
-                    background: 'var(--clay, #d97757)',
-                    color: '#fff',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Open Market List ({marketList.totalCount})
-                </button>
+
+              {estateDeliverySlots.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {estateDeliverySlots.map((slot) => {
+                    const isSelected = selectedDeliverySlot?.cycleKey === slot.cycleKey
+                    return (
+                      <button
+                        key={slot.cycleKey}
+                        type="button"
+                        onClick={() => handleSelectDeliverySlot(slot.cycleKey)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 999,
+                          border: isSelected
+                            ? '1.5px solid var(--clay, #d97757)'
+                            : '1px solid var(--border, #e5dfd6)',
+                          background: isSelected ? 'var(--clay, #d97757)' : '#ffffff',
+                          color: isSelected ? '#ffffff' : 'var(--text, #1a1714)',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          transition: 'transform 100ms ease-out',
+                        }}
+                      >
+                        <span>{slot.shortDateLabel}</span>
+                        {slot.isNextMonth && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 600,
+                              opacity: isSelected ? 0.9 : 0.7,
+                            }}
+                          >
+                            · Next mo
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
               )}
             </div>
 
@@ -1284,8 +1394,55 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                         Market &amp; Foodstuff
                       </h2>
                       <p className="lifestyle-discovery__section-subtitle">
-                        17th &amp; 30th estate drop · Lock prices 72h before delivery
+                        {selectedDeliverySlot
+                          ? `Next delivery ${selectedDeliverySlot.shortDateLabel}${
+                              deliveryLocation.zoneName ? ` to ${deliveryLocation.zoneName}` : ''
+                            } · Order by ${selectedDeliverySlot.cutoffShortLabel}`
+                          : 'Pick your estate delivery day · Lock today’s prices until cutoff'}
                       </p>
+                      {estateDeliverySlots.length > 1 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                            marginTop: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', fontWeight: 600 }}>
+                            Delivery day:
+                          </span>
+                          {estateDeliverySlots.map((slot) => {
+                            const isSelected = selectedDeliverySlot?.cycleKey === slot.cycleKey
+                            return (
+                              <button
+                                key={slot.cycleKey}
+                                type="button"
+                                onClick={() => handleSelectDeliverySlot(slot.cycleKey)}
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 999,
+                                  border: isSelected
+                                    ? '1.5px solid var(--clay, #d97757)'
+                                    : '1px solid var(--border, #e5dfd6)',
+                                  background: isSelected
+                                    ? 'rgba(217, 119, 87, 0.12)'
+                                    : 'var(--bg-card, #ffffff)',
+                                  color: isSelected
+                                    ? 'var(--clay, #d97757)'
+                                    : 'var(--text, #1a1714)',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {slot.shortDateLabel}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
                     <div className="lifestyle-discovery__grid">
                       {marketShelfItems.slice(0, 6).map((item) => (
