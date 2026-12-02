@@ -312,6 +312,117 @@ export class ProcessPaystackSavingsWebhookUseCase {
 
     if (vault.lockStatus === 'SETTLED' || vault.lockStatus === 'BROKEN_OUT') {
       const amountNaira = Number(verifiedAmountKobo) / 100
+
+      // Check whether this DVA inflow is ARM settling a queued/completed REDEEM job into the user's Paystack-Titan DVA
+      const unreconciledRedeemJob = this.prisma?.upward_arm_job?.findMany
+        ? (
+            await this.prisma.upward_arm_job
+              .findMany({
+                where: {
+                  vaultId: vault.id,
+                  jobType: 'REDEEM',
+                  status: { in: ['QUEUED', 'PROCESSING', 'COMPLETED'] },
+                },
+                orderBy: { createdAt: 'desc' },
+              })
+              .catch(() => [])
+          ).find((j: any) => !(j?.payload as any)?.dvaSettlementReconciledAt)
+        : null
+
+      if (unreconciledRedeemJob && this.prisma?.upward_wallet && this.prisma?.upward_wallet_transaction) {
+        await this.prisma.$transaction(async (tx) => {
+          const existingSettlement = await tx.upward_wallet_transaction.findUnique({
+            where: { reference },
+          })
+          if (existingSettlement) return
+
+          const userWallet = await tx.upward_wallet.upsert({
+            where: { userId: vault.userId },
+            create: { userId: vault.userId, balance: 0, isActive: true },
+            update: { isActive: true },
+          })
+
+          // Record audit settlement WITHOUT incrementing userWallet.balance (payout is handled by withdrawal/landlord settlement)
+          await tx.upward_wallet_transaction.create({
+            data: {
+              walletId: userWallet.id,
+              userId: vault.userId,
+              type: 'ARM_REDEMPTION_SETTLEMENT',
+              status: 'SUCCESS',
+              amount: amountNaira,
+              reference,
+              narration: `ARM MMF redemption settled to Paystack-Titan virtual account for ${vault.lockStatus === 'BROKEN_OUT' ? 'early withdrawal' : 'matured vault'}`,
+              metadata: {
+                fundingType: 'ARM_REDEMPTION_SETTLEMENT',
+                holdingLocation: 'PAYSTACK_DVA_SETTLEMENT',
+                routingTarget: 'REDEEM_SETTLEMENT_RECONCILED',
+                routingStatus: 'RECONCILED',
+                dvaAccountNumber: verifiedReceiverAccount || payloadDvaAccount || vault.dvaAccountNumber || null,
+                sourceVaultId: vault.id,
+                armJobId: unreconciledRedeemJob.id,
+                armJobUuid: unreconciledRedeemJob.uuid,
+                armReference: unreconciledRedeemJob.reference || null,
+                paystackVerified: true,
+                paystackVerifiedAt: new Date().toISOString(),
+              } as any,
+            },
+          })
+
+          const prevPayload =
+            (unreconciledRedeemJob.payload as Record<string, unknown> | null) || {}
+          if (tx.upward_arm_job?.update) {
+            await tx.upward_arm_job
+              .update({
+                where: { id: unreconciledRedeemJob.id },
+                data: {
+                  payload: {
+                    ...prevPayload,
+                    dvaSettlementReconciledAt: new Date().toISOString(),
+                    dvaSettlementReference: reference,
+                    dvaSettlementAmountKobo: verifiedAmountKobo.toString(),
+                  } as any,
+                },
+              })
+              .catch(() => {})
+          }
+
+          if (unreconciledRedeemJob.reference) {
+            const payoutRef = `PAYOUT_${unreconciledRedeemJob.reference}`
+            const payoutRow = await tx.upward_wallet_transaction
+              .findUnique({ where: { reference: payoutRef } })
+              .catch(() => null)
+            if (payoutRow) {
+              const pMeta = (payoutRow.metadata as Record<string, unknown> | null) || {}
+              await tx.upward_wallet_transaction
+                .update({
+                  where: { id: payoutRow.id },
+                  data: {
+                    metadata: {
+                      ...pMeta,
+                      armDvaSettlementReceived: true,
+                      armDvaSettlementReference: reference,
+                      armDvaSettlementReceivedAt: new Date().toISOString(),
+                    } as any,
+                  },
+                })
+                .catch(() => {})
+            }
+          }
+        })
+
+        this.logger.log(
+          `Reconciled ARM redemption DVA settlement ${reference} (₦${amountNaira}) on ${vault.lockStatus} vault ${vault.uuid} (job ${unreconciledRedeemJob.uuid})`,
+        )
+
+        return {
+          status: 'arm_redemption_settled',
+          funding_type: 'ARM_REDEMPTION_SETTLEMENT',
+          amount_kobo: Number(verifiedAmountKobo),
+          vault_id: vault.uuid,
+          reference,
+        }
+      }
+
       this.logger.warn(
         `Verified Paystack deposit ${reference} (₦${amountNaira}) arrived on DVA for closed vault ${vault.uuid} (${vault.lockStatus}); holding safely in user DVA wallet`,
       )

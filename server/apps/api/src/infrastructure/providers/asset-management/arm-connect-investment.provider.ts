@@ -1216,27 +1216,22 @@ export class ArmConnectInvestmentProvider implements IAssetManagementProvider {
 
     if (
       livePortfolio &&
-      livePortfolio.currentBalanceKobo > 0n &&
       BigInt(amountInNaira * 100) > livePortfolio.currentBalanceKobo + 100n
     ) {
-      throw new ArmOperationError(
-        `ARM withdrawal amount (₦${amountInNaira.toLocaleString()}) exceeds settled currentBalance (₦${(Number(livePortfolio.currentBalanceKobo) / 100).toLocaleString()}) for membership ${effectiveMembershipId}`,
-        400,
-        false,
-      )
-    }
-
-    if (
-      isProductionRuntime() &&
-      livePortfolio &&
-      livePortfolio.currentBalanceKobo === 0n &&
-      (livePortfolio.pendingInflowKobo ?? 0n) > 0n
-    ) {
-      throw new ArmOperationError(
-        `ARM holdings for membership ${effectiveMembershipId} are still settling in pendingInflow (currentBalance=0); retrying redemption once T+1 settlement completes.`,
-        409,
-        true,
-      )
+      if ((livePortfolio.pendingInflowKobo ?? 0n) > 0n) {
+        throw new ArmOperationError(
+          `ARM holdings for membership ${effectiveMembershipId} are still settling in T+1 pendingInflow (settled currentBalance=₦${(Number(livePortfolio.currentBalanceKobo) / 100).toLocaleString()}, pendingInflow=₦${(Number(livePortfolio.pendingInflowKobo ?? 0n) / 100).toLocaleString()}); retrying redemption once T+1 settlement completes.`,
+          409,
+          true,
+        )
+      }
+      if (livePortfolio.currentBalanceKobo > 0n) {
+        throw new ArmOperationError(
+          `ARM withdrawal amount (₦${amountInNaira.toLocaleString()}) exceeds settled currentBalance (₦${(Number(livePortfolio.currentBalanceKobo) / 100).toLocaleString()}) for membership ${effectiveMembershipId}`,
+          400,
+          false,
+        )
+      }
     }
 
     if (

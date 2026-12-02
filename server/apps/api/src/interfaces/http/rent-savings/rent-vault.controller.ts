@@ -31,7 +31,10 @@ import {
   ExecuteLandlordSettlementDto,
   ExecuteLandlordSettlementUseCase,
 } from '../../../application/use-cases/rent-savings/execute-landlord-settlement.use-case'
-import { BreakoutRentVaultUseCase } from '../../../application/use-cases/rent-savings/breakout-rent-vault.use-case'
+import {
+  BreakoutRentVaultDto,
+  BreakoutRentVaultUseCase,
+} from '../../../application/use-cases/rent-savings/breakout-rent-vault.use-case'
 import { PreviewBreakoutRentVaultUseCase } from '../../../application/use-cases/rent-savings/preview-breakout-rent-vault.use-case'
 import {
   WithdrawMaturedRentVaultDto,
@@ -290,9 +293,13 @@ export class RentVaultController {
   @UseGuards(JwtAuthGuard)
   @Post(':id/breakout')
   @HttpCode(HttpStatus.OK)
-  async breakoutVault(@Req() req: any, @Param('id') vaultId: string) {
+  async breakoutVault(
+    @Req() req: any,
+    @Param('id') vaultId: string,
+    @Body() dto?: BreakoutRentVaultDto,
+  ) {
     const userId = await this.getNumericUserId(req)
-    return this.breakoutVaultUseCase.execute(userId, vaultId)
+    return this.breakoutVaultUseCase.execute(userId, vaultId, dto)
   }
 
   @UseGuards(JwtAuthGuard)

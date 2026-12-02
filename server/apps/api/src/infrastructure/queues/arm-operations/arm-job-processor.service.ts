@@ -435,7 +435,40 @@ export class ArmJobProcessorService {
     userId: number | null | undefined,
     request: InvestorOnboardingRequest,
   ): Promise<InvestorOnboardingRequest> {
-    if (!userId || !this.prisma?.upward_user_bank_details?.findUnique) return request
+    if (request.bankDetails?.bankCode && request.bankDetails?.accountNumber) {
+      return request
+    }
+    if (!userId || !this.prisma) return request
+
+    // Prefer the user's generated Paystack-Titan DVA for ARM onboarding
+    if (this.prisma.upward_rent_vault?.findFirst) {
+      const vaultWithDva = await this.prisma.upward_rent_vault
+        .findFirst({
+          where: { userId, dvaAccountNumber: { not: null } },
+          orderBy: { createdAt: 'desc' },
+          select: { dvaAccountNumber: true, dvaAccountName: true, dvaBankName: true },
+        })
+        .catch(() => null)
+      if (vaultWithDva?.dvaAccountNumber) {
+        const titanCode = process.env.ARM_PAYSTACK_TITAN_BANK_CODE?.trim() || '100039'
+        const fallbackName =
+          `Upward / ${request.personalDetails?.firstName || ''} ${request.personalDetails?.surname || ''}`
+            .replace(/\s+/g, ' ')
+            .trim()
+        return {
+          ...request,
+          bankDetails: {
+            bankCode: titanCode,
+            nibbsCode: titanCode,
+            bankName: vaultWithDva.dvaBankName || 'Paystack-Titan',
+            accountNumber: vaultWithDva.dvaAccountNumber,
+            accountName: vaultWithDva.dvaAccountName || fallbackName,
+          },
+        }
+      }
+    }
+
+    if (!this.prisma.upward_user_bank_details?.findUnique) return request
     const savedBank = await this.prisma.upward_user_bank_details.findUnique({
       where: { userId },
     })

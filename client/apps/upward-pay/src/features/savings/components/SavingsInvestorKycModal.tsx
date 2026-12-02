@@ -349,8 +349,8 @@ export function SavingsInvestorKycModal({
     (vault?.dedicated_account?.account_number ? vault.dedicated_account : null) ||
     (process.env.NODE_ENV !== 'production'
       ? {
-          bank_name: 'Wema Bank',
-          account_number: '0284719283',
+          bank_name: 'Paystack-Titan',
+          account_number: '9984719283',
           account_name: `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
         }
       : null)
@@ -368,26 +368,6 @@ export function SavingsInvestorKycModal({
         ...kycData,
         next_of_kin_email: prefill?.next_of_kin_email || undefined,
         next_of_kin_address: prefill?.next_of_kin_address || undefined,
-        settlement_bank_code:
-          kycData.settlement_bank_code ||
-          prefill?.settlement_bank?.bank_code ||
-          prefill?.settlement_bank_code ||
-          undefined,
-        settlement_account_number:
-          kycData.settlement_account_number ||
-          prefill?.settlement_bank?.account_number ||
-          prefill?.settlement_account_number ||
-          undefined,
-        settlement_account_name:
-          kycData.settlement_account_name ||
-          prefill?.settlement_bank?.account_name ||
-          prefill?.settlement_account_name ||
-          undefined,
-        settlement_bank_name:
-          kycData.settlement_bank_name ||
-          prefill?.settlement_bank?.bank_name ||
-          prefill?.settlement_bank_name ||
-          undefined,
         target_amount: targetRent || undefined,
         rent_due_date: targetDueDate || undefined,
         cadence: selectedCadence,
@@ -408,8 +388,8 @@ export function SavingsInvestorKycModal({
       } else if (process.env.NODE_ENV !== 'production') {
         const fallbackAccSuffix = nowTimestamp.toString().slice(-8)
         setCreatedDva({
-          bank_name: 'Wema Bank',
-          account_number: `02${fallbackAccSuffix}`,
+          bank_name: 'Paystack-Titan',
+          account_number: `99${fallbackAccSuffix}`,
           account_name: `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
         })
       } else {

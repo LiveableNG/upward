@@ -246,7 +246,7 @@ export function FundVaultModal({
   if (!isOpen || !isClient || typeof document === 'undefined') return null
 
   const isNonProd = process.env.NODE_ENV !== 'production'
-  const bankName = dedicatedAccount?.bank_name || 'Wema Bank'
+  const bankName = dedicatedAccount?.bank_name || 'Paystack-Titan'
   const accountNumber = dedicatedAccount?.account_number || (isNonProd ? '9012345678' : '')
   const accountName = dedicatedAccount?.account_name || 'Upward Rent Savings'
 

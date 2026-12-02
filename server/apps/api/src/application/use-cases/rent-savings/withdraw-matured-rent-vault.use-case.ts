@@ -7,7 +7,6 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common'
-import { IsOptional, IsString } from 'class-validator'
 import * as crypto from 'crypto'
 import {
   IRentVaultRepository,
@@ -18,15 +17,16 @@ import {
   RENT_ADVANCE_REPOSITORY,
 } from '../../../domains/rent-savings/rent-advance.repository'
 import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-job.interface'
+import { IPaymentGateway, PAYMENT_GATEWAY } from '../../../domains/payments/payment.repository'
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import {
+  WithdrawalPayoutBankDto,
+  resolveWithdrawalDestinationBank,
+} from './payout-bank.helper'
 
-export class WithdrawMaturedRentVaultDto {
-  @IsOptional()
-  @IsString()
-  reason?: string
-}
+export class WithdrawMaturedRentVaultDto extends WithdrawalPayoutBankDto {}
 
 /**
  * Matured Tenant Self-Withdrawal (T-30 / SETTLEMENT_READY):
@@ -52,6 +52,9 @@ export class WithdrawMaturedRentVaultUseCase {
     @Optional()
     @Inject(ARM_JOB_QUEUE)
     private readonly armJobQueue?: IArmJobQueue,
+    @Optional()
+    @Inject(PAYMENT_GATEWAY)
+    private readonly paymentGateway?: IPaymentGateway,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto?: WithdrawMaturedRentVaultDto) {
@@ -86,14 +89,18 @@ export class WithdrawMaturedRentVaultUseCase {
       throw new BadRequestException('Vault has zero balance to withdraw.')
     }
 
-    // Require tenant's verified settlement bank account from ARM KYC (prevents unverified third-party payouts)
-    const verifiedBank = this.prisma?.upward_user_bank_details?.findUnique
-      ? await this.prisma.upward_user_bank_details.findUnique({ where: { userId } })
-      : null
+    // Resolve verified personal bank account (inline bank submitted at withdrawal or saved bank details)
+    const verifiedBank = await resolveWithdrawalDestinationBank({
+      prisma: this.prisma,
+      paymentGateway: this.paymentGateway,
+      userId,
+      dto,
+      logger: this.logger,
+    })
 
     if (!verifiedBank || !verifiedBank.accountNumber || !verifiedBank.bankCode) {
       throw new BadRequestException(
-        'No verified personal bank account found on your profile. Please complete your investor KYC bank verification before withdrawing.',
+        'No verified personal bank account found on your profile. Please provide your personal bank account to complete withdrawal.',
       )
     }
 
@@ -531,7 +538,7 @@ export class WithdrawMaturedRentVaultUseCase {
         destination_account_name: verifiedBank.accountName,
         payout_status: payoutStatus,
         estimated_settlement_window: willQueueArmRedeem
-          ? 'Within 24 hours (ARM MMF redemption)'
+          ? 'T+1 (1 business day after ARM redemption settlement)'
           : 'Instant',
       },
     }

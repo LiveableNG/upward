@@ -7,8 +7,12 @@ import {
   useSavingsOnboardingPrefill,
   useWithdrawMaturedRentVault,
 } from '../hooks/useRentSavings'
-import type { MaturedWithdrawalResultData } from '../services/savingsService'
+import type {
+  MaturedWithdrawalResultData,
+  WithdrawalDestinationBankPayload,
+} from '../services/savingsService'
 import { useToast } from '@/components/common/Toast'
+import { PayoutBankSelectorCard } from './PayoutBankSelectorCard'
 
 interface MaturedWithdrawalModalProps {
   vaultId: string
@@ -42,6 +46,7 @@ export function MaturedWithdrawalModal({
 }: MaturedWithdrawalModalProps) {
   const [result, setResult] = useState<MaturedWithdrawalResultData | null>(null)
   const [confirmStep, setConfirmStep] = useState(false)
+  const [inlineBank, setInlineBank] = useState<WithdrawalDestinationBankPayload | null>(null)
 
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -71,11 +76,17 @@ export function MaturedWithdrawalModal({
   const resultFeeRatePct = result?.admin_fee_rate_pct ?? withdrawalFeeRatePct
   const resultFeeKobo = result?.admin_fee_kobo ?? 0
   const settlementBank = prefill?.settlement_bank ?? null
+  const hasPayoutBank = Boolean(settlementBank || inlineBank)
+  const payoutBankNameDisplay =
+    settlementBank?.bank_name || inlineBank?.destination_bank_name || 'My Bank'
   const isProcessingRedemption = result?.payout_status === 'PROCESSING_REDEMPTION'
 
   const handleConfirmWithdraw = async () => {
     try {
-      const res = await withdrawMutation.mutateAsync({ vaultId })
+      const res = await withdrawMutation.mutateAsync({
+        vaultId,
+        ...(inlineBank || {}),
+      })
       setResult(res)
       toastSuccess(
         res.payout_status === 'PROCESSING_REDEMPTION'
@@ -158,7 +169,9 @@ export function MaturedWithdrawalModal({
               >
                 <Clock size={16} color="var(--clay)" style={{ flexShrink: 0 }} />
                 <span>
-                  Your payout is on the way and arrives in your bank account within 24 hours.
+                  {result.estimated_settlement_window
+                    ? `Your redemption is submitted (${result.estimated_settlement_window}) and will be sent to your bank once ARM settles.`
+                    : 'Your payout is queued on ARM (T+1 settlement) and arrives in your bank account in 1 business day.'}
                 </span>
               </div>
             )}
@@ -305,18 +318,10 @@ export function MaturedWithdrawalModal({
                 </div>
               </div>
             ) : (
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 'var(--radius-md, 10px)',
-                  background: 'rgba(239, 68, 68, 0.08)',
-                  border: '1px solid rgba(239, 68, 68, 0.2)',
-                  fontSize: '0.8125rem',
-                  color: 'var(--error)',
-                }}
-              >
-                Add your verified personal bank account in your profile before withdrawing.
-              </div>
+              <PayoutBankSelectorCard
+                disabled={withdrawMutation.isPending}
+                onChange={setInlineBank}
+              />
             )}
 
             <div
@@ -334,8 +339,8 @@ export function MaturedWithdrawalModal({
             >
               <Award size={15} color="var(--clay)" style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                Note: Landlord rent cashback only applies when you pay your landlord directly
-                through Upward.
+                ARM mutual fund redemptions settle on <strong>T+1 (1 business day)</strong> before
+                transfer to your bank. Direct landlord payments still carry ₦0 fee and rent cashback.
               </span>
             </div>
 
@@ -344,21 +349,21 @@ export function MaturedWithdrawalModal({
                 <button
                   type="button"
                   className="vault-btn-primary"
-                  disabled={!settlementBank || totalBalanceKobo <= 0}
+                  disabled={!hasPayoutBank || totalBalanceKobo <= 0}
                   onClick={() => setConfirmStep(true)}
                 >
-                  Withdraw {formatExactNaira(totalBalanceKobo)} to My Bank
+                  Withdraw {formatExactNaira(estimatedNetPayoutKobo)} to My Bank
                 </button>
               ) : (
                 <button
                   type="button"
                   className="vault-btn-primary"
-                  disabled={withdrawMutation.isPending}
+                  disabled={withdrawMutation.isPending || !hasPayoutBank}
                   onClick={handleConfirmWithdraw}
                 >
                   {withdrawMutation.isPending
                     ? 'Submitting Withdrawal...'
-                    : `Confirm Payout to ${settlementBank?.bank_name || 'My Bank'}`}
+                    : `Confirm Payout to ${payoutBankNameDisplay}`}
                 </button>
               )}
 

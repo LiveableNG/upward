@@ -9,9 +9,16 @@ import {
   RENT_ADVANCE_REPOSITORY,
 } from '../../../domains/rent-savings/rent-advance.repository'
 import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-job.interface'
+import { IPaymentGateway, PAYMENT_GATEWAY } from '../../../domains/payments/payment.repository'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { computeEarlyBreakoutQuote } from './breakout-quote.helper'
+import {
+  WithdrawalPayoutBankDto,
+  resolveWithdrawalDestinationBank,
+} from './payout-bank.helper'
+
+export class BreakoutRentVaultDto extends WithdrawalPayoutBankDto {}
 
 @Injectable()
 export class BreakoutRentVaultUseCase {
@@ -29,10 +36,22 @@ export class BreakoutRentVaultUseCase {
     @Optional()
     @Inject(ARM_JOB_QUEUE)
     private readonly armJobQueue?: IArmJobQueue,
+    @Optional()
+    @Inject(PAYMENT_GATEWAY)
+    private readonly paymentGateway?: IPaymentGateway,
   ) {}
 
-  async execute(userId: number, vaultUuid: string) {
+  async execute(userId: number, vaultUuid: string, dto?: BreakoutRentVaultDto) {
     const now = new Date()
+    if (dto?.destination_bank_code && dto?.destination_account_number) {
+      await resolveWithdrawalDestinationBank({
+        prisma: this.prisma,
+        paymentGateway: this.paymentGateway,
+        userId,
+        dto,
+        logger: this.logger,
+      })
+    }
     const quote = await computeEarlyBreakoutQuote({
       userId,
       vaultUuid,
@@ -500,6 +519,9 @@ export class BreakoutRentVaultUseCase {
         tier,
         lock_mode: isFlexible ? 'FLEXIBLE' : 'LOCKED',
         payout_status: payoutStatus,
+        estimated_settlement_window: willQueueArmRedeem
+          ? 'T+1 (1 business day after ARM redemption settlement)'
+          : 'Instant',
         original_principal_kobo: Number(vault.currentPrincipalKobo),
         forfeited_yield_kobo: isFlexible ? 0 : Number(vault.accruedYieldKobo),
         forfeited_spread_kobo: Number(forfeitedSpreadKobo),

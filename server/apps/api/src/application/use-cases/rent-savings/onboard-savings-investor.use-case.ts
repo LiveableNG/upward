@@ -23,7 +23,17 @@ import { PlatformRatesService } from '../../../shared/infrastructure/common/plat
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service'
 import { RecordSavingsConsentUseCase } from './record-savings-consent.use-case'
 import { ApplyReservedSavingsCashbackUseCase } from './apply-reserved-savings-cashback.use-case'
+import {
+  DEFAULT_PAYSTACK_TITAN_BANK_NAME,
+  checkBankAccountNameMatchesBvn,
+  cleanBankPersonName,
+  resolveAndPersistVerifiedPayoutBank,
+  resolvePaystackTitanBankCode,
+  type VerifiedPayoutBank,
+} from './payout-bank.helper'
 import { isProductionRuntime } from '../../../shared/utils/runtime-env'
+
+export { checkBankAccountNameMatchesBvn }
 
 export class OnboardSavingsInvestorDto {
   @IsOptional()
@@ -206,10 +216,7 @@ export class OnboardSavingsInvestorDto {
 }
 
 function cleanName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .trim()
+  return cleanBankPersonName(name)
 }
 
 function checkNameMatch(
@@ -248,74 +255,6 @@ function checkNameMatch(
       rawResponse?.verification_status === 'sandbox')
   ) {
     return true
-  }
-
-  return false
-}
-
-export function checkBankAccountNameMatchesBvn(params: {
-  accountName: string
-  bvnFirst: string
-  bvnLast: string
-  userFirst: string
-  userLast: string
-  isProduction: boolean
-  bvnRawResponse?: any
-}): boolean {
-  const { accountName, bvnFirst, bvnLast, userFirst, userLast, isProduction, bvnRawResponse } =
-    params
-
-  const stripDecorators = (raw: string) =>
-    raw
-      .replace(/\(verified\)/gi, ' ')
-      .replace(/[^a-zA-Z\s]/g, ' ')
-      .toLowerCase()
-      .trim()
-
-  const toTokens = (raw: string) =>
-    stripDecorators(raw)
-      .split(/\s+/)
-      .filter((t) => t.length >= 2)
-
-  const accTokens = toTokens(accountName || '')
-  const accCompact = accTokens.join(' ')
-  if (!accTokens.length) return false
-
-  const hasToken = (needle: string) => {
-    const clean = cleanName(needle)
-    if (!clean || clean.length < 2) return false
-    return (
-      accTokens.includes(clean) ||
-      accTokens.some((t) => t.length >= 3 && clean.length >= 3 && (t.startsWith(clean) || clean.startsWith(t))) ||
-      accCompact.includes(clean)
-    )
-  }
-
-  // Primary check: Bank account name must contain BOTH the BVN legal first and last name
-  const bvnF = cleanName(bvnFirst)
-  const bvnL = cleanName(bvnLast)
-  if (bvnF && bvnL && hasToken(bvnF) && hasToken(bvnL)) {
-    return true
-  }
-
-  // Secondary check: if BVN already matched Upward account name, also accept exact user first + last
-  const usrF = cleanName(userFirst)
-  const usrL = cleanName(userLast)
-  if (usrF && usrL && hasToken(usrF) && hasToken(usrL)) {
-    return true
-  }
-
-  // Dev / staging workaround ONLY — NEVER active in production
-  if (!isProduction && process.env.STRICT_BANK_NAME_MATCH !== 'true') {
-    const isKnownSandbox =
-      (accCompact.includes('ronald') && accCompact.includes('ekom')) ||
-      (accCompact.includes('chidera') && accCompact.includes('johnson')) ||
-      accountName.toUpperCase().includes('(VERIFIED)') ||
-      bvnRawResponse?.is_sandbox === true ||
-      bvnRawResponse?.verification_status === 'sandbox'
-    if (isKnownSandbox || process.env.NODE_ENV !== 'production') {
-      return true
-    }
   }
 
   return false
@@ -749,7 +688,7 @@ export class OnboardSavingsInvestorUseCase {
         previous_payday_day: latestVault?.paydayDayOfMonth || null,
         previous_dva: latestVault?.dvaAccountNumber
           ? {
-              bank_name: latestVault.dvaBankName || 'Wema Bank',
+              bank_name: latestVault.dvaBankName || DEFAULT_PAYSTACK_TITAN_BANK_NAME,
               account_number: latestVault.dvaAccountNumber,
               account_name:
                 latestVault.dvaAccountName ||
@@ -1102,107 +1041,34 @@ export class OnboardSavingsInvestorUseCase {
       }
     }
 
-    // 5b. Resolve & verify BVN-linked payout bank account BEFORE marking KYC verified or calling ARM
+    // 5b. Validate optional settlement bank if explicitly supplied (not required during KYC now that
+    // Paystack-Titan DVAs are generated and passed directly to ARM during onboarding).
     const isProd = isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
-    const enforceStrictBankMatch = isProd || process.env.STRICT_BANK_NAME_MATCH === 'true'
 
-    let candidateBankCode = dto.settlement_bank_code?.trim() || ''
-    let candidateBankName = dto.settlement_bank_name?.trim() || ''
-    let candidateAccountNumber = dto.settlement_account_number
+    const candidateBankCode = dto.settlement_bank_code?.trim() || ''
+    const candidateBankName = dto.settlement_bank_name?.trim() || ''
+    const candidateAccountNumber = dto.settlement_account_number
       ? dto.settlement_account_number.replace(/\D/g, '')
       : ''
-    let candidateClientAccountName = dto.settlement_account_name?.trim() || ''
+    const candidateClientAccountName = dto.settlement_account_name?.trim() || ''
 
-    if ((!candidateBankCode || candidateAccountNumber.length !== 10) && this.prisma?.upward_user_bank_details?.findUnique) {
-      const savedBank = await this.prisma.upward_user_bank_details.findUnique({
-        where: { userId },
-      })
-      if (savedBank?.bankCode && savedBank?.accountNumber) {
-        candidateBankCode = candidateBankCode || savedBank.bankCode.trim()
-        candidateBankName = candidateBankName || savedBank.bankName || 'Commercial Bank'
-        candidateAccountNumber =
-          candidateAccountNumber.length === 10
-            ? candidateAccountNumber
-            : savedBank.accountNumber.replace(/\D/g, '')
-        candidateClientAccountName = candidateClientAccountName || savedBank.accountName || ''
-      }
-    }
-
-    if (!candidateBankCode || candidateAccountNumber.length !== 10) {
-      throw new BadRequestException(
-        'A valid 10-digit Nigerian bank account linked to your BVN is required to complete KYC.',
-      )
-    }
-
-    let serverVerifiedAccountName = ''
-    if (this.paymentGateway?.verifyAccountNumber) {
-      try {
-        const resolved = await this.paymentGateway.verifyAccountNumber(
-          candidateAccountNumber,
-          candidateBankCode,
-        )
-        serverVerifiedAccountName = (resolved?.accountName || '').trim()
-      } catch (bankErr: any) {
-        if (enforceStrictBankMatch) {
-          this.logger.warn(
-            `Bank account resolution failed in strict/prod mode for user ID ${user.id}: ${bankErr?.message}`,
-          )
-          throw new BadRequestException(
-            'We could not verify this bank account number with your bank. Please double-check your bank and 10-digit account number.',
-          )
-        }
-        this.logger.warn(
-          `[Dev/Staging Workaround] Bank resolution failed for user ID ${user.id} (${bankErr?.message}); falling back to submitted/user account name.`,
-        )
-      }
-    }
-
-    if (!serverVerifiedAccountName) {
-      if (enforceStrictBankMatch) {
-        throw new BadRequestException(
-          'We could not resolve a valid account name for this bank account. Please check your bank and 10-digit account number.',
-        )
-      }
-      serverVerifiedAccountName =
-        candidateClientAccountName || `${user.firstName} ${user.lastName}`.trim()
-    }
-
-    const bankNameMatched = checkBankAccountNameMatchesBvn({
-      accountName: serverVerifiedAccountName,
-      bvnFirst: returnedFirst,
-      bvnLast: returnedLast,
-      userFirst: user.firstName,
-      userLast: user.lastName,
-      isProduction: isProd,
-      bvnRawResponse: verificationResult.rawResponse,
-    })
-
-    if (!bankNameMatched) {
-      const bvnFullDisplay =
-        `${returnedFirst} ${returnedLast}`.trim() || `${user.firstName} ${user.lastName}`.trim()
-      this.logger.warn(
-        `KYC failed: bank account name ("${serverVerifiedAccountName}") does not match BVN legal name ("${bvnFullDisplay}") for user ID ${user.id}`,
-      )
-      throw new BadRequestException(
-        `Your bank account name (${serverVerifiedAccountName}) does not match your BVN legal name (${bvnFullDisplay}). Please use a personal bank account registered in your BVN name or KYC will fail.`,
-      )
-    }
-
-    if (!isProd) {
-      const strictCheckInNonProd = checkBankAccountNameMatchesBvn({
-        accountName: serverVerifiedAccountName,
-        bvnFirst: returnedFirst,
-        bvnLast: returnedLast,
-        userFirst: user.firstName,
-        userLast: user.lastName,
-        isProduction: true,
+    let resolvedOptionalBankDetails: VerifiedPayoutBank | null = null
+    if (candidateBankCode && candidateAccountNumber.length === 10) {
+      resolvedOptionalBankDetails = await resolveAndPersistVerifiedPayoutBank({
+        prisma: this.prisma,
+        paymentGateway: this.paymentGateway,
+        userId,
+        userFirstName: user.firstName,
+        userLastName: user.lastName,
+        bvnFirstName: returnedFirst,
+        bvnLastName: returnedLast,
         bvnRawResponse: verificationResult.rawResponse,
+        bankCode: candidateBankCode,
+        bankName: candidateBankName,
+        accountNumber: candidateAccountNumber,
+        accountName: candidateClientAccountName,
+        logger: this.logger,
       })
-      if (!strictCheckInNonProd) {
-        this.logger.warn(
-          `[Dev/Staging Workaround] Allowing non-matching sandbox bank account name ("${serverVerifiedAccountName}") for user ID ${user.id} (BVN: "${returnedFirst} ${returnedLast}"). In production this fails KYC.`,
-        )
-      }
     }
 
     // Extract biometric portrait photo from BVN or NIN provider response (Prembly / Monnify)
@@ -1253,39 +1119,6 @@ export class OnboardSavingsInvestorUseCase {
       ...(user.dateOfBirth ? {} : returnedDob ? { dateOfBirth: returnedDob } : {}),
       ...(user.gender ? {} : normalizedGender ? { gender: normalizedGender } : {}),
     })
-
-    // Upsert verified payout settlement bank details (always persisting server-resolved accountName)
-    const resolvedBankDetails: {
-      bankCode: string
-      bankName: string
-      accountNumber: string
-      accountName: string
-    } = {
-      bankCode: candidateBankCode,
-      bankName: candidateBankName || 'Commercial Bank',
-      accountNumber: candidateAccountNumber,
-      accountName: serverVerifiedAccountName,
-    }
-
-    if (this.prisma?.upward_user_bank_details?.upsert) {
-      await this.prisma.upward_user_bank_details.upsert({
-        where: { userId },
-        create: {
-          uuid: crypto.randomUUID(),
-          userId,
-          bankCode: resolvedBankDetails.bankCode,
-          bankName: resolvedBankDetails.bankName,
-          accountNumber: resolvedBankDetails.accountNumber,
-          accountName: resolvedBankDetails.accountName,
-        },
-        update: {
-          bankCode: resolvedBankDetails.bankCode,
-          bankName: resolvedBankDetails.bankName,
-          accountNumber: resolvedBankDetails.accountNumber,
-          accountName: resolvedBankDetails.accountName,
-        },
-      })
-    }
 
     // Record verified investor KYC audit record (BVN + NIN + Means of ID + Residential Address + Utility Bill)
     const createdKyc = await this.prisma.upward_kyc_verification.create({
@@ -1340,9 +1173,11 @@ export class OnboardSavingsInvestorUseCase {
       },
     })
 
-    // Provision / Sync Dedicated Virtual Account (Wema Bank) for rent funding
-    let dvaBankName = 'Wema Bank'
+    // Provision / Sync Dedicated Virtual Account (Paystack-Titan) for rent funding & ARM settlement
+    let dvaBankName = DEFAULT_PAYSTACK_TITAN_BANK_NAME
+    let dvaBankCode = resolvePaystackTitanBankCode()
     let dvaAccountNumber: string | null = null
+    let dvaAccountNameFromPaystack: string | null = null
     let paystackCustomerCode: string | null = null
 
     try {
@@ -1370,17 +1205,22 @@ export class OnboardSavingsInvestorUseCase {
         }
       }
 
-      // Request Wema Bank Dedicated Virtual Account from Paystack
+      // Request Paystack-Titan Dedicated Virtual Account from Paystack
       if (paystackCustomerCode && this.paymentGateway.createDedicatedAccount) {
         try {
           const dvaRes = await this.paymentGateway.createDedicatedAccount({
             customerCode: paystackCustomerCode,
-            preferredBank: 'wema-bank',
+            preferredBank: 'titan-paystack',
+            ...(isProd ? { disableFallback: true } : {}),
           })
           if (dvaRes?.data?.account_number) {
             dvaAccountNumber = dvaRes.data.account_number
-            dvaBankName = dvaRes.data.bank?.name || 'Wema Bank'
-            this.logger.log(`Paystack provisioned DVA: ${dvaAccountNumber} (${dvaBankName})`)
+            dvaBankName = dvaRes.data.bank?.name || DEFAULT_PAYSTACK_TITAN_BANK_NAME
+            dvaBankCode = dvaRes.data.bank?.code || dvaBankCode
+            dvaAccountNameFromPaystack = dvaRes.data.account_name || null
+            this.logger.log(
+              `Paystack provisioned DVA: ${dvaAccountNumber} (${dvaBankName}, code=${dvaBankCode})`,
+            )
           }
         } catch (dvaErr: any) {
           this.logger.warn(`Paystack DVA creation note: ${dvaErr.message}`)
@@ -1392,15 +1232,17 @@ export class OnboardSavingsInvestorUseCase {
       )
     }
 
-    // In non-production only, ensure a sandbox Wema Bank NUBAN is assigned if Paystack DVA didn't return one
+    // In non-production only, ensure a sandbox Paystack-Titan NUBAN is assigned if Paystack DVA didn't return one
     const isNonProd = !isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
     if (!dvaAccountNumber && isNonProd) {
-      const randomAcc = '02' + Math.floor(10000000 + Math.random() * 90000000).toString()
+      const randomAcc = '99' + Math.floor(10000000 + Math.random() * 90000000).toString()
       dvaAccountNumber = randomAcc
-      dvaBankName = 'Wema Bank'
+      dvaBankName = DEFAULT_PAYSTACK_TITAN_BANK_NAME
     }
 
-    const dvaAccountName = `Upward / ${user.firstName} ${user.lastName}`
+    const dvaAccountName =
+      dvaAccountNameFromPaystack?.trim() ||
+      `Upward / ${user.firstName} ${user.lastName}`.replace(/\s+/g, ' ').trim()
 
     // Find active property in Settings (Single Source of Truth)
     const activeProperty = this.prisma?.upward_user_property
@@ -1781,14 +1623,22 @@ export class OnboardSavingsInvestorUseCase {
           idExpiryDate: dto.means_of_id_expiry_date,
           utilityBillIssueDate: dto.utility_bill_issue_date,
         },
-        bankDetails: resolvedBankDetails
+        bankDetails: dvaAccountNumber
           ? {
-              bankName: resolvedBankDetails.bankName,
-              accountName: resolvedBankDetails.accountName,
-              accountNumber: resolvedBankDetails.accountNumber,
-              bankCode: resolvedBankDetails.bankCode,
+              bankName: dvaBankName,
+              accountName: dvaAccountName,
+              accountNumber: dvaAccountNumber,
+              bankCode: dvaBankCode,
+              nibbsCode: dvaBankCode,
             }
-          : undefined,
+          : resolvedOptionalBankDetails
+            ? {
+                bankName: resolvedOptionalBankDetails.bankName,
+                accountName: resolvedOptionalBankDetails.accountName,
+                accountNumber: resolvedOptionalBankDetails.accountNumber,
+                bankCode: resolvedOptionalBankDetails.bankCode,
+              }
+            : undefined,
         nextOfKin: {
           name: dto.next_of_kin_name,
           gender: 'Male' as const,
@@ -1893,7 +1743,7 @@ export class OnboardSavingsInvestorUseCase {
     return {
       status: 'success',
       message: dvaAccountNumber
-        ? 'Investor KYC verified and dedicated Wema Bank funding account generated.'
+        ? `Investor KYC verified and dedicated ${dvaBankName} funding account generated.`
         : 'Investor KYC verified. Your dedicated funding account is being provisioned.',
       data: {
         is_verified: true,

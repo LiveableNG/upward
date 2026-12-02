@@ -199,6 +199,36 @@ describe('WithdrawMaturedRentVaultUseCase — Matured Tenant Self-Withdrawal (T-
     )
   })
 
+  it('verifies, saves, and disburses to an inline personal bank account supplied at withdrawal when none was saved during KYC', async () => {
+    const { useCase } = buildDeps({ bankDetails: null })
+    const upsertBankMock = jest.fn().mockResolvedValue({})
+    ;(useCase as any).prisma.upward_user = {
+      findUnique: jest.fn().mockResolvedValue({ firstName: 'Ade', lastName: 'Bola' }),
+    }
+    ;(useCase as any).prisma.upward_user_bank_details = {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: upsertBankMock,
+    }
+    ;(useCase as any).paymentGateway = {
+      verifyAccountNumber: jest.fn().mockResolvedValue({
+        accountNumber: '0123456789',
+        accountName: 'ADE BOLA',
+        bankCode: '058',
+      }),
+    }
+
+    const res = await useCase.execute(12, 'vault-matured-99', {
+      destination_bank_code: '058',
+      destination_bank_name: 'Guaranty Trust Bank',
+      destination_account_number: '0123456789',
+      destination_account_name: 'ADE BOLA',
+    })
+
+    expect(res.data.destination_account_number).toBe('0123456789')
+    expect(res.data.destination_bank_name).toBe('Guaranty Trust Bank')
+    expect(upsertBankMock).toHaveBeenCalledTimes(1)
+  })
+
   it('offsets active emergency advance and unrecovered Rent Protec premium on matured self-withdrawal', async () => {
     const { useCase, treasuryLedgerEntries } = buildDeps({
       vaultOverrides: {

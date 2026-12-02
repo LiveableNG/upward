@@ -418,6 +418,33 @@ describe('ARM KYC Document Upload, Consent Mandate & Provider Mapping', () => {
         }),
       ).rejects.toThrow(/exceeds settled currentBalance/i)
 
+      // When newly deposited units are still settling in T+1 pendingInflow, redeem throws retryable 409 instead of failing non-retryably
+      ;(provider as any).getPortfolio = jest.fn().mockResolvedValue({
+        membershipId: '3005679',
+        productCode: 'ARMMMF',
+        accountNumber: '3005679-ARMMMF-01',
+        units: 0,
+        unitPrice: 1,
+        marketValueKobo: 0n,
+        currentBalanceKobo: 0n,
+        pendingInflowKobo: 1_000_000n,
+        accruedInterestKobo: 0n,
+      })
+
+      await expect(
+        provider.redeem({
+          membershipId: '3005679',
+          productCode: 'ARMMMF',
+          productAccountNumber: '1234567890',
+          amountKobo: 1_000_000n,
+          reference: 'RED-T1-PENDING',
+        }),
+      ).rejects.toMatchObject({
+        httpStatus: 409,
+        retryable: true,
+        message: expect.stringMatching(/T\+1 pendingInflow/i),
+      })
+
       // Partial batch item failure on HTTP 200 must throw ArmOperationError cleanly
       ;(provider as any).fetchWithAuth = jest.fn().mockResolvedValue({
         ok: true,
