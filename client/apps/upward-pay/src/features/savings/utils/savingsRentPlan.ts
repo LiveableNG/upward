@@ -15,6 +15,7 @@ export interface SavingsRentPlan {
   planPattern?: string
   initialDeposit?: number
   paydayDayOfMonth?: number
+  targetSavingMonths?: number | null
   stepStartNaira?: number
   stepIncrementNaira?: number
 }

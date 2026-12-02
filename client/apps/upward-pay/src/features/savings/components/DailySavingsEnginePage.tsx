@@ -41,6 +41,7 @@ const dailyEngineFormSchema = z.object({
   upfrontDepositNaira: z.number().min(0),
   depositDay: z.number().min(1).max(28),
   payFirstMonthOnStartDay: z.boolean(),
+  targetSavingMonths: z.number().min(0).max(11),
   enableExtraTopUp: z.boolean(),
   extraTopUpDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   extraTopUpAmountNaira: z.number().min(0).max(50_000_000),
@@ -63,6 +64,7 @@ const PRESETS: Array<{ id: string; label: string; values: DailyEngineFormValues 
       upfrontDepositNaira: 1_200_000,
       depositDay: 28,
       payFirstMonthOnStartDay: false,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpDateIso: '2027-02-15',
       extraTopUpAmountNaira: 250_000,
@@ -82,6 +84,7 @@ const PRESETS: Array<{ id: string; label: string; values: DailyEngineFormValues 
       upfrontDepositNaira: 1_200_000,
       depositDay: 28,
       payFirstMonthOnStartDay: false,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpDateIso: '2027-02-15',
       extraTopUpAmountNaira: 250_000,
@@ -101,6 +104,7 @@ const PRESETS: Array<{ id: string; label: string; values: DailyEngineFormValues 
       upfrontDepositNaira: 400_000,
       depositDay: 28,
       payFirstMonthOnStartDay: false,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpDateIso: '2027-02-15',
       extraTopUpAmountNaira: 150_000,
@@ -148,6 +152,8 @@ export function DailySavingsEnginePage() {
       upfrontDepositNaira: Number(watched.upfrontDepositNaira) || 0,
       depositDay: Number(watched.depositDay ?? 28),
       payFirstMonthOnStartDay: Boolean(watched.payFirstMonthOnStartDay),
+      targetSavingMonths:
+        Number(watched.targetSavingMonths) > 0 ? Number(watched.targetSavingMonths) : null,
       enableExtraTopUp: Boolean(watched.enableExtraTopUp),
       extraTopUpDateIso: watched.extraTopUpDateIso || '2027-02-15',
       extraTopUpAmountNaira: Number(watched.extraTopUpAmountNaira) || 0,
@@ -450,12 +456,46 @@ export function DailySavingsEnginePage() {
                   </div>
                 </div>
 
+                {calc.maxAvailableDeposits > 1 && (
+                  <div style={{ marginTop: 10 }}>
+                    <label className="savings-engine__mini-label" htmlFor="daily-saving-months">
+                      Finish Deposits In (N&minus;1 max = {calc.maxAvailableDeposits} deposits)
+                    </label>
+                    <select
+                      id="daily-saving-months"
+                      className="savings-engine__mini-input"
+                      value={
+                        Number(watched.targetSavingMonths) > 0 &&
+                        Number(watched.targetSavingMonths) <= calc.maxAvailableDeposits
+                          ? Number(watched.targetSavingMonths)
+                          : 0
+                      }
+                      onChange={(e) => {
+                        setActivePreset('')
+                        setValue('targetSavingMonths', parseInt(e.target.value, 10) || 0)
+                      }}
+                    >
+                      <option value={0}>
+                        Auto (N&minus;1 cutoff: all {calc.maxAvailableDeposits} deposits)
+                      </option>
+                      {Array.from({ length: calc.maxAvailableDeposits - 1 }, (_, i) => i + 1).map(
+                        (cnt) => (
+                          <option key={cnt} value={cnt}>
+                            Finish early in {cnt} {cnt === 1 ? 'deposit' : 'deposits'} (keeps
+                            compounding to unlock)
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </div>
+                )}
+
                 <div className="savings-engine__duration-pill">
                   <Calendar size={14} style={{ flexShrink: 0, color: 'var(--skin-primary)' }} />
                   <span>
                     <strong>{calc.daysUntilRent}d</strong> to rent &minus; 30d ={' '}
-                    <strong>{calc.activeCompoundingDays} active compounding days</strong> · Unlocks{' '}
-                    <strong>{calc.unlockDateLabel}</strong>
+                    <strong>{calc.activeCompoundingDays} active compounding days</strong> · N&minus;1
+                    last deposit &ge;1 mo before unlock <strong>{calc.unlockDateLabel}</strong>
                   </span>
                 </div>
 

@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common'
-import { IsDateString, IsIn, IsNotEmpty, IsNumber, IsOptional } from 'class-validator'
+import { IsDateString, IsIn, IsNotEmpty, IsNumber, IsOptional, Max, Min } from 'class-validator'
 import { Type } from 'class-transformer'
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import {
@@ -51,6 +51,13 @@ export class SimulateRentSavingsDto {
   @IsNumber()
   @Type(() => Number)
   payday_day_of_month?: number
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(11)
+  @Type(() => Number)
+  target_saving_months?: number
 }
 
 @Injectable()
@@ -100,6 +107,7 @@ export class SimulateRentSavingsUseCase {
         ? BigInt(Math.round(dto.monthly_income_kobo))
         : undefined,
       paydayDayOfMonth: dto.payday_day_of_month,
+      targetSavingMonths: dto.target_saving_months ?? null,
       annualNetYieldRate: annualYieldRateDecimal,
       maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
       rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
@@ -120,6 +128,9 @@ export class SimulateRentSavingsUseCase {
         minimum_initial_deposit_kobo: Number(result.minimumInitialDepositKobo),
         minimum_initial_deposit_pct: result.minimumInitialDepositPct,
         number_of_payments: result.numberOfPayments,
+        max_available_months: result.maxAvailableMonths ?? result.numberOfPayments,
+        selected_saving_months: result.selectedSavingMonths ?? null,
+        last_scheduled_deposit_date: result.lastScheduledDepositDate || null,
         total_tenant_contribution_kobo: Number(result.totalTenantContributionKobo),
         projected_yield_kobo: Number(result.projectedYieldKobo),
         net_annual_yield_rate: result.netAnnualYieldRate,

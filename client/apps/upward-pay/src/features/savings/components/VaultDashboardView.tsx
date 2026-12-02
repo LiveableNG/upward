@@ -32,6 +32,7 @@ import { readSavingsRentPlan } from '../utils/savingsRentPlan'
 import { ordinalDay, REMINDER_DAYS } from '../utils/reminderDay'
 import { promptPushNotificationsIfNeeded } from '@/features/notifications/services/pushNotificationService'
 import {
+  buildScheduledDepositDatesUtc,
   type SavingsCadence,
   type SavingsLockMode,
   type SavingsPlanPattern,
@@ -63,6 +64,7 @@ interface VaultDashboardViewProps {
     remaining_scheduled_deposits?: number
     active_compounding_days?: number
     preferred_payday_day?: number
+    target_saving_months?: number | null
     is_rent_protec?: boolean
     insurance_premium_pct?: number
     has_completed_arm_kyc?: boolean
@@ -275,6 +277,30 @@ export function VaultDashboardView({
                 : 'Save to stay on plan'
   const preferredPaydayDay = vault.preferred_payday_day ?? 28
   const currentMonthShort = new Date(nowTimestamp).toLocaleDateString('en-GB', { month: 'short' })
+  const lastScheduledDepositLabel = (() => {
+    if (!vault.unlock_date) return null
+    const unlockMs = new Date(vault.unlock_date).getTime()
+    if (!Number.isFinite(unlockMs) || unlockMs <= nowTimestamp) return null
+    const allRemaining = buildScheduledDepositDatesUtc({
+      startMs: nowTimestamp,
+      unlockMs,
+      cadence: vault.cadence ?? 'MONTHLY',
+      paydayDayOfMonth: preferredPaydayDay,
+    })
+    if (allRemaining.length === 0) return null
+    const cappedCount =
+      vault.remaining_scheduled_deposits && vault.remaining_scheduled_deposits > 0
+        ? Math.min(allRemaining.length, vault.remaining_scheduled_deposits)
+        : vault.target_saving_months && vault.target_saving_months > 0
+          ? Math.min(allRemaining.length, vault.target_saving_months)
+          : allRemaining.length
+    const finalMs = allRemaining[cappedCount - 1]
+    return new Date(finalMs).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  })()
 
   const targetCompletionPercentage =
     targetAmountNaira > 0
@@ -572,6 +598,14 @@ export function VaultDashboardView({
                 Adjusted today so you still hit your rent goal on time.
               </div>
             ) : null}
+            {lastScheduledDepositLabel && !isTargetReachedEarly && (
+              <div className="vault-monthly-strip__note">
+                Final scheduled deposit: <strong>{lastScheduledDepositLabel}</strong>
+                {vault.target_saving_months
+                  ? ` (${vault.target_saving_months}m early finish · keeps compounding to unlock)`
+                  : ' (stops ≥1m before unlock)'}
+              </div>
+            )}
             <div className="vault-monthly-strip__sub">
               <span>Reminder on the {ordinalDay(preferredPaydayDay)}</span>
               <button

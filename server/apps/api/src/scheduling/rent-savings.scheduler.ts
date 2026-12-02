@@ -733,7 +733,9 @@ export class RentSavingsScheduler {
 
   /**
    * Cron 3: Weekend Float Rebalance Routine (Thursdays 11:00 AM WAT / 10:00 UTC)
-   * Pre-redeems liquidity for Fri, Sat, Sun, Mon settlements to bypass interbank delays.
+   * Pre-redeems liquidity ONLY for vaults with pending payout/settlement requests (or when
+   * ARM_WEEKEND_AUTO_REBALANCE=true), leaving unwithdrawn T-30 vaults invested in ARM so they keep
+   * earning daily compound interest until the tenant explicitly withdraws or pays rent.
    */
   @Cron('0 10 * * 4')
   async executeWeekendFloatRebalance() {
@@ -741,10 +743,28 @@ export class RentSavingsScheduler {
     const fourDaysAhead = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000)
 
     try {
+      const includeIdleMaturingVaults = process.env.ARM_WEEKEND_AUTO_REBALANCE === 'true'
       const maturingVaults = await this.prisma.upward_rent_vault.findMany({
         where: {
           lockStatus: { in: ['LOCKED', 'SETTLEMENT_READY'] },
           contractualDueDate: { lte: fourDaysAhead },
+          armWithdrawalId: null,
+          ...(includeIdleMaturingVaults
+            ? {}
+            : {
+                OR: [
+                  {
+                    settlements: {
+                      some: { settlementStatus: 'DISBURSED_PENDING_PM_APPROVAL' },
+                    },
+                  },
+                  {
+                    armJobs: {
+                      some: { jobType: 'REDEEM', status: { in: ['QUEUED', 'FAILED'] } },
+                    },
+                  },
+                ],
+              }),
         },
       })
 

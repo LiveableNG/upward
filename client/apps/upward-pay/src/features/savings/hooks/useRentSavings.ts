@@ -221,6 +221,7 @@ export function useConsentToSavings() {
             plan_pattern?: 'EQUAL' | 'INITIAL_DEPOSIT' | 'STEP_UP' | 'ACCELERATED'
             initial_deposit_kobo?: number
             payday_day_of_month?: number
+            target_saving_months?: number
           },
     ) => {
       if (typeof input === 'string') {

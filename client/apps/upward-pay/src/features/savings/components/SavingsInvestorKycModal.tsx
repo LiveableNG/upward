@@ -190,6 +190,15 @@ export function SavingsInvestorKycModal({
     }
     return ''
   })
+  const [targetSavingMonths, setTargetSavingMonths] = useState<number | null>(() => {
+    if (vault?.target_saving_months && vault.target_saving_months > 0) {
+      return vault.target_saving_months
+    }
+    const saved = readSavingsRentPlan()
+    return saved?.targetSavingMonths && saved.targetSavingMonths > 0
+      ? saved.targetSavingMonths
+      : null
+  })
   const startAmountNaira = parseCurrencyInput(startAmountRaw) || 0
   const savedPlanPattern = readSavingsRentPlan()?.planPattern
   const planPattern: SavingsPlanPattern =
@@ -262,8 +271,15 @@ export function SavingsInvestorKycModal({
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      contractualDueDate: targetDueDate || undefined,
+      targetSavingMonths,
     },
   )
+  const maxSelectableMonths = payLessPlan.maxAvailableMonths ?? platformRates.maxSavingsMonths
+  const effectiveFinishMonths =
+    targetSavingMonths && targetSavingMonths > 0
+      ? Math.min(maxSelectableMonths, targetSavingMonths)
+      : maxSelectableMonths
   const minStartNaira =
     activeProductOption === 'RENT_PROTEC'
       ? calculatePayLessPlan(
@@ -318,6 +334,8 @@ export function SavingsInvestorKycModal({
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      contractualDueDate: targetDueDate || undefined,
+      targetSavingMonths,
     },
   )
   const periodicDepositStep4 = dynamicPlanStep4.periodicDepositNaira
@@ -376,6 +394,9 @@ export function SavingsInvestorKycModal({
           payLessPlan.requiredInitialDepositNaira > 0
             ? payLessPlan.requiredInitialDepositNaira * 100
             : undefined,
+        ...(targetSavingMonths && targetSavingMonths > 0
+          ? { target_saving_months: targetSavingMonths }
+          : {}),
       })
 
       const dva = res?.dedicated_account
@@ -744,6 +765,45 @@ export function SavingsInvestorKycModal({
               </span>
             </div>
 
+            {selectedFrequency !== 'DAILY' &&
+              selectedFrequency !== 'FLEXIBLE' &&
+              maxSelectableMonths > 1 && (
+                <div>
+                  <label
+                    htmlFor="kyc-modal-finish-months"
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      display: 'block',
+                      marginBottom: 6,
+                    }}
+                  >
+                    How many months?
+                  </label>
+                  <select
+                    id="kyc-modal-finish-months"
+                    className="rent-calculator__input rent-calculator__input--no-prefix"
+                    style={{ height: 42, fontSize: '0.875rem' }}
+                    value={effectiveFinishMonths}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      setTargetSavingMonths(val > 0 && val < maxSelectableMonths ? val : null)
+                      setCustomFundAmount(null)
+                    }}
+                  >
+                    {Array.from(
+                      { length: maxSelectableMonths },
+                      (_, i) => maxSelectableMonths - i,
+                    ).map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
             {/* Pay Less Breakdown Card */}
             <div
               style={{
@@ -889,6 +949,9 @@ export function SavingsInvestorKycModal({
                       payLessPlan.requiredInitialDepositNaira > 0
                         ? payLessPlan.requiredInitialDepositNaira * 100
                         : undefined,
+                    ...(targetSavingMonths && targetSavingMonths > 0
+                      ? { target_saving_months: targetSavingMonths }
+                      : {}),
                   })
                   await refreshUser()
                   setStep(4)

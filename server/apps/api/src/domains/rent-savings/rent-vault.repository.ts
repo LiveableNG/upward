@@ -27,6 +27,7 @@ export interface CreateVaultDto {
   planPattern?: RentVault['planPattern']
   initialDepositKobo?: bigint
   plannedMonthlyDepositKobo?: bigint
+  targetSavingMonths?: number | null
   appliedAnnualRatePct?: number
   insurancePremiumPct?: number
   armPurchaseId?: string | null

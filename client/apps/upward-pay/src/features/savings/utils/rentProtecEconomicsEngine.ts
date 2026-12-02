@@ -16,7 +16,10 @@ export type EconomicsBehaviorMode =
 
 export interface RentProtecEconomicsInputs {
   targetRentNaira: number
-  monthsToDueDate: number // 6..11
+  monthsToDueDate: number // 6..11 (used when startDateIso/rentDueDateIso are not provided)
+  startDateIso?: string
+  rentDueDateIso?: string
+  targetSavingMonths?: number | null
   armGrossAnnualRatePct: number // default 16.55
   rentProtecAnnualRatePct: number // default 10.0
   fullLockAnnualRatePct: number // default 16.0
@@ -38,6 +41,8 @@ export interface RentProtecSimulationSummary {
   upfrontDepositNaira: number
   monthlyDepositNaira: number
   numMonthlyDeposits: number
+  maxMonthlyDeposits: number
+  lastDepositDay: number
   coverageActivated: boolean
   activationDay: number | null
   effectiveDaysSimulated: number
@@ -95,20 +100,43 @@ interface DepositEvent {
   amountNaira: number
 }
 
+const DAY_MS = 86_400_000
+
+function parseUtcDateMs(iso?: string): number | null {
+  if (!iso) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+  if (!m) return null
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return Number.isFinite(ms) ? ms : null
+}
+
 function solveMonthlySchedule(
   targetRentNaira: number,
   upfrontNaira: number,
   activeDays: number,
   annualRateDecimal: number,
-): { monthlyNaira: number; numMonthlyDeposits: number; deposits: DepositEvent[] } {
+  targetSavingMonths: number | null = null,
+): {
+  monthlyNaira: number
+  numMonthlyDeposits: number
+  maxMonthlyDeposits: number
+  lastDepositDay: number
+  deposits: DepositEvent[]
+} {
   const dailyRate = getEffectiveDailyRate(annualRateDecimal)
-  const numMonthlyDeposits = Math.max(1, Math.min(11, Math.floor(activeDays / 30)))
+  // Enforce N-1 cutoff: stop scheduled monthly deposits >= 1 month (30d) before T-30 unlock
+  const maxMonthlyDeposits = Math.max(1, Math.min(11, Math.floor(activeDays / 30) - 1))
+  const numMonthlyDeposits =
+    targetSavingMonths && targetSavingMonths > 0
+      ? Math.min(maxMonthlyDeposits, Math.max(1, Math.round(targetSavingMonths)))
+      : maxMonthlyDeposits
+
   const fvUpfront = upfrontNaira * Math.pow(1 + dailyRate, activeDays)
   const gap = Math.max(0, targetRentNaira - fvUpfront)
 
   const depositDays: number[] = []
   for (let i = 1; i <= numMonthlyDeposits; i++) {
-    depositDays.push(Math.min(activeDays, i * 30))
+    depositDays.push(Math.min(Math.max(1, activeDays - 30), i * 30))
   }
 
   let annuityFactor = 0
@@ -123,15 +151,29 @@ function solveMonthlySchedule(
     if (monthlyNaira > 0) deposits.push({ day: d, amountNaira: monthlyNaira })
   }
 
-  return { monthlyNaira, numMonthlyDeposits, deposits }
+  return {
+    monthlyNaira,
+    numMonthlyDeposits,
+    maxMonthlyDeposits,
+    lastDepositDay: depositDays[depositDays.length - 1] ?? 1,
+    deposits,
+  }
 }
 
 export function simulateRentProtecScenario(
   inputs: RentProtecEconomicsInputs,
 ): RentProtecSimulationSummary {
   const targetRentNaira = Math.max(100_000, Math.round(inputs.targetRentNaira))
-  const monthsToDueDate = Math.min(11, Math.max(6, Math.round(inputs.monthsToDueDate)))
-  const rawDaysToDueDate = monthsToDueDate * 30
+  const startMs = parseUtcDateMs(inputs.startDateIso)
+  const rentDueMs = parseUtcDateMs(inputs.rentDueDateIso)
+  const hasDatePair = startMs !== null && rentDueMs !== null && rentDueMs > startMs + 30 * DAY_MS
+
+  const rawDaysToDueDate = hasDatePair
+    ? Math.max(60, Math.round((rentDueMs - startMs) / DAY_MS))
+    : Math.min(11, Math.max(6, Math.round(inputs.monthsToDueDate))) * 30
+  const monthsToDueDate = hasDatePair
+    ? Math.max(1, Math.round(rawDaysToDueDate / 30))
+    : Math.min(11, Math.max(6, Math.round(inputs.monthsToDueDate)))
   const activeCompoundingDays = getRentProtecActiveCompoundingDays(rawDaysToDueDate)
 
   const spreadRateDecimal =
@@ -167,6 +209,7 @@ export function simulateRentProtecScenario(
     upfrontDepositNaira,
     activeCompoundingDays,
     inputs.rentProtecAnnualRatePct / 100,
+    inputs.targetSavingMonths ?? null,
   )
 
   const deposits: DepositEvent[] =
@@ -322,6 +365,8 @@ export function simulateRentProtecScenario(
     upfrontDepositNaira,
     monthlyDepositNaira: solved.monthlyNaira,
     numMonthlyDeposits: solved.numMonthlyDeposits,
+    maxMonthlyDeposits: solved.maxMonthlyDeposits,
+    lastDepositDay: solved.lastDepositDay,
     coverageActivated,
     activationDay,
     effectiveDaysSimulated,
@@ -350,7 +395,16 @@ export function simulateRentProtecScenario(
 }
 
 export function buildHorizonSensitivityMatrix(
-  baseInputs: Omit<RentProtecEconomicsInputs, 'monthsToDueDate' | 'behavior' | 'axaTiming' | 'customUpfrontPct'>,
+  baseInputs: Omit<
+    RentProtecEconomicsInputs,
+    | 'monthsToDueDate'
+    | 'startDateIso'
+    | 'rentDueDateIso'
+    | 'targetSavingMonths'
+    | 'behavior'
+    | 'axaTiming'
+    | 'customUpfrontPct'
+  >,
 ): HorizonMatrixRow[] {
   return [6, 7, 8, 9, 10, 11].map((months) => {
     const fullUpfront = simulateRentProtecScenario({

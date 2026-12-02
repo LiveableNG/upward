@@ -22,6 +22,7 @@ export interface PlatformRates {
   partnerShortName?: string
   fundName?: string
   fundCode?: string
+  savingsRateSource?: 'ARM_LIVE' | 'CONFIG'
   updatedAt: string | null
 }
 
