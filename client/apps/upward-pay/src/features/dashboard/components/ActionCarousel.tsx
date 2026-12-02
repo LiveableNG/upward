@@ -209,7 +209,7 @@ export function ActionCarousel({
         : singleOrder.primaryStatus === 'SERVICE_SCHEDULED'
         ? 'Service Scheduled'
         : singleOrder.primaryStatus === 'DISPUTED'
-        ? 'Inquiry Logged'
+        ? 'Issue Under Review'
         : isService
         ? 'Booking Confirmed'
         : 'Order Confirmed'

@@ -35,7 +35,6 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { useMarketList, type CartItem } from '../context/CartContext'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useGoalOfferingDetail, usePublicOfferings } from '../hooks/useGoals'
-import { useCreateCommerceInquiry } from '../hooks/useCommerceOrders'
 import {
   getGoalTitle,
   isVendorVerified,
@@ -330,13 +329,8 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
     getStoredDeliveryLocation(user?.properties?.[0]?.address),
   )
   const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false)
-  const [isInquiryOpen, setIsInquiryOpen] = useState(false)
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false)
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
-  const [inquiryCategory, setInquiryCategory] = useState('GENERAL')
-  const [inquiryMessage, setInquiryMessage] = useState('')
-  const [inquirySent, setInquirySent] = useState(false)
-  const createInquiryMutation = useCreateCommerceInquiry()
 
   useEffect(() => {
     if (user?.properties?.[0]?.address) {
@@ -568,24 +562,8 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
     }
   }
 
-  const handleSubmitInquiry = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!inquiryMessage.trim() || createInquiryMutation.isPending) return
-    try {
-      const targetUuid = offering?.uuid || String(offering?.id || identifier)
-      await createInquiryMutation.mutateAsync({
-        offeringUuid: targetUuid,
-        category: inquiryCategory,
-        message: inquiryMessage.trim(),
-      })
-      setInquirySent(true)
-    } catch (err) {
-      console.error('Failed to submit commerce inquiry:', err)
-    }
-  }
-
-  // Robust cross-platform body scroll lock for Lightbox and Inquiry modals
-  useBodyScrollLock(isLightboxOpen || isInquiryOpen)
+  // Robust cross-platform body scroll lock for Lightbox modal
+  useBodyScrollLock(isLightboxOpen)
 
   useEffect(() => {
     if (!isLightboxOpen) return
@@ -605,15 +583,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isLightboxOpen, images.length])
-
-  useEffect(() => {
-    if (!isInquiryOpen) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsInquiryOpen(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isInquiryOpen])
 
   const marketList = useMarketList()
   const isMarketListItem = isOfferingMarketListEligible(offering)
@@ -1674,21 +1643,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                     <span>Select Covered Location to Order</span>
                   </button>
                 )}
-
-                {offering.type !== 'SERVICE' && (
-                  <button
-                    type="button"
-                    className="offering-detail__secondary-cta"
-                    onClick={() => {
-                      setInquiryCategory('GENERAL')
-                      setIsInquiryOpen(true)
-                      setInquirySent(false)
-                    }}
-                  >
-                    <MessageSquare size={16} />
-                    <span>Ask Upward Support</span>
-                  </button>
-                )}
               </div>
             </section>
           </aside>
@@ -1697,7 +1651,7 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
         {/* Sticky Mobile Bottom Action Dock (visible < 860px, hidden when modals are open) */}
         {mounted &&
           typeof document !== 'undefined' &&
-          !(isCheckoutOpen || isQuoteModalOpen || isLocationPickerOpen || isInquiryOpen || isLightboxOpen) &&
+          !(isCheckoutOpen || isQuoteModalOpen || isLocationPickerOpen || isLightboxOpen) &&
           (() => {
             const isQuoteFlow =
               offering.type === 'SERVICE' ||
@@ -1891,144 +1845,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
         onSelectIndex={setSelectedImageIndex}
         onClose={() => setIsLightboxOpen(false)}
       />
-
-      {/* Upward Support & Quote Inquiry Modal */}
-      <BottomSheetModal
-        isOpen={isInquiryOpen}
-        onClose={() => setIsInquiryOpen(false)}
-        title={
-          offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-            ? 'Request a Custom Quote'
-            : 'Ask Upward Support'
-        }
-        subtitle={
-          offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-            ? `Verified service quote for ${title}`
-            : `Inquiry regarding ${title}`
-        }
-        maxWidth="500px"
-      >
-        {inquirySent ? (
-          <div className="inquiry-sheet__success">
-            <div className="inquiry-sheet__success-icon">
-              <Check size={24} strokeWidth={2.5} />
-            </div>
-            <h4 className="inquiry-sheet__success-title">
-              {offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-                ? 'Quote Request Received'
-                : 'Inquiry Received'}
-            </h4>
-            <p className="inquiry-sheet__success-desc">
-              {offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-                ? 'We’ve logged your service request with Upward Operations and notified our verified partner. We will coordinate your scope and provide a custom quote for payment.'
-                : 'We’ve logged your request with the Upward Support team and sent a confirmation email. We will update you via email and app notification.'}
-            </p>
-            <button
-              type="button"
-              className="inquiry-form__btn inquiry-form__btn--submit"
-              style={{ width: '100%' }}
-              onClick={() => setIsInquiryOpen(false)}
-            >
-              Done
-            </button>
-          </div>
-        ) : (
-          <form
-            onSubmit={handleSubmitInquiry}
-            className="inquiry-form"
-          >
-            {createInquiryMutation.isError && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'rgba(239, 68, 68, 0.08)',
-                  border: '1px solid rgba(239, 68, 68, 0.25)',
-                  color: '#dc2626',
-                  fontSize: '12.5px',
-                }}
-              >
-                <AlertCircle size={15} style={{ flexShrink: 0 }} />
-                <span>
-                  {createInquiryMutation.error?.message ||
-                    'Failed to submit inquiry. Please try again.'}
-                </span>
-              </div>
-            )}
-
-            <div className="inquiry-form__field">
-              <label className="inquiry-form__label">Inquiry Topic</label>
-              <select
-                value={inquiryCategory}
-                onChange={(e) => setInquiryCategory(e.target.value)}
-                className="inquiry-form__select"
-              >
-                <option value="PRICING">Pricing & Custom Service Quote</option>
-                <option value="DELIVERY">Delivery Area & Scheduling Inquiry</option>
-                <option value="CUSTOMIZATION">Customization / Scope Request</option>
-                <option value="GENERAL">General Product / Service Question</option>
-              </select>
-            </div>
-
-            <div className="inquiry-form__field">
-              <label className="inquiry-form__label">
-                {offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-                  ? 'Service Requirements & Scope'
-                  : 'Your Message'}
-              </label>
-              <textarea
-                placeholder={
-                  offering.type === 'SERVICE' || inquiryCategory === 'PRICING'
-                    ? 'Please describe your apartment size/rooms, preferred service date/time, and any specific requirements for our verified team...'
-                    : 'Ask any question about this item, specifications, or delivery...'
-                }
-                value={inquiryMessage}
-                onChange={(e) => setInquiryMessage(e.target.value)}
-                className="inquiry-form__textarea"
-                rows={4}
-                required
-                autoFocus
-              />
-            </div>
-
-            <div className="inquiry-form__notice">
-              <ShieldCheck size={16} className="inquiry-form__notice-icon" />
-              <span>
-                Upward coordinates directly with the merchant partner and replies to your registered account email.
-              </span>
-            </div>
-
-            <div className="inquiry-form__actions">
-              <button
-                type="button"
-                className="inquiry-form__btn inquiry-form__btn--cancel"
-                onClick={() => setIsInquiryOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="inquiry-form__btn inquiry-form__btn--submit"
-                disabled={
-                  !inquiryMessage.trim() || createInquiryMutation.isPending
-                }
-              >
-                {createInquiryMutation.isPending ? (
-                  <span>Sending...</span>
-                ) : (
-                  <>
-                    <Send size={14} />
-                    <span>Send Inquiry</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        )}
-      </BottomSheetModal>
 
       {/* Commerce Checkout & Paystack Modal */}
       {offering && (

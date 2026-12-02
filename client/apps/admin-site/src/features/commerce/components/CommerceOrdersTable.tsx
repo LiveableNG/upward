@@ -13,8 +13,13 @@ import {
   Key,
   Star,
   XCircle,
+  ShieldAlert,
+  CheckCircle2,
+  Wallet,
 } from 'lucide-react'
+import { Modal } from '../../../components/common/modal/Modal'
 import type {
+  AdminCommerceItem,
   AdminCommerceOrder,
   AdminCommerceSubOrder,
   AdminFulfilmentTransitionAction,
@@ -182,6 +187,13 @@ export function CommerceOrdersTable({
   const [orderToCancel, setOrderToCancel] = useState<AdminCommerceOrder | null>(null)
   const [expandedOrderUuids, setExpandedOrderUuids] = useState<Record<string, boolean>>({})
   const [resolvingItemUuid, setResolvingItemUuid] = useState<string | null>(null)
+  const [resolveModalTarget, setResolveModalTarget] = useState<{
+    order: AdminCommerceOrder
+    subOrder: AdminCommerceSubOrder
+    item: AdminCommerceItem
+    action: 'REFUND_TO_WALLET' | 'SETTLE_TO_UPWARD'
+  } | null>(null)
+  const [resolveNotes, setResolveNotes] = useState('')
 
   const toggleExpand = (orderUuid: string) => {
     setExpandedOrderUuids((prev) => ({
@@ -256,9 +268,35 @@ export function CommerceOrdersTable({
                 orders.map((order) => {
                   const isExpanded = !!expandedOrderUuids[order.uuid]
                   const subOrdersCount = (order.subOrders || []).length
-                  const isPaid = order.paymentStatus === 'PAID'
+                  const isPaid = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
+                  const allOrderItems = (order.subOrders || []).flatMap((s) => s.items || [])
+                  const flaggedItemsCount = allOrderItems.filter((i) => i.confirmationStatus === 'DISPUTED').length
                   const primarySubOrder = (order.subOrders || [])[0]
-                  const primaryStatusBadge = primarySubOrder ? getFulfilmentBadge(primarySubOrder.customerStatus) : null
+                  const primaryStatusBadge =
+                    flaggedItemsCount > 0
+                      ? {
+                          label: `${flaggedItemsCount} Flagged Item${flaggedItemsCount > 1 ? 's' : ''}`,
+                          bg: 'rgba(220, 38, 38, 0.1)',
+                          color: '#DC2626',
+                          border: 'rgba(220, 38, 38, 0.28)',
+                        }
+                      : order.status === 'PARTIALLY_REFUNDED'
+                        ? {
+                            label: 'Partially Refunded',
+                            bg: 'rgba(124, 58, 237, 0.1)',
+                            color: '#6D28D9',
+                            border: 'rgba(124, 58, 237, 0.25)',
+                          }
+                        : order.status === 'REFUNDED'
+                          ? {
+                              label: 'Refunded',
+                              bg: 'rgba(124, 58, 237, 0.1)',
+                              color: '#6D28D9',
+                              border: 'rgba(124, 58, 237, 0.25)',
+                            }
+                          : primarySubOrder
+                            ? getFulfilmentBadge(primarySubOrder.customerStatus)
+                            : null
                   const ratingSubOrder = (order.subOrders || []).find((s) => typeof s.customerRating === 'number' && s.customerRating > 0)
                   const isServiceOrder = (order.subOrders || []).some((s) =>
                     (s.items || []).some((i) => i.offeringType === 'SERVICE'),
@@ -472,12 +510,31 @@ export function CommerceOrdersTable({
                                 padding: '2px 8px',
                                 borderRadius: 6,
                                 display: 'inline-block',
-                                background: isPaid ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-                                color: isPaid ? '#059669' : '#d97706',
-                                border: `1px solid ${isPaid ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
+                                background:
+                                  order.paymentStatus === 'PAID'
+                                    ? 'rgba(16, 185, 129, 0.1)'
+                                    : order.paymentStatus === 'PARTIALLY_REFUNDED' ||
+                                        order.paymentStatus === 'REFUNDED'
+                                      ? 'rgba(124, 58, 237, 0.1)'
+                                      : 'rgba(245, 158, 11, 0.1)',
+                                color:
+                                  order.paymentStatus === 'PAID'
+                                    ? '#059669'
+                                    : order.paymentStatus === 'PARTIALLY_REFUNDED' ||
+                                        order.paymentStatus === 'REFUNDED'
+                                      ? '#6d28d9'
+                                      : '#d97706',
+                                border: `1px solid ${
+                                  order.paymentStatus === 'PAID'
+                                    ? 'rgba(16, 185, 129, 0.2)'
+                                    : order.paymentStatus === 'PARTIALLY_REFUNDED' ||
+                                        order.paymentStatus === 'REFUNDED'
+                                      ? 'rgba(124, 58, 237, 0.24)'
+                                      : 'rgba(245, 158, 11, 0.2)'
+                                }`,
                               }}
                             >
-                              {order.paymentStatus}
+                              {order.paymentStatus.replace(/_/g, ' ')}
                             </span>
                             {primaryStatusBadge && (
                               <span
@@ -523,7 +580,10 @@ export function CommerceOrdersTable({
                         {/* Actions (View & Cancel) */}
                         <td style={{ padding: '14px 16px', verticalAlign: 'top', textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            {onCancelOrder && order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && (
+                            {onCancelOrder &&
+                              !['CANCELLED', 'COMPLETED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(
+                                order.status,
+                              ) && (
                               <button
                                 type="button"
                                 onClick={() => setOrderToCancel(order)}
@@ -642,10 +702,9 @@ export function CommerceOrdersTable({
                                               const status = item.confirmationStatus || 'PENDING'
                                               const escrowKobo = Number(item.escrowAmountKobo || 0)
                                               const canResolve =
-                                                order.paymentStatus === 'PAID' &&
+                                                ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus) &&
                                                 Boolean(onResolveEscrowItem) &&
-                                                (status === 'DISPUTED' ||
-                                                  (status === 'PENDING' && escrowKobo > 0))
+                                                status === 'DISPUTED'
                                               const badgeStyle =
                                                 status === 'CONFIRMED'
                                                   ? { bg: 'rgba(16, 185, 129, 0.12)', color: '#047857', label: 'Confirmed & Settled' }
@@ -699,7 +758,7 @@ export function CommerceOrdersTable({
                                                           {formatKoboToNgn(item.totalPriceKobo)})
                                                         </>
                                                       )}
-                                                      {order.paymentStatus === 'PAID' && (
+                                                      {isPaid && (
                                                         <span
                                                           style={{
                                                             marginLeft: 8,
@@ -724,58 +783,60 @@ export function CommerceOrdersTable({
                                                         <button
                                                           type="button"
                                                           disabled={resolvingItemUuid === item.uuid}
-                                                          onClick={async () => {
-                                                            setResolvingItemUuid(item.uuid)
-                                                            try {
-                                                              await onResolveEscrowItem!(
-                                                                item.uuid,
-                                                                'REFUND_TO_WALLET',
-                                                                'Approved admin refund to tenant wallet',
-                                                              )
-                                                            } finally {
-                                                              setResolvingItemUuid(null)
-                                                            }
+                                                          onClick={() => {
+                                                            setResolveNotes('')
+                                                            setResolveModalTarget({
+                                                              order,
+                                                              subOrder,
+                                                              item,
+                                                              action: 'REFUND_TO_WALLET',
+                                                            })
                                                           }}
                                                           style={{
                                                             border: '1px solid rgba(124, 58, 237, 0.35)',
                                                             background: 'rgba(124, 58, 237, 0.08)',
                                                             color: '#6d28d9',
                                                             borderRadius: 6,
-                                                            padding: '3px 8px',
+                                                            padding: '4px 9px',
                                                             fontSize: 11,
                                                             fontWeight: 700,
                                                             cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 4,
                                                           }}
                                                         >
-                                                          Refund to Wallet
+                                                          <Wallet size={11} />
+                                                          <span>Refund to Wallet</span>
                                                         </button>
                                                         <button
                                                           type="button"
                                                           disabled={resolvingItemUuid === item.uuid}
-                                                          onClick={async () => {
-                                                            setResolvingItemUuid(item.uuid)
-                                                            try {
-                                                              await onResolveEscrowItem!(
-                                                                item.uuid,
-                                                                'SETTLE_TO_UPWARD',
-                                                                'Admin verified delivery and settled escrow',
-                                                              )
-                                                            } finally {
-                                                              setResolvingItemUuid(null)
-                                                            }
+                                                          onClick={() => {
+                                                            setResolveNotes('')
+                                                            setResolveModalTarget({
+                                                              order,
+                                                              subOrder,
+                                                              item,
+                                                              action: 'SETTLE_TO_UPWARD',
+                                                            })
                                                           }}
                                                           style={{
                                                             border: '1px solid rgba(16, 185, 129, 0.35)',
                                                             background: 'rgba(16, 185, 129, 0.08)',
                                                             color: '#047857',
                                                             borderRadius: 6,
-                                                            padding: '3px 8px',
+                                                            padding: '4px 9px',
                                                             fontSize: 11,
                                                             fontWeight: 700,
                                                             cursor: 'pointer',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 4,
                                                           }}
                                                         >
-                                                          Mark Settled
+                                                          <CheckCircle2 size={11} />
+                                                          <span>Resolve &amp; Settle</span>
                                                         </button>
                                                       </div>
                                                     )}
@@ -1048,6 +1109,220 @@ export function CommerceOrdersTable({
             }
           }}
         />
+      )}
+
+      {/* Resolve Flagged Escrow Item Modal */}
+      {onResolveEscrowItem && (
+        <Modal
+          isOpen={Boolean(resolveModalTarget)}
+          onClose={() => {
+            if (!resolvingItemUuid) setResolveModalTarget(null)
+          }}
+          title="Resolve Flagged Escrow Item"
+          description={
+            resolveModalTarget
+              ? `${resolveModalTarget.order.orderNumber} · ${resolveModalTarget.order.recipientName}`
+              : undefined
+          }
+          icon={
+            resolveModalTarget?.action === 'REFUND_TO_WALLET' ? (
+              <Wallet size={20} color="#6d28d9" />
+            ) : (
+              <ShieldAlert size={20} color="#047857" />
+            )
+          }
+          maxWidth="500px"
+          footerActions={
+            resolveModalTarget ? (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, width: '100%' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={Boolean(resolvingItemUuid)}
+                  onClick={() => setResolveModalTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(resolvingItemUuid)}
+                  onClick={async () => {
+                    const target = resolveModalTarget
+                    setResolvingItemUuid(target.item.uuid)
+                    try {
+                      await onResolveEscrowItem(
+                        target.item.uuid,
+                        target.action,
+                        resolveNotes.trim() || undefined,
+                      )
+                      setResolveModalTarget(null)
+                      setResolveNotes('')
+                    } finally {
+                      setResolvingItemUuid(null)
+                    }
+                  }}
+                  style={{
+                    backgroundColor:
+                      resolveModalTarget.action === 'REFUND_TO_WALLET' ? '#6d28d9' : '#059669',
+                    borderColor:
+                      resolveModalTarget.action === 'REFUND_TO_WALLET' ? '#5b21b6' : '#047857',
+                    color: '#ffffff',
+                  }}
+                >
+                  {resolvingItemUuid
+                    ? 'Processing...'
+                    : resolveModalTarget.action === 'REFUND_TO_WALLET'
+                      ? 'Confirm Refund to Wallet'
+                      : 'Confirm Resolve & Settle'}
+                </button>
+              </div>
+            ) : undefined
+          }
+        >
+          {resolveModalTarget && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* Item & Tenant Report Summary */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: 'rgba(220, 38, 38, 0.04)',
+                  border: '1px solid rgba(220, 38, 38, 0.18)',
+                  fontSize: 12.5,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <strong style={{ color: 'var(--text)' }}>
+                    {resolveModalTarget.item.snapshotData?.title || 'Order Item'} ×{' '}
+                    {resolveModalTarget.item.quantity}
+                  </strong>
+                  <strong style={{ color: '#b91c1c', whiteSpace: 'nowrap' }}>
+                    {formatKoboToNgn(
+                      resolveModalTarget.item.escrowAmountKobo ||
+                        resolveModalTarget.item.totalPriceKobo,
+                    )}{' '}
+                    in Escrow
+                  </strong>
+                </div>
+                {resolveModalTarget.item.issueReason && (
+                  <div style={{ color: '#991b1b', fontSize: 12 }}>
+                    Customer Report: <strong>{resolveModalTarget.item.issueReason}</strong>
+                    {resolveModalTarget.item.issueNotes
+                      ? ` — ${resolveModalTarget.item.issueNotes}`
+                      : ''}
+                  </div>
+                )}
+              </div>
+
+              {/* Resolution Decision Toggle */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                  Resolution Outcome
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResolveModalTarget((prev) =>
+                        prev ? { ...prev, action: 'REFUND_TO_WALLET' } : null,
+                      )
+                    }
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 9,
+                      border:
+                        resolveModalTarget.action === 'REFUND_TO_WALLET'
+                          ? '2px solid #6d28d9'
+                          : '1px solid var(--border)',
+                      background:
+                        resolveModalTarget.action === 'REFUND_TO_WALLET'
+                          ? 'rgba(124, 58, 237, 0.08)'
+                          : '#ffffff',
+                      color:
+                        resolveModalTarget.action === 'REFUND_TO_WALLET'
+                          ? '#5b21b6'
+                          : 'var(--text-secondary)',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 700 }}>Refund to Wallet</div>
+                    <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>
+                      Credits escrow back to customer’s Shopping Wallet
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResolveModalTarget((prev) =>
+                        prev ? { ...prev, action: 'SETTLE_TO_UPWARD' } : null,
+                      )
+                    }
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 9,
+                      border:
+                        resolveModalTarget.action === 'SETTLE_TO_UPWARD'
+                          ? '2px solid #059669'
+                          : '1px solid var(--border)',
+                      background:
+                        resolveModalTarget.action === 'SETTLE_TO_UPWARD'
+                          ? 'rgba(16, 185, 129, 0.08)'
+                          : '#ffffff',
+                      color:
+                        resolveModalTarget.action === 'SETTLE_TO_UPWARD'
+                          ? '#047857'
+                          : 'var(--text-secondary)',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 700 }}>Resolve &amp; Settle</div>
+                    <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>
+                      No refund — item verified or replaced, settle escrow
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Optional Admin Note */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label
+                  htmlFor="resolve-escrow-notes"
+                  style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}
+                >
+                  Resolution Note (sent to customer via email &amp; timeline)
+                </label>
+                <textarea
+                  id="resolve-escrow-notes"
+                  rows={3}
+                  value={resolveNotes}
+                  onChange={(e) => setResolveNotes(e.target.value)}
+                  maxLength={500}
+                  placeholder={
+                    resolveModalTarget.action === 'REFUND_TO_WALLET'
+                      ? 'e.g. Confirmed missing/damaged item — full item amount credited to your Shopping Wallet.'
+                      : 'e.g. Verified delivery with dispatch proof / replacement delivered.'
+                  }
+                  style={{
+                    width: '100%',
+                    padding: '9px 11px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    fontSize: 12.5,
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </Modal>
       )}
     </div>
   )

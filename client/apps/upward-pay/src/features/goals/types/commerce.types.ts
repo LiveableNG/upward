@@ -145,6 +145,9 @@ export interface TenantOrderSummaryDto {
   primaryStatus: CustomerFulfilmentStatus
   coolingPeriodEndsAt?: string | null
   pendingConfirmationCount?: number
+  disputedItemsCount?: number
+  refundedItemsCount?: number
+  confirmedItemsCount?: number
   createdAt: string
   paidAt?: string | null
 }
