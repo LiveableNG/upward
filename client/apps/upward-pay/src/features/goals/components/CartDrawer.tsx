@@ -509,7 +509,9 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                               </div>
                             )}
 
-                          {(item.overflowQuantity ?? 0) > 0 && item.currentCatalogPrice && (
+                          {(item.overflowQuantity ?? 0) > 0 &&
+                            item.currentCatalogPrice &&
+                            item.currentCatalogPrice !== item.price && (
                             <div
                               style={{
                                 fontSize: 11,

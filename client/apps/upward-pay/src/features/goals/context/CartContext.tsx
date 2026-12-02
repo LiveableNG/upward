@@ -154,8 +154,11 @@ function withUpdatedItemQuantity(
 ): MarketListItemDto {
   const lockedUnitKobo = Number(item.lockedUnitPriceKobo) || 0
   const currentUnitKobo = Number(item.currentUnitPriceKobo) || lockedUnitKobo
-  const nextLockedQty = Math.min(item.lockedQuantity || nextQty, nextQty)
-  const nextOverflowQty = Math.max(0, nextQty - nextLockedQty)
+  const hasPriceDifference = currentUnitKobo !== lockedUnitKobo
+  const nextLockedQty = hasPriceDifference
+    ? Math.min(item.lockedQuantity || nextQty, nextQty)
+    : nextQty
+  const nextOverflowQty = hasPriceDifference ? Math.max(0, nextQty - nextLockedQty) : 0
   const nextLineTotalKobo =
     nextLockedQty * lockedUnitKobo + nextOverflowQty * currentUnitKobo
   const nextCatalogLineTotalKobo = nextQty * currentUnitKobo

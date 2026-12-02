@@ -393,7 +393,7 @@ export function OrderTrackingScreen({
           >
             Cancelled
           </span>
-        ) : order.paymentStatus === 'PAID' ? (
+        ) : ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) ? (
           <button
             type="button"
             className="order-tracking__receipt-cta"
@@ -464,7 +464,7 @@ export function OrderTrackingScreen({
             </div>
             <p style={{ fontSize: '13px', color: '#4a4238', margin: 0, lineHeight: 1.5 }}>
               This order has been cancelled by Upward Operations.
-              {order.paymentStatus === 'PAID'
+              {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
                 ? ' A full refund has been initiated to your original payment method.'
                 : ' No payment was captured for this order.'}
             </p>
@@ -521,7 +521,7 @@ export function OrderTrackingScreen({
             </p>
           </div>
         </div>
-      ) : order.paymentStatus !== 'PAID' &&
+      ) : !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) &&
         Number(order.totalAmountKobo) > 0 &&
         !order.subOrders.some((s) => s.customerStatus === 'QUOTE_PROVIDED' || s.customerStatus === 'QUOTE_DECLINED') && (
         <div className="order-tracking__unpaid-banner">
@@ -607,7 +607,7 @@ export function OrderTrackingScreen({
               .reverse()
               .find((ev) => ev.status && ev.status !== 'DISPUTED')
             if (lastNonDisputeEvent) return lastNonDisputeEvent.status
-            if (order.paymentStatus === 'PAID') {
+            if (['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)) {
               return isService ? 'SERVICE_SCHEDULED' : 'ORDER_CONFIRMED'
             }
             return subOrder.customerStatus
@@ -677,7 +677,7 @@ export function OrderTrackingScreen({
               </div>
 
               {/* Upward Escrow Protection & 48h Confirmation Status Strip */}
-              {order.paymentStatus === 'PAID' && (() => {
+              {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) && (() => {
                 const subItems = subOrder.items || []
                 const pendingItems = subItems.filter(
                   (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
@@ -903,7 +903,7 @@ export function OrderTrackingScreen({
               {/* Quote Ready & Payment Approval Card (Service Quote Milestone 3) */}
               {isService &&
                 subOrder.customerStatus === 'QUOTE_PROVIDED' &&
-                order.paymentStatus !== 'PAID' &&
+                !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) &&
                 order.status !== 'CANCELLED' &&
                 (() => {
                   const availableVoucherKobo = Number(
@@ -1107,7 +1107,7 @@ export function OrderTrackingScreen({
                   const msgs = subOrder.messages || []
                   const isQuotePhase =
                     ['QUOTE_REQUESTED', 'QUOTE_PROVIDED', 'QUOTE_DECLINED'].includes(subOrder.customerStatus) &&
-                    order.paymentStatus !== 'PAID' &&
+                    !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) &&
                     order.status !== 'CANCELLED'
 
                   if (!isQuotePhase && msgs.length === 0) return null
@@ -1504,7 +1504,11 @@ export function OrderTrackingScreen({
               </div>
             )}
             <div className="order-tracking__summary-row order-tracking__summary-row--total">
-              <span>{order.paymentStatus === 'PAID' ? 'Total Paid' : 'Total Due'}</span>
+              <span>
+                {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
+                  ? 'Total Paid'
+                  : 'Total Due'}
+              </span>
               <strong>{formatKoboToNgn(order.totalAmountKobo)}</strong>
             </div>
           </div>
