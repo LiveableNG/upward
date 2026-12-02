@@ -635,11 +635,35 @@ export class RentSavingsCalculatorEngine {
   )
   public static readonly BASE_BREAKOUT_YIELD = RentSavingsCalculatorEngine.ANNUAL_BASE_EXIT_YIELD // 7.0% p.a. (Rent Protec)
   public static readonly FULL_LOCK_EARLY_EXIT_ANNUAL_RATE = 0.1 // 10.0% p.a. (Full Lock early exit)
-  public static readonly FULL_LOCK_EARLY_EXIT_ADMIN_FEE_RATE = 0.0 // 0% admin fee (Full Lock)
+  public static readonly FULL_LOCK_EARLY_EXIT_ADMIN_FEE_RATE = 0.0 // Non-ARM baseline admin fee (0%)
   public static readonly ADVANCE_MAX_RATIO = 0.4 // 40% cap
   public static readonly ADVANCE_FACILITY_FEE_RATE = 0.035 // 3.5%
   public static readonly ADVANCE_LATE_FEE_DAILY_RATE = 0.001 // 0.1%/day
-  public static readonly BREAKOUT_ADMIN_FEE_RATE = 0.015 // 1.5% (Rent Protec only)
+  public static readonly BREAKOUT_ADMIN_FEE_RATE = 0.015 // 1.5%
+  public static readonly ARM_WITHDRAWAL_FEE_RATE = 0.015 // 1.5% temporary ARM transaction & maintenance fee
+
+  /**
+   * Returns the withdrawal transaction & maintenance fee decimal rate.
+   * While vaults are backed by ARM (`investmentProvider === 'ARM'`), personal bank withdrawals
+   * carry a temporary 1.5% transaction & maintenance fee across all tiers; Rent Protec also carries 1.5%.
+   */
+  public static getWithdrawalFeeRateDecimal(params: {
+    investmentProvider?: string | null
+    isRentProtec?: boolean
+  }): number {
+    if (params.isRentProtec || params.investmentProvider === 'ARM') {
+      return this.ARM_WITHDRAWAL_FEE_RATE
+    }
+    return 0
+  }
+
+  public static calculateWithdrawalFeeKobo(
+    principalKobo: bigint,
+    feeRateDecimal: number,
+  ): bigint {
+    if (principalKobo <= 0n || feeRateDecimal <= 0) return 0n
+    return BigInt(Math.round(Number(principalKobo) * Math.max(0, feeRateDecimal)))
+  }
 
   private static toUtcMidnightMs(d: Date): number {
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
@@ -1216,10 +1240,7 @@ export class RentSavingsCalculatorEngine {
     }
 
     const recalculatedYieldKobo = BigInt(Math.max(0, Math.round(totalYieldNum)))
-    const adminFeeKobo =
-      adminFeeRateDecimal > 0
-        ? BigInt(Math.round(targetPrincipalNum * Math.max(0, adminFeeRateDecimal)))
-        : 0n
+    const adminFeeKobo = this.calculateWithdrawalFeeKobo(currentPrincipalKobo, adminFeeRateDecimal)
     const grossPayoutKobo = currentPrincipalKobo + recalculatedYieldKobo
     const netPayoutKobo = grossPayoutKobo > adminFeeKobo ? grossPayoutKobo - adminFeeKobo : 0n
     const weightedDaysHeld =

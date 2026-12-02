@@ -118,6 +118,9 @@ export interface BreakoutPreviewData {
   admin_fee_kobo: number
   advance_deduction_kobo: number
   premium_recovery_deduction_kobo: number
+  unrecovered_premium_kobo?: number
+  early_withdrawal_locked?: boolean
+  early_withdrawal_lock_reason?: string | null
   net_payout_kobo: number
   deposit_count: number
   weighted_days_held: number
@@ -152,6 +155,8 @@ export interface MaturedWithdrawalResultData {
   nip_session_id?: string
   principal_kobo: number
   accrued_yield_kobo: number
+  admin_fee_rate_pct?: number
+  admin_fee_kobo?: number
   advance_deduction_kobo: number
   premium_recovery_deduction_kobo: number
   net_payout_kobo: number
@@ -229,6 +234,12 @@ export interface RentVaultData {
   target_saving_months?: number | null
   is_rent_protec?: boolean
   insurance_premium_pct?: number
+  unrecovered_premium_kobo?: number
+  premium_recovered_kobo?: number
+  upfront_premium_obligation_kobo?: number
+  is_early_withdrawal_locked?: boolean
+  early_withdrawal_lock_reason?: string | null
+  withdrawal_fee_rate_pct?: number
   has_completed_arm_kyc?: boolean
   address_verification_status?: string | null
   consent?: {

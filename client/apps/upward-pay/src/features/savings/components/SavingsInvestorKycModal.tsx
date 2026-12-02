@@ -17,6 +17,7 @@ import {
   useConsentToSavings,
   useRentVault,
   useSavingsOnboardingPrefill,
+  useSimulateVaultDeposit,
 } from '../hooks/useRentSavings'
 import {
   assessRentProtecEligibility,
@@ -61,6 +62,8 @@ export function SavingsInvestorKycModal({
   const { data: vault } = useRentVault()
   const { data: prefill } = useSavingsOnboardingPrefill(isOpen)
   const consentMutation = useConsentToSavings()
+  const simulateDepositMutation = useSimulateVaultDeposit()
+  const isNonProd = process.env.NODE_ENV !== 'production'
 
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -1090,12 +1093,54 @@ export function SavingsInvestorKycModal({
                 type="button"
                 className="vault-btn-primary"
                 onClick={handleBankTransferConfirm}
-                disabled={!dvaToShow}
+                disabled={!dvaToShow || simulateDepositMutation.isPending}
                 style={{ height: 44 }}
               >
                 <CheckCircle2 size={16} />
                 <span>I Have Transferred</span>
               </button>
+
+              {isNonProd && dvaToShow?.account_number && (
+                <button
+                  type="button"
+                  className="vault-btn-secondary"
+                  disabled={simulateDepositMutation.isPending}
+                  style={{ height: 38, fontSize: '0.78rem' }}
+                  onClick={async () => {
+                    if (!numericFundAmount || numericFundAmount < 1000) {
+                      toastError('Please enter a valid deposit amount (minimum ₦1,000)')
+                      return
+                    }
+                    try {
+                      await simulateDepositMutation.mutateAsync({
+                        accountNumber: dvaToShow.account_number,
+                        amountKobo: Math.round(numericFundAmount * 100),
+                        depositKind:
+                          planPattern === 'INITIAL_DEPOSIT' ? 'INITIAL_DEPOSIT' : 'MONTHLY',
+                      })
+                      toastSuccess(
+                        `Simulated deposit of ${formatCurrency(numericFundAmount, 'NGN')} received!`,
+                      )
+                      await refreshUser().catch(() => {})
+                      onSuccess()
+                      onClose()
+                    } catch (err: unknown) {
+                      const error = err as { message?: string }
+                      toastError(
+                        error?.message || 'Simulated transfer failed. Make sure the API server is running.',
+                      )
+                    }
+                  }}
+                >
+                  {simulateDepositMutation.isPending ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" /> Simulating Transfer...
+                    </>
+                  ) : (
+                    <span>Simulate Instant Transfer ({formatCurrency(numericFundAmount || 0, 'NGN')})</span>
+                  )}
+                </button>
+              )}
 
               <div style={{ textAlign: 'center', marginTop: 2 }}>
                 <button

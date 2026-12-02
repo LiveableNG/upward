@@ -14,6 +14,7 @@ interface MaturedWithdrawalModalProps {
   vaultId: string
   principalKobo: number
   accruedYieldKobo: number
+  withdrawalFeeRatePct?: number
   onClose: () => void
   onCompleted?: () => void
   onRestartVault?: () => void
@@ -34,6 +35,7 @@ export function MaturedWithdrawalModal({
   vaultId,
   principalKobo,
   accruedYieldKobo,
+  withdrawalFeeRatePct = 1.5,
   onClose,
   onCompleted,
   onRestartVault,
@@ -61,6 +63,13 @@ export function MaturedWithdrawalModal({
   if (!isClient || typeof document === 'undefined') return null
 
   const totalBalanceKobo = principalKobo + accruedYieldKobo
+  const estimatedFeeKobo =
+    withdrawalFeeRatePct > 0
+      ? Math.round(principalKobo * (withdrawalFeeRatePct / 100))
+      : 0
+  const estimatedNetPayoutKobo = Math.max(0, totalBalanceKobo - estimatedFeeKobo)
+  const resultFeeRatePct = result?.admin_fee_rate_pct ?? withdrawalFeeRatePct
+  const resultFeeKobo = result?.admin_fee_kobo ?? 0
   const settlementBank = prefill?.settlement_bank ?? null
   const isProcessingRedemption = result?.payout_status === 'PROCESSING_REDEMPTION'
 
@@ -165,6 +174,14 @@ export function MaturedWithdrawalModal({
                   +{formatExactNaira(result.accrued_yield_kobo)}
                 </span>
               </div>
+              {resultFeeKobo > 0 && (
+                <div className="vault-fee-breakdown__row">
+                  <span>Transaction &amp; Maintenance Fee ({resultFeeRatePct}%)</span>
+                  <span style={{ color: 'var(--error)' }}>
+                    -{formatExactNaira(resultFeeKobo)}
+                  </span>
+                </div>
+              )}
               {result.advance_deduction_kobo > 0 && (
                 <div className="vault-fee-breakdown__row">
                   <span>Emergency Advance Offset</span>
@@ -219,8 +236,9 @@ export function MaturedWithdrawalModal({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Your rent savings have reached maturity. You can withdraw 100% of your principal and
-              interest to your verified bank account with ₦0 withdrawal fee.
+              {withdrawalFeeRatePct > 0
+                ? `Your rent savings have reached maturity. Withdrawing to your personal bank returns 100% of your principal and interest subject to a temporary ${withdrawalFeeRatePct}% ARM transaction & maintenance fee (paying your landlord directly carries ₦0 fee).`
+                : 'Your rent savings have reached maturity. You can withdraw 100% of your principal and interest to your verified bank account with ₦0 withdrawal fee.'}
             </p>
 
             <div className="vault-fee-breakdown">
@@ -235,12 +253,18 @@ export function MaturedWithdrawalModal({
                 </span>
               </div>
               <div className="vault-fee-breakdown__row">
-                <span>Withdrawal Fee</span>
-                <span style={{ color: 'var(--success)' }}>₦0</span>
+                <span>
+                  {withdrawalFeeRatePct > 0
+                    ? `Transaction & Maintenance Fee (${withdrawalFeeRatePct}%)`
+                    : 'Withdrawal Fee'}
+                </span>
+                <span style={{ color: estimatedFeeKobo > 0 ? 'var(--error)' : 'var(--success)' }}>
+                  {estimatedFeeKobo > 0 ? `-${formatExactNaira(estimatedFeeKobo)}` : '₦0'}
+                </span>
               </div>
               <div className="vault-fee-breakdown__row vault-fee-breakdown__row--total">
                 <span>Total Payout</span>
-                <span>{formatExactNaira(totalBalanceKobo)}</span>
+                <span>{formatExactNaira(estimatedNetPayoutKobo)}</span>
               </div>
             </div>
 

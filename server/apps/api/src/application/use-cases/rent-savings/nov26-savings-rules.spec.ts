@@ -2,6 +2,7 @@ import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-
 import { BreakoutRentVaultUseCase } from './breakout-rent-vault.use-case'
 import { PreviewBreakoutRentVaultUseCase } from './preview-breakout-rent-vault.use-case'
 import { CreateRentVaultUseCase } from './create-rent-vault.use-case'
+import { GetMyRentVaultUseCase } from './get-my-rent-vault.use-case'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 
@@ -130,7 +131,10 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
   })
 
   describe('Flexible Save & Earn vs Locked Breakout', () => {
-    const buildBreakoutDeps = (vaultOverrides: Record<string, any>) => {
+    const buildBreakoutDeps = (
+      vaultOverrides: Record<string, any>,
+      options?: { unrecoveredPremiumKobo?: bigint },
+    ) => {
       const createdTxs: any[] = []
       const scoreUpdates: any[] = []
       const vault = {
@@ -150,6 +154,13 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
 
       const rentVaultRepo: any = {
         findByUuid: jest.fn().mockResolvedValue(vault),
+        findActiveByUserId: jest.fn().mockResolvedValue({
+          ...vault,
+          cadence: 'MONTHLY',
+          contractualDueDate: new Date(Date.now() + 240 * 24 * 60 * 60 * 1000),
+          unlockDate: new Date(Date.now() + 210 * 24 * 60 * 60 * 1000),
+          paydayDayOfMonth: 28,
+        }),
         createTransaction: jest.fn().mockImplementation(async (tx) => {
           createdTxs.push(tx)
           return { id: 1, ...tx }
@@ -163,12 +174,49 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       const rentAdvanceRepo: any = {
         findActiveByVaultId: jest.fn().mockResolvedValue(null),
       }
+      const prisma: any =
+        options?.unrecoveredPremiumKobo !== undefined
+          ? {
+              upward_vault_treasury_summary: {
+                findUnique: jest.fn().mockResolvedValue({
+                  id: 1,
+                  upfrontPremiumObligationKobo: 4_000_000n,
+                  premiumRecoveredKobo:
+                    options.unrecoveredPremiumKobo >= 4_000_000n
+                      ? 0n
+                      : 4_000_000n - options.unrecoveredPremiumKobo,
+                  unrecoveredPremiumKobo: options.unrecoveredPremiumKobo,
+                }),
+              },
+            }
+          : undefined
 
-      const useCase = new BreakoutRentVaultUseCase(rentVaultRepo, rentAdvanceRepo)
-      return { useCase, createdTxs, scoreUpdates }
+      const useCase = new BreakoutRentVaultUseCase(
+        rentVaultRepo,
+        rentAdvanceRepo,
+        undefined,
+        prisma,
+      )
+      const previewUseCase = new PreviewBreakoutRentVaultUseCase(
+        rentVaultRepo,
+        rentAdvanceRepo,
+        prisma,
+      )
+      const getMyVaultUseCase = new GetMyRentVaultUseCase(
+        rentVaultRepo,
+        rentAdvanceRepo,
+        prisma,
+      )
+      return {
+        useCase,
+        previewUseCase,
+        getMyVaultUseCase,
+        createdTxs,
+        scoreUpdates,
+      }
     }
 
-    it('returns 100% principal + 100% accrued yield with ₦0 fee and zero score penalty for FLEXIBLE vaults', async () => {
+    it('returns 100% principal + 100% accrued yield with temporary 1.5% ARM fee (₦0 off-ARM) and zero score penalty for FLEXIBLE vaults', async () => {
       const { useCase, createdTxs, scoreUpdates } = buildBreakoutDeps({
         productOption: 'SAVE_AND_EARN',
         lockMode: 'FLEXIBLE',
@@ -177,15 +225,26 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       const res = await useCase.execute(7, 'vault-flex-42')
 
       expect(res.data.lock_mode).toBe('FLEXIBLE')
-      expect(res.data.admin_fee_kobo).toBe(0)
+      expect(res.data.admin_fee_rate_pct).toBe(1.5)
+      expect(res.data.admin_fee_kobo).toBe(1_500_000)
       expect(res.data.forfeited_yield_kobo).toBe(0)
       expect(res.data.recalculated_base_yield_kobo).toBe(5_000_000)
-      expect(res.data.net_payout_kobo).toBe(105_000_000)
+      expect(res.data.net_payout_kobo).toBe(103_500_000)
       expect(createdTxs[0].type).toBe('BREAKOUT_PAYOUT')
       expect(scoreUpdates).toHaveLength(0)
+
+      // Non-ARM Flexible withdrawal carries ₦0 fee
+      const nonArm = buildBreakoutDeps({
+        productOption: 'SAVE_AND_EARN',
+        lockMode: 'FLEXIBLE',
+        investmentProvider: null,
+      })
+      const nonArmRes = await nonArm.useCase.execute(7, 'vault-flex-42')
+      expect(nonArmRes.data.admin_fee_kobo).toBe(0)
+      expect(nonArmRes.data.net_payout_kobo).toBe(105_000_000)
     })
 
-    it('allows Full Lock Save & Earn early withdrawal at 10.0% p.a. per-deposit replay with ₦0 admin fee and -30 score penalty', async () => {
+    it('allows Full Lock Save & Earn early withdrawal at 10.0% p.a. per-deposit replay with temporary 1.5% ARM fee and -30 score penalty', async () => {
       const now = new Date()
       const deposit1At = new Date(now.getTime() - 100 * 24 * 60 * 60 * 1000)
       const deposit2At = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000)
@@ -231,17 +290,59 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
 
       expect(preview.data.tier).toBe('FULL_LOCK')
       expect(preview.data.recalculation_rate_pct).toBe(10)
-      expect(preview.data.admin_fee_kobo).toBe(0)
+      expect(preview.data.admin_fee_rate_pct).toBe(1.5)
+      expect(preview.data.admin_fee_kobo).toBe(1_500_000)
       expect(preview.data.recalculated_base_yield_kobo).toBe(expectedYield)
       expect(preview.data.recalculated_base_yield_kobo).toBeLessThan(naive100dYield)
       expect(preview.data.net_payout_kobo).toBe(res.data.net_payout_kobo)
 
       expect(res.data.tier).toBe('FULL_LOCK')
-      expect(res.data.admin_fee_kobo).toBe(0)
+      expect(res.data.admin_fee_kobo).toBe(1_500_000)
       expect(res.data.recalculated_base_yield_kobo).toBe(expectedYield)
-      expect(res.data.net_payout_kobo).toBe(100_000_000 + expectedYield)
+      expect(res.data.net_payout_kobo).toBe(100_000_000 + expectedYield - 1_500_000)
       expect(createdTxs[0].type).toBe('BREAKOUT_PAYOUT')
       expect(scoreUpdates).toHaveLength(1)
+    })
+
+    it('disables Rent Protec early withdrawal until the upfront premium is fully recovered', async () => {
+      const lockedDeps = buildBreakoutDeps(
+        {
+          productOption: 'RENT_PROTEC',
+          lockMode: 'LOCKED',
+        },
+        { unrecoveredPremiumKobo: 14_000_000n },
+      )
+
+      const dashboardLocked = await lockedDeps.getMyVaultUseCase.execute(7)
+      expect(dashboardLocked.data.is_early_withdrawal_locked).toBe(true)
+      expect(dashboardLocked.data.unrecovered_premium_kobo).toBe(14_000_000)
+
+      const previewLocked = await lockedDeps.previewUseCase.execute(7, 'vault-flex-42')
+      expect(previewLocked.data.early_withdrawal_locked).toBe(true)
+      expect(previewLocked.data.unrecovered_premium_kobo).toBe(14_000_000)
+
+      await expect(lockedDeps.useCase.execute(7, 'vault-flex-42')).rejects.toThrow(
+        'until your returns cover the rent protection premium',
+      )
+
+      const unlockedDeps = buildBreakoutDeps(
+        {
+          productOption: 'RENT_PROTEC',
+          lockMode: 'LOCKED',
+        },
+        { unrecoveredPremiumKobo: 0n },
+      )
+
+      const dashboardUnlocked = await unlockedDeps.getMyVaultUseCase.execute(7)
+      expect(dashboardUnlocked.data.is_early_withdrawal_locked).toBe(false)
+      expect(dashboardUnlocked.data.unrecovered_premium_kobo).toBe(0)
+
+      const previewUnlocked = await unlockedDeps.previewUseCase.execute(7, 'vault-flex-42')
+      expect(previewUnlocked.data.early_withdrawal_locked).toBe(false)
+
+      const resUnlocked = await unlockedDeps.useCase.execute(7, 'vault-flex-42')
+      expect(resUnlocked.data.admin_fee_kobo).toBe(1_500_000)
+      expect(unlockedDeps.createdTxs[0].type).toBe('LIQUIDATION_PENALTY')
     })
 
     it('applies Fair Exit (7.0% base yield + 1.5% admin fee + score penalty) for Rent Protec', async () => {
@@ -282,7 +383,8 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       })
       const cappedRes = await lowAccrualUseCase.execute(7, 'vault-flex-42')
       expect(cappedRes.data.recalculated_base_yield_kobo).toBe(100_000)
-      expect(cappedRes.data.net_payout_kobo).toBe(100_100_000)
+      expect(cappedRes.data.admin_fee_kobo).toBe(1_500_000)
+      expect(cappedRes.data.net_payout_kobo).toBe(98_600_000)
     })
   })
 

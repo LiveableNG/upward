@@ -33,6 +33,7 @@ interface SettlementHubViewProps {
     product_option?: SavingsProductOption
     plan_pattern?: SavingsPlanPattern
     preferred_payday_day?: number
+    withdrawal_fee_rate_pct?: number
     dedicated_account?: {
       bank_name: string
       account_number: string
@@ -478,24 +479,45 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
             Prefer to withdraw to your bank instead?
           </h3>
         </div>
-        <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
-          Your savings have reached maturity. You can withdraw 100% of your principal and interest (
-          <strong>{formatCurrency(currentBalanceNaira, 'NGN')}</strong>) with ₦0 fee to your
-          verified bank account
-          {prefill?.settlement_bank
-            ? ` (${prefill.settlement_bank.bank_name} ••••${prefill.settlement_bank.account_number.slice(-4)})`
-            : ''}
-          . Landlord cashback only applies when paying your landlord directly.
-        </p>
-        <button
-          type="button"
-          className="vault-btn-secondary"
-          disabled={currentBalanceNaira <= 0}
-          onClick={() => setShowMaturedWithdrawModal(true)}
-        >
-          <Landmark size={16} />
-          <span>Withdraw to My Bank (₦0 Fee)</span>
-        </button>
+        {(() => {
+          const withdrawalFeeRatePct = vault.withdrawal_fee_rate_pct ?? 1.5
+          return (
+            <>
+              <p
+                style={{
+                  fontSize: '0.8125rem',
+                  color: 'var(--text-secondary)',
+                  margin: 0,
+                  lineHeight: 1.45,
+                }}
+              >
+                Your savings have reached maturity. You can withdraw 100% of your principal and
+                interest (<strong>{formatCurrency(currentBalanceNaira, 'NGN')}</strong>) to your
+                verified bank account
+                {prefill?.settlement_bank
+                  ? ` (${prefill.settlement_bank.bank_name} ••••${prefill.settlement_bank.account_number.slice(-4)})`
+                  : ''}
+                {withdrawalFeeRatePct > 0
+                  ? `, subject to a temporary ${withdrawalFeeRatePct}% ARM transaction & maintenance fee.`
+                  : ' with ₦0 fee.'}{' '}
+                Paying your landlord directly carries ₦0 fee and unlocks landlord cashback.
+              </p>
+              <button
+                type="button"
+                className="vault-btn-secondary"
+                disabled={currentBalanceNaira <= 0}
+                onClick={() => setShowMaturedWithdrawModal(true)}
+              >
+                <Landmark size={16} />
+                <span>
+                  {withdrawalFeeRatePct > 0
+                    ? `Withdraw to My Bank (${withdrawalFeeRatePct}% Fee)`
+                    : 'Withdraw to My Bank (₦0 Fee)'}
+                </span>
+              </button>
+            </>
+          )
+        })()}
       </div>
 
       {showMaturedWithdrawModal && (
@@ -503,6 +525,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           vaultId={vault.vault_id}
           principalKobo={vault.principal_kobo}
           accruedYieldKobo={vault.accrued_yield_kobo}
+          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? 1.5}
           onClose={() => setShowMaturedWithdrawModal(false)}
           onCompleted={() => {
             setShowMaturedWithdrawModal(false)
