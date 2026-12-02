@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { Suspense, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -62,7 +62,7 @@ function formatCycleDate(iso?: string): string {
   }
 }
 
-export const CartDrawer: React.FC<CartDrawerProps> = ({
+const CartDrawerInner: React.FC<CartDrawerProps> = ({
   deliveryLocation: propLocation,
 }) => {
   const {
@@ -690,3 +690,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     </>
   )
 }
+
+export const CartDrawer: React.FC<CartDrawerProps> = (props) => (
+  <Suspense fallback={null}>
+    <CartDrawerInner {...props} />
+  </Suspense>
+)
