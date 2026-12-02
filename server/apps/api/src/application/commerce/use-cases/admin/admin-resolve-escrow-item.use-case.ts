@@ -10,6 +10,7 @@ import {
   COMMERCE_WALLET_REPOSITORY,
   CommerceWalletRepository,
 } from '../../../../domains/commerce/commerce-wallet.repository'
+import { USER_REPOSITORY, UserRepository } from '../../../../domains/users/user.repository'
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service'
 import { NotificationService } from '../../../../shared/infrastructure/common/notification.service'
 import { EmailService } from '../../../../shared/infrastructure/email/email.service'
@@ -43,6 +44,9 @@ export class AdminResolveEscrowItemUseCase {
     private readonly emailService?: EmailService,
     @Optional()
     private readonly smsService?: SmsService,
+    @Optional()
+    @Inject(USER_REPOSITORY)
+    private readonly userRepo?: UserRepository,
   ) {}
 
   async execute(
@@ -95,13 +99,18 @@ export class AdminResolveEscrowItemUseCase {
       }
     }
 
+    const decryptedUser = this.userRepo
+      ? await this.userRepo.findById(order.userId).catch(() => null)
+      : null
+    const resolvedEmail = decryptedUser?.email || (order.user?.email?.includes('@') ? order.user.email : null)
+    const resolvedPhone = decryptedUser?.phone || order.recipientPhone
     const escrowAmountKobo = item.escrowAmountKobo
     const snap = (item.snapshotData as Record<string, any>) || {}
     const itemTitle = snap.title || snap.name || 'Order Item'
     const formattedAmount = `₦${(Number(escrowAmountKobo) / 100).toLocaleString('en-NG')}`
     const trimmedNotes = dto.notes?.trim() || ''
     const customerName =
-      [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ').trim() ||
+      [decryptedUser?.firstName, decryptedUser?.lastName].filter(Boolean).join(' ').trim() ||
       order.recipientName ||
       'Customer'
     const now = new Date()
@@ -169,8 +178,8 @@ export class AdminResolveEscrowItemUseCase {
         emailService: this.emailService,
         smsService: this.smsService,
         userId: order.userId,
-        userEmail: order.user?.email,
-        userPhone: order.user?.phone || order.recipientPhone,
+        userEmail: resolvedEmail,
+        userPhone: resolvedPhone,
         title: 'Escrow Refunded to Shopping Wallet',
         message: `${formattedAmount} for ${itemTitle} (${order.orderNumber}) has been credited back to your Upward Shopping Wallet.`,
         emailSubject: `Refund Processed: ${formattedAmount} credited for Order ${order.orderNumber}`,
@@ -249,8 +258,8 @@ export class AdminResolveEscrowItemUseCase {
         emailService: this.emailService,
         smsService: this.smsService,
         userId: order.userId,
-        userEmail: order.user?.email,
-        userPhone: order.user?.phone || order.recipientPhone,
+        userEmail: resolvedEmail,
+        userPhone: resolvedPhone,
         title: 'Order Item Review Completed',
         message: `Your review for ${itemTitle} (${order.orderNumber}) has been completed and settled.`,
         emailSubject: `Review Completed for Order ${order.orderNumber}`,
