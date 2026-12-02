@@ -17,6 +17,10 @@ import {
   MARKET_LIST_REPOSITORY,
   MarketListRepository,
 } from '../../../domains/commerce/market-list.repository'
+import {
+  COMMERCE_WALLET_REPOSITORY,
+  CommerceWalletRepository,
+} from '../../../domains/commerce/commerce-wallet.repository'
 import { SendCommerceReceiptEmailUseCase } from './send-commerce-receipt-email.use-case'
 
 export interface PaystackPaymentWebhookData {
@@ -52,6 +56,9 @@ export class ConfirmCommercePaymentUseCase {
     @Optional()
     @Inject(MARKET_LIST_REPOSITORY)
     private readonly marketListRepo?: MarketListRepository,
+    @Optional()
+    @Inject(COMMERCE_WALLET_REPOSITORY)
+    private readonly walletRepo?: CommerceWalletRepository,
   ) {}
 
   async execute(data: PaystackPaymentWebhookData): Promise<ConfirmCommercePaymentResult> {
@@ -170,6 +177,30 @@ export class ConfirmCommercePaymentUseCase {
       channel: data.channel,
       paidAt,
     })
+
+    // Record direct Paystack payment in the user's Escrow balance for full visibility
+    if (this.walletRepo && order.id && order.userId && order.totalAmountKobo > 0n) {
+      try {
+        await this.walletRepo.lockEscrowFromDirectPaystack({
+          userId: order.userId,
+          orderId: order.id,
+          amountKobo: order.totalAmountKobo,
+          reference: `UPW-ESC-PAY-${reference}`,
+          narration: `Order ${order.orderNumber} — Held in Upward Escrow`,
+          metadata: {
+            orderUuid: order.uuid,
+            orderNumber: order.orderNumber,
+            paystackReference: reference,
+            channel: data.channel || 'paystack',
+          },
+        })
+      } catch (escrowErr) {
+        this.logger.error(
+          `Failed to record escrow lock for direct Paystack order #${order.id}`,
+          escrowErr,
+        )
+      }
+    }
 
     // Finalize reserved voucher redemption on confirmed payment
     if (this.voucherRepo && order.id && order.discountKobo > 0n) {

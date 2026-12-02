@@ -70,6 +70,8 @@ import { COMMERCE_REFUND_REPOSITORY } from '../../../domains/commerce/commerce-r
 import { COMMERCE_DELIVERY_ZONE_REPOSITORY } from '../../../domains/commerce/commerce-delivery-zone.repository'
 import { MARKET_LIST_REPOSITORY } from '../../../domains/commerce/market-list.repository'
 import { PrismaMarketListRepository } from './repositories/prisma-market-list.repository'
+import { COMMERCE_WALLET_REPOSITORY } from '../../../domains/commerce/commerce-wallet.repository'
+import { PrismaCommerceWalletRepository } from './repositories/prisma-commerce-wallet.repository'
 import {
   ALLIANCE_PROFILE_REPOSITORY,
   ALLIANCE_QUALIFICATION_REPOSITORY,
@@ -445,6 +447,10 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
       useClass: PrismaMarketListRepository,
     },
     {
+      provide: COMMERCE_WALLET_REPOSITORY,
+      useClass: PrismaCommerceWalletRepository,
+    },
+    {
       provide: KYC_REPOSITORY,
       useClass: PrismaKycRepository,
     },
@@ -499,6 +505,7 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
     COMMERCE_REFUND_REPOSITORY,
     COMMERCE_DELIVERY_ZONE_REPOSITORY,
     MARKET_LIST_REPOSITORY,
+    COMMERCE_WALLET_REPOSITORY,
     APP_VERSION_REPOSITORY,
     SESSION_TRACKING_REPOSITORY,
     WAITLIST_REPOSITORY,

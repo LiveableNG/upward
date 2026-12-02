@@ -81,6 +81,8 @@ model upward_user {
   userGoals             upward_user_goal[]
   commerceOrders        upward_commerce_order[]
   marketListItems       upward_market_list_item[]
+  commerceWallet        upward_commerce_wallet?
+  commerceWalletLedger  upward_commerce_wallet_ledger[]
   voucherWallet         upward_voucher_wallet?
   voucherLedgerEntries  upward_voucher_ledger_entry[]
 

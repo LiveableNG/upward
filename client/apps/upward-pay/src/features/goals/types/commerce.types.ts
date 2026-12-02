@@ -32,6 +32,8 @@ export type CommercePaymentStatus =
   | 'REFUNDED'
   | 'REVERSED'
 
+export type OrderItemConfirmationStatus = 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'REFUNDED'
+
 export interface CommerceOrderItemDto {
   uuid: string
   offeringId?: number | null
@@ -39,6 +41,11 @@ export interface CommerceOrderItemDto {
   quantity: number
   unitPriceKobo: string
   totalPriceKobo: string
+  escrowAmountKobo?: string
+  confirmationStatus?: OrderItemConfirmationStatus
+  confirmedAt?: string | null
+  issueReason?: string | null
+  issueNotes?: string | null
   title: string
   thumbnailUrl?: string | null
   voucherEligible?: boolean
@@ -86,6 +93,7 @@ export interface TenantSubOrderDetailDto {
   reviewedAt?: string | null
   deliveredAt?: string | null
   tenantConfirmedAt?: string | null
+  coolingPeriodEndsAt?: string | null
   adminOperationalNotes?: string | null
   items: CommerceOrderItemDto[]
   fulfilmentEvents: CommerceFulfilmentEventDto[]
@@ -254,4 +262,38 @@ export interface MarketListResponseDto {
   hasPriceDrops: boolean
   hasLockedSavings: boolean
   activeCycle: MarketListCycleDto | null
+}
+
+export interface CommerceWalletLedgerEntryDto {
+  uuid: string
+  type:
+    | 'FUND_PAYSTACK'
+    | 'ESCROW_LOCK_FROM_WALLET'
+    | 'ESCROW_LOCK_FROM_PAYSTACK'
+    | 'ESCROW_RELEASE_TO_VENDOR'
+    | 'ESCROW_REFUND_TO_WALLET'
+    | 'ADMIN_ADJUSTMENT'
+    | string
+  amountKobo: string
+  availableAfterKobo: string
+  escrowAfterKobo: string
+  reference?: string | null
+  narration: string
+  orderId?: number | null
+  subOrderId?: number | null
+  orderItemId?: number | null
+  createdAt: string
+}
+
+export interface CommerceWalletSummaryDto {
+  uuid: string
+  currency: string
+  availableBalanceKobo: string
+  escrowBalanceKobo: string
+  totalBalanceKobo: string
+  lifetimeFundedKobo: string
+  lifetimeSpentKobo: string
+  activeEscrowOrdersCount: number
+  isSpendOnly: boolean
+  ledger: CommerceWalletLedgerEntryDto[]
 }

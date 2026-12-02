@@ -1,0 +1,295 @@
+'use client'
+
+import React, { useState } from 'react'
+import {
+  Wallet,
+  ShieldCheck,
+  Plus,
+  ArrowDownLeft,
+  CheckCircle2,
+  Lock,
+  Loader2,
+  Info,
+} from 'lucide-react'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
+import { useToast } from '@/components/common/Toast'
+import {
+  useCommerceWallet,
+  useInitializeCommerceWalletFunding,
+  useVerifyCommerceWalletFunding,
+} from '../hooks/useCommerceOrders'
+import { openPaystackInline } from '../utils/paystackInline'
+import type { CommerceWalletLedgerEntryDto } from '../types/commerce.types'
+import '../styles/commerce-wallet.css'
+
+interface CommerceWalletSheetProps {
+  isOpen: boolean
+  onClose: () => void
+}
+
+const PRESET_AMOUNTS = [5000, 10000, 25000, 50000]
+
+function formatKoboNgn(koboStr?: string | null): string {
+  const naira = Number(koboStr || 0) / 100
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(naira)
+}
+
+function formatLedgerDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('en-NG', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  } catch {
+    return ''
+  }
+}
+
+function getLedgerVisuals(entry: CommerceWalletLedgerEntryDto): {
+  kind: 'credit' | 'escrow' | 'settled'
+  prefix: string
+  badge: string
+} {
+  switch (entry.type) {
+    case 'FUND_PAYSTACK':
+      return { kind: 'credit', prefix: '+', badge: 'Wallet Funded' }
+    case 'ESCROW_REFUND_TO_WALLET':
+      return { kind: 'credit', prefix: '+', badge: 'Refunded to Wallet' }
+    case 'ESCROW_LOCK_FROM_WALLET':
+      return { kind: 'escrow', prefix: '', badge: 'Moved to Escrow' }
+    case 'ESCROW_LOCK_FROM_PAYSTACK':
+      return { kind: 'escrow', prefix: '', badge: 'Held in Escrow' }
+    case 'ESCROW_RELEASE_TO_VENDOR':
+      return { kind: 'settled', prefix: '', badge: 'Confirmed & Settled' }
+    default:
+      return { kind: 'settled', prefix: '', badge: 'Wallet Update' }
+  }
+}
+
+export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProps) {
+  const toast = useToast()
+  const { data: wallet, isLoading } = useCommerceWallet(isOpen)
+  const initializeFunding = useInitializeCommerceWalletFunding()
+  const verifyFunding = useVerifyCommerceWalletFunding()
+
+  const [amountInput, setAmountInput] = useState<string>('10000')
+  const [isFunding, setIsFunding] = useState(false)
+
+  const numericAmount = Number(amountInput.replace(/[^0-9]/g, '')) || 0
+  const availableKobo = wallet?.availableBalanceKobo || '0'
+  const escrowKobo = wallet?.escrowBalanceKobo || '0'
+  const activeOrdersCount = wallet?.activeEscrowOrdersCount || 0
+
+  const handleFundWallet = async () => {
+    if (numericAmount < 100) {
+      toast.error('Minimum funding amount is ₦100')
+      return
+    }
+
+    setIsFunding(true)
+    try {
+      const init = await initializeFunding.mutateAsync({
+        amountKobo: Math.round(numericAmount * 100),
+      })
+
+      if (init.accessCode) {
+        const paidRef = await openPaystackInline(init.accessCode, numericAmount)
+        await verifyFunding.mutateAsync({ reference: paidRef || init.reference })
+        toast.success(`₦${numericAmount.toLocaleString('en-NG')} added to your Shopping Wallet`)
+      } else if (init.authorizationUrl) {
+        window.location.href = init.authorizationUrl
+      }
+    } catch (err: any) {
+      if (err?.message !== 'Payment cancelled') {
+        toast.error(err?.message || 'Unable to complete wallet funding')
+      }
+    } finally {
+      setIsFunding(false)
+    }
+  }
+
+  return (
+    <BottomSheetModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Shopping Wallet"
+      subtitle="Protected by Upward Escrow"
+      maxWidth={480}
+      panelClassName="commerce-wallet-sheet"
+    >
+      <div className="commerce-wallet">
+        {/* 1. Unified Light Wallet Summary (No duplicate title, no nested box) */}
+        <section className="commerce-wallet__summary" aria-label="Wallet balance summary">
+          <div className="commerce-wallet__balance-block">
+            <div className="commerce-wallet__top-row">
+              <span className="commerce-wallet__sublabel">Available to spend</span>
+              <span className="commerce-wallet__icon-badge" aria-hidden="true">
+                <Wallet size={16} />
+              </span>
+            </div>
+
+            <div className="commerce-wallet__balance">
+              {isLoading ? '₦—' : formatKoboNgn(availableKobo)}
+            </div>
+
+            <p className="commerce-wallet__spend-note">
+              For Upward Lifestyle, Services &amp; Market List.
+            </p>
+          </div>
+
+          <div className="commerce-wallet__divider" aria-hidden="true" />
+
+          <div className="commerce-wallet__escrow">
+            <div className="commerce-wallet__escrow-header">
+              <div className="commerce-wallet__escrow-heading">
+                <ShieldCheck size={16} className="commerce-wallet__escrow-icon" aria-hidden="true" />
+                <span className="commerce-wallet__escrow-title">Held in Escrow</span>
+              </div>
+              <span className="commerce-wallet__escrow-amount">
+                {isLoading ? '₦—' : formatKoboNgn(escrowKobo)}
+              </span>
+            </div>
+
+            <p className="commerce-wallet__escrow-desc">
+              {activeOrdersCount > 0
+                ? `${activeOrdersCount} active order${activeOrdersCount > 1 ? 's' : ''} protected until you confirm delivery.`
+                : 'Order payments stay protected until you confirm delivery.'}
+            </p>
+          </div>
+        </section>
+
+        {/* 2. Top Up Wallet */}
+        <section className="commerce-wallet__section" aria-label="Top up wallet">
+          <div className="commerce-wallet__section-header">
+            <h4 className="commerce-wallet__section-title">Top Up Wallet</h4>
+            <span className="commerce-wallet__provider-note">Instant via Paystack</span>
+          </div>
+
+          <div className="commerce-wallet__chips" role="group" aria-label="Preset funding amounts">
+            {PRESET_AMOUNTS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`commerce-wallet__chip ${
+                  numericAmount === preset ? 'commerce-wallet__chip--active' : ''
+                }`}
+                aria-pressed={numericAmount === preset}
+                onClick={() => setAmountInput(String(preset))}
+              >
+                ₦{(preset / 1000).toFixed(0)}k
+              </button>
+            ))}
+          </div>
+
+          <div className="commerce-wallet__input-row">
+            <span className="commerce-wallet__currency" aria-hidden="true">
+              ₦
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              className="commerce-wallet__input"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="Enter custom amount"
+              aria-label="Wallet funding amount in Naira"
+            />
+          </div>
+
+          <button
+            type="button"
+            className="commerce-wallet__cta"
+            onClick={handleFundWallet}
+            disabled={isFunding || numericAmount < 100}
+          >
+            {isFunding ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                <span>Processing...</span>
+              </>
+            ) : (
+              <>
+                <Plus size={16} />
+                <span>
+                  Fund {numericAmount >= 100 ? `₦${numericAmount.toLocaleString('en-NG')}` : 'Wallet'}
+                </span>
+              </>
+            )}
+          </button>
+        </section>
+
+        {/* 3. Subtle Escrow Notice */}
+        <div className="commerce-wallet__notice" role="note">
+          <Info size={15} className="commerce-wallet__notice-icon" aria-hidden="true" />
+          <p className="commerce-wallet__notice-text">
+            Every order payment stays visible in{' '}
+            <strong>Held in Escrow</strong>{' '}
+            until you confirm your delivered items. If you report an issue, that item&apos;s funds
+            stay held for Upward review. Wallet funds are strictly for shopping on Upward and
+            cannot be withdrawn.
+          </p>
+        </div>
+
+        {/* 4. Money Movement */}
+        <section className="commerce-wallet__timeline" aria-label="Money movement history">
+          <h4 className="commerce-wallet__section-title">Money Movement</h4>
+
+          {!wallet?.ledger || wallet.ledger.length === 0 ? (
+            <div className="commerce-wallet__empty">
+              <div className="commerce-wallet__empty-title">No wallet activity yet</div>
+              <p className="commerce-wallet__empty-sub">
+                Fund your wallet or place an order to track every naira in real time.
+              </p>
+            </div>
+          ) : (
+            <div className="commerce-wallet__ledger-list">
+              {wallet.ledger.map((entry) => {
+                const vis = getLedgerVisuals(entry)
+                return (
+                  <div key={entry.uuid} className="commerce-wallet__ledger-item">
+                    <div className="commerce-wallet__ledger-left">
+                      <div
+                        className={`commerce-wallet__ledger-icon commerce-wallet__ledger-icon--${vis.kind}`}
+                      >
+                        {vis.kind === 'credit' ? (
+                          <ArrowDownLeft size={15} />
+                        ) : vis.kind === 'escrow' ? (
+                          <Lock size={14} />
+                        ) : (
+                          <CheckCircle2 size={15} />
+                        )}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="commerce-wallet__ledger-title">{entry.narration}</div>
+                        <div className="commerce-wallet__ledger-meta">
+                          {vis.badge} · {formatLedgerDate(entry.createdAt)}
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`commerce-wallet__ledger-amount ${
+                        vis.kind === 'credit'
+                          ? 'commerce-wallet__ledger-amount--positive'
+                          : 'commerce-wallet__ledger-amount--neutral'
+                      }`}
+                    >
+                      {vis.prefix}
+                      {formatKoboNgn(entry.amountKobo)}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    </BottomSheetModal>
+  )
+}

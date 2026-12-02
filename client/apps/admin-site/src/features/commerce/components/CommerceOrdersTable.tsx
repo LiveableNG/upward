@@ -161,6 +161,11 @@ interface CommerceOrdersTableProps {
     payload: { quotedPriceNgn: number; quoteNotes?: string },
   ) => Promise<any>
   onPostSubOrderMessage?: (subOrderUuid: string, message: string) => Promise<any>
+  onResolveEscrowItem?: (
+    itemUuid: string,
+    action: 'REFUND_TO_WALLET' | 'SETTLE_TO_UPWARD',
+    notes?: string,
+  ) => Promise<any>
 }
 
 export function CommerceOrdersTable({
@@ -171,10 +176,12 @@ export function CommerceOrdersTable({
   onCancelOrder,
   onSetSubOrderQuote,
   onPostSubOrderMessage,
+  onResolveEscrowItem,
 }: CommerceOrdersTableProps) {
   const [activeSubOrderForEdit, setActiveSubOrderForEdit] = useState<AdminCommerceSubOrder | null>(null)
   const [orderToCancel, setOrderToCancel] = useState<AdminCommerceOrder | null>(null)
   const [expandedOrderUuids, setExpandedOrderUuids] = useState<Record<string, boolean>>({})
+  const [resolvingItemUuid, setResolvingItemUuid] = useState<string | null>(null)
 
   const toggleExpand = (orderUuid: string) => {
     setExpandedOrderUuids((prev) => ({
@@ -629,25 +636,160 @@ export function CommerceOrdersTable({
                                             </span>
                                           </div>
 
-                                          {/* Items List */}
-                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 6 }}>
-                                            {(subOrder.items || []).map((item) => (
-                                              <div key={item.uuid} style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                                                {item.offeringType === 'SERVICE' && Number(item.totalPriceKobo || 0) <= 0 ? (
-                                                  <>
-                                                    • {item.snapshotData?.title || 'Service Request'}{' '}
-                                                    <span style={{ color: 'var(--clay, #C2501F)', fontWeight: 600 }}>
-                                                      (Pending Quote)
-                                                    </span>
-                                                  </>
-                                                ) : (
-                                                  <>
-                                                    • {item.snapshotData?.title || 'Merchandise Item'} × {item.quantity} (
-                                                    {formatKoboToNgn(item.totalPriceKobo)})
-                                                  </>
-                                                )}
-                                              </div>
-                                            ))}
+                                          {/* Items List with Escrow Status & Admin Resolution Controls */}
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                                            {(subOrder.items || []).map((item) => {
+                                              const status = item.confirmationStatus || 'PENDING'
+                                              const escrowKobo = Number(item.escrowAmountKobo || 0)
+                                              const canResolve =
+                                                order.paymentStatus === 'PAID' &&
+                                                Boolean(onResolveEscrowItem) &&
+                                                (status === 'DISPUTED' ||
+                                                  (status === 'PENDING' && escrowKobo > 0))
+                                              const badgeStyle =
+                                                status === 'CONFIRMED'
+                                                  ? { bg: 'rgba(16, 185, 129, 0.12)', color: '#047857', label: 'Confirmed & Settled' }
+                                                  : status === 'DISPUTED'
+                                                  ? { bg: 'rgba(220, 38, 38, 0.1)', color: '#dc2626', label: 'Flagged — Held in Escrow' }
+                                                  : status === 'REFUNDED'
+                                                  ? { bg: 'rgba(124, 58, 237, 0.1)', color: '#6d28d9', label: 'Refunded to Wallet' }
+                                                  : { bg: 'rgba(245, 158, 11, 0.12)', color: '#b45309', label: 'Held in Escrow' }
+
+                                              return (
+                                                <div
+                                                  key={item.uuid}
+                                                  style={{
+                                                    fontSize: 12.5,
+                                                    color: 'var(--text-secondary)',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: 4,
+                                                    padding: status === 'DISPUTED' ? '6px 8px' : '2px 0',
+                                                    borderRadius: 6,
+                                                    background:
+                                                      status === 'DISPUTED'
+                                                        ? 'rgba(220, 38, 38, 0.04)'
+                                                        : 'transparent',
+                                                    border:
+                                                      status === 'DISPUTED'
+                                                        ? '1px solid rgba(220, 38, 38, 0.2)'
+                                                        : 'none',
+                                                  }}
+                                                >
+                                                  <div
+                                                    style={{
+                                                      display: 'flex',
+                                                      alignItems: 'center',
+                                                      justifyContent: 'space-between',
+                                                      gap: 8,
+                                                      flexWrap: 'wrap',
+                                                    }}
+                                                  >
+                                                    <div>
+                                                      {item.offeringType === 'SERVICE' && Number(item.totalPriceKobo || 0) <= 0 ? (
+                                                        <>
+                                                          • {item.snapshotData?.title || 'Service Request'}{' '}
+                                                          <span style={{ color: 'var(--clay, #C2501F)', fontWeight: 600 }}>
+                                                            (Pending Quote)
+                                                          </span>
+                                                        </>
+                                                      ) : (
+                                                        <>
+                                                          • {item.snapshotData?.title || 'Merchandise Item'} × {item.quantity} (
+                                                          {formatKoboToNgn(item.totalPriceKobo)})
+                                                        </>
+                                                      )}
+                                                      {order.paymentStatus === 'PAID' && (
+                                                        <span
+                                                          style={{
+                                                            marginLeft: 8,
+                                                            fontSize: 10.5,
+                                                            fontWeight: 700,
+                                                            padding: '1px 6px',
+                                                            borderRadius: 999,
+                                                            background: badgeStyle.bg,
+                                                            color: badgeStyle.color,
+                                                          }}
+                                                        >
+                                                          {badgeStyle.label}
+                                                          {escrowKobo > 0 && status !== 'CONFIRMED' && status !== 'REFUNDED'
+                                                            ? ` · ${formatKoboToNgn(String(escrowKobo))}`
+                                                            : ''}
+                                                        </span>
+                                                      )}
+                                                    </div>
+
+                                                    {canResolve && status === 'DISPUTED' && (
+                                                      <div style={{ display: 'flex', gap: 6 }}>
+                                                        <button
+                                                          type="button"
+                                                          disabled={resolvingItemUuid === item.uuid}
+                                                          onClick={async () => {
+                                                            setResolvingItemUuid(item.uuid)
+                                                            try {
+                                                              await onResolveEscrowItem!(
+                                                                item.uuid,
+                                                                'REFUND_TO_WALLET',
+                                                                'Approved admin refund to tenant wallet',
+                                                              )
+                                                            } finally {
+                                                              setResolvingItemUuid(null)
+                                                            }
+                                                          }}
+                                                          style={{
+                                                            border: '1px solid rgba(124, 58, 237, 0.35)',
+                                                            background: 'rgba(124, 58, 237, 0.08)',
+                                                            color: '#6d28d9',
+                                                            borderRadius: 6,
+                                                            padding: '3px 8px',
+                                                            fontSize: 11,
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer',
+                                                          }}
+                                                        >
+                                                          Refund to Wallet
+                                                        </button>
+                                                        <button
+                                                          type="button"
+                                                          disabled={resolvingItemUuid === item.uuid}
+                                                          onClick={async () => {
+                                                            setResolvingItemUuid(item.uuid)
+                                                            try {
+                                                              await onResolveEscrowItem!(
+                                                                item.uuid,
+                                                                'SETTLE_TO_UPWARD',
+                                                                'Admin verified delivery and settled escrow',
+                                                              )
+                                                            } finally {
+                                                              setResolvingItemUuid(null)
+                                                            }
+                                                          }}
+                                                          style={{
+                                                            border: '1px solid rgba(16, 185, 129, 0.35)',
+                                                            background: 'rgba(16, 185, 129, 0.08)',
+                                                            color: '#047857',
+                                                            borderRadius: 6,
+                                                            padding: '3px 8px',
+                                                            fontSize: 11,
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer',
+                                                          }}
+                                                        >
+                                                          Mark Settled
+                                                        </button>
+                                                      </div>
+                                                    )}
+                                                  </div>
+
+                                                  {item.issueReason && (
+                                                    <div style={{ fontSize: 11.5, color: '#b91c1c', paddingLeft: 10 }}>
+                                                      Tenant report: <strong>{item.issueReason}</strong>
+                                                      {item.issueNotes ? ` — ${item.issueNotes}` : ''}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              )
+                                            })}
                                           </div>
 
                                           {/* Status & Carrier / Tracking meta */}
