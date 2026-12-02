@@ -159,14 +159,14 @@ function mapDtoToCartItem(dto: MarketListItemDto): CartItem {
 export const MarketListProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { isAuthenticated } = useAuth()
+  const { isLoggedIn, user } = useAuth()
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
 
   const { data, isLoading } = useQuery<MarketListResponseDto>({
     queryKey: MARKET_LIST_QUERY_KEY,
     queryFn: fetchMarketList,
-    enabled: Boolean(isAuthenticated),
+    enabled: Boolean(isLoggedIn || user),
     staleTime: 1000 * 30,
     refetchOnWindowFocus: true,
   })

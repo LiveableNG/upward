@@ -169,7 +169,7 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
         <section className="commerce-wallet__section" aria-label="Top up wallet">
           <div className="commerce-wallet__section-header">
             <h4 className="commerce-wallet__section-title">Top Up Wallet</h4>
-            <span className="commerce-wallet__provider-note">Instant via Paystack</span>
+            <span className="commerce-wallet__provider-note">Bank transfer via Paystack</span>
           </div>
 
           <div className="commerce-wallet__chips" role="group" aria-label="Preset funding amounts">
