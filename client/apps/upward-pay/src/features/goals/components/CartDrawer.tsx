@@ -421,7 +421,6 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                               type="button"
                               className="cart-item-card__delete-btn"
                               onClick={() => void removeItem(item.offeringId)}
-                              disabled={isMutating}
                               title="Remove item"
                               aria-label={`Remove ${item.title}`}
                             >
@@ -561,7 +560,6 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                                 type="button"
                                 className="cart-item-card__stepper-btn"
                                 onClick={() => void updateQuantity(item.offeringId, -1)}
-                                disabled={isMutating}
                                 aria-label="Decrease quantity"
                               >
                                 {item.quantity === 1 ? (
@@ -577,7 +575,6 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                                 type="button"
                                 className="cart-item-card__stepper-btn"
                                 onClick={() => void updateQuantity(item.offeringId, 1)}
-                                disabled={isMutating}
                                 aria-label="Increase quantity"
                               >
                                 <Plus size={12} strokeWidth={2.5} />

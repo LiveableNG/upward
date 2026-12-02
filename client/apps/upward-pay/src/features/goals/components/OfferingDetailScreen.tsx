@@ -1758,7 +1758,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                           <button
                             type="button"
                             className="offering-detail__mobile-dock-qty-btn"
-                            disabled={marketList.isMutating}
                             onClick={() =>
                               void marketList.updateQuantity(offering.id, -1)
                             }
@@ -1776,7 +1775,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                           <button
                             type="button"
                             className="offering-detail__mobile-dock-qty-btn"
-                            disabled={marketList.isMutating}
                             onClick={() =>
                               void marketList.updateQuantity(offering.id, 1)
                             }
@@ -1798,7 +1796,6 @@ export const OfferingDetailScreen: React.FC<OfferingDetailScreenProps> = ({
                       <button
                         type="button"
                         className="offering-detail__mobile-dock-primary"
-                        disabled={marketList.isMutating}
                         onClick={handleAddToMarketList}
                       >
                         <Plus size={16} strokeWidth={2.5} />
