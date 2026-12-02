@@ -72,6 +72,9 @@ export function DashboardHome({
 
     const getStageWeight = (status: string) => {
       switch (status) {
+        case 'DELIVERED':
+        case 'SERVICE_COMPLETED':
+          return 120
         case 'OUT_FOR_DELIVERY':
         case 'TECHNICIAN_EN_ROUTE':
           return 100
@@ -87,11 +90,14 @@ export function DashboardHome({
       }
     }
 
-    // 1. Paid active in-flight orders only, sorted by stage precedence
+    // 1. Paid active in-flight orders + delivered orders awaiting 48h escrow confirmation
     const paid = orders
       .filter((ord) => {
         if (ord.paymentStatus !== 'PAID') return false
         if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
+        if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
+          return (ord.pendingConfirmationCount ?? 1) > 0
+        }
         return [
           'ORDER_CONFIRMED',
           'PROCESSING',

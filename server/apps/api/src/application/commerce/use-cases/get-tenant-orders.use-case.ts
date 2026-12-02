@@ -118,6 +118,24 @@ export class GetTenantOrdersUseCase {
       }
     }
 
+    // Compute earliest active 48-hour confirmation deadline and count of items awaiting confirmation
+    let coolingPeriodEndsAt: Date | null = null
+    let pendingConfirmationCount = 0
+    for (const sub of subOrders) {
+      if (['DELIVERED', 'SERVICE_COMPLETED'].includes(sub.customerStatus)) {
+        const subPendingCount = (sub.items || []).filter(
+          (it) => !it.confirmationStatus || it.confirmationStatus === 'PENDING',
+        ).length
+        pendingConfirmationCount += subPendingCount
+        if (subPendingCount > 0 && sub.coolingPeriodEndsAt) {
+          const endDate = new Date(sub.coolingPeriodEndsAt)
+          if (!coolingPeriodEndsAt || endDate.getTime() < coolingPeriodEndsAt.getTime()) {
+            coolingPeriodEndsAt = endDate
+          }
+        }
+      }
+    }
+
     return {
       id: order.id!,
       uuid: order.uuid,
@@ -139,11 +157,14 @@ export class GetTenantOrdersUseCase {
       totalQuantity: allItems.reduce((acc, it) => acc + (it.quantity || 1), 0),
       itemsPreview: allItems,
       primaryStatus,
+      coolingPeriodEndsAt,
+      pendingConfirmationCount,
       createdAt: order.createdAt || new Date(),
       subOrders: subOrders.map((sub) => ({
         uuid: sub.uuid,
         subOrderNumber: sub.subOrderNumber,
         customerStatus: sub.customerStatus,
+        coolingPeriodEndsAt: sub.coolingPeriodEndsAt,
         vendorName: sub.vendor?.name || 'Vendor',
         vendorSlug: sub.vendor?.slug || '',
         itemCount: sub.items?.length || 0,
