@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma.service'
+import { allocateEscrowAcrossItems } from '../../../../domains/commerce/escrow-allocation.helper'
 import {
   CommerceOrder,
   CommerceOrderRepository,
@@ -853,7 +854,7 @@ export class PrismaCommerceOrderRepository implements CommerceOrderRepository {
     paidAt: Date
   }): Promise<CommerceOrder> {
     await this.prisma.$transaction(async (tx) => {
-      // 1. Fetch current order with sub-orders and vendor info
+      // 1. Fetch current order with sub-orders, items, and vendor info
       const order = await tx.upward_commerce_order.findUnique({
         where: { id: params.orderId },
         include: {
@@ -861,6 +862,7 @@ export class PrismaCommerceOrderRepository implements CommerceOrderRepository {
             include: {
               vendor: true,
               payableRecord: true,
+              items: true,
             },
           },
         },
@@ -951,6 +953,28 @@ export class PrismaCommerceOrderRepository implements CommerceOrderRepository {
               bankCode: (vendor as any)?.bankCode || '000',
               accountNumber: (vendor as any)?.accountNumber || '0000000000',
               accountName: vendor?.name || 'Vendor',
+            },
+          })
+        }
+      }
+
+      // 4b. Proportionally allocate exact paid order total across order items for item-level escrow
+      const allItems = order.subOrders.flatMap((s) => s.items || [])
+      if (allItems.length > 0 && order.totalAmountKobo > 0n) {
+        const allocations = allocateEscrowAcrossItems(
+          allItems.map((it) => ({
+            id: it.id,
+            totalPriceKobo: it.totalPriceKobo,
+          })),
+          order.totalAmountKobo,
+        )
+        for (const item of allItems) {
+          const allocated = allocations.get(item.id) ?? 0n
+          await tx.upward_commerce_order_item.update({
+            where: { id: item.id },
+            data: {
+              escrowAmountKobo: allocated,
+              confirmationStatus: 'PENDING',
             },
           })
         }

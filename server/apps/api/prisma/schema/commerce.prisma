@@ -85,6 +85,22 @@ enum DisputeStatus {
   CLOSED
 }
 
+enum CommerceWalletLedgerType {
+  FUND_PAYSTACK
+  ESCROW_LOCK_FROM_WALLET
+  ESCROW_LOCK_FROM_PAYSTACK
+  ESCROW_RELEASE_TO_VENDOR
+  ESCROW_REFUND_TO_WALLET
+  ADMIN_ADJUSTMENT
+}
+
+enum OrderItemConfirmationStatus {
+  PENDING
+  CONFIRMED
+  DISPUTED
+  REFUNDED
+}
+
 model upward_commerce_order {
   id                    Int                     @id @default(autoincrement())
   uuid                  String                  @unique @default(uuid())
@@ -190,6 +206,11 @@ model upward_commerce_order_item {
   quantity              Int                      @default(1)
   unitPriceKobo         BigInt
   totalPriceKobo        BigInt
+  escrowAmountKobo      BigInt                      @default(0)
+  confirmationStatus    OrderItemConfirmationStatus @default(PENDING)
+  confirmedAt           DateTime?
+  issueReason           String?                     @db.VarChar(150)
+  issueNotes            String?                     @db.Text
   
   snapshotData          Json
   
@@ -435,4 +456,48 @@ model upward_market_list_item {
   @@index([vendorId, cycleKey])
   @@index([offeringId])
   @@index([cycleCutoffAt])
+}
+
+model upward_commerce_wallet {
+  id                   Int                             @id @default(autoincrement())
+  uuid                 String                          @unique @default(uuid())
+  userId               Int                             @unique
+  currency             String                          @default("NGN") @db.VarChar(10)
+  availableBalanceKobo BigInt                          @default(0)
+  escrowBalanceKobo    BigInt                          @default(0)
+  lifetimeFundedKobo   BigInt                          @default(0)
+  lifetimeSpentKobo    BigInt                          @default(0)
+  createdAt            DateTime                        @default(now())
+  updatedAt            DateTime                        @updatedAt
+
+  user                 upward_user                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledgerEntries        upward_commerce_wallet_ledger[]
+
+  @@index([userId])
+}
+
+model upward_commerce_wallet_ledger {
+  id                 Int                      @id @default(autoincrement())
+  uuid               String                   @unique @default(uuid())
+  walletId           Int
+  userId             Int
+  orderId            Int?
+  subOrderId         Int?
+  orderItemId        Int?
+  type               CommerceWalletLedgerType
+  amountKobo         BigInt
+  availableAfterKobo BigInt
+  escrowAfterKobo    BigInt
+  reference          String?                  @unique @db.VarChar(120)
+  narration          String                   @db.VarChar(255)
+  metadata           Json?
+  createdAt          DateTime                 @default(now())
+
+  wallet             upward_commerce_wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user               upward_user              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, createdAt])
+  @@index([userId, createdAt])
+  @@index([orderId])
+  @@index([type])
 }

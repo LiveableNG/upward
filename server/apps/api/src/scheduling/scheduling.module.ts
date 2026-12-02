@@ -8,10 +8,23 @@ import { CommunicationModule } from '../shared/infrastructure/communication/comm
 import { SubscriptionBillingScheduler } from './subscription-billing.scheduler'
 import { RentSavingsScheduler } from './rent-savings.scheduler'
 import { MarketListScheduler } from './market-list.scheduler'
+import { EscrowAutoReleaseScheduler } from './escrow-auto-release.scheduler'
 
 @Module({
   imports: [ConfigModule, ApplicationModule, S3Module, PrismaModule, CommunicationModule],
-  providers: [ScheduleService, SubscriptionBillingScheduler, RentSavingsScheduler, MarketListScheduler],
-  exports: [ScheduleService, SubscriptionBillingScheduler, RentSavingsScheduler, MarketListScheduler],
+  providers: [
+    ScheduleService,
+    SubscriptionBillingScheduler,
+    RentSavingsScheduler,
+    MarketListScheduler,
+    EscrowAutoReleaseScheduler,
+  ],
+  exports: [
+    ScheduleService,
+    SubscriptionBillingScheduler,
+    RentSavingsScheduler,
+    MarketListScheduler,
+    EscrowAutoReleaseScheduler,
+  ],
 })
 export class SchedulingModule {}

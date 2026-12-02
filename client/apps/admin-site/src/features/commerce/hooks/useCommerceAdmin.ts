@@ -288,6 +288,32 @@ export function useCommerceAdmin(token?: string) {
     [token, fetchDeliveryZones],
   )
 
+  const resolveEscrowItem = useCallback(
+    async (
+      itemUuid: string,
+      action: 'REFUND_TO_WALLET' | 'SETTLE_TO_UPWARD',
+      notes?: string,
+    ) => {
+      try {
+        const res = await apiService.post(
+          `/admin/commerce/escrow/items/${itemUuid}/resolve`,
+          { action, notes },
+          token,
+        )
+        showToast(
+          action === 'REFUND_TO_WALLET'
+            ? 'Item refunded to tenant Shopping Wallet'
+            : 'Item escrow settled to Upward balance',
+        )
+        return res?.data
+      } catch (err: any) {
+        showToast(err?.message || 'Failed to resolve escrow item', true)
+        throw err
+      }
+    },
+    [token],
+  )
+
   return {
     orders,
     ordersTotal,
@@ -312,5 +338,6 @@ export function useCommerceAdmin(token?: string) {
     updateDeliveryZone,
     toggleDeliveryZone,
     deleteDeliveryZone,
+    resolveEscrowItem,
   }
 }

@@ -44,6 +44,7 @@ import {
   Mic,
   Palette,
   Shield,
+  Wallet,
 } from 'lucide-react'
 import {
   useGoalCategories,
@@ -51,7 +52,8 @@ import {
   useUserGoals,
   useSetUserGoals,
 } from '../hooks/useGoals'
-import { useTenantOrders } from '../hooks/useCommerceOrders'
+import { useTenantOrders, useCommerceWallet } from '../hooks/useCommerceOrders'
+import { CommerceWalletSheet } from './CommerceWalletSheet'
 import {
   getRecommendedOfferings,
   type RecommendedOfferingItem,
@@ -378,6 +380,10 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   }, [parsedQueryGoalId])
 
   const [isGoalSheetOpen, setIsGoalSheetOpen] = useState(() => isQueryGoalsOpen)
+  const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false)
+  const { data: commerceWallet } = useCommerceWallet(true)
+  const walletAvailableNaira = Math.floor(Number(commerceWallet?.availableBalanceKobo || 0) / 100)
+  const walletEscrowNaira = Math.floor(Number(commerceWallet?.escrowBalanceKobo || 0) / 100)
   const [selectedActiveGoalId, setSelectedActiveGoalId] = useState<number | 'ALL'>(initialGoalId)
 
   const [prevInitialGoalId, setPrevInitialGoalId] = useState(initialGoalId)
@@ -648,6 +654,38 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           </div>
 
           <div className="lifestyle-discovery__top-actions">
+            <button
+              type="button"
+              className={`lifestyle-discovery__goals-trigger ${
+                walletAvailableNaira > 0 || walletEscrowNaira > 0
+                  ? 'lifestyle-discovery__goals-trigger--active'
+                  : ''
+              }`}
+              onClick={() => setIsWalletSheetOpen(true)}
+              aria-label="Open Shopping Wallet"
+              title="Shopping Wallet & Escrow"
+            >
+              <Wallet size={14} />
+              <span>
+                {walletAvailableNaira > 0
+                  ? `₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                  : 'Wallet'}
+              </span>
+              {walletEscrowNaira > 0 && (
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: '#10b981',
+                    display: 'inline-block',
+                    marginLeft: 1,
+                  }}
+                  title={`₦${walletEscrowNaira.toLocaleString('en-NG')} held in escrow`}
+                />
+              )}
+            </button>
+
             <button
               type="button"
               className={`lifestyle-discovery__goals-trigger ${
@@ -1369,6 +1407,11 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           )}
         </div>
       </BottomSheetModal>
+
+      <CommerceWalletSheet
+        isOpen={isWalletSheetOpen}
+        onClose={() => setIsWalletSheetOpen(false)}
+      />
     </div>
   )
 }

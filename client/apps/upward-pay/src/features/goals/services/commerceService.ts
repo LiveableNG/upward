@@ -1,5 +1,6 @@
 import { request, requestBlob } from '@/lib/api-client'
 import type {
+  CommerceWalletSummaryDto,
   TenantOrderDetailDto,
   TenantOrderSummaryDto,
   UserVoucherSummaryDto,
@@ -150,18 +151,41 @@ export async function createCommerceInquiry(data: {
   return res.data
 }
 
+export interface FlaggedOrderItemInput {
+  itemUuid: string
+  reason: string
+  notes?: string
+}
+
 export interface ConfirmSubOrderReceiptInput {
   subOrderUuid: string
   rating?: number
   feedback?: string
+  confirmedItemUuids?: string[]
+  flaggedItems?: FlaggedOrderItemInput[]
 }
 
 export async function confirmSubOrderReceipt(
   input: string | ConfirmSubOrderReceiptInput,
-): Promise<{ message: string; subOrder: any }> {
+): Promise<{
+  message: string
+  subOrder?: any
+  confirmedCount?: number
+  flaggedCount?: number
+  settledAmountKobo?: string
+  heldInEscrowKobo?: string
+}> {
   const uuid = typeof input === 'string' ? input : input.subOrderUuid
-  const payload = typeof input === 'string' ? {} : { rating: input.rating, feedback: input.feedback }
-  const res = await request<{ data: { message: string; subOrder: any } }>(
+  const payload =
+    typeof input === 'string'
+      ? {}
+      : {
+          rating: input.rating,
+          feedback: input.feedback,
+          confirmedItemUuids: input.confirmedItemUuids,
+          flaggedItems: input.flaggedItems,
+        }
+  const res = await request<{ data: any }>(
     `/user/commerce/sub-orders/${uuid}/confirm-receipt`,
     {
       method: 'POST',
@@ -441,6 +465,76 @@ export async function checkoutMarketList(payload: {
   }>('/user/market-list/checkout', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function fetchCommerceWallet(): Promise<CommerceWalletSummaryDto> {
+  const res = await request<{ data: CommerceWalletSummaryDto }>('/user/commerce/wallet', {
+    method: 'GET',
+  })
+  return res.data
+}
+
+export async function initializeCommerceWalletFunding(payload: {
+  amountKobo: number
+  orderUuid?: string
+  voucherCode?: string
+}): Promise<{
+  reference: string
+  authorizationUrl: string
+  accessCode: string
+  amountKobo: string
+  amountNaira: number
+  currency: string
+  email: string
+  orderUuid: string | null
+}> {
+  const res = await request<{ data: any }>('/user/commerce/wallet/fund/initialize', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function verifyCommerceWalletFunding(payload: {
+  reference: string
+  orderUuid?: string
+  voucherCode?: string
+}): Promise<{
+  success: boolean
+  alreadyProcessed: boolean
+  creditedAmountKobo: string
+  availableBalanceKobo: string
+  escrowBalanceKobo: string
+  orderPayment?: {
+    success: boolean
+    orderUuid: string
+    orderNumber: string
+    status: string
+    paymentStatus: string
+  } | null
+}> {
+  const res = await request<{ data: any }>('/user/commerce/wallet/fund/verify', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function payCommerceOrderWithWallet(orderUuid: string): Promise<{
+  success: boolean
+  alreadyPaid: boolean
+  orderUuid: string
+  orderNumber: string
+  status: string
+  paymentStatus: string
+  availableBalanceKobo: string
+  escrowBalanceKobo: string
+}> {
+  const res = await request<{ data: any }>(`/user/commerce/orders/${orderUuid}/pay-wallet`, {
+    method: 'POST',
+    body: JSON.stringify({}),
   })
   return res.data
 }

@@ -98,6 +98,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
     updateDeliveryZone,
     toggleDeliveryZone,
     deleteDeliveryZone,
+    resolveEscrowItem,
   } = useCommerceAdmin(token)
 
   // Goal & Merchandising Catalog hook
@@ -647,6 +648,13 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
             }}
             onCancelOrder={async (orderUuid, reason) => {
               await cancelOrder(orderUuid, reason)
+              fetchOrders({
+                search: orderSearch || undefined,
+                paymentStatus: paymentStatusFilter !== 'ALL' ? paymentStatusFilter : undefined,
+              })
+            }}
+            onResolveEscrowItem={async (itemUuid, action, notes) => {
+              await resolveEscrowItem(itemUuid, action, notes)
               fetchOrders({
                 search: orderSearch || undefined,
                 paymentStatus: paymentStatusFilter !== 'ALL' ? paymentStatusFilter : undefined,

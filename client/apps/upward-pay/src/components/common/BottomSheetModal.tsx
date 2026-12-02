@@ -202,11 +202,6 @@ export function BottomSheetModal({
           onClose()
         }
       }}
-      onTouchMove={(e) => {
-        if (e.target === e.currentTarget) {
-          e.preventDefault()
-        }
-      }}
       role="presentation"
     >
       <div
