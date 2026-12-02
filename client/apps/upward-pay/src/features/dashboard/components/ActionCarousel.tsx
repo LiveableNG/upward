@@ -11,6 +11,7 @@ import {
   type GoalOffering,
   usePublicOfferings,
 } from '@/features/goals'
+import { formatEscrowCountdown, useEscrowNow } from '@/features/goals/utils/escrowCountdown'
 
 interface ActionCarouselProps {
   pendingPayments: PendingPayment[]
@@ -150,19 +151,50 @@ export function ActionCarousel({
   const items: ActionItem[] = []
 
   const effectiveActiveOrders = activeOrders ?? (activeOrder ? [activeOrder] : [])
+  const awaitingConfirmOrders = effectiveActiveOrders.filter((ord) =>
+    ['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus),
+  )
+  const inFlightOrders = effectiveActiveOrders.filter(
+    (ord) => !['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus),
+  )
+  const nowMs = useEscrowNow(awaitingConfirmOrders.some((o) => Boolean(o.coolingPeriodEndsAt)))
 
-  if (effectiveActiveOrders.length > 1) {
+  // High-priority Activity Center cards for delivered orders in the 48h escrow confirmation window
+  awaitingConfirmOrders.forEach((deliveredOrder) => {
+    const countdown = formatEscrowCountdown(deliveredOrder.coolingPeriodEndsAt, nowMs)
+    const firstItem = (deliveredOrder.itemsPreview || [])[0]
+    const itemTitle = firstItem ? firstItem.title : 'Delivered Order'
+    const count = deliveredOrder.itemsCount ?? (deliveredOrder.itemsPreview?.length || 1)
+    const countBadge = count > 1 ? ` (+${count - 1} more)` : ''
+    const countdownText = countdown
+      ? countdown.isExpired
+        ? 'Auto-accepting shortly'
+        : `${countdown.label} to confirm`
+      : '48h confirmation window'
+
+    items.push({
+      type: 'live_order',
+      id: `confirm-delivery-${deliveredOrder.uuid}`,
+      title: `Confirm Delivery · ${countdown ? countdown.shortLabel + ' left' : deliveredOrder.orderNumber}`,
+      meta: `${itemTitle}${countBadge} · ${countdownText} · Held in Upward Escrow`,
+      actionLabel: 'Confirm Items',
+      action: () => router.push(`/dashboard/lifestyle/orders?uuid=${deliveredOrder.uuid}`),
+      urgency: 'critical',
+    })
+  })
+
+  if (inFlightOrders.length > 1) {
     items.push({
       type: 'live_order_multiple',
       id: 'live-orders-multiple',
-      title: `${effectiveActiveOrders.length} Active Orders in Progress`,
+      title: `${inFlightOrders.length} Active Orders in Progress`,
       meta: 'Multiple shipments and services underway · Track all updates',
       actionLabel: 'View All Orders',
       action: () => router.push('/dashboard/lifestyle/orders'),
       urgency: 'pending',
     })
-  } else if (effectiveActiveOrders.length === 1) {
-    const singleOrder = effectiveActiveOrders[0]
+  } else if (inFlightOrders.length === 1) {
+    const singleOrder = inFlightOrders[0]
     const isService = (singleOrder.itemsPreview || []).some((i) => i.offeringType === 'SERVICE')
     const firstItem = (singleOrder.itemsPreview || [])[0]
     const statusLabel =

@@ -138,11 +138,14 @@ export interface TenantOrderSummaryDto {
     quantity: number
   }>
   primaryStatus?: CustomerFulfilmentStatus
+  coolingPeriodEndsAt?: Date | null
+  pendingConfirmationCount?: number
   createdAt: Date
   subOrders: Array<{
     uuid: string
     subOrderNumber: string
     customerStatus: CustomerFulfilmentStatus
+    coolingPeriodEndsAt?: Date | null
     vendorName: string
     vendorSlug: string
     itemCount: number

@@ -396,14 +396,27 @@ export class AdminUpdateSubOrderFulfilmentUseCase {
     // Multi-channel notifications for customer-visible milestones
     const isMultiPackage = Boolean(order.subOrders && order.subOrders.length > 1)
     const orderLabel = isMultiPackage ? subOrder.subOrderNumber : order.orderNumber
+    const isDeliveryConfirmationMilestone =
+      targetCustomerStatus === 'DELIVERED' || targetCustomerStatus === 'SERVICE_COMPLETED'
+    const orderDeepLinkPath = `/dashboard/lifestyle/orders?uuid=${order.uuid}`
+    const formattedDeadline = dispatchData.coolingPeriodEndsAt
+      ? new Date(dispatchData.coolingPeriodEndsAt).toLocaleString('en-NG', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })
+      : null
 
     if (this.notificationService && isCustomerVisible) {
       this.notificationService
         .notifyUser(order.userId, {
-          title: `Order Update: ${eventTitle}`,
-          message: `${eventDescription} (${orderLabel})`,
+          title: isDeliveryConfirmationMilestone
+            ? `${eventTitle} — Confirm Within 48 Hours`
+            : `Order Update: ${eventTitle}`,
+          message: isDeliveryConfirmationMilestone
+            ? `Your order (${orderLabel}) has arrived. Please confirm your items within 48 hours. Your payment stays protected in Upward Escrow and will auto-accept after 48 hours if no issue is reported.`
+            : `${eventDescription} (${orderLabel})`,
           type: 'PAYMENT',
-          url: `/dashboard/lifestyle/orders/${order.uuid}`,
+          url: orderDeepLinkPath,
         })
         .catch((err) =>
           this.logger.error(`Failed to dispatch in-app notification for sub-order ${subOrderUuid}`, err),
@@ -422,7 +435,9 @@ export class AdminUpdateSubOrderFulfilmentUseCase {
             if (rawPhone && this.smsService) {
               await this.smsService.sendSms({
                 to: rawPhone,
-                message: `Upward (${orderLabel}): ${eventTitle} — ${eventDescription}`,
+                message: isDeliveryConfirmationMilestone
+                  ? `Upward (${orderLabel}): ${eventTitle}. Please confirm your items in the app within 48 hours. Unreported items auto-accept after 48h.`
+                  : `Upward (${orderLabel}): ${eventTitle} — ${eventDescription}`,
               })
             }
             return
@@ -430,26 +445,46 @@ export class AdminUpdateSubOrderFulfilmentUseCase {
 
           if (!this.emailService) return
 
-          const trackingUrl = `${this.frontendUrl}/dashboard/lifestyle/orders/${order.uuid}`
+          const trackingUrl = `${this.frontendUrl}${orderDeepLinkPath}`
           const subOrderItemsHtml = (subOrder.items || []).map((it) => {
             const snap = (it.snapshotData as any) || {}
             return `<li style="font-size: 13px; color: #444444; margin-bottom: 4px;">${it.quantity}x ${snap.title || snap.name || `Offering #${it.offeringId}`}</li>`
           }).join('')
 
+          const escrowActionBlockHtml = isDeliveryConfirmationMilestone
+            ? `
+                <div style="background-color: #FFF8F5; border: 1px solid #F0D5C8; border-radius: 10px; padding: 16px 18px; margin-bottom: 22px;">
+                  <div style="font-size: 13.5px; font-weight: 700; color: #B65B37; margin-bottom: 6px;">
+                    Action Required: 48-Hour Escrow Confirmation Window
+                  </div>
+                  <p style="font-size: 13px; color: #3D3833; margin: 0 0 8px; line-height: 1.55;">
+                    Your payment is safely held in <strong>Upward Escrow</strong>. Please inspect your delivered items and confirm receipt in the app within <strong>48 hours</strong>${formattedDeadline ? ` (by <strong>${formattedDeadline}</strong>)` : ''}.
+                  </p>
+                  <p style="font-size: 12.5px; color: #5C5650; margin: 0; line-height: 1.5;">
+                    If any item is missing or damaged, simply uncheck it during confirmation so its funds remain held in escrow for Upward review. If no issue is reported within 48 hours, all items will be automatically accepted.
+                  </p>
+                </div>
+              `
+            : ''
+
           const html = `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1E1B18; line-height: 1.5;">
               <div style="background-color: #B65B37; height: 6px; width: 100%;"></div>
               <div style="padding: 32px 24px; background-color: #FAF8F6; border-radius: 0 0 12px 12px; border: 1px solid #E5E2DC; border-top: none;">
-                <h2 style="color: #B65B37; margin: 0 0 8px; font-size: 20px;">Order Status Update: ${eventTitle}</h2>
+                <h2 style="color: #B65B37; margin: 0 0 8px; font-size: 20px;">${
+                  isDeliveryConfirmationMilestone
+                    ? `${eventTitle} — Confirm Your Items`
+                    : `Order Status Update: ${eventTitle}`
+                }</h2>
                 <p style="font-size: 14px; color: #666666; margin: 0 0 20px;">Your order <strong>${orderLabel}</strong> has a new milestone update.</p>
-                <div style="background-color: #FFFFFF; border: 1px solid #E5E2DC; border-radius: 8px; padding: 18px; margin-bottom: 24px;">
+                <div style="background-color: #FFFFFF; border: 1px solid #E5E2DC; border-radius: 8px; padding: 18px; margin-bottom: 20px;">
                   <div style="font-size: 14px; font-weight: 600; color: #1E1B18; margin-bottom: 6px;">${eventTitle}</div>
                   <div style="font-size: 13.5px; color: #555555;">${eventDescription}</div>
                   ${dispatchData.carrierName && dispatchData.trackingNumber ? `<div style="margin-top: 10px; font-size: 12.5px; color: #888888;">Carrier: ${dispatchData.carrierName} · Tracking: ${dispatchData.trackingNumber}</div>` : ''}
                   ${subOrderItemsHtml ? `
                     <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #E5E2DC;">
                       <div style="font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #8A8275; margin-bottom: 6px;">
-                        Items in this shipment (${subOrder.vendor?.name || 'Vendor'}):
+                        Items in this delivery:
                       </div>
                       <ul style="margin: 0 0 0 16px; padding: 0;">
                         ${subOrderItemsHtml}
@@ -457,9 +492,10 @@ export class AdminUpdateSubOrderFulfilmentUseCase {
                     </div>
                   ` : ''}
                 </div>
+                ${escrowActionBlockHtml}
                 <div style="text-align: center; margin: 24px 0;">
                   <a href="${trackingUrl}" style="background-color: #B65B37; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 24px; border-radius: 8px; display: inline-block;">
-                    View Live Order Tracking
+                    ${isDeliveryConfirmationMilestone ? 'Review & Confirm Delivery' : 'View Live Order Tracking'}
                   </a>
                 </div>
               </div>
@@ -468,7 +504,9 @@ export class AdminUpdateSubOrderFulfilmentUseCase {
 
           await this.emailService!.sendEmailWithRetry({
             email: tenantEmail,
-            subject: `Order Update: ${eventTitle} (${orderLabel})`,
+            subject: isDeliveryConfirmationMilestone
+              ? `Action Required (48h): Confirm Your Delivered Order (${orderLabel})`
+              : `Order Update: ${eventTitle} (${orderLabel})`,
             html,
             type: 'COMMERCE_FULFILMENT_UPDATE',
           })

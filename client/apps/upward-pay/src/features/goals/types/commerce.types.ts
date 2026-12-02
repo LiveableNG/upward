@@ -143,6 +143,8 @@ export interface TenantOrderSummaryDto {
   }>
   subOrdersCount: number
   primaryStatus: CustomerFulfilmentStatus
+  coolingPeriodEndsAt?: string | null
+  pendingConfirmationCount?: number
   createdAt: string
   paidAt?: string | null
 }

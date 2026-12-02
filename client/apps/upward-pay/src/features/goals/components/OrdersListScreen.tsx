@@ -22,6 +22,7 @@ import {
   useDownloadCommerceReceipt,
   useCreateCommerceDispute,
 } from '../hooks/useCommerceOrders'
+import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
 import type { CustomerFulfilmentStatus, TenantOrderSummaryDto } from '../types/commerce.types'
 import '../styles/goals.css'
 
@@ -197,15 +198,27 @@ export function OrdersListScreen() {
   }
 
   const allOrders = data?.orders || []
+  const hasAwaitingConfirmation = allOrders.some(
+    (ord) =>
+      ['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus) &&
+      Boolean(ord.coolingPeriodEndsAt),
+  )
+  const nowMs = useEscrowNow(hasAwaitingConfirmation)
 
   const activeOrders = allOrders.filter((ord) => {
     if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
-    return !['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED'].includes(ord.primaryStatus)
+    if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
+      return (ord.pendingConfirmationCount ?? 1) > 0
+    }
+    return ord.primaryStatus !== 'RECEIVED_CONFIRMED'
   })
 
   const pastOrders = allOrders.filter((ord) => {
     if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return true
-    return ['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED'].includes(ord.primaryStatus)
+    if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
+      return (ord.pendingConfirmationCount ?? 1) <= 0
+    }
+    return ord.primaryStatus === 'RECEIVED_CONFIRMED'
   })
 
   const displayedOrders = activeTab === 'ACTIVE' ? activeOrders : pastOrders
@@ -352,6 +365,46 @@ export function OrdersListScreen() {
                       </div>
                     )}
                   </div>
+
+                  {/* 48-Hour Escrow Confirmation Countdown Banner */}
+                  {order.paymentStatus === 'PAID' &&
+                    ['DELIVERED', 'SERVICE_COMPLETED'].includes(order.primaryStatus) &&
+                    (order.pendingConfirmationCount ?? 1) > 0 && (() => {
+                      const countdown = formatEscrowCountdown(order.coolingPeriodEndsAt, nowMs)
+                      return (
+                        <div
+                          style={{
+                            margin: '0 0 12px',
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: 'rgba(217, 119, 87, 0.08)',
+                            border: '1px solid rgba(217, 119, 87, 0.25)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                            <Clock size={14} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                            <span style={{ color: 'var(--text, #1a1714)' }}>
+                              <strong>Confirm delivery:</strong>{' '}
+                              {countdown ? (
+                                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#b45309' }}>
+                                  {countdown.label}
+                                </span>
+                              ) : (
+                                'Within 48 hours'
+                              )}{' '}
+                              <span style={{ color: 'var(--text-muted, #6b6560)' }}>
+                                (auto-accepts after 48h)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })()}
 
                   {/* Card Footer */}
                   {(() => {

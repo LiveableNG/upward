@@ -35,6 +35,7 @@ import {
   Ticket,
 } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
+import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
 import {
   useTenantOrderDetail,
   useDownloadCommerceReceipt,
@@ -162,6 +163,14 @@ export function OrderTrackingScreen({
   const [hoveredRating, setHoveredRating] = useState<number | null>(null)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isPaying, setIsPaying] = useState(false)
+  const hasCoolingCountdown = Boolean(
+    order?.subOrders?.some(
+      (s) =>
+        ['DELIVERED', 'SERVICE_COMPLETED'].includes(s.customerStatus) &&
+        Boolean(s.coolingPeriodEndsAt),
+    ),
+  )
+  const nowMs = useEscrowNow(hasCoolingCountdown)
 
   const {
     register,
@@ -740,14 +749,8 @@ export function OrderTrackingScreen({
                 const isAwaitingConfirm =
                   ['DELIVERED', 'SERVICE_COMPLETED'].includes(subOrder.customerStatus) &&
                   pendingItems.length > 0
-                const hoursLeft = subOrder.coolingPeriodEndsAt
-                  ? Math.max(
-                      0,
-                      Math.ceil(
-                        (new Date(subOrder.coolingPeriodEndsAt).getTime() - Date.now()) /
-                          (1000 * 60 * 60),
-                      ),
-                    )
+                const countdown = isAwaitingConfirm
+                  ? formatEscrowCountdown(subOrder.coolingPeriodEndsAt, nowMs)
                   : null
 
                 if (heldKobo <= 0 && disputedItems.length === 0) return null
@@ -791,9 +794,13 @@ export function OrderTrackingScreen({
                             <strong>
                               ₦{Math.round(heldKobo / 100).toLocaleString('en-NG')} held in Upward Escrow
                             </strong>
-                            {isAwaitingConfirm && hoursLeft !== null ? (
-                              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted, #6b6560)' }}>
-                                Please check &amp; confirm your items. Auto-confirms in ~{hoursLeft}h if no issues are reported.
+                            {isAwaitingConfirm && countdown ? (
+                              <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginTop: 2 }}>
+                                Please check &amp; confirm your items.{' '}
+                                <strong style={{ color: '#b45309', fontVariantNumeric: 'tabular-nums' }}>
+                                  {countdown.label}
+                                </strong>{' '}
+                                before auto-acceptance.
                               </span>
                             ) : (
                               <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted, #6b6560)' }}>

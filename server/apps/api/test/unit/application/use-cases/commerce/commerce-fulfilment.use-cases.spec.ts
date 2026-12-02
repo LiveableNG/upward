@@ -708,8 +708,8 @@ describe('Phase 6B.4: Admin-Managed Fulfilment APIs & Milestone Dispatch', () =>
           }),
         }),
       )
-      const transitionArg = mockOrderRepo.executeSubOrderFulfilmentTransition.mock.calls[0][0]
-      expect(transitionArg.payableStatusUpdate).toBeUndefined()
+      const transitionArg = mockOrderRepo.executeSubOrderFulfilmentTransition.mock.calls[0]?.[0]
+      expect(transitionArg?.payableStatusUpdate).toBeUndefined()
     })
 
     it('should return idempotent success if sub-order is already confirmed', async () => {
