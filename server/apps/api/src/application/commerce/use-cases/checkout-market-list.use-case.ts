@@ -37,9 +37,11 @@ import {
 } from '../../../domains/commerce/commerce-pricing.engine'
 import { DeliveryZoneResolver } from '../../../domains/commerce/delivery-zone.resolver'
 import { MarketCycleResolver, UpcomingDeliverySlot } from '../../../domains/commerce/market-cycle.resolver'
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { CheckoutMarketListDto } from '../dto/market-list.dto'
 import { GetMarketListUseCase } from './get-market-list.use-case'
 import { CreateCommerceOrderResponse } from './create-commerce-order.use-case'
+import { CancelExpiredCommerceOrdersUseCase } from './cancel-expired-commerce-orders.use-case'
 
 @Injectable()
 export class CheckoutMarketListUseCase {
@@ -58,6 +60,10 @@ export class CheckoutMarketListUseCase {
     @Optional()
     @Inject(VOUCHER_REPOSITORY)
     private readonly voucherRepo?: VoucherRepository,
+    @Optional()
+    private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly cancelExpiredUseCase?: CancelExpiredCommerceOrdersUseCase,
   ) {}
 
   async execute(
@@ -77,14 +83,16 @@ export class CheckoutMarketListUseCase {
     const idempotencyKey = dto.idempotencyKey ? dto.idempotencyKey.trim() : null
     if (idempotencyKey) {
       const existingOrder = await this.orderRepo.findOrderByIdempotencyKey(idempotencyKey)
-      if (existingOrder) {
+      if (existingOrder && existingOrder.status !== 'CANCELLED') {
         if (existingOrder.userId !== resolvedUserId) {
           throw new ConflictException('Idempotency key is already in use by another account')
         }
         return {
           message: 'Order already created (idempotent response). Awaiting payment.',
           order: this.mapToTenantOrderDetail(existingOrder),
-          paymentRequired: existingOrder.paymentStatus === 'UNPAID',
+          paymentRequired:
+            existingOrder.paymentStatus === 'UNPAID' ||
+            existingOrder.paymentStatus === 'INITIATED',
         }
       }
     }
@@ -93,6 +101,24 @@ export class CheckoutMarketListUseCase {
     const marketList = await this.getMarketListUseCase.execute(resolvedUserId)
     if (!marketList.items || marketList.items.length === 0) {
       throw new BadRequestException('Your Market List is empty')
+    }
+
+    // 2b. Supersede any stale unpaid Market List orders for this user so retries/reboots never leave duplicates
+    if (this.prisma && this.cancelExpiredUseCase) {
+      const staleUnpaid = await this.prisma.upward_commerce_order.findMany({
+        where: {
+          userId: resolvedUserId,
+          status: 'PENDING',
+          paymentStatus: { in: ['UNPAID', 'INITIATED'] },
+          orderNumber: { startsWith: 'UPW-MKT-' },
+        },
+        select: { id: true },
+      })
+      for (const stale of staleUnpaid) {
+        await this.cancelExpiredUseCase
+          .execute(stale.id, 'Superseded by a newer Market List checkout attempt')
+          .catch(() => {})
+      }
     }
 
     // 3. Validate delivery zone, resolve delivery fee, and resolve per-estate delivery cycle
