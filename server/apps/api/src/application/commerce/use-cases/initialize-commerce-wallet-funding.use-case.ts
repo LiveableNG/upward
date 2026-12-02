@@ -90,7 +90,7 @@ export class InitializeCommerceWalletFundingUseCase {
       email,
       amount: amountNaira,
       reference,
-      channels: ['card', 'bank_transfer'],
+      channels: ['bank_transfer'],
       metadata: {
         type: 'COMMERCE_WALLET_FUNDING',
         userId: user.id,

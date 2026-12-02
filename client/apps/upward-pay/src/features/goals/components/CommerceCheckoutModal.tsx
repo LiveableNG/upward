@@ -1204,7 +1204,7 @@ export function CommerceCheckoutModal({
                       Pay Directly via Paystack
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)' }}>
-                      Card or Bank Transfer · Protected in Upward Escrow
+                      Bank transfer · Protected in Upward Escrow
                     </div>
                   </div>
                 </div>
