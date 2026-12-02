@@ -245,7 +245,6 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
                 <button
                   type="button"
                   className="offering-card__qty-btn"
-                  disabled={marketList.isMutating}
                   onClick={() => void marketList.updateQuantity(offering.id, -1)}
                   aria-label="Decrease quantity"
                 >
@@ -261,7 +260,6 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
                 <button
                   type="button"
                   className="offering-card__qty-btn"
-                  disabled={marketList.isMutating}
                   onClick={() => void marketList.updateQuantity(offering.id, 1)}
                   aria-label="Increase quantity"
                 >
@@ -276,7 +274,6 @@ export const OfferingCard: React.FC<OfferingCardProps> = ({
                     ? 'offering-card__action-pill--market'
                     : 'offering-card__action-pill--primary'
                 }`}
-                disabled={marketList.isMutating}
                 onClick={() => {
                   if (isQuoteService) {
                     onClick?.(offering)

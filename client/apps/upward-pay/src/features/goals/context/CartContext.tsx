@@ -6,6 +6,8 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  useRef,
+  useEffect,
 } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/AuthContext'
@@ -28,6 +30,147 @@ import {
 } from '../services/commerceService'
 
 export const MARKET_LIST_QUERY_KEY = ['commerce', 'market-list'] as const
+const SYNC_DEBOUNCE_MS = 260
+
+function createEmptyMarketListDto(
+  activeCycle: MarketListCycleDto | null = null,
+): MarketListResponseDto {
+  return {
+    items: [],
+    totalCount: 0,
+    subtotalKobo: '0',
+    catalogSubtotalKobo: '0',
+    totalSavingsKobo: '0',
+    voucherEligibleSubtotalKobo: '0',
+    availableVoucherKobo: '0',
+    hasPriceIncreasesAfterCutoff: false,
+    hasPriceDrops: false,
+    hasLockedSavings: false,
+    activeCycle,
+  }
+}
+
+function recomputeMarketListDto(
+  base: MarketListResponseDto | undefined,
+  nextItems: MarketListItemDto[],
+): MarketListResponseDto {
+  const prev = base ?? createEmptyMarketListDto(null)
+  let totalCount = 0
+  let subtotalKobo = 0
+  let catalogSubtotalKobo = 0
+  let totalSavingsKobo = 0
+  let voucherEligibleSubtotalKobo = 0
+  let hasPriceIncreasesAfterCutoff = false
+  let hasPriceDrops = false
+  let hasLockedSavings = false
+
+  for (const item of nextItems) {
+    totalCount += item.quantity
+    const lineKobo = Number(item.lineTotalKobo) || 0
+    const catalogLineKobo = Number(item.catalogLineTotalKobo) || lineKobo
+    const savingsKobo = Number(item.savingsKobo) || 0
+
+    subtotalKobo += lineKobo
+    catalogSubtotalKobo += catalogLineKobo
+    totalSavingsKobo += savingsKobo
+    if (item.voucherEligible) {
+      voucherEligibleSubtotalKobo += lineKobo
+    }
+    if (item.priceStatus === 'PRICE_UPDATED_AFTER_CUTOFF') {
+      hasPriceIncreasesAfterCutoff = true
+    }
+    if (item.priceStatus === 'PRICE_DROPPED') {
+      hasPriceDrops = true
+    }
+    if (item.priceStatus === 'LOCKED_PROTECTED' && savingsKobo > 0) {
+      hasLockedSavings = true
+    }
+  }
+
+  return {
+    ...prev,
+    items: nextItems,
+    totalCount,
+    subtotalKobo: String(Math.round(subtotalKobo)),
+    catalogSubtotalKobo: String(Math.round(catalogSubtotalKobo)),
+    totalSavingsKobo: String(Math.round(totalSavingsKobo)),
+    voucherEligibleSubtotalKobo: String(Math.round(voucherEligibleSubtotalKobo)),
+    hasPriceIncreasesAfterCutoff,
+    hasPriceDrops,
+    hasLockedSavings,
+  }
+}
+
+function buildOptimisticMarketListItem(
+  offering: GoalOffering,
+  quantity: number,
+  activeCycle: MarketListCycleDto | null,
+): MarketListItemDto {
+  const unitPriceKobo = Math.round(Number(offering.price || 0) * 100)
+  const lineTotalKobo = unitPriceKobo * quantity
+
+  return {
+    id: -offering.id,
+    uuid: `optimistic-${offering.id}`,
+    offeringId: offering.id,
+    offeringUuid: offering.uuid || String(offering.id),
+    title: offering.title || offering.name || '',
+    subtitle: offering.subtitle ?? null,
+    packSize: offering.packSize ?? null,
+    subcategory: offering.subcategory ?? null,
+    imageUrl: offering.imageUrl ?? null,
+    currency: offering.currency || 'NGN',
+    quantity,
+    lockedQuantity: quantity,
+    overflowQuantity: 0,
+    lockedUnitPriceKobo: String(unitPriceKobo),
+    currentUnitPriceKobo: String(unitPriceKobo),
+    previousUnitPriceKobo: null,
+    lineTotalKobo: String(lineTotalKobo),
+    catalogLineTotalKobo: String(lineTotalKobo),
+    savingsKobo: '0',
+    priceStatus: 'UNCHANGED',
+    priceChangeDirection: null,
+    priceChangedAt: null,
+    cycleKey: activeCycle?.cycleKey || '',
+    cycleDeliveryAt: activeCycle?.deliveryAt || '',
+    cycleCutoffAt: activeCycle?.cutoffAt || '',
+    voucherEligible: Boolean(offering.voucherEligible),
+    inStock: true,
+    deliveryAvailable: true,
+    deliveryCoverageType: offering.deliveryCoverageType,
+    deliveryZones: offering.deliveryZones,
+    vendorId: offering.vendorId ?? offering.vendor?.id ?? 0,
+    vendorName: offering.vendor?.name || 'Kitovu Market',
+    vendorSlug: offering.vendor?.slug || 'kitovu-market',
+    vendorDefaultCoverage: offering.vendor?.defaultDeliveryCoverage,
+    vendorDefaultZones: offering.vendor?.defaultDeliveryZones,
+  }
+}
+
+function withUpdatedItemQuantity(
+  item: MarketListItemDto,
+  nextQty: number,
+): MarketListItemDto {
+  const lockedUnitKobo = Number(item.lockedUnitPriceKobo) || 0
+  const currentUnitKobo = Number(item.currentUnitPriceKobo) || lockedUnitKobo
+  const nextLockedQty = Math.min(item.lockedQuantity || nextQty, nextQty)
+  const nextOverflowQty = Math.max(0, nextQty - nextLockedQty)
+  const nextLineTotalKobo =
+    nextLockedQty * lockedUnitKobo + nextOverflowQty * currentUnitKobo
+  const nextCatalogLineTotalKobo = nextQty * currentUnitKobo
+  const nextSavingsKobo = Math.max(0, nextCatalogLineTotalKobo - nextLineTotalKobo)
+
+  return {
+    ...item,
+    quantity: nextQty,
+    lockedQuantity: nextLockedQty,
+    overflowQuantity: nextOverflowQty,
+    lineTotalKobo: String(Math.round(nextLineTotalKobo)),
+    catalogLineTotalKobo: String(Math.round(nextCatalogLineTotalKobo)),
+    savingsKobo: String(Math.round(nextSavingsKobo)),
+  }
+}
 
 export interface CartItem {
   offeringId: number
@@ -178,37 +321,159 @@ export const MarketListProvider: React.FC<{ children: React.ReactNode }> = ({
     [queryClient],
   )
 
-  const addMutation = useMutation({
-    mutationFn: addMarketListItem,
-    onSuccess: setListCache,
-  })
+  // Per-item trailing debounce + sequence guard for 0ms optimistic cart responsiveness
+  interface PendingItemSync {
+    timerId: number | null
+    targetQty: number
+    existedOnServer: boolean
+    offeringUuid?: string
+  }
 
-  const updateMutation = useMutation({
-    mutationFn: ({ offeringId, quantity }: { offeringId: number; quantity: number }) =>
-      updateMarketListItem(offeringId, quantity),
-    onSuccess: setListCache,
-  })
+  const pendingSyncRef = useRef<Map<number, PendingItemSync>>(new Map())
+  const globalSeqRef = useRef(0)
+  const inFlightCountRef = useRef(0)
+  const [syncPendingCount, setSyncPendingCount] = useState(0)
 
-  const removeMutation = useMutation({
-    mutationFn: removeMarketListItem,
-    onSuccess: setListCache,
-  })
+  const refreshSyncPendingCount = useCallback(() => {
+    setSyncPendingCount(pendingSyncRef.current.size + inFlightCountRef.current)
+  }, [])
+
+  const applyServerSnapshotIfLatest = useCallback(
+    (seq: number, serverData: MarketListResponseDto) => {
+      // Only reconcile cache if no newer local edits occurred and no other debounced writes are pending
+      if (seq === globalSeqRef.current && pendingSyncRef.current.size === 0) {
+        setListCache(serverData)
+      }
+    },
+    [setListCache],
+  )
+
+  const executeItemSync = useCallback(
+    async (offeringId: number) => {
+      const entry = pendingSyncRef.current.get(offeringId)
+      if (!entry) return
+      if (entry.timerId !== null) {
+        window.clearTimeout(entry.timerId)
+      }
+      pendingSyncRef.current.delete(offeringId)
+
+      const { targetQty, existedOnServer, offeringUuid } = entry
+      // If user added & removed an item before it ever hit the server, skip the network call completely
+      if (!existedOnServer && targetQty <= 0) {
+        refreshSyncPendingCount()
+        return
+      }
+
+      const seq = globalSeqRef.current
+      inFlightCountRef.current += 1
+      refreshSyncPendingCount()
+
+      try {
+        let serverData: MarketListResponseDto
+        if (targetQty <= 0) {
+          serverData = await removeMarketListItem(offeringId)
+        } else if (!existedOnServer) {
+          serverData = await addMarketListItem({
+            offeringId,
+            offeringUuid,
+            quantity: targetQty,
+          })
+        } else {
+          serverData = await updateMarketListItem(offeringId, targetQty)
+        }
+        applyServerSnapshotIfLatest(seq, serverData)
+      } catch {
+        // Resync from authoritative server state if persistence fails
+        queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+      } finally {
+        inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1)
+        refreshSyncPendingCount()
+      }
+    },
+    [applyServerSnapshotIfLatest, queryClient, refreshSyncPendingCount],
+  )
+
+  const scheduleItemSync = useCallback(
+    (
+      offeringId: number,
+      targetQty: number,
+      existedOnServer: boolean,
+      offeringUuid?: string,
+    ) => {
+      const existing = pendingSyncRef.current.get(offeringId)
+      if (existing?.timerId !== null && existing?.timerId !== undefined) {
+        window.clearTimeout(existing.timerId)
+      }
+
+      const resolvedExistedOnServer = existing ? existing.existedOnServer : existedOnServer
+      const resolvedOfferingUuid = offeringUuid ?? existing?.offeringUuid
+
+      const timerId = window.setTimeout(() => {
+        void executeItemSync(offeringId)
+      }, SYNC_DEBOUNCE_MS)
+
+      pendingSyncRef.current.set(offeringId, {
+        timerId,
+        targetQty,
+        existedOnServer: resolvedExistedOnServer,
+        offeringUuid: resolvedOfferingUuid,
+      })
+      refreshSyncPendingCount()
+    },
+    [executeItemSync, refreshSyncPendingCount],
+  )
+
+  const flushAllPendingSyncs = useCallback(async () => {
+    const ids = Array.from(pendingSyncRef.current.keys())
+    if (ids.length === 0) return
+    await Promise.all(ids.map((id) => executeItemSync(id)))
+  }, [executeItemSync])
+
+  useEffect(() => {
+    const syncMap = pendingSyncRef.current
+    return () => {
+      syncMap.forEach((entry) => {
+        if (entry.timerId !== null) {
+          window.clearTimeout(entry.timerId)
+        }
+      })
+    }
+  }, [])
 
   const clearMutation = useMutation({
     mutationFn: clearMarketList,
+    onMutate: async () => {
+      globalSeqRef.current += 1
+      pendingSyncRef.current.forEach((entry) => {
+        if (entry.timerId !== null) window.clearTimeout(entry.timerId)
+      })
+      pendingSyncRef.current.clear()
+      refreshSyncPendingCount()
+      await queryClient.cancelQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+      const prev = queryClient.getQueryData<MarketListResponseDto>(MARKET_LIST_QUERY_KEY)
+      setListCache(recomputeMarketListDto(prev, []))
+      return { prev }
+    },
     onSuccess: setListCache,
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) {
+        setListCache(ctx.prev)
+      } else {
+        queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+      }
+    },
   })
 
-  const isMutating =
-    addMutation.isPending ||
-    updateMutation.isPending ||
-    removeMutation.isPending ||
-    clearMutation.isPending
+  const isMutating = syncPendingCount > 0 || clearMutation.isPending
 
   const openMarketList = useCallback(() => {
     setIsOpen(true)
-    queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
-  }, [queryClient])
+    if (pendingSyncRef.current.size > 0) {
+      void flushAllPendingSyncs()
+    } else if (inFlightCountRef.current === 0) {
+      queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+    }
+  }, [flushAllPendingSyncs, queryClient])
 
   const closeMarketList = useCallback(() => setIsOpen(false), [])
   const toggleMarketList = useCallback(() => setIsOpen((prev) => !prev), [])
@@ -227,48 +492,81 @@ export const MarketListProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!isOfferingMarketListEligible(offering)) {
         return
       }
-      await addMutation.mutateAsync({
-        offeringId: offering.id,
-        offeringUuid: offering.uuid,
-        quantity: options?.quantity ?? 1,
-      })
+      const addQty = Math.max(1, options?.quantity ?? 1)
+      globalSeqRef.current += 1
+      void queryClient.cancelQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+
+      const prev = queryClient.getQueryData<MarketListResponseDto>(MARKET_LIST_QUERY_KEY)
+      const existingItem = prev?.items.find((i) => i.offeringId === offering.id)
+      const existedOnServer = Boolean(existingItem && existingItem.id > 0)
+
+      let nextQty = addQty
+      let nextItems: MarketListItemDto[]
+      if (existingItem) {
+        nextQty = existingItem.quantity + addQty
+        nextItems = (prev?.items || []).map((i) =>
+          i.offeringId === offering.id ? withUpdatedItemQuantity(i, nextQty) : i,
+        )
+      } else {
+        const optimisticItem = buildOptimisticMarketListItem(
+          offering,
+          addQty,
+          prev?.activeCycle ?? null,
+        )
+        nextItems = [...(prev?.items || []), optimisticItem]
+      }
+
+      setListCache(recomputeMarketListDto(prev, nextItems))
+
       if (options?.openDrawer !== false) {
         setIsOpen(true)
       }
-    },
-    [addMutation],
-  )
 
-  const removeItem = useCallback(
-    async (offeringId: number) => {
-      await removeMutation.mutateAsync(offeringId)
+      scheduleItemSync(offering.id, nextQty, existedOnServer, offering.uuid)
     },
-    [removeMutation],
+    [queryClient, scheduleItemSync, setListCache],
   )
 
   const setQuantity = useCallback(
     async (offeringId: number, quantity: number) => {
-      if (quantity <= 0) {
-        await removeMutation.mutateAsync(offeringId)
-        return
-      }
-      await updateMutation.mutateAsync({ offeringId, quantity })
+      const nextQty = Math.max(0, Math.floor(quantity))
+      globalSeqRef.current += 1
+      void queryClient.cancelQueries({ queryKey: MARKET_LIST_QUERY_KEY })
+
+      const prev = queryClient.getQueryData<MarketListResponseDto>(MARKET_LIST_QUERY_KEY)
+      const existingItem = prev?.items.find((i) => i.offeringId === offeringId)
+      if (!existingItem) return
+
+      const existedOnServer = existingItem.id > 0
+      const nextItems =
+        nextQty <= 0
+          ? (prev?.items || []).filter((i) => i.offeringId !== offeringId)
+          : (prev?.items || []).map((i) =>
+              i.offeringId === offeringId ? withUpdatedItemQuantity(i, nextQty) : i,
+            )
+
+      setListCache(recomputeMarketListDto(prev, nextItems))
+      scheduleItemSync(offeringId, nextQty, existedOnServer, existingItem.offeringUuid)
     },
-    [removeMutation, updateMutation],
+    [queryClient, scheduleItemSync, setListCache],
+  )
+
+  const removeItem = useCallback(
+    async (offeringId: number) => {
+      await setQuantity(offeringId, 0)
+    },
+    [setQuantity],
   )
 
   const updateQuantity = useCallback(
     async (offeringId: number, delta: number) => {
-      const existing = items.find((i) => i.offeringId === offeringId)
+      // Read live cache (not stale React render state) so rapid taps coalesce accurately
+      const live = queryClient.getQueryData<MarketListResponseDto>(MARKET_LIST_QUERY_KEY)
+      const existing = live?.items.find((i) => i.offeringId === offeringId)
       if (!existing) return
-      const nextQty = existing.quantity + delta
-      if (nextQty <= 0) {
-        await removeMutation.mutateAsync(offeringId)
-      } else {
-        await updateMutation.mutateAsync({ offeringId, quantity: nextQty })
-      }
+      await setQuantity(offeringId, existing.quantity + delta)
     },
-    [items, removeMutation, updateMutation],
+    [queryClient, setQuantity],
   )
 
   const clearAll = useCallback(async () => {
