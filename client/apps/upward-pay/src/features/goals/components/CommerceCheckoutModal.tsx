@@ -24,8 +24,11 @@ import {
   Home,
   Wallet,
   CreditCard,
+  User,
+  Pencil,
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
+import { api } from '@/lib/api'
 import { useToast } from '@/components/common/Toast'
 import { sessionTracker } from '@/lib/sessionTracker'
 import {
@@ -73,7 +76,7 @@ interface CommerceCheckoutModalProps {
 const checkoutSchema = z.object({
   recipientName: z.string().trim().min(2, 'Please enter your full name'),
   recipientPhone: z.string().trim().min(8, 'Please enter a valid phone number'),
-  streetAddress: z.string().trim().min(3, 'Specific street address and house/flat number is required'),
+  streetAddress: z.string().trim().optional(),
   landmark: z.string().trim().optional(),
   deliveryNotes: z.string().trim().optional(),
 })
@@ -103,7 +106,7 @@ export function CommerceCheckoutModal({
 }: CommerceCheckoutModalProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   const toast = useToast()
   const isMarketListCheckout = mode === 'MARKET_LIST'
   const [mounted, setMounted] = useState(false)
@@ -118,6 +121,9 @@ export function CommerceCheckoutModal({
   )
   const [isZonePickerOpen, setIsZonePickerOpen] = useState(false)
   const [zoneSearch, setZoneSearch] = useState('')
+  const [isEditingDetails, setIsEditingDetails] = useState(false)
+  const [savePhoneToProfile, setSavePhoneToProfile] = useState(true)
+  const [updateProfilePhone, setUpdateProfilePhone] = useState(false)
 
   const createOrder = useCreateCommerceOrder()
   const initializePayment = useInitializeCommercePayment()
@@ -244,6 +250,8 @@ export function CommerceCheckoutModal({
     register,
     handleSubmit,
     setValue,
+    setError,
+    clearErrors,
     watch,
     formState: { errors },
   } = useForm<CheckoutFormData>({
@@ -257,7 +265,12 @@ export function CommerceCheckoutModal({
     },
   })
 
-  const currentStreetAddress = watch('streetAddress')
+  const watchedRecipientName = watch('recipientName') || ''
+  const watchedRecipientPhone = watch('recipientPhone') || ''
+  const currentStreetAddress = watch('streetAddress') || ''
+  const isEstateDestination = Boolean(
+    selectedLocation?.isEstateScoped || isMarketListCheckout,
+  )
 
   const savedRentalAddresses = useMemo(() => {
     const seen = new Set<string>()
@@ -282,20 +295,42 @@ export function CommerceCheckoutModal({
     return list
   }, [user?.properties])
 
-  // Synchronize initial recipient defaults & smart rental address prefill
+  // Synchronize initial recipient defaults, smart rental address prefill,
+  // and decide initial Express Summary vs Edit Mode ONLY on modal open (never auto-collapse mid-typing)
   useEffect(() => {
     if (!isOpen) return
+    setSavePhoneToProfile(true)
+    setUpdateProfilePhone(false)
     if (initialName) setValue('recipientName', initialName)
     if (initialPhone) setValue('recipientPhone', initialPhone)
 
+    let prefilledStreet = ''
     // Auto-prefill only when user has exactly 1 saved rental address;
     // when 2+ rentals exist, leave unselected so they explicitly pick the destination.
     if (savedRentalAddresses.length === 1) {
-      setValue('streetAddress', savedRentalAddresses[0].address, { shouldValidate: false })
+      prefilledStreet = savedRentalAddresses[0].address
+      setValue('streetAddress', prefilledStreet, { shouldValidate: false })
     } else if (savedRentalAddresses.length >= 2) {
       setValue('streetAddress', '', { shouldValidate: false })
     }
-  }, [isOpen, initialName, initialPhone, savedRentalAddresses, setValue])
+
+    const initialLoc = deliveryLocation || getStoredDeliveryLocation()
+    const initialIsEstate = Boolean(initialLoc?.isEstateScoped || isMarketListCheckout)
+    const readyForExpress =
+      initialName.trim().length >= 2 &&
+      initialPhone.trim().length >= 8 &&
+      (initialIsEstate || prefilledStreet.trim().length >= 3)
+
+    setIsEditingDetails(!readyForExpress)
+  }, [
+    isOpen,
+    initialName,
+    initialPhone,
+    savedRentalAddresses,
+    deliveryLocation,
+    isMarketListCheckout,
+    setValue,
+  ])
 
   const isMultiItem = Boolean(cartItems && cartItems.length > 0)
   const effectiveItems: CartItem[] = isMultiItem && cartItems
@@ -435,14 +470,45 @@ export function CommerceCheckoutModal({
       selectedLocation.zoneTag !== 'UNCOVERED',
   )
 
+  const normalizePhoneForCompare = (value: string) =>
+    value.replace(/[\s\-()]/g, '').trim()
+
+  const hasSavedProfilePhone = Boolean(initialPhone.trim())
+  const isPhoneValid = watchedRecipientPhone.trim().length >= 8
+  // Show the "Save to profile" toggle immediately when user has no saved phone so the layout stays calm while typing
+  const isAddingMissingPhone = !hasSavedProfilePhone
+  const isUpdatingExistingPhone =
+    hasSavedProfilePhone &&
+    isPhoneValid &&
+    normalizePhoneForCompare(watchedRecipientPhone) !==
+      normalizePhoneForCompare(initialPhone)
+
+  const hasValidRecipient =
+    watchedRecipientName.trim().length >= 2 && isPhoneValid
+  const hasValidAddress =
+    isEstateDestination || currentStreetAddress.trim().length >= 3
+  // Only collapse into Express Summary when not actively editing (and zone is deliverable)
+  const showExpressSummary = !isEditingDetails && isZoneDeliverable
+
   const onSubmit = async (data: CheckoutFormData) => {
     if (!isZoneDeliverable) {
+      setIsEditingDetails(true)
       setErrorMessage(
         undeliverableSummary ||
           (isService
             ? 'Service coverage is not currently supported for this zone. Please select a supported location to proceed.'
             : 'Delivery is not currently supported for this zone. Please select a supported delivery zone to proceed.'),
       )
+      return
+    }
+
+    const trimmedStreet = (data.streetAddress || '').trim()
+    if (!isEstateDestination && trimmedStreet.length < 3) {
+      setIsEditingDetails(true)
+      setError('streetAddress', {
+        type: 'manual',
+        message: 'Specific street address and house/flat number is required',
+      })
       return
     }
 
@@ -457,7 +523,34 @@ export function CommerceCheckoutModal({
       setIsProcessing(true)
       setErrorMessage(null)
 
-      const fullDeliveryAddress = `${data.streetAddress.trim()}, ${selectedLocation.zoneName || selectedLocation.address}${data.landmark?.trim() ? ` (Near ${data.landmark.trim()})` : ''}`
+      // Fire-and-forget profile phone sync (0ms impact on checkout speed)
+      const submittedPhone = data.recipientPhone.trim()
+      const shouldPersistPhone =
+        (!hasSavedProfilePhone && savePhoneToProfile && submittedPhone.length >= 8) ||
+        (hasSavedProfilePhone &&
+          updateProfilePhone &&
+          normalizePhoneForCompare(submittedPhone) !==
+            normalizePhoneForCompare(initialPhone))
+
+      if (shouldPersistPhone) {
+        void api
+          .updateProfile({ phone: submittedPhone })
+          .then((res) => {
+            if (res?.success !== false) {
+              void refreshUser()
+            }
+          })
+          .catch(() => {
+            // Non-blocking: never fail checkout if background profile sync fails
+          })
+      }
+
+      const zoneLabel = selectedLocation.zoneName || selectedLocation.address
+      const trimmedLandmark = !isEstateDestination ? (data.landmark || '').trim() : ''
+      const trimmedNotes = !isEstateDestination ? (data.deliveryNotes || '').trim() : ''
+      const fullDeliveryAddress = trimmedStreet
+        ? `${trimmedStreet}, ${zoneLabel}${trimmedLandmark ? ` (Near ${trimmedLandmark})` : ''}`
+        : `${zoneLabel}${trimmedLandmark ? ` (Near ${trimmedLandmark})` : ''}`
 
       // 1. Create order on the backend (Market List uses authoritative locked prices + cycle date)
       const orderResult = isMarketListCheckout
@@ -466,7 +559,7 @@ export function CommerceCheckoutModal({
             recipientPhone: data.recipientPhone,
             deliveryAddress: fullDeliveryAddress,
             deliveryZoneTag: selectedLocation.zoneTag,
-            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
           })
         : await createOrder.mutateAsync({
@@ -474,7 +567,7 @@ export function CommerceCheckoutModal({
             recipientPhone: data.recipientPhone,
             deliveryAddress: fullDeliveryAddress,
             deliveryZoneTag: selectedLocation.zoneTag,
-            deliveryNotes: data.deliveryNotes ? data.deliveryNotes.trim() : undefined,
+            deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
             items: effectiveItems.map((it) => ({
               offeringUuid: it.offeringUuid,
@@ -663,7 +756,10 @@ export function CommerceCheckoutModal({
         </div>
 
         {/* Content Form Body */}
-        <form onSubmit={handleSubmit(onSubmit)} className="checkout-sheet__body">
+        <form
+          onSubmit={handleSubmit(onSubmit, () => setIsEditingDetails(true))}
+          className="checkout-sheet__body"
+        >
           {errorMessage && (
             <div className="checkout-sheet__alert" role="alert">
               <AlertCircle size={16} />
@@ -773,149 +869,70 @@ export function CommerceCheckoutModal({
             </div>
           )}
 
-          {/* Recipient & Contact Details */}
-          <div className="checkout-sheet__section">
-            <h4 className="checkout-sheet__section-title">Recipient &amp; Contact</h4>
-            <div className="checkout-sheet__grid">
-              <div className="checkout-sheet__field">
-                <label className="checkout-sheet__label" htmlFor="recipientName">
-                  Full Name
-                </label>
-                <input
-                  id="recipientName"
-                  type="text"
-                  className={`checkout-sheet__input ${
-                    errors.recipientName ? 'checkout-sheet__input--error' : ''
-                  }`}
-                  placeholder="e.g. Samuel Adeleke"
+          {/* Express 1-Tap Delivery & Contact Summary (when prefilled) vs Full Edit Form */}
+          {showExpressSummary ? (
+            <div className="checkout-express">
+              <div className="checkout-express__header">
+                <span className="checkout-express__eyebrow">
+                  {isService ? 'Service & Contact' : 'Delivery & Contact'}
+                </span>
+                <button
+                  type="button"
+                  className="checkout-express__edit-btn"
+                  onClick={() => setIsEditingDetails(true)}
                   disabled={isProcessing}
-                  {...register('recipientName')}
-                />
-                {errors.recipientName && (
-                  <span className="checkout-sheet__field-error">
-                    {errors.recipientName.message}
-                  </span>
-                )}
+                >
+                  <Pencil size={12} />
+                  <span>Edit</span>
+                </button>
               </div>
 
-              <div className="checkout-sheet__field">
-                <label className="checkout-sheet__label" htmlFor="recipientPhone">
-                  Phone Number
-                </label>
-                <input
-                  id="recipientPhone"
-                  type="tel"
-                  className={`checkout-sheet__input ${
-                    errors.recipientPhone ? 'checkout-sheet__input--error' : ''
-                  }`}
-                  placeholder="e.g. 08012345678"
-                  disabled={isProcessing}
-                  {...register('recipientPhone')}
-                />
-                {errors.recipientPhone && (
-                  <span className="checkout-sheet__field-error">
-                    {errors.recipientPhone.message}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Delivery / Service Coverage Zone Section */}
-          <div className="checkout-sheet__section">
-            <div className="checkout-sheet__section-header">
-              <h4 className="checkout-sheet__section-title">
-                {isService ? 'Service Location' : 'Delivery Destination'}{' '}
-                <span style={{ color: 'var(--clay)' }}>*</span>
-              </h4>
-            </div>
-
-            {/* Clean Single Location Field */}
-            <div
-              className={`checkout-sheet__location-field ${
-                !isZoneDeliverable ? 'checkout-sheet__location-field--error' : ''
-              }`}
-              onClick={() => setIsZonePickerOpen(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  setIsZonePickerOpen(true)
-                }
-              }}
-            >
+              {/* Row 1: Destination / Estate */}
               <div
-                className={`checkout-sheet__location-field-icon ${
-                  !isZoneDeliverable ? 'checkout-sheet__location-field-icon--warn' : ''
-                }`}
+                className="checkout-express__row checkout-express__row--interactive"
+                onClick={() => !isProcessing && setIsZonePickerOpen(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && !isProcessing) {
+                    e.preventDefault()
+                    setIsZonePickerOpen(true)
+                  }
+                }}
               >
-                <MapPin size={16} />
-              </div>
-
-              <div className="checkout-sheet__location-field-body">
-                <div className="checkout-sheet__location-field-name">
-                  {selectedLocation.zoneName || selectedLocation.address}
+                <div className="checkout-express__icon">
+                  <MapPin size={15} />
                 </div>
-                <div className="checkout-sheet__location-field-sub">
-                  {isZoneDeliverable ? (
-                    <span>
-                      {selectedLocation.state || 'Selected Zone'} •{' '}
-                      {allServices
-                        ? 'On-site service'
-                        : selectedLocation.deliveryFeeKobo
-                          ? `Delivery: ${formatNgn(parseKoboToNgn(selectedLocation.deliveryFeeKobo))}`
-                          : 'Free Delivery'}
-                    </span>
-                  ) : (
-                    <span className="checkout-sheet__location-field-error-msg">
-                      {undeliverableSummary ||
-                        selectedLocation.pauseReason ||
-                        'Currently outside active coverage area'}
-                    </span>
-                  )}
+                <div className="checkout-express__content">
+                  <div className="checkout-express__primary">
+                    {selectedLocation.zoneName || selectedLocation.address}
+                  </div>
+                  <div className="checkout-express__secondary">
+                    {currentStreetAddress.trim() ? (
+                      <span>{currentStreetAddress.trim()}</span>
+                    ) : (
+                      <span>
+                        {allServices
+                          ? 'On-site service'
+                          : selectedLocation.deliveryFeeKobo
+                            ? `Delivery: ${formatNgn(parseKoboToNgn(selectedLocation.deliveryFeeKobo))}`
+                            : 'Free estate delivery'}
+                      </span>
+                    )}
+                  </div>
                 </div>
+                <span className="checkout-express__chevron">
+                  <span>Change</span>
+                  <ChevronRight size={13} />
+                </span>
               </div>
 
-              <div className="checkout-sheet__location-field-action">
-                <span>Change</span>
-                <ChevronRight size={13} />
-              </div>
-            </div>
-
-            <div className="checkout-sheet__field">
-              <div className="saved-address-picker__header">
-                <label className="checkout-sheet__label" htmlFor="streetAddress" style={{ marginBottom: 0 }}>
-                  {selectedLocation.isEstateScoped || isMarketListCheckout
-                    ? 'Apartment / Flat / Room Number'
-                    : isService
-                      ? 'Service Address & House / Apartment Number'
-                      : 'Specific Street Address & House / Unit Number'}{' '}
-                  <span style={{ color: 'var(--clay)' }}>*</span>
-                </label>
-                {savedRentalAddresses.length === 1 &&
-                  currentStreetAddress?.trim() === savedRentalAddresses[0].address && (
-                    <button
-                      type="button"
-                      className="saved-address-picker__clear"
-                      onClick={() => setValue('streetAddress', '', { shouldValidate: false })}
-                      disabled={isProcessing}
-                    >
-                      Use different
-                    </button>
-                  )}
-              </div>
-
-              {savedRentalAddresses.length >= 2 && (
-                <div className="saved-address-picker">
-                  <span className="saved-address-picker__label">
-                    {isService
-                      ? 'Choose a saved rental for this service'
-                      : 'Choose a saved rental to deliver to'}
-                  </span>
+              {/* Quick inline optional flat/unit prompt or multi-rental chip picker for estates */}
+              {isEstateDestination && savedRentalAddresses.length >= 2 && (
+                <div className="checkout-express__rentals">
                   <div className="saved-address-picker__chips">
                     {savedRentalAddresses.map((rental) => {
-                      const isSelected = currentStreetAddress?.trim() === rental.address
+                      const isSelected = currentStreetAddress.trim() === rental.address
                       return (
                         <button
                           key={rental.id}
@@ -923,19 +940,20 @@ export function CommerceCheckoutModal({
                           className={`saved-address-picker__chip ${
                             isSelected ? 'saved-address-picker__chip--selected' : ''
                           }`}
-                          onClick={() =>
+                          onClick={() => {
                             setValue('streetAddress', isSelected ? '' : rental.address, {
                               shouldValidate: true,
                             })
-                          }
+                            clearErrors('streetAddress')
+                          }}
                           disabled={isProcessing}
                           title={rental.address}
                         >
-                          <Home size={13} style={{ flexShrink: 0 }} />
+                          <Home size={12} style={{ flexShrink: 0 }} />
                           <span className="saved-address-picker__chip-text">
                             {rental.address}
                           </span>
-                          {isSelected && <Check size={13} style={{ flexShrink: 0 }} />}
+                          {isSelected && <Check size={12} style={{ flexShrink: 0 }} />}
                         </button>
                       )
                     })}
@@ -943,67 +961,356 @@ export function CommerceCheckoutModal({
                 </div>
               )}
 
-              <div className="checkout-sheet__input-with-icon">
-                <MapPin size={16} className="checkout-sheet__input-icon" />
-                <input
-                  id="streetAddress"
-                  type="text"
-                  className={`checkout-sheet__input checkout-sheet__input--icon ${
-                    errors.streetAddress ? 'checkout-sheet__input--error' : ''
-                  }`}
-                  placeholder={
-                    isService
-                      ? 'e.g. 14 Adeleke Street, Block B Flat 4'
-                      : 'e.g. 14 Adeleke Street, Block B Flat 4'
-                  }
+              {isEstateDestination && !currentStreetAddress.trim() && savedRentalAddresses.length < 2 && (
+                <button
+                  type="button"
+                  className="checkout-express__add-unit"
+                  onClick={() => setIsEditingDetails(true)}
                   disabled={isProcessing}
-                  {...register('streetAddress')}
-                />
-              </div>
-              {errors.streetAddress && (
-                <span className="checkout-sheet__field-error">
-                  {errors.streetAddress.message}
-                </span>
+                >
+                  <Plus size={12} />
+                  <span>Add flat / room number (optional)</span>
+                </button>
               )}
-            </div>
 
-            {/* Nearest Landmark & Driver/Specialist Notes */}
-            <div className="checkout-sheet__grid">
-              <div className="checkout-sheet__field">
-                <label className="checkout-sheet__label" htmlFor="landmark">
-                  Nearest Landmark (Optional)
-                </label>
-                <input
-                  id="landmark"
-                  type="text"
-                  className="checkout-sheet__input"
-                  placeholder="e.g. Opposite Ebeano Supermarket"
-                  disabled={isProcessing}
-                  {...register('landmark')}
-                />
-              </div>
+              <div className="checkout-express__divider" />
 
-              <div className="checkout-sheet__field">
-                <label className="checkout-sheet__label" htmlFor="deliveryNotes">
-                  {isService
-                    ? 'Gate Code / Specialist Notes (Optional)'
-                    : 'Gate Code / Driver Notes (Optional)'}
-                </label>
-                <input
-                  id="deliveryNotes"
-                  type="text"
-                  className="checkout-sheet__input"
-                  placeholder={
-                    isService
-                      ? 'e.g. Call at the main gate, apartment floor or specialist access notes'
-                      : 'e.g. Call at the main gate'
+              {/* Row 2: Recipient Name & Phone */}
+              <div
+                className="checkout-express__row checkout-express__row--interactive"
+                onClick={() => !isProcessing && setIsEditingDetails(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && !isProcessing) {
+                    e.preventDefault()
+                    setIsEditingDetails(true)
                   }
-                  disabled={isProcessing}
-                  {...register('deliveryNotes')}
-                />
+                }}
+              >
+                <div className="checkout-express__icon">
+                  <User size={15} />
+                </div>
+                <div className="checkout-express__content">
+                  <div className="checkout-express__primary">
+                    {watchedRecipientName.trim()}
+                  </div>
+                  <div className="checkout-express__secondary">
+                    {watchedRecipientPhone.trim()}
+                  </div>
+                </div>
+                <span className="checkout-express__chevron">
+                  <ChevronRight size={13} />
+                </span>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="checkout-edit-panel">
+              {hasValidRecipient && hasValidAddress && isZoneDeliverable && (
+                <div className="checkout-edit-panel__bar">
+                  <span className="checkout-edit-panel__title">Edit Delivery Details</span>
+                  <button
+                    type="button"
+                    className="checkout-edit-panel__done"
+                    onClick={() => setIsEditingDetails(false)}
+                    disabled={isProcessing}
+                  >
+                    <Check size={13} />
+                    <span>Done</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Recipient & Contact Details */}
+              <div className="checkout-sheet__section">
+                <h4 className="checkout-sheet__section-title">Recipient &amp; Contact</h4>
+                <div className="checkout-sheet__grid">
+                  <div className="checkout-sheet__field">
+                    <label className="checkout-sheet__label" htmlFor="recipientName">
+                      Full Name
+                    </label>
+                    <input
+                      id="recipientName"
+                      type="text"
+                      className={`checkout-sheet__input ${
+                        errors.recipientName ? 'checkout-sheet__input--error' : ''
+                      }`}
+                      placeholder="e.g. Samuel Adeleke"
+                      disabled={isProcessing}
+                      {...register('recipientName')}
+                    />
+                    {errors.recipientName && (
+                      <span className="checkout-sheet__field-error">
+                        {errors.recipientName.message}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="checkout-sheet__field">
+                    <label className="checkout-sheet__label" htmlFor="recipientPhone">
+                      Phone Number <span style={{ color: 'var(--clay)' }}>*</span>
+                    </label>
+                    <input
+                      id="recipientPhone"
+                      type="tel"
+                      className={`checkout-sheet__input ${
+                        errors.recipientPhone ? 'checkout-sheet__input--error' : ''
+                      }`}
+                      placeholder="e.g. 08012345678"
+                      disabled={isProcessing}
+                      {...register('recipientPhone')}
+                    />
+                    {errors.recipientPhone && (
+                      <span className="checkout-sheet__field-error">
+                        {errors.recipientPhone.message}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(isAddingMissingPhone || isUpdatingExistingPhone) && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={
+                      isAddingMissingPhone ? savePhoneToProfile : updateProfilePhone
+                    }
+                    className={`checkout-phone-sync ${
+                      (isAddingMissingPhone ? savePhoneToProfile : updateProfilePhone)
+                        ? 'checkout-phone-sync--on'
+                        : ''
+                    }`}
+                    onClick={() => {
+                      if (isAddingMissingPhone) {
+                        setSavePhoneToProfile((prev) => !prev)
+                      } else {
+                        setUpdateProfilePhone((prev) => !prev)
+                      }
+                    }}
+                    disabled={isProcessing}
+                  >
+                    <span className="checkout-phone-sync__copy">
+                      <span className="checkout-phone-sync__title">
+                        {isAddingMissingPhone
+                          ? 'Save phone number to my profile'
+                          : 'Update phone number in my profile'}
+                      </span>
+                      <span className="checkout-phone-sync__sub">
+                        {isAddingMissingPhone
+                          ? 'Prefills automatically for 1-tap checkout next time'
+                          : 'Replaces your saved number for future orders'}
+                      </span>
+                    </span>
+                    <span
+                      className={`checkout-phone-sync__switch ${
+                        (isAddingMissingPhone ? savePhoneToProfile : updateProfilePhone)
+                          ? 'checkout-phone-sync__switch--on'
+                          : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span className="checkout-phone-sync__knob" />
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Delivery / Service Coverage Zone Section */}
+              <div className="checkout-sheet__section">
+                <div className="checkout-sheet__section-header">
+                  <h4 className="checkout-sheet__section-title">
+                    {isService ? 'Service Location' : 'Delivery Destination'}{' '}
+                    <span style={{ color: 'var(--clay)' }}>*</span>
+                  </h4>
+                </div>
+
+                {/* Clean Single Location Field */}
+                <div
+                  className={`checkout-sheet__location-field ${
+                    !isZoneDeliverable ? 'checkout-sheet__location-field--error' : ''
+                  }`}
+                  onClick={() => setIsZonePickerOpen(true)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setIsZonePickerOpen(true)
+                    }
+                  }}
+                >
+                  <div
+                    className={`checkout-sheet__location-field-icon ${
+                      !isZoneDeliverable ? 'checkout-sheet__location-field-icon--warn' : ''
+                    }`}
+                  >
+                    <MapPin size={16} />
+                  </div>
+
+                  <div className="checkout-sheet__location-field-body">
+                    <div className="checkout-sheet__location-field-name">
+                      {selectedLocation.zoneName || selectedLocation.address}
+                    </div>
+                    <div className="checkout-sheet__location-field-sub">
+                      {isZoneDeliverable ? (
+                        <span>
+                          {selectedLocation.state || 'Selected Zone'} •{' '}
+                          {allServices
+                            ? 'On-site service'
+                            : selectedLocation.deliveryFeeKobo
+                              ? `Delivery: ${formatNgn(parseKoboToNgn(selectedLocation.deliveryFeeKobo))}`
+                              : 'Free Delivery'}
+                        </span>
+                      ) : (
+                        <span className="checkout-sheet__location-field-error-msg">
+                          {undeliverableSummary ||
+                            selectedLocation.pauseReason ||
+                            'Currently outside active coverage area'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="checkout-sheet__location-field-action">
+                    <span>Change</span>
+                    <ChevronRight size={13} />
+                  </div>
+                </div>
+
+                <div className="checkout-sheet__field">
+                  <div className="saved-address-picker__header">
+                    <label
+                      className="checkout-sheet__label"
+                      htmlFor="streetAddress"
+                      style={{ marginBottom: 0 }}
+                    >
+                      {isEstateDestination
+                        ? 'Apartment / Flat / Room Number (Optional)'
+                        : isService
+                          ? 'Service Address & House / Apartment Number'
+                          : 'Specific Street Address & House / Unit Number'}{' '}
+                      {!isEstateDestination && (
+                        <span style={{ color: 'var(--clay)' }}>*</span>
+                      )}
+                    </label>
+                    {savedRentalAddresses.length === 1 &&
+                      currentStreetAddress?.trim() === savedRentalAddresses[0].address && (
+                        <button
+                          type="button"
+                          className="saved-address-picker__clear"
+                          onClick={() =>
+                            setValue('streetAddress', '', { shouldValidate: false })
+                          }
+                          disabled={isProcessing}
+                        >
+                          Use different
+                        </button>
+                      )}
+                  </div>
+
+                  {savedRentalAddresses.length >= 2 && (
+                    <div className="saved-address-picker">
+                      <span className="saved-address-picker__label">
+                        {isService
+                          ? 'Choose a saved rental for this service'
+                          : 'Choose a saved rental to deliver to'}
+                      </span>
+                      <div className="saved-address-picker__chips">
+                        {savedRentalAddresses.map((rental) => {
+                          const isSelected = currentStreetAddress?.trim() === rental.address
+                          return (
+                            <button
+                              key={rental.id}
+                              type="button"
+                              className={`saved-address-picker__chip ${
+                                isSelected ? 'saved-address-picker__chip--selected' : ''
+                              }`}
+                              onClick={() => {
+                                setValue('streetAddress', isSelected ? '' : rental.address, {
+                                  shouldValidate: true,
+                                })
+                                clearErrors('streetAddress')
+                              }}
+                              disabled={isProcessing}
+                              title={rental.address}
+                            >
+                              <Home size={13} style={{ flexShrink: 0 }} />
+                              <span className="saved-address-picker__chip-text">
+                                {rental.address}
+                              </span>
+                              {isSelected && <Check size={13} style={{ flexShrink: 0 }} />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="checkout-sheet__input-with-icon">
+                    <MapPin size={16} className="checkout-sheet__input-icon" />
+                    <input
+                      id="streetAddress"
+                      type="text"
+                      className={`checkout-sheet__input checkout-sheet__input--icon ${
+                        errors.streetAddress ? 'checkout-sheet__input--error' : ''
+                      }`}
+                      placeholder={
+                        isEstateDestination
+                          ? 'e.g. Block B, Flat 4 (Optional)'
+                          : 'e.g. 14 Adeleke Street, Block B Flat 4'
+                      }
+                      disabled={isProcessing}
+                      {...register('streetAddress')}
+                    />
+                  </div>
+                  {errors.streetAddress && (
+                    <span className="checkout-sheet__field-error">
+                      {errors.streetAddress.message}
+                    </span>
+                  )}
+                </div>
+
+                {/* Nearest Landmark & Gate Code — only shown for non-estate destinations */}
+                {!isEstateDestination && (
+                  <div className="checkout-sheet__grid">
+                    <div className="checkout-sheet__field">
+                      <label className="checkout-sheet__label" htmlFor="landmark">
+                        Nearest Landmark (Optional)
+                      </label>
+                      <input
+                        id="landmark"
+                        type="text"
+                        className="checkout-sheet__input"
+                        placeholder="e.g. Opposite Ebeano Supermarket"
+                        disabled={isProcessing}
+                        {...register('landmark')}
+                      />
+                    </div>
+
+                    <div className="checkout-sheet__field">
+                      <label className="checkout-sheet__label" htmlFor="deliveryNotes">
+                        {isService
+                          ? 'Gate Code / Specialist Notes (Optional)'
+                          : 'Gate Code / Driver Notes (Optional)'}
+                      </label>
+                      <input
+                        id="deliveryNotes"
+                        type="text"
+                        className="checkout-sheet__input"
+                        placeholder={
+                          isService
+                            ? 'e.g. Call at the main gate, apartment floor or specialist access notes'
+                            : 'e.g. Call at the main gate'
+                        }
+                        disabled={isProcessing}
+                        {...register('deliveryNotes')}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Opt-in Upward Voucher Card (only shown when user has balance & item is eligible) */}
           {canApplyVoucher && (
