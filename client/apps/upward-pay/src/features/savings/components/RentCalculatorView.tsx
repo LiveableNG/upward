@@ -1585,18 +1585,46 @@ export function RentCalculatorView({
               {effectivePlanPattern === 'INITIAL_DEPOSIT' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
-                    <label
-                      htmlFor="upfront-deposit-amount"
+                    <div
                       style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        color: 'var(--text-secondary)',
-                        display: 'block',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
                         marginBottom: 6,
                       }}
                     >
-                      Upfront deposit
-                    </label>
+                      <label
+                        htmlFor="upfront-deposit-amount"
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        Upfront deposit
+                      </label>
+                      {previewRentAmount > 0 && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: isRentProtecDepositBelowFloor ? 'var(--error, #dc2626)' : 'var(--clay)',
+                            background: isRentProtecDepositBelowFloor
+                              ? 'rgba(220, 38, 38, 0.08)'
+                              : 'var(--clay-faint, rgba(194, 80, 31, 0.1))',
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {Number(((rawTypedDepositNaira / previewRentAmount) * 100).toFixed(1))}% of rent
+                          {activeProductOption === 'RENT_PROTEC'
+                            ? ` · Min ${minRentProtecDepositPct}%`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
                     <div
                       style={{
                         display: 'flex',
@@ -1644,7 +1672,8 @@ export function RentCalculatorView({
                       <div className="rent-protec-boost__error" role="alert">
                         <AlertCircle size={13} style={{ flexShrink: 0 }} />
                         <span>
-                          Minimum is <strong>{formatCurrency(minRentProtecDepositNaira, 'NGN')}</strong>.
+                          Minimum is <strong>{formatCurrency(minRentProtecDepositNaira, 'NGN')}</strong>{' '}
+                          ({minRentProtecDepositPct}%).
                         </span>
                       </div>
                     )}
@@ -1674,7 +1703,7 @@ export function RentCalculatorView({
                                 setCustomInitialDeposit(formatCurrencyInput(minRentProtecDepositNaira))
                               }
                             >
-                              Min ({formatCurrency(minRentProtecDepositNaira, 'NGN')})
+                              Min {minRentProtecDepositPct}% ({formatCurrency(minRentProtecDepositNaira, 'NGN')})
                             </button>
                           )}
                         </div>

@@ -760,7 +760,7 @@ export function SavingsInvestorKycModal({
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
                 {activeProductOption === 'RENT_PROTEC' && minStartNaira > 0
-                  ? `Rent Protec minimum to start: ${formatCurrency(minStartNaira, 'NGN')}. You can start with more.`
+                  ? `Rent Protec minimum to start: ${formatCurrency(minStartNaira, 'NGN')}${targetRent > 0 ? ` (${Number(((minStartNaira / targetRent) * 100).toFixed(1))}%)` : ''}. You can start with more.`
                   : 'Start with any amount. Your regular deposits adjust to cover the rest.'}
               </span>
             </div>
