@@ -27,6 +27,7 @@ import {
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
   DELIVERY_LOCATION_CHANGE_EVENT,
+  OTHER_DELIVERY_LOCATION,
   isItemDeliverableToZone,
   parseKoboToNgn,
   type UserDeliveryLocation,
@@ -121,6 +122,9 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
         setAvailableZones(zones)
 
         setCurrentLocation((prev) => {
+          if (prev.zoneTag === 'OTHER') {
+            return { ...OTHER_DELIVERY_LOCATION }
+          }
           const matched = zones.find((z) => z.tag === prev.zoneTag)
           if (matched) {
             const updated: UserDeliveryLocation = {
@@ -187,6 +191,11 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
   const activeLocation = currentLocation
 
   const handleZoneChange = (zoneTag: string) => {
+    if (zoneTag === 'OTHER') {
+      setCurrentLocation({ ...OTHER_DELIVERY_LOCATION })
+      saveStoredDeliveryLocation({ ...OTHER_DELIVERY_LOCATION })
+      return
+    }
     const matched = availableZones.find((z) => z.tag === zoneTag)
     if (matched) {
       const updated: UserDeliveryLocation = {
@@ -396,6 +405,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                       {zone.name}
                     </option>
                   ))}
+                  <option value="OTHER">Other Location (Not Covered)</option>
                   {availableZones.length === 0 && (
                     <option value={activeLocation.zoneTag}>
                       {activeLocation.zoneName || 'Select Estate'}
@@ -407,7 +417,32 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
             </div>
 
             {/* Estate Delivery Day Picker & Price-Lock Policy Banner */}
-            {(selectedSlot || activeCycle) && items.length > 0 && (
+            {(activeLocation.zoneTag === 'OTHER' || !activeLocation.isDelivering) &&
+            items.length > 0 ? (
+              <div
+                style={{
+                  margin: '10px 16px 0',
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'rgba(245, 158, 11, 0.09)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                  color: '#92400e',
+                }}
+              >
+                <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  Delivery is not supported in your area at the moment. Switch to a covered estate
+                  above to schedule delivery.
+                </span>
+              </div>
+            ) : (
+              (selectedSlot || activeCycle) &&
+              items.length > 0 && (
               <div
                 style={{
                   margin: '10px 16px 0',
@@ -474,6 +509,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                   Prices locked until cutoff ({activeLocation.cutoffHoursBeforeDelivery ?? 72}h before delivery).
                 </div>
               </div>
+              )
             )}
 
             {/* Post-Cutoff Price Update Alert Banner */}

@@ -419,6 +419,61 @@ export function getStoredDeliveryLocation(
 }
 
 export const DELIVERY_LOCATION_CHANGE_EVENT = 'upward-delivery-location-changed'
+const LOCATION_CONFIRMED_KEY_PREFIX = 'upward_delivery_location_confirmed_v1'
+
+export const OTHER_DELIVERY_LOCATION: UserDeliveryLocation = {
+  address: 'Other Location',
+  label: 'Other Location',
+  zoneTag: 'OTHER',
+  zoneName: 'Other Location',
+  state: '',
+  isDelivering: false,
+  isEstateScoped: false,
+  pauseReason: 'Delivery is not supported in your area at the moment.',
+  deliveryFeeKobo: '0',
+  deliveryDaysOfMonth: [],
+  cutoffHoursBeforeDelivery: 72,
+}
+
+export function hasConfirmedDeliveryLocation(userUuid?: string | null): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    const key = userUuid
+      ? `${LOCATION_CONFIRMED_KEY_PREFIX}:${userUuid}`
+      : LOCATION_CONFIRMED_KEY_PREFIX
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return true
+  }
+}
+
+export function markDeliveryLocationConfirmed(userUuid?: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    const key = userUuid
+      ? `${LOCATION_CONFIRMED_KEY_PREFIX}:${userUuid}`
+      : LOCATION_CONFIRMED_KEY_PREFIX
+    localStorage.setItem(key, '1')
+  } catch {
+    // ignore
+  }
+}
+
+export function clearDeliveryLocationConfirmation(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && (k.startsWith(LOCATION_CONFIRMED_KEY_PREFIX) || k === STORAGE_KEY)) {
+        keysToRemove.push(k)
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k))
+  } catch {
+    // ignore
+  }
+}
 
 export function saveStoredDeliveryLocation(loc: UserDeliveryLocation): void {
   if (typeof window !== 'undefined') {
