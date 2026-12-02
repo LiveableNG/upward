@@ -33,7 +33,8 @@ export class TenantConfirmSubOrderReceiptUseCase {
     private readonly orderRepo: CommerceOrderRepository,
     @Inject(USER_REPOSITORY)
     private readonly userRepo: UserRepository,
-    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly prisma?: PrismaService,
     @Optional()
     @Inject(COMMERCE_WALLET_REPOSITORY)
     private readonly walletRepo?: CommerceWalletRepository,
@@ -135,13 +136,15 @@ export class TenantConfirmSubOrderReceiptUseCase {
         settledAmountKobo += escrowKobo
       }
 
-      await this.prisma.upward_commerce_order_item.update({
-        where: { id: item.id! },
-        data: {
-          confirmationStatus: 'CONFIRMED',
-          confirmedAt: now,
-        },
-      })
+      if (this.prisma && item.id) {
+        await this.prisma.upward_commerce_order_item.update({
+          where: { id: item.id },
+          data: {
+            confirmationStatus: 'CONFIRMED',
+            confirmedAt: now,
+          },
+        })
+      }
     }
 
     // 2. Mark flagged items as DISPUTED — keep their escrowAmountKobo safely held in Escrow for Admin review
@@ -150,18 +153,20 @@ export class TenantConfirmSubOrderReceiptUseCase {
       const escrowKobo = item.escrowAmountKobo ?? 0n
       heldInEscrowKobo += escrowKobo
 
-      await this.prisma.upward_commerce_order_item.update({
-        where: { id: item.id! },
-        data: {
-          confirmationStatus: 'DISPUTED',
-          issueReason: flag.reason,
-          issueNotes: flag.notes?.trim() || null,
-        },
-      })
+      if (this.prisma && item.id) {
+        await this.prisma.upward_commerce_order_item.update({
+          where: { id: item.id },
+          data: {
+            confirmationStatus: 'DISPUTED',
+            issueReason: flag.reason,
+            issueNotes: flag.notes?.trim() || null,
+          },
+        })
+      }
     }
 
     // Create a single dispute ticket if any items were flagged
-    if (itemsToFlag.length > 0) {
+    if (itemsToFlag.length > 0 && this.prisma) {
       const summaryLines = itemsToFlag.map((it) => {
         const snap = (it.snapshotData as Record<string, any>) || {}
         const flag = flaggedMap.get(it.uuid)!
@@ -193,12 +198,15 @@ export class TenantConfirmSubOrderReceiptUseCase {
     }
 
     // Check remaining item states on this sub-order
-    const remainingItems = await this.prisma.upward_commerce_order_item.findMany({
-      where: { subOrderId: subOrder.id! },
-      select: { confirmationStatus: true, escrowAmountKobo: true },
-    })
+    const remainingItems = this.prisma
+      ? await this.prisma.upward_commerce_order_item.findMany({
+          where: { subOrderId: subOrder.id! },
+          select: { confirmationStatus: true, escrowAmountKobo: true },
+        })
+      : []
 
-    const hasDisputed = remainingItems.some((i) => i.confirmationStatus === 'DISPUTED')
+    const hasDisputed =
+      itemsToFlag.length > 0 || remainingItems.some((i) => i.confirmationStatus === 'DISPUTED')
     const hasPending = remainingItems.some((i) => i.confirmationStatus === 'PENDING')
     const allResolved = !hasDisputed && !hasPending
 
