@@ -379,7 +379,7 @@ export function OrdersListScreen() {
                   </div>
 
                   {/* 48-Hour Escrow Confirmation Countdown Banner */}
-                  {order.paymentStatus === 'PAID' &&
+                  {['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus) &&
                     ['DELIVERED', 'SERVICE_COMPLETED'].includes(order.primaryStatus) &&
                     (order.pendingConfirmationCount ?? 1) > 0 && (() => {
                       const countdown = formatEscrowCountdown(order.coolingPeriodEndsAt, nowMs)
@@ -425,7 +425,7 @@ export function OrdersListScreen() {
                       Number(order.totalAmountKobo || 0) <= 0
                     const isQuoteReady =
                       order.primaryStatus === 'QUOTE_PROVIDED' &&
-                      order.paymentStatus !== 'PAID' &&
+                      !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) &&
                       Number(order.totalAmountKobo || 0) > 0
 
                     return (
@@ -450,7 +450,7 @@ export function OrdersListScreen() {
                         </div>
 
                         <div className="orders-hub__actions">
-                          {order.paymentStatus === 'PAID' && (
+                          {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) && (
                             <button
                               type="button"
                               className="orders-hub__receipt-btn"
