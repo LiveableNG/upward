@@ -37,6 +37,7 @@ export class PrismaMarketListRepository implements MarketListRepository {
       cycleKey: r.cycleKey,
       cycleDeliveryAt: r.cycleDeliveryAt,
       cycleCutoffAt: r.cycleCutoffAt,
+      deliveryZoneTag: r.deliveryZoneTag ?? null,
       lastReminderSentAt: r.lastReminderSentAt ?? null,
       lastReminderTier: r.lastReminderTier ?? null,
       createdAt: r.createdAt,
@@ -148,6 +149,7 @@ export class PrismaMarketListRepository implements MarketListRepository {
         cycleKey: input.cycleKey,
         cycleDeliveryAt: input.cycleDeliveryAt,
         cycleCutoffAt: input.cycleCutoffAt,
+        deliveryZoneTag: input.deliveryZoneTag ?? null,
       },
       update: {
         quantity: input.quantity,
@@ -159,6 +161,7 @@ export class PrismaMarketListRepository implements MarketListRepository {
         cycleKey: input.cycleKey,
         cycleDeliveryAt: input.cycleDeliveryAt,
         cycleCutoffAt: input.cycleCutoffAt,
+        ...(input.deliveryZoneTag !== undefined ? { deliveryZoneTag: input.deliveryZoneTag } : {}),
       },
       include: ITEM_INCLUDE,
     })
@@ -177,6 +180,7 @@ export class PrismaMarketListRepository implements MarketListRepository {
       cycleKey: string
       cycleDeliveryAt: Date
       cycleCutoffAt: Date
+      deliveryZoneTag: string | null
       lastReminderSentAt: Date | null
       lastReminderTier: string | null
     }>,

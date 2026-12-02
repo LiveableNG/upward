@@ -4,6 +4,10 @@ import {
   MARKET_LIST_REPOSITORY,
   MarketListRepository,
 } from '../domains/commerce/market-list.repository'
+import {
+  COMMERCE_DELIVERY_ZONE_REPOSITORY,
+  CommerceDeliveryZoneRepository,
+} from '../domains/commerce/commerce-delivery-zone.repository'
 import { MarketCycleResolver } from '../domains/commerce/market-cycle.resolver'
 import { NotificationService } from '../shared/infrastructure/common/notification.service'
 import { EmailService } from '../shared/infrastructure/email/email.service'
@@ -39,6 +43,9 @@ export class MarketListScheduler {
     private readonly smsService?: SmsService,
     @Optional()
     private readonly encryption?: EncryptionService,
+    @Optional()
+    @Inject(COMMERCE_DELIVERY_ZONE_REPOSITORY)
+    private readonly zoneRepo?: CommerceDeliveryZoneRepository,
   ) {}
 
   private safeDecrypt(val?: string | null): string | null {
@@ -73,14 +80,31 @@ export class MarketListScheduler {
       }
     >()
 
+    // Pre-load estate delivery zones once for estate-aware rollover
+    const zoneScheduleMap = new Map<string, { days: number[]; cutoffHours: number }>()
+    if (this.zoneRepo) {
+      const zones = await this.zoneRepo.findAll()
+      for (const z of zones) {
+        if (z.deliveryDaysOfMonth && z.deliveryDaysOfMonth.length > 0) {
+          zoneScheduleMap.set(z.tag.toUpperCase(), {
+            days: z.deliveryDaysOfMonth,
+            cutoffHours: z.cutoffHoursBeforeDelivery ?? 72,
+          })
+        }
+      }
+    }
+
     for (const item of expired) {
       const offering = item.offering
       if (!offering || offering.price == null || offering.price <= 0) continue
 
       const vendor = item.vendor || offering.vendor
+      const estateSchedule = item.deliveryZoneTag
+        ? zoneScheduleMap.get(item.deliveryZoneTag.toUpperCase())
+        : undefined
       const nextCycle = MarketCycleResolver.resolveActiveCycle({
-        deliveryDaysOfMonth: vendor?.deliveryDaysOfMonth,
-        cutoffHoursBeforeDelivery: vendor?.cutoffHoursBeforeDelivery,
+        deliveryDaysOfMonth: estateSchedule?.days ?? vendor?.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: estateSchedule?.cutoffHours ?? vendor?.cutoffHoursBeforeDelivery,
         now,
       })
 
@@ -165,8 +189,8 @@ export class MarketListScheduler {
 
   /**
    * Smart interval reminders (runs every 6 hours):
-   * Reminds users with unpaid Market List items at 5D, 48H, and 12H before cutoff,
-   * using delivery cycle urgency and price-lock savings as the call to action.
+   * Reminds users with unpaid Market List items at 10D, 5D, 3D, 2D, and 1D before cutoff,
+   * using their chosen delivery date and price-lock savings as the call to action.
    */
   @Cron('0 */6 * * *')
   async sendSmartMarketListReminders() {
@@ -190,14 +214,16 @@ export class MarketListScheduler {
       const deliveryDate = items[0]!.cycleDeliveryAt
       const hoursToCutoff = (earliestCutoff.getTime() - now.getTime()) / (1000 * 60 * 60)
 
-      let targetTier: '12H' | '48H' | '5D' | null = null
-      if (hoursToCutoff <= 12) targetTier = '12H'
-      else if (hoursToCutoff <= 48) targetTier = '48H'
+      let targetTier: '1D' | '2D' | '3D' | '5D' | '10D' | null = null
+      if (hoursToCutoff <= 24) targetTier = '1D'
+      else if (hoursToCutoff <= 48) targetTier = '2D'
+      else if (hoursToCutoff <= 72) targetTier = '3D'
       else if (hoursToCutoff <= 120) targetTier = '5D'
+      else if (hoursToCutoff <= 240) targetTier = '10D'
 
       if (!targetTier) continue
 
-      // Deduplicate: don't resend same tier or spam within 18 hours
+      // Deduplicate: don't resend same tier or spam within 18 hours (1D always allowed once)
       const alreadySentTier = items.some((i) => i.lastReminderTier === targetTier)
       if (alreadySentTier) continue
 
@@ -206,7 +232,7 @@ export class MarketListScheduler {
           i.lastReminderSentAt &&
           now.getTime() - i.lastReminderSentAt.getTime() < 18 * 60 * 60 * 1000,
       )
-      if (recentlyReminded && targetTier !== '12H') continue
+      if (recentlyReminded && targetTier !== '1D') continue
 
       let subtotalKobo = 0n
       let lockedSavingsKobo = 0n
@@ -238,11 +264,15 @@ export class MarketListScheduler {
       const hasLockedSavings = lockedSavingsKobo > 0n
 
       const title =
-        targetTier === '12H'
-          ? `Final hours to lock your ${dropDateStr} Market List`
-          : targetTier === '48H'
-            ? `48h left: Pay before ${cutoffStr} for ${dropDateStr} drop`
-            : `Your Market List is ready for the ${dropDateStr} drop`
+        targetTier === '1D'
+          ? `1 day left: Lock your ${dropDateStr} Market List`
+          : targetTier === '2D'
+            ? `2 days left: Pay before ${cutoffStr} for ${dropDateStr} delivery`
+            : targetTier === '3D'
+              ? `3 days until cutoff for your ${dropDateStr} delivery`
+              : targetTier === '5D'
+                ? `5 days until cutoff · ${dropDateStr} Market List`
+                : `Your Market List is queued for ${dropDateStr} delivery`
 
       const priceHook = hasLockedSavings
         ? `Market prices have already increased — paying before ${cutoffStr} saves you <strong>${formatNgnFromKobo(lockedSavingsKobo)}</strong> with your locked prices.`
