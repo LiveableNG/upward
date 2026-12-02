@@ -39,6 +39,9 @@ export const OfferingModal: React.FC<OfferingModalProps> = ({
   const [isFeatured, setIsFeatured] = useState(false)
   const [isPromoted, setIsPromoted] = useState(false)
   const [voucherEligible, setVoucherEligible] = useState(false)
+  const [supportsMarketList, setSupportsMarketList] = useState(false)
+  const [packSize, setPackSize] = useState('')
+  const [subcategory, setSubcategory] = useState('')
   const [promoBadge, setPromoBadge] = useState('')
   const [promoTitle, setPromoTitle] = useState('')
   const [promoSubtitle, setPromoSubtitle] = useState('')
@@ -68,6 +71,9 @@ export const OfferingModal: React.FC<OfferingModalProps> = ({
       setIsFeatured(offering.isFeatured ?? false)
       setIsPromoted(offering.isPromoted ?? false)
       setVoucherEligible(offering.voucherEligible ?? false)
+      setSupportsMarketList(offering.supportsMarketList ?? false)
+      setPackSize(offering.packSize || '')
+      setSubcategory(offering.subcategory || '')
       setPromoBadge(offering.promoBadge ?? '')
       setPromoTitle(offering.promoTitle ?? '')
       setPromoSubtitle(offering.promoSubtitle ?? '')
@@ -143,6 +149,9 @@ export const OfferingModal: React.FC<OfferingModalProps> = ({
           isFeatured,
           isPromoted,
           voucherEligible,
+          supportsMarketList,
+          packSize: packSize.trim() || undefined,
+          subcategory: subcategory.trim() || undefined,
           promoBadge: promoBadge.trim() || undefined,
           promoTitle: promoTitle.trim() || undefined,
           promoSubtitle: promoSubtitle.trim() || undefined,
@@ -448,7 +457,55 @@ export const OfferingModal: React.FC<OfferingModalProps> = ({
               Voucher Eligible
             </label>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <input
+              type="checkbox"
+              id="offering-market-list"
+              checked={supportsMarketList}
+              onChange={(e) => setSupportsMarketList(e.target.checked)}
+              style={{ width: '16px', height: '16px', accentColor: 'var(--accent)' }}
+            />
+            <label
+              htmlFor="offering-market-list"
+              style={{ fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+              title="Enable tenants to add this item to their Market List with scheduled-cycle price-lock protection."
+            >
+              Supports Market List
+            </label>
+          </div>
         </div>
+
+        {supportsMarketList && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                Pack Size
+              </label>
+              <input
+                type="text"
+                className="input"
+                placeholder="e.g. Carton (10kg), 50kg bag, Per kg"
+                value={packSize}
+                onChange={(e) => setPackSize(e.target.value)}
+                style={{ height: '36px', fontSize: '13px' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                Market Subcategory
+              </label>
+              <input
+                type="text"
+                className="input"
+                placeholder="e.g. Poultry & meat, Rice, beans & grains"
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                style={{ height: '36px', fontSize: '13px' }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Promotion & Ad Spotlight Settings */}
         <div

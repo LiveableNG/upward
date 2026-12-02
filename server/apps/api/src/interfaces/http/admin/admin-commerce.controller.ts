@@ -29,6 +29,9 @@ import { AdminCreateDeliveryZoneUseCase } from '../../../application/commerce/us
 import { AdminUpdateDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-update-delivery-zone.use-case'
 import { AdminToggleDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-toggle-delivery-zone.use-case'
 import { AdminDeleteDeliveryZoneUseCase } from '../../../application/commerce/use-cases/admin/admin-delete-delivery-zone.use-case'
+import { AdminGetMarketListInsightsUseCase } from '../../../application/commerce/use-cases/admin/admin-get-market-list-insights.use-case'
+import { AdminResolveEscrowItemUseCase } from '../../../application/commerce/use-cases/admin/admin-resolve-escrow-item.use-case'
+import { AdminResolveEscrowItemDto } from '../../../application/commerce/dto/commerce-wallet.dto'
 import {
   AdminGetCommerceOrdersFilterDto,
   AdminUpdateFulfilmentDto,
@@ -62,7 +65,23 @@ export class AdminCommerceController {
     private readonly updateDeliveryZoneUseCase: AdminUpdateDeliveryZoneUseCase,
     private readonly toggleDeliveryZoneUseCase: AdminToggleDeliveryZoneUseCase,
     private readonly deleteDeliveryZoneUseCase: AdminDeleteDeliveryZoneUseCase,
+    private readonly getMarketListInsightsUseCase: AdminGetMarketListInsightsUseCase,
+    private readonly resolveEscrowItemUseCase: AdminResolveEscrowItemUseCase,
   ) {}
+
+  @Get('market-lists')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.CUSTOMER_SUPPORT, AdminRole.DEVELOPER)
+  @HttpCode(HttpStatus.OK)
+  async getMarketLists(
+    @Query('vendorId') vendorId?: string,
+    @Query('cycleKey') cycleKey?: string,
+  ) {
+    const data = await this.getMarketListInsightsUseCase.execute({
+      vendorId: vendorId ? Number(vendorId) : undefined,
+      cycleKey: cycleKey || undefined,
+    })
+    return { data }
+  }
 
   @Get('disputes')
   @Roles(AdminRole.SUPERADMIN, AdminRole.CUSTOMER_SUPPORT, AdminRole.DEVELOPER)
@@ -209,6 +228,19 @@ export class AdminCommerceController {
   @HttpCode(HttpStatus.OK)
   async deleteDeliveryZone(@Param('uuid') uuid: string) {
     const data = await this.deleteDeliveryZoneUseCase.execute(uuid)
+    return { data }
+  }
+
+  @Post('escrow/items/:itemUuid/resolve')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.CUSTOMER_SUPPORT, AdminRole.DEVELOPER)
+  @HttpCode(HttpStatus.OK)
+  async resolveEscrowItem(
+    @Param('itemUuid') itemUuid: string,
+    @Body() dto: AdminResolveEscrowItemDto,
+    @Req() req: any,
+  ) {
+    const adminActorId = String(req.user?.id || req.user?.sub || 'ADMIN')
+    const data = await this.resolveEscrowItemUseCase.execute(itemUuid, adminActorId, dto)
     return { data }
   }
 }

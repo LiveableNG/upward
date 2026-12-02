@@ -11,6 +11,7 @@ import { usePushNotifications, PushNotificationService } from '@/features/notifi
 import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { sessionTracker } from '@/lib/sessionTracker'
+import { clearDeliveryLocationConfirmation } from '@/features/goals/utils/deliveryLocation'
 
 interface AuthContextType {
   user: UserProfile | null
@@ -281,6 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('app_backgrounded_at')
       localStorage.removeItem('upward_cached_user_profile')
       localStorage.removeItem('upward:housing-card-expanded')
+      clearDeliveryLocationConfirmation()
     }
 
     try {

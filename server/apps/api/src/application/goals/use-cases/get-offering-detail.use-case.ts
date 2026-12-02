@@ -50,6 +50,10 @@ export class GetOfferingDetailUseCase {
         isActive: offering.vendor.isActive,
         defaultDeliveryCoverage: (offering.vendor as any).defaultDeliveryCoverage,
         defaultDeliveryZones: (offering.vendor as any).defaultDeliveryZones,
+        fulfillmentMode: (offering.vendor as any).fulfillmentMode,
+        deliveryDaysOfMonth: (offering.vendor as any).deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: (offering.vendor as any).cutoffHoursBeforeDelivery,
+        deliveryScheduleNote: (offering.vendor as any).deliveryScheduleNote,
       }
     }
 

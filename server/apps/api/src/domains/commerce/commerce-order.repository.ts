@@ -44,6 +44,8 @@ export type AdminOperationalStatus =
   | 'DISPUTE_LOGGED'
   | 'CANCELLED_REFUNDED'
 
+export type OrderItemConfirmationStatus = 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'REFUNDED'
+
 export interface CommerceOrderItem {
   id?: number
   uuid: string
@@ -53,6 +55,11 @@ export interface CommerceOrderItem {
   quantity: number
   unitPriceKobo: bigint
   totalPriceKobo: bigint
+  escrowAmountKobo?: bigint
+  confirmationStatus?: OrderItemConfirmationStatus
+  confirmedAt?: Date | null
+  issueReason?: string | null
+  issueNotes?: string | null
   snapshotData: Record<string, any>
   createdAt?: Date
   offering?: any
@@ -174,6 +181,8 @@ export interface CommerceOrder {
   deliveryAddress: string
   deliveryNotes?: string | null
   deliveryZoneTag?: string | null
+  scheduledDeliveryAt?: Date | null
+  deliveryCycleKey?: string | null
   subOrders?: CommerceVendorSuborder[]
   paymentAttempts?: CommercePaymentAttempt[]
   auditLogs?: CommerceOrderAudit[]
@@ -198,6 +207,8 @@ export interface CreateOrderData {
   deliveryAddress: string
   deliveryNotes?: string
   deliveryZoneTag?: string
+  scheduledDeliveryAt?: Date
+  deliveryCycleKey?: string
   subOrders: Array<{
     vendorId: number
     subOrderNumber: string

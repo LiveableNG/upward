@@ -60,6 +60,11 @@ export interface TenantOrderItemDto {
   imageUrl?: string | null
   unitPriceKobo: string
   totalPriceKobo: string
+  escrowAmountKobo?: string
+  confirmationStatus?: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'REFUNDED'
+  confirmedAt?: Date | null
+  issueReason?: string | null
+  issueNotes?: string | null
   voucherEligible?: boolean
   snapshotData: Record<string, any>
 }
@@ -133,11 +138,17 @@ export interface TenantOrderSummaryDto {
     quantity: number
   }>
   primaryStatus?: CustomerFulfilmentStatus
+  coolingPeriodEndsAt?: Date | null
+  pendingConfirmationCount?: number
+  disputedItemsCount?: number
+  refundedItemsCount?: number
+  confirmedItemsCount?: number
   createdAt: Date
   subOrders: Array<{
     uuid: string
     subOrderNumber: string
     customerStatus: CustomerFulfilmentStatus
+    coolingPeriodEndsAt?: Date | null
     vendorName: string
     vendorSlug: string
     itemCount: number

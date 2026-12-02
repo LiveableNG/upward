@@ -109,6 +109,11 @@ export class GetTenantOrderDetailUseCase {
             imageUrl: finalImage,
             unitPriceKobo: it.unitPriceKobo.toString(),
             totalPriceKobo: it.totalPriceKobo.toString(),
+            escrowAmountKobo: (it.escrowAmountKobo ?? 0n).toString(),
+            confirmationStatus: it.confirmationStatus || 'PENDING',
+            confirmedAt: it.confirmedAt || null,
+            issueReason: it.issueReason || null,
+            issueNotes: it.issueNotes || null,
             voucherEligible: Boolean(off?.voucherEligible),
             snapshotData: it.snapshotData,
           }

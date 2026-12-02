@@ -82,8 +82,8 @@ function getStatusDetails(status: CustomerFulfilmentStatus, isService: boolean) 
       }
     case 'DISPUTED':
       return {
-        label: 'Inquiry with Support',
-        description: 'Upward Support investigating ticket',
+        label: 'Issue Under Review',
+        description: 'Upward is reviewing your flagged item(s)',
         color: '#D97706',
         bg: 'rgba(217, 119, 6, 0.08)',
         progress: 50,
@@ -111,7 +111,9 @@ export function LiveOrderTrackingCard() {
 
   // Find the most relevant active order (not cancelled/refunded and not fully received over 24h)
   const activeOrder: TenantOrderSummaryDto | undefined = data.orders.find((ord) => {
-    if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
+    if (['COMPLETED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(ord.status)) {
+      return false
+    }
     return ['ORDER_CONFIRMED', 'PROCESSING', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'SERVICE_SCHEDULED', 'TECHNICIAN_EN_ROUTE', 'DISPUTED'].includes(
       ord.primaryStatus,
     )

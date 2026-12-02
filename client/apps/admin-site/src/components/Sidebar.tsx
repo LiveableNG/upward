@@ -98,6 +98,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
             { name: 'Orders & Fulfilment', path: '/commerce/orders', icon: Truck },
             { name: 'Inquiries & Disputes', path: '/commerce/disputes', icon: ShieldAlert },
             { name: 'Delivery Coverage Zones', path: '/commerce/zones', icon: MapPin },
+            { name: 'Live Market Lists', path: '/commerce/market_lists', icon: ShoppingBag },
           ],
         },
       ]

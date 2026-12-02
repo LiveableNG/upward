@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { Lock, ArrowRight } from 'lucide-react'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 
 export interface FeatureGatedModalProps {
   featureName: string
@@ -45,40 +46,23 @@ export const FeatureGatedModal: React.FC<FeatureGatedModalProps> = ({
         : 'This Feature'
 
   return (
-    <div
-      className="app-update-sheet-overlay"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-feature-gate-title"
-      aria-describedby="app-feature-gate-desc"
-    >
-      <div className="app-update-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="app-update-sheet__drag-handle" aria-hidden="true" />
-
-        {/* Header */}
-        <div className="app-update-sheet__header">
-          <div className="app-update-sheet__icon-wrap" aria-hidden="true">
-            <Lock size={20} strokeWidth={2.2} />
-          </div>
-          <div className="app-update-sheet__header-copy">
-            <div className="app-update-sheet__title-row">
-              <h2 id="app-feature-gate-title" className="app-update-sheet__title">
-                {title || `Update Required for ${featureLabel}`}
-              </h2>
-              <span className="app-update-sheet__version-badge">
-                Security v{latestVersion}
-              </span>
-            </div>
-            <p id="app-feature-gate-desc" className="app-update-sheet__subtitle">
-              {message ||
-                `To access ${featureLabel.toLowerCase()} with the newest security standards, please update to Upward Pay v${latestVersion}. You can continue browsing other parts of your app in the meantime.`}
-            </p>
-          </div>
+    <BottomSheetModal
+      isOpen={true}
+      onClose={onClose}
+      maxWidth="sm"
+      title={
+        <div className="app-update-sheet__title-row">
+          <span>{title || `Update Required for ${featureLabel}`}</span>
+          <span className="app-update-sheet__version-badge">Security v{latestVersion}</span>
         </div>
-
-        {/* Actions */}
-        <div className="app-update-sheet__actions">
+      }
+      subtitle={
+        message ||
+        `To access ${featureLabel.toLowerCase()} with the newest security standards, please update to Upward Pay v${latestVersion}. You can continue browsing other parts of your app in the meantime.`
+      }
+      icon={<Lock size={20} strokeWidth={2.2} color="var(--clay)" />}
+      footer={
+        <div className="app-update-sheet__actions" style={{ marginTop: 0, width: '100%' }}>
           <button
             type="button"
             onClick={handleUpdate}
@@ -92,10 +76,12 @@ export const FeatureGatedModal: React.FC<FeatureGatedModalProps> = ({
             onClick={onClose}
             className="app-update-sheet__btn-secondary"
           >
-            Cancel & return
+            Cancel &amp; return
           </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      <></>
+    </BottomSheetModal>
   )
 }

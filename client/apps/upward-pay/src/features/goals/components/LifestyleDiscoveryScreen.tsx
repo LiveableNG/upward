@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useMemo, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft,
@@ -15,7 +16,8 @@ import {
   Package,
   Wrench,
   ShoppingBag,
-  ShoppingCart,
+  ClipboardList,
+  CalendarClock,
   SlidersHorizontal,
   Check,
   X,
@@ -43,6 +45,8 @@ import {
   Mic,
   Palette,
   Shield,
+  Wallet,
+  MapPin,
 } from 'lucide-react'
 import {
   useGoalCategories,
@@ -50,7 +54,8 @@ import {
   useUserGoals,
   useSetUserGoals,
 } from '../hooks/useGoals'
-import { useTenantOrders } from '../hooks/useCommerceOrders'
+import { useTenantOrders, useCommerceWallet } from '../hooks/useCommerceOrders'
+import { CommerceWalletSheet } from './CommerceWalletSheet'
 import {
   getRecommendedOfferings,
   type RecommendedOfferingItem,
@@ -59,6 +64,7 @@ import { OfferingCard, formatOfferingPrice } from './OfferingCard'
 import {
   getGoalTitle,
   getCategoryTitle,
+  isOfferingMarketListEligible,
   type GoalCategory,
   type UserGoal,
   type Goal,
@@ -70,12 +76,24 @@ import {
   type UserDeliveryLocation,
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
+  DELIVERY_LOCATION_CHANGE_EVENT,
+  OTHER_DELIVERY_LOCATION,
+  hasConfirmedDeliveryLocation,
+  markDeliveryLocationConfirmed,
 } from '../utils/deliveryLocation'
-import { fetchDeliveryZones } from '../services/goalsService'
+import { fetchDeliveryZones, type DeliveryZoneConfig } from '../services/goalsService'
+import { updateMarketListSchedule } from '../services/commerceService'
+import {
+  resolveUpcomingEstateSlots,
+  formatDeliveryDaysSummary,
+  getStoredPreferredCycleKey,
+  savePreferredCycleKey,
+  DELIVERY_CYCLE_CHANGE_EVENT,
+} from '../utils/estateDeliverySchedule'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { useToast } from '@/components/common/Toast'
-import { useCart } from '../context/CartContext'
+import { useMarketList } from '../context/CartContext'
 import '../styles/goals.css'
 
 export function getGoalIconComponent(iconName?: string | null, slug?: string) {
@@ -179,8 +197,15 @@ const TYPE_FILTER_OPTIONS: Array<{
 export const LifestyleDiscoveryScreen: React.FC = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const cart = useCart()
+  const marketList = useMarketList()
   const { success, error: toastError } = useToast()
+
+  // Auto-open Market List drawer when deep-linked from push/email reminders (?marketList=open)
+  useEffect(() => {
+    if (searchParams?.get('marketList') === 'open') {
+      marketList.openMarketList()
+    }
+  }, [searchParams, marketList])
 
   // Queries
   const {
@@ -250,21 +275,34 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   const [deliveryLocation, setDeliveryLocation] = useState<UserDeliveryLocation>(() =>
     getStoredDeliveryLocation(userAddress),
   )
+  const [availableZones, setAvailableZones] = useState<DeliveryZoneConfig[]>([])
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false)
   const [prevUserAddress, setPrevUserAddress] = useState(userAddress)
   if (userAddress !== prevUserAddress) {
     setPrevUserAddress(userAddress)
-    if (userAddress) {
+    if (userAddress && hasConfirmedDeliveryLocation(user?.uuid)) {
       setDeliveryLocation(getStoredDeliveryLocation(userAddress))
     }
   }
 
-  // Ensure delivery location is synced with live database zones (defaulting to Yaba & Environs)
+  // Sync live delivery zones & prompt first-visit / freshly logged-in users to pick their location
   useEffect(() => {
     let isMounted = true
     fetchDeliveryZones()
       .then((zones) => {
         if (!isMounted || !zones || zones.length === 0) return
+        setAvailableZones(zones)
+
+        const confirmed = hasConfirmedDeliveryLocation(user?.uuid)
+        if (!confirmed) {
+          setIsLocationModalOpen(true)
+          return
+        }
+
         setDeliveryLocation((prev) => {
+          if (prev.zoneTag === 'OTHER') {
+            return { ...OTHER_DELIVERY_LOCATION }
+          }
           const matched = zones.find((z) => z.tag === prev.zoneTag)
           if (matched) {
             const updated: UserDeliveryLocation = {
@@ -273,26 +311,15 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
               pauseReason: matched.pauseReason,
               zoneName: matched.name,
               deliveryFeeKobo: matched.deliveryFeeKobo,
+              deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+              cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
             return updated
           }
 
-          const first = zones[0]
-          if (first) {
-            const updated: UserDeliveryLocation = {
-              address: first.areasCovered?.split(',')?.[0]?.trim() || first.name,
-              label: first.name,
-              zoneTag: first.tag,
-              zoneName: first.name,
-              state: first.state,
-              isDelivering: first.isDelivering,
-              pauseReason: first.pauseReason,
-              deliveryFeeKobo: first.deliveryFeeKobo,
-            }
-            saveStoredDeliveryLocation(updated)
-            return updated
-          }
+          // Previously saved zone no longer exists -> ask user to pick again
+          setIsLocationModalOpen(true)
           return prev
         })
       })
@@ -300,11 +327,125 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     return () => {
       isMounted = false
     }
+  }, [user?.uuid])
+
+  const isDeliverySupported =
+    deliveryLocation.zoneTag !== 'OTHER' &&
+    deliveryLocation.zoneTag !== 'UNCONFIGURED' &&
+    deliveryLocation.isDelivering !== false
+
+  const handleChooseEstateZone = (zone: DeliveryZoneConfig) => {
+    const updated: UserDeliveryLocation = {
+      address: zone.areasCovered?.split(',')?.[0]?.trim() || zone.name,
+      label: zone.name,
+      zoneTag: zone.tag,
+      zoneName: zone.name,
+      state: zone.state,
+      isDelivering: zone.isDelivering,
+      isEstateScoped: zone.isEstateScoped,
+      pauseReason: zone.pauseReason,
+      deliveryFeeKobo: zone.deliveryFeeKobo,
+      deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery,
+    }
+    setDeliveryLocation(updated)
+    saveStoredDeliveryLocation(updated)
+    markDeliveryLocationConfirmed(user?.uuid)
+    setIsLocationModalOpen(false)
+
+    const nextSlots = resolveUpcomingEstateSlots({
+      deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
+    })
+    const firstSlot = nextSlots[0]
+    if (firstSlot) {
+      setPreferredCycleKey(firstSlot.cycleKey)
+      savePreferredCycleKey(zone.tag, firstSlot.cycleKey)
+      if (marketList.totalCount > 0) {
+        void updateMarketListSchedule({
+          deliveryZoneTag: zone.tag,
+          preferredCycleKey: firstSlot.cycleKey,
+        }).catch(() => {})
+      }
+    }
+  }
+
+  const handleChooseOtherLocation = () => {
+    setDeliveryLocation({ ...OTHER_DELIVERY_LOCATION })
+    saveStoredDeliveryLocation({ ...OTHER_DELIVERY_LOCATION })
+    markDeliveryLocationConfirmed(user?.uuid)
+    setIsLocationModalOpen(false)
+  }
+
+  // Keep Lifestyle page estate instantly synced when location changes in CartDrawer or Location Picker
+  useEffect(() => {
+    const handleLocationSync = (e: Event) => {
+      const next = (e as CustomEvent<UserDeliveryLocation>).detail
+      if (!next?.zoneTag) return
+      setDeliveryLocation((prev) =>
+        prev.zoneTag === next.zoneTag &&
+        prev.zoneName === next.zoneName &&
+        JSON.stringify(prev.deliveryDaysOfMonth || []) ===
+          JSON.stringify(next.deliveryDaysOfMonth || [])
+          ? prev
+          : next,
+      )
+    }
+    window.addEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
+    return () => window.removeEventListener(DELIVERY_LOCATION_CHANGE_EVENT, handleLocationSync)
   }, [])
+
+  // Per-estate scheduled delivery slots (handles 72h cutoff, short months, and year rollovers)
+  const estateDeliverySlots = useMemo(
+    () =>
+      resolveUpcomingEstateSlots({
+        deliveryDaysOfMonth: deliveryLocation.deliveryDaysOfMonth,
+        cutoffHoursBeforeDelivery: deliveryLocation.cutoffHoursBeforeDelivery ?? 72,
+      }),
+    [deliveryLocation.deliveryDaysOfMonth, deliveryLocation.cutoffHoursBeforeDelivery],
+  )
+
+  const [preferredCycleKey, setPreferredCycleKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPreferredCycleKey(getStoredPreferredCycleKey(deliveryLocation.zoneTag))
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ zoneTag: string; cycleKey: string }>).detail
+      if (detail?.zoneTag === deliveryLocation.zoneTag?.toUpperCase()) {
+        setPreferredCycleKey(detail.cycleKey)
+      }
+    }
+    window.addEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+    return () => window.removeEventListener(DELIVERY_CYCLE_CHANGE_EVENT, handleSync)
+  }, [deliveryLocation.zoneTag])
+
+  const selectedDeliverySlot = useMemo(() => {
+    if (estateDeliverySlots.length === 0) return null
+    return (
+      estateDeliverySlots.find((s) => s.cycleKey === preferredCycleKey) ||
+      estateDeliverySlots[0] ||
+      null
+    )
+  }, [estateDeliverySlots, preferredCycleKey])
+
+  const handleSelectDeliverySlot = (cycleKey: string) => {
+    setPreferredCycleKey(cycleKey)
+    if (deliveryLocation.zoneTag) {
+      savePreferredCycleKey(deliveryLocation.zoneTag, cycleKey)
+      if (marketList.totalCount > 0) {
+        void updateMarketListSchedule({
+          deliveryZoneTag: deliveryLocation.zoneTag,
+          preferredCycleKey: cycleKey,
+        }).catch(() => {})
+      }
+    }
+  }
 
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedType, setSelectedType] = useState<OfferingType | 'ALL'>('ALL')
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('ALL')
+  const [sortBy, setSortBy] = useState<'CURATED' | 'PRICE_ASC' | 'PRICE_DESC'>('CURATED')
 
   const queryCategoryParam = searchParams?.get('category') || searchParams?.get('cat') || 'ALL'
   const isQueryGoalsOpen = searchParams?.get('goals') === 'open'
@@ -367,7 +508,96 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   }, [parsedQueryGoalId])
 
   const [isGoalSheetOpen, setIsGoalSheetOpen] = useState(() => isQueryGoalsOpen)
+  const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false)
+  const { data: commerceWallet } = useCommerceWallet(true)
+  const walletAvailableNaira = Math.floor(Number(commerceWallet?.availableBalanceKobo || 0) / 100)
+  const walletEscrowNaira = Math.floor(Number(commerceWallet?.escrowBalanceKobo || 0) / 100)
   const [selectedActiveGoalId, setSelectedActiveGoalId] = useState<number | 'ALL'>(initialGoalId)
+
+  // Spring bounce feedback on Market List pill whenever an item is added
+  const prevMarketListCountRef = useRef(marketList.totalCount)
+  const bounceTimeoutRef = useRef<number | null>(null)
+  const [isMarketListBouncing, setIsMarketListBouncing] = useState(false)
+
+  // Fixed floating action bar (same seamless pattern as bundle-showcase__sticky-bar)
+  const headerTopBarRef = useRef<HTMLDivElement | null>(null)
+  const [showFloatingActions, setShowFloatingActions] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    const target = headerTopBarRef.current
+    if (!target) return
+
+    let rafId: number | null = null
+
+    const updateVisibility = () => {
+      rafId = null
+      const rect = target.getBoundingClientRect()
+      // Show floating labeled pills once the in-page top bar scrolls out of view
+      setShowFloatingActions(rect.bottom < 8)
+    }
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(updateVisibility)
+    }
+
+    updateVisibility()
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            () => {
+              scheduleUpdate()
+            },
+            { threshold: [0, 1] },
+          )
+        : null
+
+    observer?.observe(target)
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
+    document.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true })
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+      observer?.disconnect()
+      window.removeEventListener('scroll', scheduleUpdate)
+      document.removeEventListener('scroll', scheduleUpdate, { capture: true })
+    }
+  }, [])
+
+  useEffect(() => {
+    const prev = prevMarketListCountRef.current
+    const curr = marketList.totalCount
+    prevMarketListCountRef.current = curr
+
+    if (curr > prev) {
+      if (bounceTimeoutRef.current !== null) {
+        window.clearTimeout(bounceTimeoutRef.current)
+      }
+      setIsMarketListBouncing(false)
+      const rafId = window.requestAnimationFrame(() => {
+        setIsMarketListBouncing(true)
+        bounceTimeoutRef.current = window.setTimeout(() => {
+          setIsMarketListBouncing(false)
+          bounceTimeoutRef.current = null
+        }, 520)
+      })
+      return () => window.cancelAnimationFrame(rafId)
+    }
+  }, [marketList.totalCount])
+
+  useEffect(() => {
+    return () => {
+      if (bounceTimeoutRef.current !== null) {
+        window.clearTimeout(bounceTimeoutRef.current)
+      }
+    }
+  }, [])
 
   const [prevInitialGoalId, setPrevInitialGoalId] = useState(initialGoalId)
   if (initialGoalId !== prevInitialGoalId) {
@@ -479,12 +709,25 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // Personalized & filtered offerings
   const displayItems = useMemo<RecommendedOfferingItem[]>(() => {
-    return getRecommendedOfferings(offerings, userGoals, categories, {
+    const base = getRecommendedOfferings(offerings, userGoals, categories, {
       categorySlug: selectedCategorySlug,
       typeFilter: selectedType,
       searchQuery,
     })
-  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery])
+    if (selectedCategorySlug === 'market' && selectedSubcategory !== 'ALL') {
+      return base.filter((i) => i.offering.subcategory === selectedSubcategory)
+    }
+    return base
+  }, [offerings, userGoals, categories, selectedCategorySlug, selectedType, searchQuery, selectedSubcategory])
+
+  const marketSubcategories = useMemo<string[]>(() => {
+    if (selectedCategorySlug !== 'market') return []
+    const set = new Set<string>()
+    for (const o of offerings) {
+      if (o.subcategory) set.add(o.subcategory)
+    }
+    return Array.from(set)
+  }, [offerings, selectedCategorySlug])
 
   // Rank type filter chips dynamically by available offering count (highest first)
   const sortedTypeFilters = useMemo(() => {
@@ -539,15 +782,49 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   // If spotlight hero is active, avoid duplicating the exact same offering as item #1 in the grid
   const gridItems = useMemo<RecommendedOfferingItem[]>(() => {
-    if (showSpotlightHero && spotlightOffering) {
-      return displayItems.filter(
-        (item) =>
-          item.offering.id !== spotlightOffering.id &&
-          item.offering.uuid !== spotlightOffering.uuid
+    let list =
+      showSpotlightHero && spotlightOffering
+        ? displayItems.filter(
+            (item) =>
+              item.offering.id !== spotlightOffering.id &&
+              item.offering.uuid !== spotlightOffering.uuid,
+          )
+        : displayItems
+
+    if (sortBy === 'PRICE_ASC') {
+      list = [...list].sort(
+        (a, b) => Number(a.offering.price ?? Infinity) - Number(b.offering.price ?? Infinity),
+      )
+    } else if (sortBy === 'PRICE_DESC') {
+      list = [...list].sort(
+        (a, b) => Number(b.offering.price ?? -1) - Number(a.offering.price ?? -1),
       )
     }
-    return displayItems
-  }, [displayItems, showSpotlightHero, spotlightOffering])
+    return list
+  }, [displayItems, showSpotlightHero, spotlightOffering, sortBy])
+
+  // Separated Vertical Shelves for default Explore view (prevents mixing Services with Kitovu Market items)
+  const isDefaultExploreView =
+    selectedCategorySlug === 'ALL' &&
+    selectedType === 'ALL' &&
+    !searchQuery.trim() &&
+    selectedActiveGoalId === 'ALL'
+
+  const marketShelfItems = useMemo(
+    () => gridItems.filter((i) => isOfferingMarketListEligible(i.offering)),
+    [gridItems],
+  )
+  const serviceShelfItems = useMemo(
+    () => gridItems.filter((i) => i.offering.type === 'SERVICE'),
+    [gridItems],
+  )
+  const otherShelfItems = useMemo(
+    () =>
+      gridItems.filter(
+        (i) => !isOfferingMarketListEligible(i.offering) && i.offering.type !== 'SERVICE',
+      ),
+    [gridItems],
+  )
 
   const activeCategory = useMemo(() => {
     if (selectedCategorySlug === 'ALL') return null
@@ -577,9 +854,76 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   return (
     <div className="lifestyle-discovery">
-      {/* Compact Sticky Top Bar */}
+      {/* Fixed Floating Action Bar — only shown on scroll when the user has at least 1 active order */}
+      {mounted &&
+        activeOrdersCount > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className={`lifestyle-discovery__floating-bar ${
+              showFloatingActions ? 'lifestyle-discovery__floating-bar--visible' : ''
+            }`}
+            aria-hidden={!showFloatingActions}
+          >
+            <div className="lifestyle-discovery__floating-inner">
+              <button
+                type="button"
+                tabIndex={showFloatingActions ? 0 : -1}
+                className={`lifestyle-discovery__floating-pill ${
+                  walletAvailableNaira > 0 || walletEscrowNaira > 0
+                    ? 'lifestyle-discovery__floating-pill--active'
+                    : ''
+                }`}
+                onClick={() => setIsWalletSheetOpen(true)}
+                aria-label={
+                  walletAvailableNaira > 0
+                    ? `Shopping Wallet, balance ₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                    : 'Open Shopping Wallet'
+                }
+              >
+                <Wallet size={15} strokeWidth={2.1} />
+                <span>
+                  {walletAvailableNaira > 0
+                    ? `₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                    : 'Wallet'}
+                </span>
+                {walletEscrowNaira > 0 && (
+                  <span
+                    className="lifestyle-discovery__floating-dot"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+
+              <button
+                type="button"
+                tabIndex={showFloatingActions ? 0 : -1}
+                className={`lifestyle-discovery__floating-pill ${
+                  activeOrdersCount > 0 ? 'lifestyle-discovery__floating-pill--active' : ''
+                }`}
+                onClick={() => router.push('/dashboard/lifestyle/orders')}
+                aria-label={
+                  activeOrdersCount > 0
+                    ? `My Orders (${activeOrdersCount} active)`
+                    : 'View past orders and tracking'
+                }
+              >
+                <Package size={15} strokeWidth={2.1} />
+                <span>Orders</span>
+                {activeOrdersCount > 0 && (
+                  <span className="lifestyle-discovery__floating-badge">
+                    {activeOrdersCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Compact Top Bar */}
       <header className="lifestyle-discovery__header">
-        <div className="lifestyle-discovery__top-bar">
+        <div ref={headerTopBarRef} className="lifestyle-discovery__top-bar">
           <div className="lifestyle-discovery__top-left">
             <div className="lifestyle-discovery__title-group">
               <h1 className="lifestyle-discovery__title">Lifestyle</h1>
@@ -592,17 +936,54 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           <div className="lifestyle-discovery__top-actions">
             <button
               type="button"
-              className={`lifestyle-discovery__goals-trigger ${
-                activeOrdersCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
+              className={`lifestyle-discovery__icon-action ${
+                walletAvailableNaira > 0 || walletEscrowNaira > 0
+                  ? 'lifestyle-discovery__icon-action--active'
+                  : ''
+              }`}
+              onClick={() => setIsWalletSheetOpen(true)}
+              aria-label={
+                walletAvailableNaira > 0
+                  ? `Shopping Wallet, balance ₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                  : 'Open Shopping Wallet'
+              }
+              title={
+                walletEscrowNaira > 0
+                  ? `Wallet · ₦${walletEscrowNaira.toLocaleString('en-NG')} in escrow`
+                  : 'Shopping Wallet & Escrow'
+              }
+            >
+              <Wallet size={16} strokeWidth={2.1} />
+              <span className="lifestyle-discovery__action-label">
+                {walletAvailableNaira > 0
+                  ? `₦${walletAvailableNaira.toLocaleString('en-NG')}`
+                  : 'Wallet'}
+              </span>
+              {walletEscrowNaira > 0 && (
+                <span
+                  className="lifestyle-discovery__status-dot"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`lifestyle-discovery__icon-action ${
+                activeOrdersCount > 0 ? 'lifestyle-discovery__icon-action--active' : ''
               }`}
               onClick={() => router.push('/dashboard/lifestyle/orders')}
-              aria-label="View past orders and tracking"
+              aria-label={
+                activeOrdersCount > 0
+                  ? `My Orders (${activeOrdersCount} active)`
+                  : 'View past orders and tracking'
+              }
               title="My Orders"
             >
-              <Package size={14} />
-              <span>Orders</span>
+              <Package size={16} strokeWidth={2.1} />
+              <span className="lifestyle-discovery__action-label">Orders</span>
               {activeOrdersCount > 0 && (
-                <span className="lifestyle-discovery__goals-badge">
+                <span className="lifestyle-discovery__icon-badge">
                   {activeOrdersCount}
                 </span>
               )}
@@ -610,24 +991,88 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
             <button
               type="button"
-              className={`lifestyle-discovery__goals-trigger lifestyle-discovery__cart-trigger ${
-                cart.totalCount > 0 ? 'lifestyle-discovery__goals-trigger--active' : ''
-              }`}
-              onClick={cart.openCart}
-              aria-label="View shopping cart"
-              title="Your Cart"
+              className={`lifestyle-discovery__market-pill ${
+                marketList.totalCount > 0 ? 'lifestyle-discovery__market-pill--has-items' : ''
+              } ${isMarketListBouncing ? 'lifestyle-discovery__market-pill--bounce' : ''}`}
+              onClick={marketList.openMarketList}
+              aria-label={
+                marketList.totalCount > 0
+                  ? `Market List (${marketList.totalCount} items)`
+                  : 'View Market List'
+              }
+              title="Market List"
             >
-              <ShoppingCart size={14} />
-              <span>Cart</span>
-              {cart.totalCount > 0 && (
-                <span className="lifestyle-discovery__goals-badge lifestyle-discovery__cart-badge">
-                  {cart.totalCount}
+              <ClipboardList size={15} strokeWidth={2.2} className="lifestyle-discovery__market-pill-icon" />
+              <span className="lifestyle-discovery__market-pill-text">
+                <span className="lifestyle-discovery__market-pill-prefix">Market </span>
+                List
+              </span>
+              {marketList.totalCount > 0 && (
+                <span
+                  key={marketList.totalCount}
+                  className="lifestyle-discovery__market-pill-badge"
+                >
+                  {marketList.totalCount}
                 </span>
               )}
             </button>
           </div>
         </div>
 
+
+        {/* Compact Estate / Location Switcher Pill */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsLocationModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 11px',
+              borderRadius: 999,
+              border: isDeliverySupported
+                ? '1px solid var(--border, #e5dfd6)'
+                : '1px solid rgba(245, 158, 11, 0.38)',
+              background: isDeliverySupported
+                ? 'var(--bg-card, #ffffff)'
+                : 'rgba(245, 158, 11, 0.09)',
+              color: isDeliverySupported ? 'var(--text, #1a1714)' : '#92400e',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              maxWidth: '100%',
+            }}
+          >
+            <MapPin
+              size={13}
+              style={{
+                color: isDeliverySupported ? 'var(--clay, #d97757)' : '#d97706',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {deliveryLocation.zoneTag === 'OTHER'
+                ? 'Other Location'
+                : deliveryLocation.zoneName || 'Choose Location'}
+            </span>
+            <ChevronDown size={13} style={{ opacity: 0.7, flexShrink: 0 }} />
+          </button>
+        </div>
 
         {/* Search & Type Filter Row */}
         <div className="lifestyle-discovery__controls">
@@ -710,12 +1155,204 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             <button
               type="button"
               className="lifestyle-discovery__category-reset"
-              onClick={() => handleCategoryChange('ALL')}
+              onClick={() => {
+                setSelectedSubcategory('ALL')
+                handleCategoryChange('ALL')
+              }}
             >
               Reset
             </button>
           )}
         </div>
+
+        {/* Market & Foodstuff Per-Estate Delivery Date Selector + Subcategory Chips */}
+        {selectedCategorySlug === 'market' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            {!isDeliverySupported ? (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <AlertCircle size={17} style={{ color: '#d97706', flexShrink: 0 }} />
+                  <div style={{ fontSize: 12.5, color: '#92400e', lineHeight: 1.4 }}>
+                    <strong>Delivery is not supported in your area at the moment.</strong>
+                    <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                      You can still browse items or switch to a covered estate.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsLocationModalOpen(true)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(217, 119, 6, 0.35)',
+                    background: '#ffffff',
+                    color: '#92400e',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Change Location
+                </button>
+              </div>
+            ) : (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 14,
+                background: 'rgba(217, 119, 87, 0.07)',
+                border: '1px solid rgba(217, 119, 87, 0.22)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <CalendarClock size={17} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                      Choose delivery day
+                      {deliveryLocation.zoneName ? ` · ${deliveryLocation.zoneName}` : ''}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        color: 'var(--text-muted, #6b6560)',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {selectedDeliverySlot ? (
+                        <>
+                          Order by{' '}
+                          <strong style={{ whiteSpace: 'nowrap' }}>
+                            {selectedDeliverySlot.cutoffShortLabel}
+                          </strong>{' '}
+                          to lock prices
+                        </>
+                      ) : (
+                        'Pick a date to lock today’s prices.'
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {marketList.totalCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={marketList.openMarketList}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: 'var(--clay, #d97757)',
+                      color: '#fff',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Open Market List ({marketList.totalCount})
+                  </button>
+                )}
+              </div>
+
+              {estateDeliverySlots.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {estateDeliverySlots.map((slot) => {
+                    const isSelected = selectedDeliverySlot?.cycleKey === slot.cycleKey
+                    return (
+                      <button
+                        key={slot.cycleKey}
+                        type="button"
+                        onClick={() => handleSelectDeliverySlot(slot.cycleKey)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 999,
+                          border: isSelected
+                            ? '1.5px solid var(--clay, #d97757)'
+                            : '1px solid var(--border, #e5dfd6)',
+                          background: isSelected ? 'var(--clay, #d97757)' : '#ffffff',
+                          color: isSelected ? '#ffffff' : 'var(--text, #1a1714)',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          transition: 'transform 100ms ease-out',
+                        }}
+                      >
+                        <span>{slot.shortDateLabel}</span>
+                        {slot.isNextMonth && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 600,
+                              opacity: isSelected ? 0.9 : 0.7,
+                            }}
+                          >
+                            · Next mo
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            )}
+
+            {marketSubcategories.length > 0 && (
+              <div className="lifestyle-discovery__type-scroll-wrap">
+                <div className="lifestyle-discovery__type-chips">
+                  <button
+                    type="button"
+                    className={`lifestyle-discovery__type-chip ${
+                      selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
+                    }`}
+                    onClick={() => setSelectedSubcategory('ALL')}
+                  >
+                    All Market
+                  </button>
+                  {marketSubcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      className={`lifestyle-discovery__type-chip ${
+                        selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
+                      }`}
+                      onClick={() => setSelectedSubcategory(sub)}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* E-Commerce Spotlight / Promoted Ad Hero Banner */}
         {showSpotlightHero && spotlightOffering && (
@@ -800,22 +1437,41 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           </section>
         )}
 
-        {/* Section Header */}
-        <div className="lifestyle-discovery__section-header">
-          <h2 className="lifestyle-discovery__section-title">
-            {selectedActiveGoalId !== 'ALL'
-              ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
-              : activeCategory
-                ? activeCategory.title || activeCategory.name
-                : 'Explore Perks'}
-          </h2>
-          {!isLoading && (
-            <span className="lifestyle-discovery__count-badge">
-              {gridItems.length}{' '}
-              {gridItems.length === 1 ? 'item' : 'items'}
-            </span>
-          )}
-        </div>
+        {/* Section Header (only for filtered / category views; default Explore uses separated vertical shelves) */}
+        {!isDefaultExploreView && (
+          <div className="lifestyle-discovery__section-header">
+            <h2 className="lifestyle-discovery__section-title">
+              {selectedActiveGoalId !== 'ALL'
+                ? allSystemGoals.find((g) => g.id === selectedActiveGoalId)?.title || 'Curated for You'
+                : activeCategory
+                  ? activeCategory.title || activeCategory.name
+                  : selectedType === 'SERVICE'
+                    ? 'Home Services'
+                    : 'Explore'}
+            </h2>
+            {!isLoading && gridItems.length > 1 && selectedType !== 'SERVICE' && (
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'CURATED' | 'PRICE_ASC' | 'PRICE_DESC')}
+                aria-label="Sort items"
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--shell-border, #e8e1d7)',
+                  background: 'var(--bg, #ffffff)',
+                  color: 'var(--text-secondary, #4a4642)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                <option value="CURATED">Curated</option>
+                <option value="PRICE_ASC">Price: Low to High</option>
+                <option value="PRICE_DESC">Price: High to Low</option>
+              </select>
+            )}
+          </div>
+        )}
 
         {/* Loading Skeleton */}
         {isLoading && (
@@ -907,19 +1563,226 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             </div>
           )}
 
-        {/* Offerings Grid */}
+        {/* Offerings: Separated Vertical Shelves on Default Explore, Focused Grid When Filtered */}
         {!isLoading && gridItems.length > 0 && (
           <>
-            <div className="lifestyle-discovery__grid">
-              {gridItems.map((item) => (
-                <OfferingCard
-                  key={item.offering.id}
-                  item={item}
-                  userLocation={deliveryLocation}
-                  onClick={handleOfferingClick}
-                />
-              ))}
-            </div>
+            {isDefaultExploreView ? (
+              <div className="lifestyle-discovery__shelves">
+                {/* Shelf 1: Market & Foodstuff (Kitovu) */}
+                {marketShelfItems.length > 0 && (
+                  <section className="lifestyle-discovery__shelf">
+                    <div className="lifestyle-discovery__section-header lifestyle-discovery__section-header--stacked">
+                      <h2 className="lifestyle-discovery__section-title">
+                        Market &amp; Foodstuff
+                      </h2>
+                      <p
+                        className="lifestyle-discovery__section-subtitle"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '4px 6px',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {!isDeliverySupported ? (
+                          <span style={{ color: '#b45309', fontWeight: 600 }}>
+                            Delivery is not supported in your area at the moment.{' '}
+                            <button
+                              type="button"
+                              onClick={() => setIsLocationModalOpen(true)}
+                              style={{
+                                border: 'none',
+                                background: 'none',
+                                padding: 0,
+                                color: 'var(--clay, #d97757)',
+                                fontWeight: 700,
+                                textDecoration: 'underline',
+                                cursor: 'pointer',
+                                fontSize: 'inherit',
+                              }}
+                            >
+                              Change location
+                            </button>
+                          </span>
+                        ) : selectedDeliverySlot ? (
+                          <>
+                            {deliveryLocation.zoneName && (
+                              <span style={{ fontWeight: 600, color: 'var(--text, #1a1714)' }}>
+                                {deliveryLocation.zoneName}
+                              </span>
+                            )}
+                            {deliveryLocation.zoneName && <span aria-hidden="true">·</span>}
+                            <span style={{ whiteSpace: 'nowrap' }}>
+                              Order by <strong>{selectedDeliverySlot.cutoffShortLabel}</strong>
+                            </span>
+                          </>
+                        ) : (
+                          'Pick your estate delivery day · Lock prices until cutoff'
+                        )}
+                      </p>
+                      {isDeliverySupported && estateDeliverySlots.length > 0 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            flexWrap: 'nowrap',
+                            overflowX: 'auto',
+                            marginTop: 6,
+                            paddingBottom: 2,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: 11.5,
+                              color: 'var(--text-muted, #6b6560)',
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Delivery:
+                          </span>
+                          {estateDeliverySlots.map((slot) => {
+                            const isSelected = selectedDeliverySlot?.cycleKey === slot.cycleKey
+                            return (
+                              <button
+                                key={slot.cycleKey}
+                                type="button"
+                                onClick={() => handleSelectDeliverySlot(slot.cycleKey)}
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 999,
+                                  border: isSelected
+                                    ? '1.5px solid var(--clay, #d97757)'
+                                    : '1px solid var(--border, #e5dfd6)',
+                                  background: isSelected
+                                    ? 'rgba(217, 119, 87, 0.12)'
+                                    : 'var(--bg-card, #ffffff)',
+                                  color: isSelected
+                                    ? 'var(--clay, #d97757)'
+                                    : 'var(--text, #1a1714)',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {slot.shortDateLabel}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {marketShelfItems.slice(0, 6).map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                    {(marketShelfItems.length > 6 || (hasNextPage && marketShelfItems.length >= 6)) && (
+                      <div className="lifestyle-discovery__shelf-footer">
+                        <button
+                          type="button"
+                          className="lifestyle-discovery__see-all-btn"
+                          onClick={() => {
+                            handleCategoryChange('market')
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}
+                        >
+                          <span>See all Market &amp; Foodstuff</span>
+                          <span className="lifestyle-discovery__see-all-count">
+                            {marketShelfItems.length}
+                            {hasNextPage ? '+' : ''}
+                          </span>
+                          <ArrowRight size={15} className="lifestyle-discovery__see-all-arrow" />
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Shelf 2: Home Services */}
+                {serviceShelfItems.length > 0 && (
+                  <section className="lifestyle-discovery__shelf">
+                    <div className="lifestyle-discovery__section-header lifestyle-discovery__section-header--stacked">
+                      <h2 className="lifestyle-discovery__section-title">
+                        Home Services
+                      </h2>
+                      <p className="lifestyle-discovery__section-subtitle">
+                        Verified pros · Get your exact price before you pay
+                      </p>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {serviceShelfItems.slice(0, 6).map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                    {serviceShelfItems.length > 6 && (
+                      <div className="lifestyle-discovery__shelf-footer">
+                        <button
+                          type="button"
+                          className="lifestyle-discovery__see-all-btn"
+                          onClick={() => {
+                            setSelectedType('SERVICE')
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}
+                        >
+                          <span>See all Home Services</span>
+                          <span className="lifestyle-discovery__see-all-count">
+                            {serviceShelfItems.length}
+                          </span>
+                          <ArrowRight size={15} className="lifestyle-discovery__see-all-arrow" />
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Shelf 3: Packs & Essentials (if any additional non-spotlight items exist) */}
+                {otherShelfItems.length > 0 && (
+                  <section className="lifestyle-discovery__shelf">
+                    <div className="lifestyle-discovery__section-header lifestyle-discovery__section-header--stacked">
+                      <h2 className="lifestyle-discovery__section-title">
+                        Packs &amp; Essentials
+                      </h2>
+                    </div>
+                    <div className="lifestyle-discovery__grid">
+                      {otherShelfItems.map((item) => (
+                        <OfferingCard
+                          key={item.offering.id}
+                          item={item}
+                          userLocation={deliveryLocation}
+                          onClick={handleOfferingClick}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            ) : (
+              <div className="lifestyle-discovery__grid">
+                {gridItems.map((item) => (
+                  <OfferingCard
+                    key={item.offering.id}
+                    item={item}
+                    userLocation={deliveryLocation}
+                    onClick={handleOfferingClick}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Infinite scroll sentinel */}
             {hasNextPage && (
@@ -1073,6 +1936,124 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
               )
             })
           )}
+        </div>
+      </BottomSheetModal>
+
+      <CommerceWalletSheet
+        isOpen={isWalletSheetOpen}
+        onClose={() => setIsWalletSheetOpen(false)}
+      />
+
+      {/* First-Visit & Switchable Estate Location Picker Modal */}
+      <BottomSheetModal
+        isOpen={isLocationModalOpen}
+        onClose={() => {
+          markDeliveryLocationConfirmed(user?.uuid)
+          setIsLocationModalOpen(false)
+        }}
+        title="Choose Your Delivery Location"
+        subtitle="Select your estate to see accurate delivery days and prices"
+        icon={<MapPin size={18} color="var(--clay)" />}
+        maxWidth="460px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {availableZones
+            .filter((z) => z.isDelivering)
+            .map((zone) => {
+              const isSelected = deliveryLocation.zoneTag === zone.tag
+              const daysSummary =
+                zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0
+                  ? `${formatDeliveryDaysSummary(zone.deliveryDaysOfMonth)} · ${zone.cutoffHoursBeforeDelivery ?? 72}h cutoff`
+                  : zone.estimatedDeliveryDays || 'Scheduled estate delivery'
+              return (
+                <button
+                  key={zone.tag}
+                  type="button"
+                  onClick={() => handleChooseEstateZone(zone)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '13px 14px',
+                    borderRadius: 12,
+                    border: isSelected
+                      ? '2px solid var(--clay, #d97757)'
+                      : '1px solid var(--border, #e5dfd6)',
+                    background: isSelected
+                      ? 'rgba(217, 119, 87, 0.08)'
+                      : 'var(--bg-card, #ffffff)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        background: 'rgba(217, 119, 87, 0.12)',
+                        color: 'var(--clay, #d97757)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <MapPin size={16} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                        {zone.name}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginTop: 2 }}>
+                        {zone.state} · Drops on {daysSummary}
+                      </div>
+                    </div>
+                  </div>
+                  {isSelected && <Check size={16} color="var(--clay, #d97757)" style={{ flexShrink: 0 }} />}
+                </button>
+              )
+            })}
+
+          {/* Other Location option */}
+          <button
+            type="button"
+            onClick={handleChooseOtherLocation}
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '13px 14px',
+              borderRadius: 12,
+              border:
+                deliveryLocation.zoneTag === 'OTHER'
+                  ? '2px solid #d97706'
+                  : '1px dashed var(--border, #d6cfc5)',
+              background:
+                deliveryLocation.zoneTag === 'OTHER'
+                  ? 'rgba(245, 158, 11, 0.08)'
+                  : 'var(--bg, #faf8f5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              cursor: 'pointer',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                Other Location
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginTop: 2 }}>
+                Not in these estates yet — browse catalog freely
+              </div>
+            </div>
+            {deliveryLocation.zoneTag === 'OTHER' && (
+              <Check size={16} color="#d97706" style={{ flexShrink: 0 }} />
+            )}
+          </button>
         </div>
       </BottomSheetModal>
     </div>

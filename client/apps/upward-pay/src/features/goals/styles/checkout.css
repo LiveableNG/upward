@@ -641,3 +641,302 @@
   white-space: nowrap;
   max-width: 240px;
 }
+
+/* ==========================================================================
+   Express 1-Tap Delivery & Contact Summary Card (.checkout-express)
+   ========================================================================== */
+
+.checkout-express {
+  background: var(--surface, #f7f7f7);
+  border: 1px solid var(--border-solid, #e2ddd7);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: checkoutExpressReveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes checkoutExpressReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.checkout-express__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.checkout-express__eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #8a8a8a);
+}
+
+.checkout-express__edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 8px;
+  transition: background-color 140ms ease, transform 90ms ease-out;
+}
+
+.checkout-express__edit-btn:hover {
+  background: var(--shell-tint, #fbede5);
+}
+
+.checkout-express__edit-btn:active {
+  transform: scale(0.95);
+}
+
+.checkout-express__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  transition: background-color 140ms ease, transform 90ms ease-out;
+}
+
+.checkout-express__row--interactive {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.checkout-express__row--interactive:hover {
+  background: color-mix(in srgb, var(--bg, #ffffff) 65%, transparent);
+}
+
+.checkout-express__row--interactive:active {
+  transform: scale(0.985);
+}
+
+.checkout-express__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--bg, #ffffff);
+  border: 1px solid var(--border-solid, #e2ddd7);
+  color: var(--skin-primary, var(--clay, #d97757));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.checkout-express__content {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.checkout-express__primary {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text, #0a0a0f);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.checkout-express__secondary {
+  font-size: 12px;
+  color: var(--text-muted, #8a8a8a);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.checkout-express__chevron {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--skin-primary, var(--clay, #d97757));
+  flex-shrink: 0;
+}
+
+.checkout-express__divider {
+  height: 1px;
+  background: var(--border-solid, #e2ddd7);
+  opacity: 0.7;
+  margin: 0 2px;
+}
+
+.checkout-express__rentals {
+  padding: 2px 4px 4px;
+}
+
+.checkout-express__add-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin-left: 47px;
+  margin-top: -2px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed rgba(var(--clay-rgb, 217, 119, 87), 0.35);
+  background: transparent;
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 90ms ease-out;
+}
+
+.checkout-express__add-unit:hover {
+  background: var(--shell-tint, #fbede5);
+}
+
+.checkout-express__add-unit:active {
+  transform: scale(0.96);
+}
+
+.checkout-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: checkoutExpressReveal 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.checkout-edit-panel__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-solid, #e2ddd7);
+}
+
+.checkout-edit-panel__title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #8a8a8a);
+}
+
+.checkout-edit-panel__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--clay-rgb, 217, 119, 87), 0.3);
+  background: var(--shell-tint, #fbede5);
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 90ms ease-out, background-color 140ms ease;
+}
+
+.checkout-edit-panel__done:active {
+  transform: scale(0.95);
+}
+
+/* Inline Non-Blocking Profile Phone Save / Update Switch */
+.checkout-phone-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-solid, #e2ddd7);
+  background: var(--surface, #f7f7f7);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: checkoutExpressReveal 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 90ms ease-out;
+}
+
+.checkout-phone-sync--on {
+  border-color: rgba(var(--clay-rgb, 217, 119, 87), 0.34);
+  background: var(--shell-tint, #fbede5);
+}
+
+.checkout-phone-sync:active {
+  transform: scale(0.985);
+}
+
+.checkout-phone-sync__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.checkout-phone-sync__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text, #0a0a0f);
+  line-height: 1.3;
+}
+
+.checkout-phone-sync__sub {
+  font-size: 11px;
+  color: var(--text-muted, #8a8a8a);
+  line-height: 1.3;
+}
+
+.checkout-phone-sync__switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--border-solid, #d5cfc7);
+  flex-shrink: 0;
+  transition: background-color 200ms ease;
+}
+
+.checkout-phone-sync__switch--on {
+  background: var(--skin-primary, var(--clay, #d97757));
+}
+
+.checkout-phone-sync__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.checkout-phone-sync__switch--on .checkout-phone-sync__knob {
+  transform: translateX(16px);
+}

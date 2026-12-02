@@ -45,6 +45,9 @@ export interface PriceableItemInput {
   offering: PriceableOffering
   quantity: number
   deliveryFeeKobo?: bigint
+  overrideTotalPriceKobo?: bigint
+  overrideUnitPriceKobo?: bigint
+  priceLockMetadata?: Record<string, any>
 }
 
 export interface CalculatedItemSnapshot {
@@ -144,7 +147,14 @@ export class CommercePricingEngine {
     // 1. Validate each offering and build line item pricing
     const vendorMap = new Map<number, CalculatedVendorSubOrder>()
 
-    for (const { offering, quantity, deliveryFeeKobo = 0n } of items) {
+    for (const {
+      offering,
+      quantity,
+      deliveryFeeKobo = 0n,
+      overrideTotalPriceKobo,
+      overrideUnitPriceKobo,
+      priceLockMetadata,
+    } of items) {
       if (!quantity || quantity <= 0 || !Number.isInteger(quantity)) {
         throw new Error(`ORDER_PRICING_INVALID_QUANTITY: Invalid quantity ${quantity} for offering "${offering.title}"`)
       }
@@ -186,9 +196,15 @@ export class CommercePricingEngine {
         }
       }
 
-      // Convert unit price float to integer kobo
-      const unitPriceKobo = BigInt(Math.round(offering.price * 100))
-      const totalPriceKobo = unitPriceKobo * BigInt(quantity)
+      // Convert unit price float to integer kobo (or use authoritative locked-price override)
+      const unitPriceKobo =
+        overrideUnitPriceKobo !== undefined
+          ? overrideUnitPriceKobo
+          : BigInt(Math.round(offering.price * 100))
+      const totalPriceKobo =
+        overrideTotalPriceKobo !== undefined
+          ? overrideTotalPriceKobo
+          : unitPriceKobo * BigInt(quantity)
 
       const primaryImage =
         offering.imageUrl ||
@@ -226,6 +242,7 @@ export class CommercePricingEngine {
           quantity: pi.quantity,
           overridePrice: pi.overridePrice ?? null,
         })) ?? [],
+        ...(priceLockMetadata ? { priceLock: priceLockMetadata } : {}),
       }
 
       const calculatedItem: CalculatedSubOrderItem = {

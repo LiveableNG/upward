@@ -7,6 +7,7 @@ import { Bell, CheckCircle2, Clock, ShieldCheck, AlertCircle, ArrowUpRight, Load
 import { PushNotificationService } from '../services/pushNotificationService'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useToast } from '@/components/common/Toast'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import '@/styles/notification-prompt.css'
 
 export const OPEN_NOTIFICATION_PROMPT_EVENT = 'app:open-notification-prompt'
@@ -17,7 +18,6 @@ export function NotificationPromptModal() {
   const { user } = useAuth()
   const { success, error } = useToast()
   const [isVisible, setIsVisible] = useState(false)
-  const [isClosing, setIsClosing] = useState(false)
   const [permissionStatus, setPermissionStatus] = useState<string>('prompt')
   const [processing, setProcessing] = useState(false)
 
@@ -46,6 +46,9 @@ export function NotificationPromptModal() {
     }
   }, [user])
 
+  const handleClose = useCallback(() => {
+    setIsVisible(false)
+  }, [])
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || !user) return
 
@@ -76,16 +79,7 @@ export function NotificationPromptModal() {
       window.removeEventListener(OPEN_NOTIFICATION_PROMPT_EVENT, handleForceOpen)
       handleAppState.then((h) => h.remove()).catch(() => {})
     }
-  }, [user, checkStatusAndEvaluate])
-
-  const handleClose = () => {
-    if (isClosing) return
-    setIsClosing(true)
-    setTimeout(() => {
-      setIsVisible(false)
-      setIsClosing(false)
-    }, 200)
-  }
+  }, [user, checkStatusAndEvaluate, handleClose])
 
   const handleDismiss = () => {
     try {
@@ -123,99 +117,20 @@ export function NotificationPromptModal() {
     }
   }
 
-  if (!Capacitor.isNativePlatform() || !isVisible) return null
+  if (!Capacitor.isNativePlatform()) return null
 
   const isDenied = permissionStatus === 'denied'
   const isAndroid = Capacitor.getPlatform() === 'android'
 
   return (
-    <div
-      className={`notification-prompt-overlay ${isClosing ? 'notification-prompt-overlay--closing' : ''}`}
-      onClick={handleDismiss}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="notification-prompt-title"
-    >
-      <div
-        className={`notification-prompt-sheet ${isClosing ? 'notification-prompt-sheet--closing' : ''}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="notification-prompt__drag-handle" aria-hidden="true" />
-
-        <div className="notification-prompt__header">
-          <div className="notification-prompt__icon-wrap" aria-hidden="true">
-            <Bell size={26} strokeWidth={2.2} />
-          </div>
-          <h2 id="notification-prompt-title" className="notification-prompt__title">
-            Never miss a rent update
-          </h2>
-          <p className="notification-prompt__subtitle">
-            Stay on top of receipts, rent due dates, and property alerts in real-time.
-          </p>
-        </div>
-
-        {isDenied ? (
-          <div className="notification-prompt__denied-box">
-            <div className="notification-prompt__denied-header">
-              <AlertCircle size={16} strokeWidth={2.2} />
-              <span>Notifications disabled in system settings</span>
-            </div>
-            <ol className="notification-prompt__denied-steps">
-              {isAndroid ? (
-                <>
-                  <li>Tap <strong>Open Device Settings</strong> below</li>
-                  <li>Select <strong>Notifications</strong></li>
-                  <li>Toggle <strong>Allow notifications</strong> ON</li>
-                </>
-              ) : (
-                <>
-                  <li>Tap <strong>Open Device Settings</strong> below</li>
-                  <li>Tap <strong>Notifications</strong></li>
-                  <li>Turn on <strong>Allow Notifications</strong></li>
-                </>
-              )}
-            </ol>
-          </div>
-        ) : (
-          <div className="notification-prompt__features">
-            <div className="notification-prompt__feature-item">
-              <div className="notification-prompt__feature-icon" aria-hidden="true">
-                <CheckCircle2 size={16} strokeWidth={2.4} />
-              </div>
-              <div className="notification-prompt__feature-text">
-                <span className="notification-prompt__feature-title">Instant payment receipts</span>
-                <span className="notification-prompt__feature-desc">
-                  Immediate confirmation the second your rent is received.
-                </span>
-              </div>
-            </div>
-
-            <div className="notification-prompt__feature-item">
-              <div className="notification-prompt__feature-icon" aria-hidden="true">
-                <Clock size={16} strokeWidth={2.4} />
-              </div>
-              <div className="notification-prompt__feature-text">
-                <span className="notification-prompt__feature-title">Rent due-date reminders</span>
-                <span className="notification-prompt__feature-desc">
-                  Timely reminders to avoid penalties and protect your score.
-                </span>
-              </div>
-            </div>
-
-            <div className="notification-prompt__feature-item">
-              <div className="notification-prompt__feature-icon" aria-hidden="true">
-                <ShieldCheck size={16} strokeWidth={2.4} />
-              </div>
-              <div className="notification-prompt__feature-text">
-                <span className="notification-prompt__feature-title">Property manager alerts</span>
-                <span className="notification-prompt__feature-desc">
-                  Direct announcements and important updates from your PM.
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
+    <BottomSheetModal
+      isOpen={isVisible}
+      onClose={handleDismiss}
+      maxWidth="sm"
+      title="Never miss a rent update"
+      subtitle="Stay on top of receipts, rent due dates, and property alerts in real-time."
+      icon={<Bell size={20} strokeWidth={2.2} color="var(--clay)" />}
+      footer={
         <div className="notification-prompt__actions">
           <button
             type="button"
@@ -231,9 +146,7 @@ export function NotificationPromptModal() {
                 <ArrowUpRight size={17} strokeWidth={2.2} />
               </>
             ) : (
-              <>
-                <span>Enable notifications</span>
-              </>
+              <span>Enable notifications</span>
             )}
           </button>
 
@@ -245,7 +158,69 @@ export function NotificationPromptModal() {
             Maybe later
           </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {isDenied ? (
+        <div className="notification-prompt__denied-box">
+          <div className="notification-prompt__denied-header">
+            <AlertCircle size={16} strokeWidth={2.2} />
+            <span>Notifications disabled in system settings</span>
+          </div>
+          <ol className="notification-prompt__denied-steps">
+            {isAndroid ? (
+              <>
+                <li>Tap <strong>Open Device Settings</strong> below</li>
+                <li>Select <strong>Notifications</strong></li>
+                <li>Toggle <strong>Allow notifications</strong> ON</li>
+              </>
+            ) : (
+              <>
+                <li>Tap <strong>Open Device Settings</strong> below</li>
+                <li>Tap <strong>Notifications</strong></li>
+                <li>Turn on <strong>Allow Notifications</strong></li>
+              </>
+            )}
+          </ol>
+        </div>
+      ) : (
+        <div className="notification-prompt__features">
+          <div className="notification-prompt__feature-item">
+            <div className="notification-prompt__feature-icon" aria-hidden="true">
+              <CheckCircle2 size={16} strokeWidth={2.4} />
+            </div>
+            <div className="notification-prompt__feature-text">
+              <span className="notification-prompt__feature-title">Instant payment receipts</span>
+              <span className="notification-prompt__feature-desc">
+                Immediate confirmation the second your rent is received.
+              </span>
+            </div>
+          </div>
+
+          <div className="notification-prompt__feature-item">
+            <div className="notification-prompt__feature-icon" aria-hidden="true">
+              <Clock size={16} strokeWidth={2.4} />
+            </div>
+            <div className="notification-prompt__feature-text">
+              <span className="notification-prompt__feature-title">Rent due-date reminders</span>
+              <span className="notification-prompt__feature-desc">
+                Timely reminders to avoid penalties and protect your score.
+              </span>
+            </div>
+          </div>
+
+          <div className="notification-prompt__feature-item">
+            <div className="notification-prompt__feature-icon" aria-hidden="true">
+              <ShieldCheck size={16} strokeWidth={2.4} />
+            </div>
+            <div className="notification-prompt__feature-text">
+              <span className="notification-prompt__feature-title">Property manager alerts</span>
+              <span className="notification-prompt__feature-desc">
+                Direct announcements and important updates from your PM.
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </BottomSheetModal>
   )
 }
