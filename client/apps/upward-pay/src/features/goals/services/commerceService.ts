@@ -201,6 +201,7 @@ export interface PreviewCommerceOrderInput {
   deliveryZoneTag?: string
   discountKobo?: string
   applyVoucher?: boolean
+  idempotencyKey?: string
 }
 
 export interface PreviewCommerceOrderResult {
@@ -251,6 +252,7 @@ export interface CreateCommerceOrderInput {
   items: Array<{ offeringUuid?: string; offeringId?: number; quantity: number }>
   discountKobo?: string
   applyVoucher?: boolean
+  idempotencyKey?: string
 }
 
 export interface CreateCommerceOrderResult {
