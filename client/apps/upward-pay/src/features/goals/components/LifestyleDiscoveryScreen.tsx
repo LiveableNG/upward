@@ -46,6 +46,7 @@ import {
   Palette,
   Shield,
   Wallet,
+  MapPin,
 } from 'lucide-react'
 import {
   useGoalCategories,
@@ -76,11 +77,15 @@ import {
   getStoredDeliveryLocation,
   saveStoredDeliveryLocation,
   DELIVERY_LOCATION_CHANGE_EVENT,
+  OTHER_DELIVERY_LOCATION,
+  hasConfirmedDeliveryLocation,
+  markDeliveryLocationConfirmed,
 } from '../utils/deliveryLocation'
-import { fetchDeliveryZones } from '../services/goalsService'
+import { fetchDeliveryZones, type DeliveryZoneConfig } from '../services/goalsService'
 import { updateMarketListSchedule } from '../services/commerceService'
 import {
   resolveUpcomingEstateSlots,
+  formatDeliveryDaysSummary,
   getStoredPreferredCycleKey,
   savePreferredCycleKey,
   DELIVERY_CYCLE_CHANGE_EVENT,
@@ -270,21 +275,34 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
   const [deliveryLocation, setDeliveryLocation] = useState<UserDeliveryLocation>(() =>
     getStoredDeliveryLocation(userAddress),
   )
+  const [availableZones, setAvailableZones] = useState<DeliveryZoneConfig[]>([])
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false)
   const [prevUserAddress, setPrevUserAddress] = useState(userAddress)
   if (userAddress !== prevUserAddress) {
     setPrevUserAddress(userAddress)
-    if (userAddress) {
+    if (userAddress && hasConfirmedDeliveryLocation(user?.uuid)) {
       setDeliveryLocation(getStoredDeliveryLocation(userAddress))
     }
   }
 
-  // Ensure delivery location is synced with live database zones (defaulting to Yaba & Environs)
+  // Sync live delivery zones & prompt first-visit / freshly logged-in users to pick their location
   useEffect(() => {
     let isMounted = true
     fetchDeliveryZones()
       .then((zones) => {
         if (!isMounted || !zones || zones.length === 0) return
+        setAvailableZones(zones)
+
+        const confirmed = hasConfirmedDeliveryLocation(user?.uuid)
+        if (!confirmed) {
+          setIsLocationModalOpen(true)
+          return
+        }
+
         setDeliveryLocation((prev) => {
+          if (prev.zoneTag === 'OTHER') {
+            return { ...OTHER_DELIVERY_LOCATION }
+          }
           const matched = zones.find((z) => z.tag === prev.zoneTag)
           if (matched) {
             const updated: UserDeliveryLocation = {
@@ -300,23 +318,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             return updated
           }
 
-          const first = zones[0]
-          if (first) {
-            const updated: UserDeliveryLocation = {
-              address: first.areasCovered?.split(',')?.[0]?.trim() || first.name,
-              label: first.name,
-              zoneTag: first.tag,
-              zoneName: first.name,
-              state: first.state,
-              isDelivering: first.isDelivering,
-              pauseReason: first.pauseReason,
-              deliveryFeeKobo: first.deliveryFeeKobo,
-              deliveryDaysOfMonth: first.deliveryDaysOfMonth,
-              cutoffHoursBeforeDelivery: first.cutoffHoursBeforeDelivery,
-            }
-            saveStoredDeliveryLocation(updated)
-            return updated
-          }
+          // Previously saved zone no longer exists -> ask user to pick again
+          setIsLocationModalOpen(true)
           return prev
         })
       })
@@ -324,7 +327,55 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [user?.uuid])
+
+  const isDeliverySupported =
+    deliveryLocation.zoneTag !== 'OTHER' &&
+    deliveryLocation.zoneTag !== 'UNCONFIGURED' &&
+    deliveryLocation.isDelivering !== false
+
+  const handleChooseEstateZone = (zone: DeliveryZoneConfig) => {
+    const updated: UserDeliveryLocation = {
+      address: zone.areasCovered?.split(',')?.[0]?.trim() || zone.name,
+      label: zone.name,
+      zoneTag: zone.tag,
+      zoneName: zone.name,
+      state: zone.state,
+      isDelivering: zone.isDelivering,
+      isEstateScoped: zone.isEstateScoped,
+      pauseReason: zone.pauseReason,
+      deliveryFeeKobo: zone.deliveryFeeKobo,
+      deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery,
+    }
+    setDeliveryLocation(updated)
+    saveStoredDeliveryLocation(updated)
+    markDeliveryLocationConfirmed(user?.uuid)
+    setIsLocationModalOpen(false)
+
+    const nextSlots = resolveUpcomingEstateSlots({
+      deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
+    })
+    const firstSlot = nextSlots[0]
+    if (firstSlot) {
+      setPreferredCycleKey(firstSlot.cycleKey)
+      savePreferredCycleKey(zone.tag, firstSlot.cycleKey)
+      if (marketList.totalCount > 0) {
+        void updateMarketListSchedule({
+          deliveryZoneTag: zone.tag,
+          preferredCycleKey: firstSlot.cycleKey,
+        }).catch(() => {})
+      }
+    }
+  }
+
+  const handleChooseOtherLocation = () => {
+    setDeliveryLocation({ ...OTHER_DELIVERY_LOCATION })
+    saveStoredDeliveryLocation({ ...OTHER_DELIVERY_LOCATION })
+    markDeliveryLocationConfirmed(user?.uuid)
+    setIsLocationModalOpen(false)
+  }
 
   // Keep Lifestyle page estate instantly synced when location changes in CartDrawer or Location Picker
   useEffect(() => {
@@ -969,6 +1020,60 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
         </div>
 
 
+        {/* Compact Estate / Location Switcher Pill */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsLocationModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 11px',
+              borderRadius: 999,
+              border: isDeliverySupported
+                ? '1px solid var(--border, #e5dfd6)'
+                : '1px solid rgba(245, 158, 11, 0.38)',
+              background: isDeliverySupported
+                ? 'var(--bg-card, #ffffff)'
+                : 'rgba(245, 158, 11, 0.09)',
+              color: isDeliverySupported ? 'var(--text, #1a1714)' : '#92400e',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              maxWidth: '100%',
+            }}
+          >
+            <MapPin
+              size={13}
+              style={{
+                color: isDeliverySupported ? 'var(--clay, #d97757)' : '#d97706',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {deliveryLocation.zoneTag === 'OTHER'
+                ? 'Other Location'
+                : deliveryLocation.zoneName || 'Choose Location'}
+            </span>
+            <ChevronDown size={13} style={{ opacity: 0.7, flexShrink: 0 }} />
+          </button>
+        </div>
+
         {/* Search & Type Filter Row */}
         <div className="lifestyle-discovery__controls">
           <div className="lifestyle-discovery__search-wrap">
@@ -1063,6 +1168,48 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
         {/* Market & Foodstuff Per-Estate Delivery Date Selector + Subcategory Chips */}
         {selectedCategorySlug === 'market' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            {!isDeliverySupported ? (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <AlertCircle size={17} style={{ color: '#d97706', flexShrink: 0 }} />
+                  <div style={{ fontSize: 12.5, color: '#92400e', lineHeight: 1.4 }}>
+                    <strong>Delivery is not supported in your area at the moment.</strong>
+                    <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                      You can still browse items or switch to a covered estate.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsLocationModalOpen(true)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(217, 119, 6, 0.35)',
+                    background: '#ffffff',
+                    color: '#92400e',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Change Location
+                </button>
+              </div>
+            ) : (
             <div
               style={{
                 padding: '12px 14px',
@@ -1175,6 +1322,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
 
             {marketSubcategories.length > 0 && (
               <div className="lifestyle-discovery__type-scroll-wrap">
@@ -1437,7 +1585,27 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                           lineHeight: 1.35,
                         }}
                       >
-                        {selectedDeliverySlot ? (
+                        {!isDeliverySupported ? (
+                          <span style={{ color: '#b45309', fontWeight: 600 }}>
+                            Delivery is not supported in your area at the moment.{' '}
+                            <button
+                              type="button"
+                              onClick={() => setIsLocationModalOpen(true)}
+                              style={{
+                                border: 'none',
+                                background: 'none',
+                                padding: 0,
+                                color: 'var(--clay, #d97757)',
+                                fontWeight: 700,
+                                textDecoration: 'underline',
+                                cursor: 'pointer',
+                                fontSize: 'inherit',
+                              }}
+                            >
+                              Change location
+                            </button>
+                          </span>
+                        ) : selectedDeliverySlot ? (
                           <>
                             {deliveryLocation.zoneName && (
                               <span style={{ fontWeight: 600, color: 'var(--text, #1a1714)' }}>
@@ -1453,7 +1621,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                           'Pick your estate delivery day · Lock prices until cutoff'
                         )}
                       </p>
-                      {estateDeliverySlots.length > 0 && (
+                      {isDeliverySupported && estateDeliverySlots.length > 0 && (
                         <div
                           style={{
                             display: 'flex',
@@ -1775,6 +1943,119 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
         isOpen={isWalletSheetOpen}
         onClose={() => setIsWalletSheetOpen(false)}
       />
+
+      {/* First-Visit & Switchable Estate Location Picker Modal */}
+      <BottomSheetModal
+        isOpen={isLocationModalOpen}
+        onClose={() => {
+          markDeliveryLocationConfirmed(user?.uuid)
+          setIsLocationModalOpen(false)
+        }}
+        title="Choose Your Delivery Location"
+        subtitle="Select your estate to see accurate delivery days and prices"
+        icon={<MapPin size={18} color="var(--clay)" />}
+        maxWidth="460px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {availableZones
+            .filter((z) => z.isDelivering)
+            .map((zone) => {
+              const isSelected = deliveryLocation.zoneTag === zone.tag
+              const daysSummary =
+                zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0
+                  ? `${formatDeliveryDaysSummary(zone.deliveryDaysOfMonth)} · ${zone.cutoffHoursBeforeDelivery ?? 72}h cutoff`
+                  : zone.estimatedDeliveryDays || 'Scheduled estate delivery'
+              return (
+                <button
+                  key={zone.tag}
+                  type="button"
+                  onClick={() => handleChooseEstateZone(zone)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '13px 14px',
+                    borderRadius: 12,
+                    border: isSelected
+                      ? '2px solid var(--clay, #d97757)'
+                      : '1px solid var(--border, #e5dfd6)',
+                    background: isSelected
+                      ? 'rgba(217, 119, 87, 0.08)'
+                      : 'var(--bg-card, #ffffff)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        background: 'rgba(217, 119, 87, 0.12)',
+                        color: 'var(--clay, #d97757)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <MapPin size={16} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                        {zone.name}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginTop: 2 }}>
+                        {zone.state} · Drops on {daysSummary}
+                      </div>
+                    </div>
+                  </div>
+                  {isSelected && <Check size={16} color="var(--clay, #d97757)" style={{ flexShrink: 0 }} />}
+                </button>
+              )
+            })}
+
+          {/* Other Location option */}
+          <button
+            type="button"
+            onClick={handleChooseOtherLocation}
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '13px 14px',
+              borderRadius: 12,
+              border:
+                deliveryLocation.zoneTag === 'OTHER'
+                  ? '2px solid #d97706'
+                  : '1px dashed var(--border, #d6cfc5)',
+              background:
+                deliveryLocation.zoneTag === 'OTHER'
+                  ? 'rgba(245, 158, 11, 0.08)'
+                  : 'var(--bg, #faf8f5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              cursor: 'pointer',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
+                Other Location
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted, #6b6560)', marginTop: 2 }}>
+                Not in these estates yet — browse catalog freely
+              </div>
+            </div>
+            {deliveryLocation.zoneTag === 'OTHER' && (
+              <Check size={16} color="#d97706" style={{ flexShrink: 0 }} />
+            )}
+          </button>
+        </div>
+      </BottomSheetModal>
     </div>
   )
 }
