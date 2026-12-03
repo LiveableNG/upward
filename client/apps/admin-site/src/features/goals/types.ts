@@ -118,6 +118,9 @@ export interface Offering {
   isFeatured: boolean
   isPromoted?: boolean
   voucherEligible?: boolean
+  supportsMarketList?: boolean
+  packSize?: string | null
+  subcategory?: string | null
   promoBadge?: string | null
   promoTitle?: string | null
   promoSubtitle?: string | null
@@ -156,6 +159,10 @@ export interface CommerceVendor {
   isActive: boolean
   defaultDeliveryCoverage?: string
   defaultDeliveryZones?: string[]
+  fulfillmentMode?: 'STANDARD' | 'SCHEDULED_CYCLE'
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
+  deliveryScheduleNote?: string | null
   createdAt: string
   _count?: {
     offerings?: number

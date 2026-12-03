@@ -307,6 +307,34 @@ export const DeliveryZonesTable: React.FC<DeliveryZonesTableProps> = ({
           <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text)' }}>
             {formatNgn(zone.deliveryFeeKobo)}
           </div>
+          {zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0 && (
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                color: 'var(--clay, #C2501F)',
+                background: 'rgba(182, 91, 55, 0.08)',
+                border: '1px solid rgba(182, 91, 55, 0.22)',
+                borderRadius: '6px',
+                padding: '2px 7px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                marginTop: '4px',
+              }}
+            >
+              Drops:{' '}
+              {zone.deliveryDaysOfMonth
+                .map((d) => {
+                  const mod100 = d % 100
+                  if (mod100 >= 11 && mod100 <= 13) return `${d}th`
+                  const mod10 = d % 10
+                  return mod10 === 1 ? `${d}st` : mod10 === 2 ? `${d}nd` : mod10 === 3 ? `${d}rd` : `${d}th`
+                })
+                .join(', ')}{' '}
+              · {zone.cutoffHoursBeforeDelivery ?? 72}h cutoff
+            </div>
+          )}
           {zone.estimatedDeliveryDays && (
             <div
               style={{

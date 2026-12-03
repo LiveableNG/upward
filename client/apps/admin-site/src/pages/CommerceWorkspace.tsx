@@ -10,6 +10,7 @@ import { useCommerceAdmin } from '../features/commerce/hooks/useCommerceAdmin'
 import { CommerceOrdersTable } from '../features/commerce/components/CommerceOrdersTable'
 import { CommerceDisputesTable } from '../features/commerce/components/CommerceDisputesTable'
 import { DeliveryZonesTable } from '../features/commerce/components/DeliveryZonesTable'
+import { MarketListInsightsTab } from '../features/commerce/components/MarketListInsightsTab'
 import {
   type GoalCategory,
   type Goal,
@@ -41,6 +42,7 @@ export type WorkspaceTab =
   | 'ORDERS'
   | 'DISPUTES'
   | 'ZONES'
+  | 'MARKET_LISTS'
 
 interface CommerceWorkspaceProps {
   token?: string
@@ -64,6 +66,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
     'ORDERS',
     'DISPUTES',
     'ZONES',
+    'MARKET_LISTS',
   ]
 
   const activeTab: WorkspaceTab =
@@ -95,6 +98,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
     updateDeliveryZone,
     toggleDeliveryZone,
     deleteDeliveryZone,
+    resolveEscrowItem,
   } = useCommerceAdmin(token)
 
   // Goal & Merchandising Catalog hook
@@ -231,6 +235,7 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
 
   // Master refresh
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [marketListRefreshKey, setMarketListRefreshKey] = useState(0)
   const handleRefresh = async () => {
     setIsRefreshing(true)
     if (activeTab === 'ORDERS') {
@@ -242,6 +247,8 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
       await fetchDisputes()
     } else if (activeTab === 'ZONES') {
       await fetchDeliveryZones()
+    } else if (activeTab === 'MARKET_LISTS') {
+      setMarketListRefreshKey((k) => k + 1)
     } else {
       await Promise.all([
         fetchOverview(),
@@ -646,6 +653,13 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
                 paymentStatus: paymentStatusFilter !== 'ALL' ? paymentStatusFilter : undefined,
               })
             }}
+            onResolveEscrowItem={async (itemUuid, action, notes) => {
+              await resolveEscrowItem(itemUuid, action, notes)
+              fetchOrders({
+                search: orderSearch || undefined,
+                paymentStatus: paymentStatusFilter !== 'ALL' ? paymentStatusFilter : undefined,
+              })
+            }}
           />
         </>
       )}
@@ -672,6 +686,10 @@ export default function CommerceWorkspace({ token }: CommerceWorkspaceProps) {
           onToggleZone={toggleDeliveryZone}
           onDeleteZone={deleteDeliveryZone}
         />
+      )}
+
+      {activeTab === 'MARKET_LISTS' && (
+        <MarketListInsightsTab token={token} refreshTrigger={marketListRefreshKey} />
       )}
 
       {/* Catalog Management Modals */}

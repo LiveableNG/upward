@@ -18,7 +18,14 @@ export class ResolveEmailClickUseCase {
     private readonly prisma: PrismaService,
     private readonly configService?: ConfigService,
   ) {
-    this.frontendUrl = (this.configService?.get<string>('FRONTEND_URL') || process.env.FRONTEND_URL || 'https://upward.ng').replace(/\/$/, '');
+    this.frontendUrl = (
+      this.configService?.get<string>('FRONTEND_URL') ||
+      process.env.FRONTEND_URL ||
+      'https://upward.goodtenants.io'
+    )
+      .split(',')[0]!
+      .trim()
+      .replace(/\/$/, '');
     this.secret = this.configService?.get<string>('JWT_SECRET') || process.env.JWT_SECRET || 'upward-email-tracking-secret';
   }
 

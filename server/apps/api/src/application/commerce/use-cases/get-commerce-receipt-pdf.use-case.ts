@@ -42,7 +42,7 @@ export class GetCommerceReceiptPdfUseCase {
       throw new NotFoundException('Order not found')
     }
 
-    if (order.paymentStatus !== 'PAID') {
+    if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)) {
       throw new BadRequestException('Receipt is only available for confirmed paid orders')
     }
 

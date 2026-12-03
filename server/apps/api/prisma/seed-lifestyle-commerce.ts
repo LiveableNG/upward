@@ -280,7 +280,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       rating: 4.95,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
 
@@ -296,7 +296,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       rating: 4.9,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['LAGOS_ALL', 'YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
 
@@ -312,7 +312,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       rating: 4.88,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
 
@@ -328,7 +328,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       rating: 4.92,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
 
@@ -344,7 +344,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       rating: 4.85,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['YABA_REGION'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
     },
   })
 
@@ -511,7 +511,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
         inStock: true,
         deliveryAvailable: true,
         deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-        deliveryZones: ['YABA_REGION'],
+        deliveryZones: ['AMITY', 'PRINDEX'],
         status: GoalPublishStatus.PUBLISHED,
         isFeatured: false,
       },
@@ -548,7 +548,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       stockCount: 50,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: 1,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: true,
@@ -632,7 +632,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       inStock: true,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['LAGOS_ALL', 'YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: 2,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: true,
@@ -664,7 +664,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       inStock: true,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: 2,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: true,
@@ -696,7 +696,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       inStock: true,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: 1,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: true,
@@ -728,7 +728,7 @@ export async function seedLifestyleAndCommerce(client: PrismaClient) {
       inStock: true,
       deliveryAvailable: true,
       deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-      deliveryZones: ['YABA_REGION'],
+      deliveryZones: ['AMITY', 'PRINDEX'],
       leadTimeDays: 1,
       status: GoalPublishStatus.PUBLISHED,
       isFeatured: true,

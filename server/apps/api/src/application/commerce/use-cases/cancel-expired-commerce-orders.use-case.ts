@@ -7,6 +7,7 @@ import {
   VOUCHER_REPOSITORY,
   VoucherRepository,
 } from '../../../domains/vouchers/voucher.repository'
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 
 @Injectable()
 export class CancelExpiredCommerceOrdersUseCase {
@@ -16,6 +17,8 @@ export class CancelExpiredCommerceOrdersUseCase {
     @Optional()
     @Inject(VOUCHER_REPOSITORY)
     private readonly voucherRepo?: VoucherRepository,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   /**
@@ -25,7 +28,10 @@ export class CancelExpiredCommerceOrdersUseCase {
     const order = await this.orderRepo.findOrderById(orderId)
     if (!order) return
 
-    if (order.status === 'PENDING' && order.paymentStatus === 'UNPAID') {
+    if (
+      order.status === 'PENDING' &&
+      (order.paymentStatus === 'UNPAID' || order.paymentStatus === 'INITIATED')
+    ) {
       // 1. Release reserved inventory
       await this.orderRepo.releaseInventory(order.id!, reason)
 
@@ -34,8 +40,17 @@ export class CancelExpiredCommerceOrdersUseCase {
         await this.voucherRepo.releaseReservedVoucherForOrder(order.id!, reason)
       }
 
-      // 3. Mark order as cancelled
+      // 3. Mark order and its sub-orders as cancelled
       await this.orderRepo.updateOrderStatus(order.id!, 'CANCELLED')
+      if (this.prisma) {
+        await this.prisma.upward_commerce_vendor_suborder.updateMany({
+          where: { orderId: order.id! },
+          data: {
+            customerStatus: 'CANCELLED',
+            operationalStatus: 'CANCELLED_REFUNDED',
+          },
+        })
+      }
 
       // 4. Log audit event
       await this.orderRepo.recordAuditLog(order.id!, {

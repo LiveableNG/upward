@@ -9,16 +9,140 @@
   min-height: 100dvh;
   background-color: var(--shell-page-bg, #faf9f5);
   color: var(--text, #1a1714);
-  padding-bottom: calc(32px + var(--safe-bottom));
+  padding-bottom: calc(140px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+/* Fixed Floating Action Bar (glides in seamlessly once top header scrolls out of view) */
+.lifestyle-discovery__floating-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) var(--shell-px, 16px) 10px;
+  background: color-mix(in srgb, var(--shell-page-bg, #faf9f5) 88%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--shell-border, #ebe4da);
+  box-shadow: 0 6px 24px rgba(26, 23, 20, 0.07);
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 220ms ease-out;
+}
+
+.lifestyle-discovery__floating-bar--visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lifestyle-discovery__floating-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lifestyle-discovery__floating-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg, #ffffff) 94%, transparent);
+  border: 1px solid var(--border-solid, #e2ddd7);
+  color: var(--text-secondary, #4a4642);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(10, 10, 15, 0.04);
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.lifestyle-discovery__floating-pill:hover {
+  background: var(--oat-dim, #f0efe8);
+  color: var(--text, #0a0a0f);
+}
+
+.lifestyle-discovery__floating-pill:active {
+  transform: scale(0.94);
+  transition: transform 90ms ease-out;
+}
+
+.lifestyle-discovery__floating-pill--active {
+  border-color: rgba(var(--clay-rgb, 217, 119, 87), 0.32);
+  background: var(--shell-tint, #fbede5);
+  color: var(--skin-primary, var(--clay, #d97757));
+}
+
+.lifestyle-discovery__floating-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success, #22c55e);
+  flex-shrink: 0;
+}
+
+.lifestyle-discovery__floating-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--skin-primary, var(--clay, #d97757));
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+@media (min-width: 641px) {
+  .lifestyle-discovery__floating-pill {
+    height: 38px;
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .lifestyle-discovery__floating-bar {
+    padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) 12px 9px;
+  }
+
+  .lifestyle-discovery__floating-inner {
+    gap: 6px;
+  }
+
+  .lifestyle-discovery__floating-pill {
+    height: 34px;
+    padding: 0 11px;
+    gap: 5px;
+    font-size: 12px;
+  }
 }
 
 .lifestyle-discovery__header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 20;
-  background: color-mix(in srgb, var(--shell-page-bg, #faf9f5) 92%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--shell-page-bg, #faf9f5);
   border-bottom: 1px solid var(--border-solid, #ebe4da);
   padding: calc(var(--safe-top, 0px) + 12px) var(--shell-px, 20px) 12px;
 }
@@ -100,6 +224,205 @@
   flex-shrink: 0;
 }
 
+/* Secondary utility actions: Wallet & Orders (labeled pills on desktop, minimalist icon circles on mobile) */
+.lifestyle-discovery__icon-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg, #ffffff) 92%, transparent);
+  border: 1px solid var(--border-solid, #e2ddd7);
+  color: var(--text-secondary, #4a4642);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(10, 10, 15, 0.04);
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.lifestyle-discovery__icon-action:hover {
+  background: var(--oat-dim, #f0efe8);
+  color: var(--text, #0a0a0f);
+}
+
+.lifestyle-discovery__icon-action:active {
+  transform: scale(0.92);
+  transition: transform 90ms ease-out;
+}
+
+.lifestyle-discovery__icon-action--active {
+  border-color: rgba(var(--clay-rgb, 217, 119, 87), 0.32);
+  background: var(--shell-tint, #fbede5);
+  color: var(--skin-primary, var(--clay, #d97757));
+}
+
+.lifestyle-discovery__action-label {
+  display: inline;
+  letter-spacing: -0.01em;
+}
+
+.lifestyle-discovery__status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success, #22c55e);
+  flex-shrink: 0;
+}
+
+.lifestyle-discovery__icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--skin-primary, var(--clay, #d97757));
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Primary action: Market List pill with tactile spring bounce */
+.lifestyle-discovery__market-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--shell-tint, #fbede5);
+  border: 1px solid rgba(var(--clay-rgb, 217, 119, 87), 0.28);
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(var(--clay-rgb, 217, 119, 87), 0.12);
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  transition:
+    transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+
+.lifestyle-discovery__market-pill:hover {
+  background: color-mix(in srgb, var(--shell-tint, #fbede5) 80%, var(--clay, #d97757) 12%);
+  border-color: rgba(var(--clay-rgb, 217, 119, 87), 0.42);
+}
+
+.lifestyle-discovery__market-pill:active {
+  transform: scale(0.93);
+  transition: transform 90ms ease-out;
+}
+
+.lifestyle-discovery__market-pill--has-items {
+  background: var(--skin-primary, var(--clay, #d97757));
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(var(--clay-rgb, 217, 119, 87), 0.28);
+}
+
+.lifestyle-discovery__market-pill--has-items:hover {
+  background: var(--skin-primary-hover, var(--clay-hover, #c46648));
+}
+
+.lifestyle-discovery__market-pill-icon {
+  flex-shrink: 0;
+}
+
+.lifestyle-discovery__market-pill-text {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.lifestyle-discovery__market-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  animation: lifestyle-badge-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lifestyle-discovery__market-pill--bounce {
+  animation: lifestyle-list-spring-pop 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lifestyle-list-spring-pop {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 3px 10px rgba(var(--clay-rgb, 217, 119, 87), 0.28);
+  }
+  28% {
+    transform: scale(1.1);
+    box-shadow: 0 6px 18px rgba(var(--clay-rgb, 217, 119, 87), 0.42);
+  }
+  56% {
+    transform: scale(0.95);
+  }
+  78% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 3px 10px rgba(var(--clay-rgb, 217, 119, 87), 0.28);
+  }
+}
+
+@keyframes lifestyle-badge-pop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.7;
+  }
+  55% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lifestyle-discovery__market-pill--bounce,
+  .lifestyle-discovery__market-pill-badge {
+    animation: none;
+  }
+}
+
+/* Legacy shared header button styles (kept for secondary views if referenced) */
 .lifestyle-discovery__goals-trigger,
 .lifestyle-discovery__header-btn {
   display: inline-flex;
@@ -153,6 +476,57 @@
   line-height: 1;
 }
 
+@media (max-width: 640px) {
+  .lifestyle-discovery__icon-action {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .lifestyle-discovery__action-label {
+    display: none;
+  }
+
+  .lifestyle-discovery__status-dot {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--shell-page-bg, #faf9f5);
+  }
+
+  .lifestyle-discovery__icon-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 10px;
+    border: 2px solid var(--shell-page-bg, #faf9f5);
+  }
+
+  .lifestyle-discovery__market-pill {
+    height: 36px;
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .lifestyle-discovery__market-pill-badge {
+    min-width: 18px;
+    height: 18px;
+    font-size: 10.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lifestyle-discovery__floating-bar {
+    transition: none;
+  }
+}
+
 @media (max-width: 540px) {
   .lifestyle-discovery__header {
     padding: calc(var(--safe-top, 0px) + 12px) var(--shell-px, 16px) 10px;
@@ -173,7 +547,7 @@
   }
 
   .lifestyle-discovery__title {
-    font-size: clamp(20px, 5.6vw, 23px);
+    font-size: clamp(21px, 5.6vw, 23px);
     font-weight: 800;
     letter-spacing: -0.025em;
   }
@@ -199,7 +573,7 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 350px) {
   .lifestyle-discovery__header {
     padding: calc(var(--safe-top, 0px) + 10px) 14px 10px;
   }
@@ -208,28 +582,27 @@
     gap: 8px;
   }
 
-  .lifestyle-discovery__top-left {
-    gap: 6px;
-  }
-
   .lifestyle-discovery__title {
     font-size: 20px;
-    font-weight: 800;
   }
 
-  .lifestyle-discovery__goals-trigger,
-  .lifestyle-discovery__header-btn {
-    padding: 0 9px;
+  .lifestyle-discovery__icon-action {
+    min-width: 34px;
+    height: 34px;
+  }
+
+  .lifestyle-discovery__market-pill {
+    height: 34px;
+    padding: 0 10px;
     font-size: 11.5px;
-    gap: 4px;
-    height: 32px;
   }
 
-  .lifestyle-discovery__goals-badge {
-    min-width: 16px;
-    height: 16px;
-    font-size: 10px;
-    padding: 0 4px;
+  .lifestyle-discovery__market-pill-prefix {
+    display: none;
+  }
+
+  .lifestyle-discovery__header--scrolled .lifestyle-discovery__market-pill-prefix {
+    display: inline;
   }
 }
 
@@ -619,17 +992,126 @@
 }
 
 /* Section Header & Grid */
+.lifestyle-discovery__shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.lifestyle-discovery__shelf {
+  display: flex;
+  flex-direction: column;
+}
+
 .lifestyle-discovery__section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.lifestyle-discovery__section-header--stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  margin-bottom: 12px;
 }
 
 .lifestyle-discovery__section-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--text);
+  line-height: 1.25;
+}
+
+.lifestyle-discovery__section-subtitle {
+  font-size: 12px;
+  color: var(--shell-ink-muted, var(--text-muted, #7a7268));
+  line-height: 1.4;
+  margin: 0;
+}
+
+.lifestyle-discovery__shelf-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.lifestyle-discovery__see-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: var(--bg, #ffffff);
+  border: 1px solid var(--border-solid, #e2ddd7);
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(10, 10, 15, 0.04);
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.lifestyle-discovery__see-all-btn:hover {
+  background: var(--shell-tint, #fbede5);
+  border-color: rgba(var(--clay-rgb, 217, 119, 87), 0.32);
+  box-shadow: 0 3px 10px rgba(var(--clay-rgb, 217, 119, 87), 0.12);
+}
+
+.lifestyle-discovery__see-all-btn:active {
+  transform: scale(0.98);
+  transition: transform 90ms ease-out;
+}
+
+.lifestyle-discovery__see-all-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--shell-tint, #fbede5);
+  color: var(--skin-primary, var(--clay, #d97757));
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lifestyle-discovery__see-all-btn:hover .lifestyle-discovery__see-all-count {
+  background: rgba(var(--clay-rgb, 217, 119, 87), 0.16);
+}
+
+.lifestyle-discovery__see-all-arrow {
+  flex-shrink: 0;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lifestyle-discovery__see-all-btn:hover .lifestyle-discovery__see-all-arrow {
+  transform: translateX(3px);
+}
+
+@media (min-width: 640px) {
+  .lifestyle-discovery__see-all-btn {
+    width: auto;
+    min-width: 240px;
+    border-radius: 999px;
+  }
 }
 
 .lifestyle-discovery__count-badge {
@@ -640,15 +1122,15 @@
 
 .lifestyle-discovery__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
   width: 100%;
 }
 
-@media (max-width: 540px) {
+@media (max-width: 640px) {
   .lifestyle-discovery__grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 

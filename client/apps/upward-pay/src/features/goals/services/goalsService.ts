@@ -181,8 +181,11 @@ export interface DeliveryZoneConfig {
   region?: string | null
   areasCovered?: string | null
   isDelivering: boolean
+  isEstateScoped?: boolean
   deliveryFeeKobo: string
   estimatedDeliveryDays?: string | null
+  deliveryDaysOfMonth?: number[]
+  cutoffHoursBeforeDelivery?: number
   pauseReason?: string | null
   sortOrder: number
 }

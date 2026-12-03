@@ -143,6 +143,20 @@ export class CreateOfferingDto {
   @IsOptional()
   voucherEligible?: boolean
 
+  @IsBoolean()
+  @IsOptional()
+  supportsMarketList?: boolean
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  packSize?: string
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  subcategory?: string
+
   @IsString()
   @IsOptional()
   @MaxLength(50)
@@ -271,6 +285,20 @@ export class UpdateOfferingDto {
   @IsBoolean()
   @IsOptional()
   voucherEligible?: boolean
+
+  @IsBoolean()
+  @IsOptional()
+  supportsMarketList?: boolean
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  packSize?: string
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  subcategory?: string
 
   @IsString()
   @IsOptional()

@@ -82,6 +82,8 @@ export const DeliveryLocationBar: React.FC<DeliveryLocationBarProps> = ({
                 isDelivering: first.isDelivering,
                 pauseReason: first.pauseReason,
                 deliveryFeeKobo: first.deliveryFeeKobo,
+                deliveryDaysOfMonth: first.deliveryDaysOfMonth,
+                cutoffHoursBeforeDelivery: first.cutoffHoursBeforeDelivery,
               }
               saveStoredDeliveryLocation(updated)
               onLocationChange(updated)
@@ -125,6 +127,8 @@ export const DeliveryLocationBar: React.FC<DeliveryLocationBarProps> = ({
       isDelivering: zone.isDelivering,
       pauseReason: zone.pauseReason,
       deliveryFeeKobo: zone.deliveryFeeKobo,
+      deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery,
       label: zone.name,
       isRentalDefault: false,
     }

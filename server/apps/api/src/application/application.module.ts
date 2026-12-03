@@ -43,6 +43,19 @@ import { AdminGetGoalsOverviewUseCase } from './goals/use-cases/admin/admin-get-
 // Commerce Domain Use Cases
 import { PreviewCommerceOrderUseCase } from './commerce/use-cases/preview-commerce-order.use-case'
 import { CreateCommerceOrderUseCase } from './commerce/use-cases/create-commerce-order.use-case'
+import { GetMarketListUseCase } from './commerce/use-cases/get-market-list.use-case'
+import { AddToMarketListUseCase } from './commerce/use-cases/add-to-market-list.use-case'
+import { UpdateMarketListItemUseCase } from './commerce/use-cases/update-market-list-item.use-case'
+import { UpdateMarketListScheduleUseCase } from './commerce/use-cases/update-market-list-schedule.use-case'
+import { RemoveMarketListItemUseCase } from './commerce/use-cases/remove-market-list-item.use-case'
+import { ClearMarketListUseCase } from './commerce/use-cases/clear-market-list.use-case'
+import { CheckoutMarketListUseCase } from './commerce/use-cases/checkout-market-list.use-case'
+import { AdminGetMarketListInsightsUseCase } from './commerce/use-cases/admin/admin-get-market-list-insights.use-case'
+import { GetCommerceWalletUseCase } from './commerce/use-cases/get-commerce-wallet.use-case'
+import { InitializeCommerceWalletFundingUseCase } from './commerce/use-cases/initialize-commerce-wallet-funding.use-case'
+import { VerifyCommerceWalletFundingUseCase } from './commerce/use-cases/verify-commerce-wallet-funding.use-case'
+import { PayCommerceOrderWithWalletUseCase } from './commerce/use-cases/pay-commerce-order-with-wallet.use-case'
+import { AdminResolveEscrowItemUseCase } from './commerce/use-cases/admin/admin-resolve-escrow-item.use-case'
 import { GetTenantOrdersUseCase } from './commerce/use-cases/get-tenant-orders.use-case'
 import { GetTenantOrderDetailUseCase } from './commerce/use-cases/get-tenant-order-detail.use-case'
 import { CancelExpiredCommerceOrdersUseCase } from './commerce/use-cases/cancel-expired-commerce-orders.use-case'
@@ -1268,6 +1281,19 @@ const UseCases: any[] = [
   // Commerce Use Cases
   PreviewCommerceOrderUseCase,
   CreateCommerceOrderUseCase,
+  GetMarketListUseCase,
+  AddToMarketListUseCase,
+  UpdateMarketListItemUseCase,
+  UpdateMarketListScheduleUseCase,
+  RemoveMarketListItemUseCase,
+  ClearMarketListUseCase,
+  CheckoutMarketListUseCase,
+  AdminGetMarketListInsightsUseCase,
+  GetCommerceWalletUseCase,
+  InitializeCommerceWalletFundingUseCase,
+  VerifyCommerceWalletFundingUseCase,
+  PayCommerceOrderWithWalletUseCase,
+  AdminResolveEscrowItemUseCase,
   GetTenantOrdersUseCase,
   GetTenantOrderDetailUseCase,
   CancelExpiredCommerceOrdersUseCase,

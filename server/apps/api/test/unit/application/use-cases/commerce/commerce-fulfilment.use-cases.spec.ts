@@ -671,7 +671,7 @@ describe('Phase 6B.4: Admin-Managed Fulfilment APIs & Milestone Dispatch', () =>
       ).rejects.toThrow('Sub-order must be in DELIVERED or SERVICE_COMPLETED status')
     })
 
-    it('should confirm receipt when DELIVERED, transition payable to ELIGIBLE_FOR_PAYOUT, and close fulfilment', async () => {
+    it('should confirm receipt when DELIVERED, close fulfilment, and NOT auto-trigger vendor payout release', async () => {
       const deliveredSubOrder: CommerceVendorSuborder = {
         ...mockProductSubOrder,
         customerStatus: 'DELIVERED',
@@ -700,10 +700,6 @@ describe('Phase 6B.4: Admin-Managed Fulfilment APIs & Milestone Dispatch', () =>
         expect.objectContaining({
           customerStatus: 'RECEIVED_CONFIRMED',
           operationalStatus: 'FULFILMENT_CLOSED',
-          payableStatusUpdate: expect.objectContaining({
-            status: 'ELIGIBLE_FOR_PAYOUT',
-            eligibleAt: expect.any(Date),
-          }),
           checkAllSubOrdersCompleted: true,
           event: expect.objectContaining({
             status: 'RECEIVED_CONFIRMED',
@@ -712,6 +708,8 @@ describe('Phase 6B.4: Admin-Managed Fulfilment APIs & Milestone Dispatch', () =>
           }),
         }),
       )
+      const transitionArg = mockOrderRepo.executeSubOrderFulfilmentTransition.mock.calls[0]?.[0]
+      expect(transitionArg?.payableStatusUpdate).toBeUndefined()
     })
 
     it('should return idempotent success if sub-order is already confirmed', async () => {

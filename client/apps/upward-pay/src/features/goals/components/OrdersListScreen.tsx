@@ -20,8 +20,8 @@ import {
 import {
   useTenantOrders,
   useDownloadCommerceReceipt,
-  useCreateCommerceDispute,
 } from '../hooks/useCommerceOrders'
+import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
 import type { CustomerFulfilmentStatus, TenantOrderSummaryDto } from '../types/commerce.types'
 import '../styles/goals.css'
 
@@ -65,6 +65,18 @@ function getStatusBadge(
       className: 'orders-hub__badge--cancelled',
     }
   }
+  if (orderStatus === 'PARTIALLY_REFUNDED') {
+    return {
+      label: 'Partially Refunded',
+      className: 'orders-hub__badge--delivered',
+    }
+  }
+  if (orderStatus === 'COMPLETED') {
+    return {
+      label: 'Completed',
+      className: 'orders-hub__badge--delivered',
+    }
+  }
   if (status === 'QUOTE_REQUESTED') {
     return {
       label: 'Under Review',
@@ -84,7 +96,7 @@ function getStatusBadge(
     }
   }
 
-  if (paymentStatus && paymentStatus !== 'PAID') {
+  if (paymentStatus && !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(paymentStatus)) {
     return {
       label: 'Awaiting Payment',
       className: 'orders-hub__badge--unpaid',
@@ -131,7 +143,7 @@ function getStatusBadge(
       }
     case 'DISPUTED':
       return {
-        label: 'Inquiry Logged',
+        label: 'Issue Under Review',
         className: 'orders-hub__badge--disputed',
       }
     default:
@@ -197,16 +209,27 @@ export function OrdersListScreen() {
   }
 
   const allOrders = data?.orders || []
+  const hasAwaitingConfirmation = allOrders.some(
+    (ord) =>
+      ['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus) &&
+      Boolean(ord.coolingPeriodEndsAt),
+  )
+  const nowMs = useEscrowNow(hasAwaitingConfirmation)
 
-  const activeOrders = allOrders.filter((ord) => {
-    if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return false
-    return !['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED'].includes(ord.primaryStatus)
-  })
+  const isOrderHistory = (ord: TenantOrderSummaryDto) => {
+    if (['COMPLETED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(ord.status)) {
+      return true
+    }
+    if (ord.primaryStatus === 'RECEIVED_CONFIRMED') return true
+    if (ord.primaryStatus === 'DISPUTED' && ord.disputedItemsCount === 0) return true
+    if (['DELIVERED', 'SERVICE_COMPLETED'].includes(ord.primaryStatus)) {
+      return (ord.pendingConfirmationCount ?? 1) <= 0
+    }
+    return false
+  }
 
-  const pastOrders = allOrders.filter((ord) => {
-    if (['CANCELLED', 'REFUNDED'].includes(ord.status)) return true
-    return ['DELIVERED', 'SERVICE_COMPLETED', 'RECEIVED_CONFIRMED'].includes(ord.primaryStatus)
-  })
+  const activeOrders = allOrders.filter((ord) => !isOrderHistory(ord))
+  const pastOrders = allOrders.filter((ord) => isOrderHistory(ord))
 
   const displayedOrders = activeTab === 'ACTIVE' ? activeOrders : pastOrders
 
@@ -302,7 +325,9 @@ export function OrdersListScreen() {
                 order.status,
               )
               const isDownloading = downloadingUuid === order.uuid
-              const isUnpaid = !isCancelled && order.paymentStatus !== 'PAID'
+              const isUnpaid =
+                !isCancelled &&
+                !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus)
 
               return (
                 <div key={order.uuid} className="orders-hub__card">
@@ -353,6 +378,46 @@ export function OrdersListScreen() {
                     )}
                   </div>
 
+                  {/* 48-Hour Escrow Confirmation Countdown Banner */}
+                  {['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus) &&
+                    ['DELIVERED', 'SERVICE_COMPLETED'].includes(order.primaryStatus) &&
+                    (order.pendingConfirmationCount ?? 1) > 0 && (() => {
+                      const countdown = formatEscrowCountdown(order.coolingPeriodEndsAt, nowMs)
+                      return (
+                        <div
+                          style={{
+                            margin: '0 0 12px',
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: 'rgba(217, 119, 87, 0.08)',
+                            border: '1px solid rgba(217, 119, 87, 0.25)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                            <Clock size={14} style={{ color: 'var(--clay, #d97757)', flexShrink: 0 }} />
+                            <span style={{ color: 'var(--text, #1a1714)' }}>
+                              <strong>Confirm delivery:</strong>{' '}
+                              {countdown ? (
+                                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#b45309' }}>
+                                  {countdown.label}
+                                </span>
+                              ) : (
+                                'Within 48 hours'
+                              )}{' '}
+                              <span style={{ color: 'var(--text-muted, #6b6560)' }}>
+                                (auto-accepts after 48h)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })()}
+
                   {/* Card Footer */}
                   {(() => {
                     const isQuotePending =
@@ -360,7 +425,7 @@ export function OrdersListScreen() {
                       Number(order.totalAmountKobo || 0) <= 0
                     const isQuoteReady =
                       order.primaryStatus === 'QUOTE_PROVIDED' &&
-                      order.paymentStatus !== 'PAID' &&
+                      !['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) &&
                       Number(order.totalAmountKobo || 0) > 0
 
                     return (
@@ -385,7 +450,7 @@ export function OrdersListScreen() {
                         </div>
 
                         <div className="orders-hub__actions">
-                          {order.paymentStatus === 'PAID' && (
+                          {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) && (
                             <button
                               type="button"
                               className="orders-hub__receipt-btn"
