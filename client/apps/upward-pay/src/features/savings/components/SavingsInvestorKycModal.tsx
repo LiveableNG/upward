@@ -762,7 +762,7 @@ export function SavingsInvestorKycModal({
                       marginBottom: 6,
                     }}
                   >
-                    How many months?
+                    Reach target faster (months)
                   </label>
                   <select
                     id="kyc-modal-finish-months"
@@ -780,10 +780,13 @@ export function SavingsInvestorKycModal({
                       (_, i) => maxSelectableMonths - i,
                     ).map((m) => (
                       <option key={m} value={m}>
-                        {m}
+                        {m} {m === 1 ? 'month' : 'months'}
                       </option>
                     ))}
                   </select>
+                  <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                    Default gives you until rent day. Pick fewer months to hit your goal earlier.
+                  </span>
                 </div>
               )}
 

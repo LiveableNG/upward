@@ -691,6 +691,17 @@ select.rent-calculator__input:focus {
   color: var(--clay);
 }
 
+.vault-dashboard__text-action--muted {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.vault-dashboard__text-action--muted:hover {
+  color: var(--text-secondary);
+}
+
 .vault-dashboard__footer {
   display: flex;
   flex-direction: column;

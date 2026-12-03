@@ -1625,10 +1625,8 @@ export function RentCalculatorView({
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
+                          Your deposit:{' '}
                           {Number(((rawTypedDepositNaira / previewRentAmount) * 100).toFixed(1))}% of rent
-                          {activeProductOption === 'RENT_PROTEC'
-                            ? ` · Min ${minRentProtecDepositPct}%`
-                            : ''}
                         </span>
                       )}
                     </div>
@@ -1679,14 +1677,20 @@ export function RentCalculatorView({
                       <div className="rent-protec-boost__error" role="alert">
                         <AlertCircle size={13} style={{ flexShrink: 0 }} />
                         <span>
-                          Minimum is <strong>{formatCurrency(minRentProtecDepositNaira, 'NGN')}</strong>{' '}
-                          ({minRentProtecDepositPct}%).
+                          Minimum upfront deposit is{' '}
+                          <strong>{formatCurrency(minRentProtecDepositNaira, 'NGN')}</strong>{' '}
+                          ({minRentProtecDepositPct}% of rent).
                         </span>
                       </div>
                     )}
 
                     {activeProductOption === 'RENT_PROTEC' && (
                       <div className="rent-protec-boost">
+                        {!isRentProtecDepositBelowFloor && (
+                          <span className="rent-protec-boost__label">
+                            Minimum required: {formatCurrency(minRentProtecDepositNaira, 'NGN')} ({minRentProtecDepositPct}% of rent)
+                          </span>
+                        )}
                         <div className="rent-protec-boost__pills">
                           {[50_000, 100_000, 250_000].map((inc) => (
                             <button
@@ -1710,7 +1714,7 @@ export function RentCalculatorView({
                                 setCustomInitialDeposit(formatCurrencyInput(minRentProtecDepositNaira))
                               }
                             >
-                              Min {minRentProtecDepositPct}% ({formatCurrency(minRentProtecDepositNaira, 'NGN')})
+                              Reset to min ({minRentProtecDepositPct}%)
                             </button>
                           )}
                         </div>
@@ -1946,10 +1950,10 @@ export function RentCalculatorView({
                   <div className="rent-protec-payday__row" style={{ marginTop: 8 }}>
                     <span className="rent-protec-payday__label" style={{ whiteSpace: 'nowrap' }}>
                       <Calendar size={13} color="var(--clay)" />
-                      <span>How many months?</span>
+                      <span>Reach target faster</span>
                     </span>
                     <select
-                      aria-label="How many months to save"
+                      aria-label="Reach target faster — months to save"
                       className="rent-protec-payday__select"
                       value={
                         targetSavingMonths &&
@@ -1972,14 +1976,16 @@ export function RentCalculatorView({
                         (_, idx) => (localPlan.maxAvailableMonths ?? localPlan.numberOfPayments) - idx,
                       ).map((m) => (
                         <option key={m} value={m}>
-                          {m}
+                          {m} {m === 1 ? 'month' : 'months'}
                         </option>
                       ))}
                     </select>
                   </div>
                 )}
                 <p className="rent-protec-payday__hint">
-                  We&apos;ll remind you on this day. You can still save anytime.
+                  {(localPlan.maxAvailableMonths ?? localPlan.numberOfPayments) > 1
+                    ? 'Default runs until rent day. Pick fewer months to save faster — you can still top up anytime.'
+                    : "We'll remind you on this day. You can still save anytime."}
                 </p>
               </div>
 

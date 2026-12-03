@@ -445,12 +445,12 @@ export function RentProtecEconomicsPage() {
                   }}
                 >
                   <label className="rp-econ__label" htmlFor="rp-finish-months" style={{ whiteSpace: 'nowrap' }}>
-                    How many months?
+                    Reach target faster
                   </label>
                   <select
                     id="rp-finish-months"
                     className="savings-engine__date-input"
-                    style={{ width: 'auto', minWidth: 68 }}
+                    style={{ width: 'auto', minWidth: 96 }}
                     value={effectiveFinishMonths || sim.maxMonthlyDeposits}
                     onChange={(e) => {
                       const val = Number(e.target.value)
@@ -465,7 +465,7 @@ export function RentProtecEconomicsPage() {
                       (_, idx) => sim.maxMonthlyDeposits - idx,
                     ).map((m) => (
                       <option key={m} value={m}>
-                        {m}
+                        {m} {m === 1 ? 'month' : 'months'}
                       </option>
                     ))}
                   </select>
