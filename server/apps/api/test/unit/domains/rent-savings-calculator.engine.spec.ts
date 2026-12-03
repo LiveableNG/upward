@@ -4,11 +4,11 @@ describe('RentSavingsCalculatorEngine', () => {
   const baseDate = new Date('2026-01-01T00:00:00Z')
 
   describe('Work-Backwards Runway Calculations', () => {
-    it('M-03: should calculate 11-month runway (330 days) with T-30 release for ₦2.4M target', () => {
+    it('M-03: should calculate 11-month runway (335 calendar days) with T-30 release for ₦2.4M target', () => {
       const dueDate = new Date('2027-01-01T00:00:00Z') // 365 days
       const targetAmountKobo = 240_000_000n // ₦2,400,000
 
-      // Monthly option (max 11 payments because rent released 30 days before due date)
+      // Monthly option (max 10 payments with N-1 cutoff >= 1 month before T-30 unlock)
       const monthlyRes = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo,
         contractualDueDate: dueDate,
@@ -16,11 +16,11 @@ describe('RentSavingsCalculatorEngine', () => {
         asOfDate: baseDate,
       })
 
-      expect(monthlyRes.daysRemaining).toBe(330)
-      expect(monthlyRes.numberOfPayments).toBe(11)
-      // Expect periodic deposit to be around ₦200k - ₦215k
-      expect(Number(monthlyRes.periodicDepositKobo)).toBeGreaterThan(19_500_000)
-      expect(Number(monthlyRes.periodicDepositKobo)).toBeLessThan(22_000_000)
+      expect(monthlyRes.daysRemaining).toBe(335)
+      expect(monthlyRes.numberOfPayments).toBe(10)
+      // Expect periodic deposit to cover 10 N-1 monthly payments (~₦220k - ₦235k)
+      expect(Number(monthlyRes.periodicDepositKobo)).toBeGreaterThan(21_500_000)
+      expect(Number(monthlyRes.periodicDepositKobo)).toBeLessThan(24_000_000)
 
       // Weekly option (11 * 4 = 44 payments)
       const weeklyRes = RentSavingsCalculatorEngine.simulate({
@@ -33,14 +33,14 @@ describe('RentSavingsCalculatorEngine', () => {
       expect(Number(weeklyRes.periodicDepositKobo)).toBeGreaterThan(4_500_000)
       expect(Number(weeklyRes.periodicDepositKobo)).toBeLessThan(5_500_000)
 
-      // Daily option (330 payments)
+      // Daily option (335 exact calendar days)
       const dailyRes = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo,
         contractualDueDate: dueDate,
         cadence: 'DAILY',
         asOfDate: baseDate,
       })
-      expect(dailyRes.numberOfPayments).toBe(330)
+      expect(dailyRes.numberOfPayments).toBe(335)
       expect(Number(dailyRes.periodicDepositKobo)).toBeGreaterThan(600_000)
       expect(Number(dailyRes.periodicDepositKobo)).toBeLessThan(750_000)
     })
@@ -57,10 +57,10 @@ describe('RentSavingsCalculatorEngine', () => {
       })
 
       expect(res.daysRemaining).toBe(150)
-      expect(res.numberOfPayments).toBe(5)
-      // Around ₦450k - ₦480k (45,000,000 - 48,000,000 kobo)
-      expect(Number(res.periodicDepositKobo)).toBeGreaterThan(44_000_000)
-      expect(Number(res.periodicDepositKobo)).toBeLessThan(49_000_000)
+      expect(res.numberOfPayments).toBe(4)
+      // N-1 cuts off May 28 (3d before May 31 unlock); 4 monthly deposits around ₦560k - ₦600k
+      expect(Number(res.periodicDepositKobo)).toBeGreaterThan(55_000_000)
+      expect(Number(res.periodicDepositKobo)).toBeLessThan(61_000_000)
     })
 
     it('M-05: should calculate 57-day runway with T-30 release for ₦1.2M target', () => {
@@ -110,7 +110,7 @@ describe('RentSavingsCalculatorEngine', () => {
       expect(eligibleRes.isRentProtecEligible).toBe(true)
       expect(eligibleRes.rentProtecIneligibilityReason).toBeUndefined()
       expect(eligibleRes.daysRemaining).toBe(180) // 210 - 30
-      expect(eligibleRes.numberOfPayments).toBe(6)
+      expect(eligibleRes.numberOfPayments).toBe(5) // N-1 ends 1 month before Jun 30 unlock
 
       // Ineligible: 4 months (120 days) runway (< 6 months)
       const ineligibleDueDate = new Date('2026-05-01T00:00:00Z')
@@ -147,27 +147,70 @@ describe('RentSavingsCalculatorEngine', () => {
       const dueDate = new Date('2026-06-30T00:00:00Z')
       const targetAmountKobo = 240_000_000n
 
-      // Declared income ₦1,000,000 (deposit is ~38% of income)
+      // Declared income ₦1,500,000 (4 N-1 monthly payments of ~₦575k is ~38% of income)
       const res = RentSavingsCalculatorEngine.simulate({
         targetAmountKobo,
         contractualDueDate: dueDate,
         cadence: 'MONTHLY',
-        monthlyIncomeKobo: 100_000_000n, // ₦1,000,000
+        monthlyIncomeKobo: 150_000_000n, // ₦1,500,000
         asOfDate: baseDate,
       })
 
       expect(res.affordability.isOverThreshold).toBe(false)
       expect(res.affordability.rentToIncomeRatio).toBeLessThanOrEqual(0.5)
     })
+
+    it('enforces N-1 cutoff (Oct 31 rent finishes Aug 28) and custom shorter targetSavingMonths compounding to unlock', () => {
+      const startNov1 = new Date('2026-11-01T00:00:00Z')
+      const dueOct31 = new Date('2027-10-31T00:00:00Z') // Unlock = Oct 1, 2027
+
+      const fullPlan = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 400_000_000n,
+        contractualDueDate: dueOct31,
+        initialDepositKobo: 120_000_000n,
+        cadence: 'MONTHLY',
+        asOfDate: startNov1,
+        paydayDayOfMonth: 28,
+      })
+      // Nov 28 .. Aug 28 (10 paydays); Sep 28 is strictly excluded (< 1 month before Oct 1 unlock)
+      expect(fullPlan.maxAvailableMonths).toBe(10)
+      expect(fullPlan.numberOfPayments).toBe(10)
+      expect(fullPlan.lastScheduledDepositDate).toBe('2027-08-28')
+
+      // User chooses a custom 5-month active saving window inside the same 10-month rent runway
+      const shortPlan = RentSavingsCalculatorEngine.simulate({
+        targetAmountKobo: 400_000_000n,
+        contractualDueDate: dueOct31,
+        initialDepositKobo: 120_000_000n,
+        cadence: 'MONTHLY',
+        asOfDate: startNov1,
+        paydayDayOfMonth: 28,
+        targetSavingMonths: 5,
+      })
+      expect(shortPlan.maxAvailableMonths).toBe(10)
+      expect(shortPlan.selectedSavingMonths).toBe(5)
+      expect(shortPlan.numberOfPayments).toBe(5)
+      expect(shortPlan.lastScheduledDepositDate).toBe('2027-03-28')
+      expect(shortPlan.periodicDepositKobo > fullPlan.periodicDepositKobo).toBe(true)
+
+      // Once Month 6 arrives after the 5th payday, remaining scheduled deposits = 0 while balance keeps earning yield
+      const afterCompletion = RentSavingsCalculatorEngine.resolveRemainingScheduledDatesUtc({
+        startMs: Date.UTC(2027, 3, 5), // Apr 5, 2027
+        unlockMs: Date.UTC(2027, 9, 1), // Oct 1, 2027
+        paydayDayOfMonth: 28,
+        targetSavingMonths: 5,
+        vaultCreatedAt: startNov1,
+      })
+      expect(afterCompletion).toHaveLength(0)
+    })
   })
 
   describe('M-08: Daily Compounding Yield', () => {
-    it('should calculate daily interest accurately at 16.0% p.a.', () => {
+    it('should calculate daily interest accurately at 16.0% effective p.a.', () => {
       const balanceKobo = 100_000_000n // ₦1,000,000
       const dailyInterest = RentSavingsCalculatorEngine.calculateDailyYield(balanceKobo)
-      // ₦1,000,000 * (0.16 / 365) = ₦438.36 => ~43,836 kobo
-      expect(Number(dailyInterest)).toBeGreaterThanOrEqual(43_000)
-      expect(Number(dailyInterest)).toBeLessThanOrEqual(45_000)
+      // Effective daily rate: (1 + 0.16)^(1/365) - 1 ≈ 0.000406713 => ₦406.71 (40,671 kobo)
+      expect(Number(dailyInterest)).toBe(40_671)
     })
   })
 

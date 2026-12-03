@@ -73,8 +73,15 @@ interface PortfolioStats {
     cashWalletBalanceNaira: number
     virtualAccounts: ArmVirtualAccount[]
     onboardedCustomersCount: number
+    masterPortfolioAccountNumber?: string | null
     masterPortfolioUnits: number
+    masterPortfolioUnitPrice?: number
     masterPortfolioMarketValueNaira: number
+    masterPortfolioCurrentBalanceNaira?: number
+    masterPortfolioPendingInflowNaira?: number
+    masterPortfolioPendingOutflowNaira?: number
+    masterPortfolioAccruedInterestNaira?: number
+    masterPortfolioBookBalanceNaira?: number
   }
 }
 
@@ -610,6 +617,34 @@ export default function ArmPortfolio({ token }: ArmPortfolioProps) {
           </div>
 
           <div className="fin-banner__group">
+            <span className="fin-banner__item">
+              Cash Wallet:{' '}
+              <strong className="fin-mono">
+                {formatNaira(stats.armSandbox.cashWalletBalanceNaira || 0)}
+              </strong>
+            </span>
+            <span className="fin-banner__item">
+              Settled MMF:{' '}
+              <strong className="fin-text-green fin-mono">
+                {formatNaira(stats.armSandbox.masterPortfolioCurrentBalanceNaira || 0)}
+              </strong>
+            </span>
+            {(stats.armSandbox.masterPortfolioPendingInflowNaira || 0) > 0 && (
+              <span className="fin-banner__item">
+                T+1 Inflow:{' '}
+                <strong className="fin-mono">
+                  {formatNaira(stats.armSandbox.masterPortfolioPendingInflowNaira || 0)}
+                </strong>
+              </span>
+            )}
+            {(stats.armSandbox.masterPortfolioPendingOutflowNaira || 0) > 0 && (
+              <span className="fin-banner__item">
+                T+1 Outflow:{' '}
+                <strong className="fin-mono">
+                  {formatNaira(stats.armSandbox.masterPortfolioPendingOutflowNaira || 0)}
+                </strong>
+              </span>
+            )}
             {stats.armSandbox.virtualAccounts.map((va) => (
               <span key={va.accountNumber} className="fin-banner__item">
                 {va.bankName}: <strong className="fin-mono">{va.accountNumber}</strong>

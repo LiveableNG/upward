@@ -10,6 +10,7 @@ import {
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { clampReminderDay } from '../../../domains/rent-savings/reminder-day'
 
 @Injectable()
@@ -23,6 +24,8 @@ export class GetMyRentVaultUseCase {
     private readonly prisma?: PrismaService,
     @Optional()
     private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {}
 
   async updatePaydayDay(userId: number, paydayDayOfMonth: number) {
@@ -169,7 +172,12 @@ export class GetMyRentVaultUseCase {
           uuid: tx.uuid,
           type: tx.type,
           deposit_classification: depositCls || null,
-          direction: ['SETTLEMENT_DISBURSEMENT', 'BREAKOUT_PAYOUT', 'PENALTY_DEDUCTION'].includes(tx.type)
+          direction: [
+            'SETTLEMENT_DISBURSEMENT',
+            'BREAKOUT_PAYOUT',
+            'LIQUIDATION_PENALTY',
+            'PENALTY_DEDUCTION',
+          ].includes(tx.type)
             ? 'DEBIT'
             : 'CREDIT',
           amount_kobo: Number(tx.amountKobo),
@@ -184,11 +192,16 @@ export class GetMyRentVaultUseCase {
                     ? 'Activation Cashback'
                     : tx.type === 'BREAKOUT_PAYOUT'
                       ? 'Savings Withdrawal'
-                      : 'Savings Activity',
+                      : tx.type === 'LIQUIDATION_PENALTY'
+                        ? 'Early Savings Withdrawal'
+                        : 'Savings Activity',
           narration: tx.narration || 'Rent Savings Transaction',
           reference: tx.reference,
           receipt_url:
-            tx.type === 'SETTLEMENT_DISBURSEMENT' || tx.type === 'DEPOSIT'
+            tx.type === 'SETTLEMENT_DISBURSEMENT' ||
+            tx.type === 'DEPOSIT' ||
+            tx.type === 'BREAKOUT_PAYOUT' ||
+            tx.type === 'LIQUIDATION_PENALTY'
               ? `/api/v1/payments/rent-deposit/receipt/${tx.uuid}?format=pdf`
               : null,
           created_at: tx.createdAt ? new Date(tx.createdAt).toISOString() : now.toISOString(),
@@ -263,22 +276,42 @@ export class GetMyRentVaultUseCase {
 
     const annualYieldPct = annualYieldPctForLabels
     const annualYieldDecimal = annualYieldPct / 100
-    const dailyYieldRate = annualYieldDecimal / 365
+    const dailyYieldRate = RentSavingsCalculatorEngine.getEffectiveDailyRate(annualYieldDecimal)
     const insurancePremiumPct =
       (vault as any).insurancePremiumPct ??
       (resolvedProductOption === 'RENT_PROTEC' ? (rates?.insurancePremiumPct ?? 2.0) : 0)
 
     const plannedInitialDepositKobo = BigInt((vault as any).initialDepositKobo ?? 0n)
     const storedPlannedMonthlyKobo = BigInt((vault as any).plannedMonthlyDepositKobo ?? 0n)
+    const preferredPaydayDay = vault.paydayDayOfMonth ?? 28
+    const activeCompoundingDaysForThreshold =
+      RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(daysRemaining)
+    const armGrossForThreshold = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          rates?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          rates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+    const liveSpreadForThreshold = (armGrossForThreshold - annualYieldPct) / 100
+    const liveTargetCostForThreshold =
+      insurancePremiumPct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
     const minimumInitialDepositPct =
       resolvedProductOption === 'RENT_PROTEC'
-        ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(daysRemaining)
+        ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(
+            activeCompoundingDaysForThreshold,
+            liveSpreadForThreshold,
+            liveTargetCostForThreshold,
+          )
         : 0
     const minimumInitialDepositKobo =
       resolvedProductOption === 'RENT_PROTEC'
         ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
             vault.targetAmountKobo,
-            daysRemaining,
+            activeCompoundingDaysForThreshold,
+            liveSpreadForThreshold,
+            liveTargetCostForThreshold,
           )
         : 0n
 
@@ -295,10 +328,13 @@ export class GetMyRentVaultUseCase {
           lockMode: resolvedLockModeEarly,
           planPattern: resolvedPlanPattern,
           asOfDate: now,
+          paydayDayOfMonth: preferredPaydayDay,
+          targetSavingMonths: (vault as any).targetSavingMonths ?? null,
           annualNetYieldRate: annualYieldDecimal,
           maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
           rentProtecMinMonths: rates?.rentProtecMinMonths ?? 6,
           insurancePremiumPct,
+          armGrossAnnualRatePct: armGrossForThreshold,
         })
         const effectivePeriodicKobo =
           storedPlannedMonthlyKobo > 0n ? storedPlannedMonthlyKobo : sim.periodicDepositKobo
@@ -307,9 +343,14 @@ export class GetMyRentVaultUseCase {
           currentBalanceKobo > 0n
             ? Number(combinedPrincipalKobo) + remainingPrincipalKobo
             : Number(sim.totalTenantContributionKobo)
+        const futureExpectedYieldKobo =
+          daysRemaining <= 30 && currentBalanceKobo > 0n
+            ? Number(currentBalanceKobo) * Math.pow(1 + dailyYieldRate, daysRemaining) -
+              Number(currentBalanceKobo)
+            : Number(sim.projectedYieldKobo)
         const projectedYieldKobo = Math.max(
           Number(vault.accruedYieldKobo),
-          targetAmountNum - totalTenantContributionKobo,
+          Math.round(Number(vault.accruedYieldKobo) + Math.max(0, futureExpectedYieldKobo)),
         )
         const rentDiscountPct =
           targetAmountNum > 0
@@ -334,12 +375,15 @@ export class GetMyRentVaultUseCase {
         ? storedPlannedMonthlyKobo
         : BigInt(Math.max(0, Math.round(payLessProjection.periodic_deposit_kobo)))
 
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    const { cycleStartUtc } = RentSavingsCalculatorEngine.getCurrentCycleWindowUtc(
+      now,
+      preferredPaydayDay,
+    )
     let currentMonthPaidKobo = 0n
     for (const tx of vaultTransactions) {
       if (tx.type !== 'DEPOSIT') continue
       const txDate = tx.createdAt ? new Date(tx.createdAt) : null
-      if (!txDate || txDate < monthStart) continue
+      if (!txDate || txDate < cycleStartUtc) continue
       const cls = (tx.metadata as any)?.depositClassification
       if (cls === 'MONTHLY_CONTRIBUTION' || cls === 'PARTIAL_MONTHLY' || !cls) {
         currentMonthPaidKobo += BigInt(tx.amountKobo ?? 0)
@@ -349,9 +393,28 @@ export class GetMyRentVaultUseCase {
       plannedMonthlyKobo > currentMonthPaidKobo ? plannedMonthlyKobo - currentMonthPaidKobo : 0n
     const currentMonthFulfilled =
       plannedMonthlyKobo > 0n && currentMonthPaidKobo >= plannedMonthlyKobo
-    const preferredPaydayDay = vault.paydayDayOfMonth ?? 28
 
-    const [latestConsent, latestArmKyc] = this.prisma
+    // Live exact-calendar dynamic daily target (reflects today's date, actual balance, plan pattern, and missed/early compounding)
+    const dynamicDailyTarget =
+      daysRemaining > 0 && vault.targetAmountKobo > 0n
+        ? RentSavingsCalculatorEngine.calculateDynamicDailyTarget({
+            targetAmountKobo: vault.targetAmountKobo,
+            currentBalanceKobo,
+            contractualDueDate: vault.contractualDueDate,
+            annualNetYieldRate: annualYieldDecimal,
+            plannedMonthlyKobo,
+            planPattern: resolvedPlanPattern,
+            initialDepositKobo: plannedInitialDepositKobo,
+            paydayDayOfMonth: preferredPaydayDay,
+            asOfDate: now,
+            vaultCreatedAt: vault.createdAt,
+            targetSavingMonths: (vault as any).targetSavingMonths ?? null,
+            maxSavingsMonths: rates?.maxSavingsMonths ?? 11,
+            currentMonthFulfilled,
+          })
+        : null
+
+    const [latestConsent, latestArmKyc, vaultTreasurySummary] = this.prisma
       ? await Promise.all([
           this.prisma.upward_savings_consent
             ?.findFirst({
@@ -371,8 +434,32 @@ export class GetMyRentVaultUseCase {
               select: { id: true, addressVerificationStatus: true },
             })
             .catch(() => null),
+          resolvedProductOption === 'RENT_PROTEC' && this.prisma.upward_vault_treasury_summary
+            ? this.prisma.upward_vault_treasury_summary
+                .findUnique({
+                  where: { vaultId: vault.id },
+                  select: {
+                    upfrontPremiumObligationKobo: true,
+                    premiumRecoveredKobo: true,
+                    unrecoveredPremiumKobo: true,
+                  },
+                })
+                .catch(() => null)
+            : Promise.resolve(null),
         ])
-      : [null, null]
+      : [null, null, null]
+
+    const unrecoveredPremiumKobo =
+      resolvedProductOption === 'RENT_PROTEC' &&
+      vaultTreasurySummary?.unrecoveredPremiumKobo &&
+      vaultTreasurySummary.unrecoveredPremiumKobo > 0n
+        ? vaultTreasurySummary.unrecoveredPremiumKobo
+        : 0n
+    const isEarlyWithdrawalLocked =
+      resolvedProductOption === 'RENT_PROTEC' && unrecoveredPremiumKobo > 0n
+    const earlyWithdrawalLockReason = isEarlyWithdrawalLocked
+      ? 'Early withdrawal unlocks on Rent Protec once your returns cover the rent protection premium.'
+      : null
 
     return {
       status: 'success',
@@ -387,12 +474,39 @@ export class GetMyRentVaultUseCase {
         minimum_initial_deposit_kobo: Number(minimumInitialDepositKobo),
         minimum_initial_deposit_pct: minimumInitialDepositPct,
         planned_monthly_deposit_kobo: Number(plannedMonthlyKobo),
+        suggested_deposit_today_kobo: dynamicDailyTarget
+          ? Number(dynamicDailyTarget.suggestedDepositTodayKobo)
+          : Number(currentMonthRemainingKobo > 0n ? currentMonthRemainingKobo : plannedMonthlyKobo),
+        catch_up_today_kobo: dynamicDailyTarget
+          ? Number(dynamicDailyTarget.catchUpTodayKobo)
+          : Number(plannedMonthlyKobo),
+        on_track_status: dynamicDailyTarget?.onTrackStatus ?? 'ON_TRACK',
+        is_target_reached_early: dynamicDailyTarget?.isTargetReachedEarly ?? false,
+        remaining_scheduled_deposits:
+          dynamicDailyTarget?.remainingScheduledDeposits ?? payLessProjection.number_of_payments,
+        active_compounding_days:
+          dynamicDailyTarget?.activeCompoundingDays ?? Math.max(0, daysRemaining - 30),
         current_month_paid_kobo: Number(currentMonthPaidKobo),
         current_month_remaining_kobo: Number(currentMonthRemainingKobo),
         current_month_fulfilled: currentMonthFulfilled,
         preferred_payday_day: preferredPaydayDay,
+        target_saving_months: (vault as any).targetSavingMonths ?? null,
         is_rent_protec: resolvedProductOption === 'RENT_PROTEC',
         insurance_premium_pct: insurancePremiumPct,
+        unrecovered_premium_kobo: Number(unrecoveredPremiumKobo),
+        premium_recovered_kobo: Number(vaultTreasurySummary?.premiumRecoveredKobo ?? 0n),
+        upfront_premium_obligation_kobo: Number(
+          vaultTreasurySummary?.upfrontPremiumObligationKobo ?? 0n,
+        ),
+        is_early_withdrawal_locked: isEarlyWithdrawalLocked,
+        early_withdrawal_lock_reason: earlyWithdrawalLockReason,
+        withdrawal_fee_rate_pct:
+          Math.round(
+            RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
+              investmentProvider: vault.investmentProvider,
+              isRentProtec: resolvedProductOption === 'RENT_PROTEC',
+            }) * 1000,
+          ) / 10,
         has_completed_arm_kyc: Boolean(latestArmKyc),
         address_verification_status: latestArmKyc?.addressVerificationStatus || null,
         consent: latestConsent

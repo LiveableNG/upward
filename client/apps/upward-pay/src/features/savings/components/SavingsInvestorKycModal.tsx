@@ -17,9 +17,14 @@ import {
   useConsentToSavings,
   useRentVault,
   useSavingsOnboardingPrefill,
+  useSimulateVaultDeposit,
 } from '../hooks/useRentSavings'
 import {
+  assessRentProtecEligibility,
   calculatePayLessPlan,
+  getEffectiveRentProtecMinMonths,
+  RENT_PROTEC_BUFFER_DECIMAL,
+  RENT_PROTEC_DEFAULT_ARM_GROSS_PCT,
   type SavingsCadence,
   type SavingsPlanPattern,
   type SavingsProductOption,
@@ -57,6 +62,8 @@ export function SavingsInvestorKycModal({
   const { data: vault } = useRentVault()
   const { data: prefill } = useSavingsOnboardingPrefill(isOpen)
   const consentMutation = useConsentToSavings()
+  const simulateDepositMutation = useSimulateVaultDeposit()
+  const isNonProd = process.env.NODE_ENV !== 'production'
 
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -186,6 +193,15 @@ export function SavingsInvestorKycModal({
     }
     return ''
   })
+  const [targetSavingMonths, setTargetSavingMonths] = useState<number | null>(() => {
+    if (vault?.target_saving_months && vault.target_saving_months > 0) {
+      return vault.target_saving_months
+    }
+    const saved = readSavingsRentPlan()
+    return saved?.targetSavingMonths && saved.targetSavingMonths > 0
+      ? saved.targetSavingMonths
+      : null
+  })
   const startAmountNaira = parseCurrencyInput(startAmountRaw) || 0
   const savedPlanPattern = readSavingsRentPlan()?.planPattern
   const planPattern: SavingsPlanPattern =
@@ -216,7 +232,27 @@ export function SavingsInvestorKycModal({
 
   // Work-backwards compound yield calculation ("Pay Less" plan)
   const { rates: platformRates } = usePlatformRates()
-  const isRentProtecEligible = runwayDays >= (platformRates.rentProtecMinMonths || 6) * 28
+  const liveArmGrossPct =
+    platformRates.savingsRateSource === 'ARM_LIVE'
+      ? platformRates.savingsAnnualRatePct
+      : Math.max(platformRates.savingsAnnualRatePct, RENT_PROTEC_DEFAULT_ARM_GROSS_PCT)
+  const rentProtecSpreadDecimal = Math.max(
+    0,
+    (liveArmGrossPct - platformRates.rentProtecRatePct) / 100,
+  )
+  const rentProtecTargetCostDecimal =
+    (platformRates.insurancePremiumPct || 2.0) / 100 + RENT_PROTEC_BUFFER_DECIMAL
+  const isRentProtecEligible = assessRentProtecEligibility({
+    rawDaysToDueDate: runwayDays,
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  }).eligible
+  const effectiveRentProtecMinMonths = getEffectiveRentProtecMinMonths({
+    spreadRateDecimal: rentProtecSpreadDecimal,
+    targetCostDecimal: rentProtecTargetCostDecimal,
+    minMonths: platformRates.rentProtecMinMonths || 6,
+  })
   const activeProductOption: SavingsProductOption =
     selectedProductOption === 'RENT_PROTEC' && !isRentProtecEligible
       ? 'SAVE_AND_EARN'
@@ -238,8 +274,15 @@ export function SavingsInvestorKycModal({
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      contractualDueDate: targetDueDate || undefined,
+      targetSavingMonths,
     },
   )
+  const maxSelectableMonths = payLessPlan.maxAvailableMonths ?? platformRates.maxSavingsMonths
+  const effectiveFinishMonths =
+    targetSavingMonths && targetSavingMonths > 0
+      ? Math.min(maxSelectableMonths, targetSavingMonths)
+      : maxSelectableMonths
   const minStartNaira =
     activeProductOption === 'RENT_PROTEC'
       ? calculatePayLessPlan(
@@ -294,6 +337,8 @@ export function SavingsInvestorKycModal({
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      contractualDueDate: targetDueDate || undefined,
+      targetSavingMonths,
     },
   )
   const periodicDepositStep4 = dynamicPlanStep4.periodicDepositNaira
@@ -304,8 +349,8 @@ export function SavingsInvestorKycModal({
     (vault?.dedicated_account?.account_number ? vault.dedicated_account : null) ||
     (process.env.NODE_ENV !== 'production'
       ? {
-          bank_name: 'Wema Bank',
-          account_number: '0284719283',
+          bank_name: 'Paystack-Titan',
+          account_number: '9984719283',
           account_name: `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
         }
       : null)
@@ -323,26 +368,6 @@ export function SavingsInvestorKycModal({
         ...kycData,
         next_of_kin_email: prefill?.next_of_kin_email || undefined,
         next_of_kin_address: prefill?.next_of_kin_address || undefined,
-        settlement_bank_code:
-          kycData.settlement_bank_code ||
-          prefill?.settlement_bank?.bank_code ||
-          prefill?.settlement_bank_code ||
-          undefined,
-        settlement_account_number:
-          kycData.settlement_account_number ||
-          prefill?.settlement_bank?.account_number ||
-          prefill?.settlement_account_number ||
-          undefined,
-        settlement_account_name:
-          kycData.settlement_account_name ||
-          prefill?.settlement_bank?.account_name ||
-          prefill?.settlement_account_name ||
-          undefined,
-        settlement_bank_name:
-          kycData.settlement_bank_name ||
-          prefill?.settlement_bank?.bank_name ||
-          prefill?.settlement_bank_name ||
-          undefined,
         target_amount: targetRent || undefined,
         rent_due_date: targetDueDate || undefined,
         cadence: selectedCadence,
@@ -352,6 +377,9 @@ export function SavingsInvestorKycModal({
           payLessPlan.requiredInitialDepositNaira > 0
             ? payLessPlan.requiredInitialDepositNaira * 100
             : undefined,
+        ...(targetSavingMonths && targetSavingMonths > 0
+          ? { target_saving_months: targetSavingMonths }
+          : {}),
       })
 
       const dva = res?.dedicated_account
@@ -360,8 +388,8 @@ export function SavingsInvestorKycModal({
       } else if (process.env.NODE_ENV !== 'production') {
         const fallbackAccSuffix = nowTimestamp.toString().slice(-8)
         setCreatedDva({
-          bank_name: 'Wema Bank',
-          account_number: `02${fallbackAccSuffix}`,
+          bank_name: 'Paystack-Titan',
+          account_number: `99${fallbackAccSuffix}`,
           account_name: `Upward / ${user?.firstName || 'Tenant'} ${user?.lastName || ''}`.trim(),
         })
       } else {
@@ -631,7 +659,7 @@ export function SavingsInvestorKycModal({
 
               {!isRentProtecEligible && (
                 <p style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', margin: '6px 0 0', lineHeight: 1.35 }}>
-                  Rent Protec requires at least {platformRates.rentProtecMinMonths} months before your rent is due.
+                  Rent Protec requires at least {effectiveRentProtecMinMonths} months before your rent is due.
                 </p>
               )}
             </div>
@@ -715,10 +743,52 @@ export function SavingsInvestorKycModal({
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
                 {activeProductOption === 'RENT_PROTEC' && minStartNaira > 0
-                  ? `Rent Protec minimum to start: ${formatCurrency(minStartNaira, 'NGN')}. You can start with more.`
+                  ? `Rent Protec minimum to start: ${formatCurrency(minStartNaira, 'NGN')}${targetRent > 0 ? ` (${Number(((minStartNaira / targetRent) * 100).toFixed(1))}%)` : ''}. You can start with more.`
                   : 'Start with any amount. Your regular deposits adjust to cover the rest.'}
               </span>
             </div>
+
+            {selectedFrequency !== 'DAILY' &&
+              selectedFrequency !== 'FLEXIBLE' &&
+              maxSelectableMonths > 1 && (
+                <div>
+                  <label
+                    htmlFor="kyc-modal-finish-months"
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      display: 'block',
+                      marginBottom: 6,
+                    }}
+                  >
+                    Reach target faster (months)
+                  </label>
+                  <select
+                    id="kyc-modal-finish-months"
+                    className="rent-calculator__input rent-calculator__input--no-prefix"
+                    style={{ height: 42, fontSize: '0.875rem' }}
+                    value={effectiveFinishMonths}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      setTargetSavingMonths(val > 0 && val < maxSelectableMonths ? val : null)
+                      setCustomFundAmount(null)
+                    }}
+                  >
+                    {Array.from(
+                      { length: maxSelectableMonths },
+                      (_, i) => maxSelectableMonths - i,
+                    ).map((m) => (
+                      <option key={m} value={m}>
+                        {m} {m === 1 ? 'month' : 'months'}
+                      </option>
+                    ))}
+                  </select>
+                  <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                    Default gives you until rent day. Pick fewer months to hit your goal earlier.
+                  </span>
+                </div>
+              )}
 
             {/* Pay Less Breakdown Card */}
             <div
@@ -865,6 +935,9 @@ export function SavingsInvestorKycModal({
                       payLessPlan.requiredInitialDepositNaira > 0
                         ? payLessPlan.requiredInitialDepositNaira * 100
                         : undefined,
+                    ...(targetSavingMonths && targetSavingMonths > 0
+                      ? { target_saving_months: targetSavingMonths }
+                      : {}),
                   })
                   await refreshUser()
                   setStep(4)
@@ -1003,12 +1076,54 @@ export function SavingsInvestorKycModal({
                 type="button"
                 className="vault-btn-primary"
                 onClick={handleBankTransferConfirm}
-                disabled={!dvaToShow}
+                disabled={!dvaToShow || simulateDepositMutation.isPending}
                 style={{ height: 44 }}
               >
                 <CheckCircle2 size={16} />
                 <span>I Have Transferred</span>
               </button>
+
+              {isNonProd && dvaToShow?.account_number && (
+                <button
+                  type="button"
+                  className="vault-btn-secondary"
+                  disabled={simulateDepositMutation.isPending}
+                  style={{ height: 38, fontSize: '0.78rem' }}
+                  onClick={async () => {
+                    if (!numericFundAmount || numericFundAmount < 1000) {
+                      toastError('Please enter a valid deposit amount (minimum ₦1,000)')
+                      return
+                    }
+                    try {
+                      await simulateDepositMutation.mutateAsync({
+                        accountNumber: dvaToShow.account_number,
+                        amountKobo: Math.round(numericFundAmount * 100),
+                        depositKind:
+                          planPattern === 'INITIAL_DEPOSIT' ? 'INITIAL_DEPOSIT' : 'MONTHLY',
+                      })
+                      toastSuccess(
+                        `Simulated deposit of ${formatCurrency(numericFundAmount, 'NGN')} received!`,
+                      )
+                      await refreshUser().catch(() => {})
+                      onSuccess()
+                      onClose()
+                    } catch (err: unknown) {
+                      const error = err as { message?: string }
+                      toastError(
+                        error?.message || 'Simulated transfer failed. Make sure the API server is running.',
+                      )
+                    }
+                  }}
+                >
+                  {simulateDepositMutation.isPending ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" /> Simulating Transfer...
+                    </>
+                  ) : (
+                    <span>Simulate Instant Transfer ({formatCurrency(numericFundAmount || 0, 'NGN')})</span>
+                  )}
+                </button>
+              )}
 
               <div style={{ textAlign: 'center', marginTop: 2 }}>
                 <button

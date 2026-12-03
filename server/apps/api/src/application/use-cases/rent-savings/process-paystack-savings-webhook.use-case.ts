@@ -21,6 +21,9 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-j
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { NotificationService } from '../../../shared/infrastructure/common/notification.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
+import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { EVENT_BUS, EventBus } from '../../events/domain-event'
 import { RentVaultUpdatedEvent } from '../../events/definition/rent-vault-updated.event'
 
@@ -82,6 +85,12 @@ export class ProcessPaystackSavingsWebhookUseCase {
     @Optional()
     @Inject(EVENT_BUS)
     private readonly eventBus?: EventBus,
+    @Optional()
+    private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly providerRegistry?: AssetManagementProviderRegistry,
   ) {
     this.secretKey = (this.configService.get<string>('PAYSTACK_SECRET_KEY') || '').trim()
   }
@@ -302,9 +311,187 @@ export class ProcessPaystackSavingsWebhookUseCase {
     }
 
     if (vault.lockStatus === 'SETTLED' || vault.lockStatus === 'BROKEN_OUT') {
+      const amountNaira = Number(verifiedAmountKobo) / 100
+
+      // Check whether this DVA inflow is ARM settling a queued/completed REDEEM job into the user's Paystack-Titan DVA
+      const unreconciledRedeemJob = this.prisma?.upward_arm_job?.findMany
+        ? (
+            await this.prisma.upward_arm_job
+              .findMany({
+                where: {
+                  vaultId: vault.id,
+                  jobType: 'REDEEM',
+                  status: { in: ['QUEUED', 'PROCESSING', 'COMPLETED'] },
+                },
+                orderBy: { createdAt: 'desc' },
+              })
+              .catch(() => [])
+          ).find((j: any) => !(j?.payload as any)?.dvaSettlementReconciledAt)
+        : null
+
+      if (unreconciledRedeemJob && this.prisma?.upward_wallet && this.prisma?.upward_wallet_transaction) {
+        await this.prisma.$transaction(async (tx) => {
+          const existingSettlement = await tx.upward_wallet_transaction.findUnique({
+            where: { reference },
+          })
+          if (existingSettlement) return
+
+          const userWallet = await tx.upward_wallet.upsert({
+            where: { userId: vault.userId },
+            create: { userId: vault.userId, balance: 0, isActive: true },
+            update: { isActive: true },
+          })
+
+          // Record audit settlement WITHOUT incrementing userWallet.balance (payout is handled by withdrawal/landlord settlement)
+          await tx.upward_wallet_transaction.create({
+            data: {
+              walletId: userWallet.id,
+              userId: vault.userId,
+              type: 'ARM_REDEMPTION_SETTLEMENT',
+              status: 'SUCCESS',
+              amount: amountNaira,
+              reference,
+              narration: `ARM MMF redemption settled to Paystack-Titan virtual account for ${vault.lockStatus === 'BROKEN_OUT' ? 'early withdrawal' : 'matured vault'}`,
+              metadata: {
+                fundingType: 'ARM_REDEMPTION_SETTLEMENT',
+                holdingLocation: 'PAYSTACK_DVA_SETTLEMENT',
+                routingTarget: 'REDEEM_SETTLEMENT_RECONCILED',
+                routingStatus: 'RECONCILED',
+                dvaAccountNumber: verifiedReceiverAccount || payloadDvaAccount || vault.dvaAccountNumber || null,
+                sourceVaultId: vault.id,
+                armJobId: unreconciledRedeemJob.id,
+                armJobUuid: unreconciledRedeemJob.uuid,
+                armReference: unreconciledRedeemJob.reference || null,
+                paystackVerified: true,
+                paystackVerifiedAt: new Date().toISOString(),
+              } as any,
+            },
+          })
+
+          const prevPayload =
+            (unreconciledRedeemJob.payload as Record<string, unknown> | null) || {}
+          if (tx.upward_arm_job?.update) {
+            await tx.upward_arm_job
+              .update({
+                where: { id: unreconciledRedeemJob.id },
+                data: {
+                  payload: {
+                    ...prevPayload,
+                    dvaSettlementReconciledAt: new Date().toISOString(),
+                    dvaSettlementReference: reference,
+                    dvaSettlementAmountKobo: verifiedAmountKobo.toString(),
+                  } as any,
+                },
+              })
+              .catch(() => {})
+          }
+
+          if (unreconciledRedeemJob.reference) {
+            const payoutRef = `PAYOUT_${unreconciledRedeemJob.reference}`
+            const payoutRow = await tx.upward_wallet_transaction
+              .findUnique({ where: { reference: payoutRef } })
+              .catch(() => null)
+            if (payoutRow) {
+              const pMeta = (payoutRow.metadata as Record<string, unknown> | null) || {}
+              await tx.upward_wallet_transaction
+                .update({
+                  where: { id: payoutRow.id },
+                  data: {
+                    metadata: {
+                      ...pMeta,
+                      armDvaSettlementReceived: true,
+                      armDvaSettlementReference: reference,
+                      armDvaSettlementReceivedAt: new Date().toISOString(),
+                    } as any,
+                  },
+                })
+                .catch(() => {})
+            }
+          }
+        })
+
+        this.logger.log(
+          `Reconciled ARM redemption DVA settlement ${reference} (₦${amountNaira}) on ${vault.lockStatus} vault ${vault.uuid} (job ${unreconciledRedeemJob.uuid})`,
+        )
+
+        return {
+          status: 'arm_redemption_settled',
+          funding_type: 'ARM_REDEMPTION_SETTLEMENT',
+          amount_kobo: Number(verifiedAmountKobo),
+          vault_id: vault.uuid,
+          reference,
+        }
+      }
+
       this.logger.warn(
-        `Verified Paystack deposit ${reference} arrived for closed vault ${vault.uuid} (${vault.lockStatus})`,
+        `Verified Paystack deposit ${reference} (₦${amountNaira}) arrived on DVA for closed vault ${vault.uuid} (${vault.lockStatus}); holding safely in user DVA wallet`,
       )
+
+      if (this.prisma?.upward_wallet && this.prisma?.upward_wallet_transaction) {
+        await this.prisma.$transaction(async (tx) => {
+          const existingHold = await tx.upward_wallet_transaction.findUnique({
+            where: { reference },
+          })
+          if (existingHold) return
+
+          const userWallet = await tx.upward_wallet.upsert({
+            where: { userId: vault.userId },
+            create: { userId: vault.userId, balance: 0, isActive: true },
+            update: { isActive: true },
+          })
+
+          await tx.upward_wallet.update({
+            where: { id: userWallet.id },
+            data: { balance: { increment: amountNaira } },
+          })
+
+          await tx.upward_wallet_transaction.create({
+            data: {
+              walletId: userWallet.id,
+              userId: vault.userId,
+              type: 'UNALLOCATED_DVA_INFLOW',
+              status: 'SUCCESS',
+              amount: amountNaira,
+              reference,
+              narration: `Bank transfer held safely in your Upward DVA balance until your next rent plan starts`,
+              metadata: {
+                fundingType: 'UNALLOCATED_DVA_INFLOW',
+                holdingLocation: 'USER_DVA_WALLET',
+                routingTarget: 'NEXT_RENT_VAULT',
+                routingStatus: 'HELD',
+                dvaAccountNumber: verifiedReceiverAccount || payloadDvaAccount || vault.dvaAccountNumber || null,
+                sourceVaultId: vault.id,
+                paystackVerified: true,
+                paystackVerifiedAt: new Date().toISOString(),
+              } as any,
+            },
+          })
+        })
+
+        if (this.prisma?.upward_notification) {
+          await this.prisma.upward_notification
+            .create({
+              data: {
+                userId: vault.userId,
+                title: 'Funds Held in Your Upward Account',
+                message: `NGN ${amountNaira.toLocaleString()} was received on your dedicated account and is safely held until you start your next Rent Savings plan.`,
+                type: 'PAYMENT',
+                url: '/dashboard/savings',
+              },
+            })
+            .catch(() => {})
+        }
+
+        return {
+          status: 'held_in_dva_wallet',
+          funding_type: 'UNALLOCATED_DVA_INFLOW',
+          routing_target: 'NEXT_RENT_VAULT',
+          amount_kobo: Number(verifiedAmountKobo),
+          vault_id: vault.uuid,
+          reference,
+        }
+      }
+
       return { status: 'vault_closed', vault_id: vault.uuid, reference }
     }
 
@@ -349,6 +536,16 @@ export class ProcessPaystackSavingsWebhookUseCase {
       throw new BadRequestException('Deposit amount must be greater than zero')
     }
 
+    const ratesSnapshot = this.platformRates ? await this.platformRates.getRates() : null
+    const liveArmGrossRatePct = this.providerRegistry?.resolveArmGrossAnnualRatePct
+      ? await this.providerRegistry.resolveArmGrossAnnualRatePct(
+          ratesSnapshot?.savingsAnnualRatePct ?? 16.0,
+        )
+      : Math.max(
+          ratesSnapshot?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        )
+
     const armTransactionId = crypto.randomUUID()
     const idempotencyKey = `ARM_SUBSCRIBE__${reference}`
 
@@ -358,7 +555,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
       vaultId: number
       userId: number
       targetAmountKobo: bigint
+      previousBalanceKobo: bigint
       newBalanceKobo: bigint
+      unlockDate: Date | null
       armJob: {
         id: number
         uuid: string
@@ -381,7 +580,7 @@ export class ProcessPaystackSavingsWebhookUseCase {
         if (existingTx) {
           const lockedVault = await tx.upward_rent_vault.findUnique({
             where: { id: vaultId },
-            select: { uuid: true, targetAmountKobo: true, userId: true },
+            select: { uuid: true, targetAmountKobo: true, userId: true, unlockDate: true },
           })
           return {
             alreadyProcessed: true,
@@ -389,7 +588,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
             vaultId,
             userId: existingTx.userId,
             targetAmountKobo: lockedVault?.targetAmountKobo ?? 0n,
+            previousBalanceKobo: existingTx.balanceAfterKobo,
             newBalanceKobo: existingTx.balanceAfterKobo,
+            unlockDate: lockedVault?.unlockDate ?? null,
             armJob: null,
           }
         }
@@ -406,19 +607,22 @@ export class ProcessPaystackSavingsWebhookUseCase {
         const currentBalanceKobo = freshVault.currentPrincipalKobo + freshVault.accruedYieldKobo
         const newBalanceKobo = currentBalanceKobo + amountKobo
         const now = new Date()
-        const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+        const { cycleStartUtc } = RentSavingsCalculatorEngine.getCurrentCycleWindowUtc(
+          now,
+          freshVault.paydayDayOfMonth ?? 28,
+        )
 
         // 3b. Deterministic Deposit Classification (handles direct bank transfers & dual flows):
         //     - INITIAL_DEPOSIT when first deposit on an upfront-deposit vault
-        //     - MONTHLY_CONTRIBUTION / PARTIAL_MONTHLY until this calendar month's target is filled (keeps plannedMonthlyDepositKobo fixed)
-        //     - EXTRA_TOPUP once this month is already filled (or explicitly chosen) -> reduces future monthly payments
+        //     - MONTHLY_CONTRIBUTION / PARTIAL_MONTHLY until this payday cycle's target is filled (keeps plannedMonthlyDepositKobo fixed)
+        //     - EXTRA_TOPUP once this payday cycle is already filled (or explicitly chosen) -> reduces future monthly payments
         let currentMonthAppliedKobo = 0n
         if (tx.upward_rent_vault_transaction?.findMany) {
           const monthDeposits = await tx.upward_rent_vault_transaction.findMany({
             where: {
               vaultId: freshVault.id,
               type: 'DEPOSIT',
-              createdAt: { gte: monthStart },
+              createdAt: { gte: cycleStartUtc },
             },
             select: { amountKobo: true, metadata: true },
           })
@@ -457,6 +661,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
             annualNetYieldRate: annualRateDecimal,
             currentPlannedMonthlyKobo: existingPlannedMonthlyKobo,
             asOfDate: now,
+            vaultCreatedAt: freshVault.createdAt,
+            targetSavingMonths: (freshVault as any).targetSavingMonths ?? null,
+            paydayDayOfMonth: freshVault.paydayDayOfMonth ?? 28,
             currentMonthAlreadyFulfilled:
               classificationResult.classification === 'EXTRA_TOPUP',
           })
@@ -514,35 +721,52 @@ export class ProcessPaystackSavingsWebhookUseCase {
 
         // 5b. Rent Protec 20%/25% Safe Activation Guardrail:
         // Only activate coverage & book Upward's upfront 2% insurer premium obligation
-        // once cumulative funded principal reaches the safe threshold (20% for 7+ mo, 25% for 6 mo).
+        // Guardrail: Rent Protec 2% upfront insurer premium binds ONLY when:
+        //  1. Cumulative principal reaches dynamic breakeven floor d_min(remainingActiveDays)
+        //  2. Remaining horizon and live yield spread still qualify (prevents late-funding bypasses)
         if (
           freshVault.productOption === 'RENT_PROTEC' &&
           tx.upward_vault_treasury_summary &&
           tx.upward_savings_internal_ledger
         ) {
           const newPrincipalKobo = freshVault.currentPrincipalKobo + amountKobo
-          const termDays = Math.max(
-            1,
-            Math.ceil(
-              (freshVault.contractualDueDate.getTime() - freshVault.createdAt.getTime()) /
-                (1000 * 60 * 60 * 24),
-            ),
-          )
-          const thresholdPct =
-            RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(termDays)
+          const premPct =
+            freshVault.insurancePremiumPct > 0
+              ? freshVault.insurancePremiumPct
+              : (ratesSnapshot?.insurancePremiumPct ?? 2.0)
+          const remainingDaysToDue = freshVault.contractualDueDate
+            ? RentSavingsCalculatorEngine.calculateDaysRemaining(
+                freshVault.contractualDueDate,
+                new Date(),
+              )
+            : 300
+          const customerAnnualRatePct =
+            freshVault.appliedAnnualRatePct && freshVault.appliedAnnualRatePct > 0
+              ? freshVault.appliedAnnualRatePct
+              : (ratesSnapshot?.rentProtecRatePct ?? 10.0)
+          const spreadDecimal = (liveArmGrossRatePct - customerAnnualRatePct) / 100
+          const targetCostDecimal =
+            premPct / 100 + RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
+          const eligibility = RentSavingsCalculatorEngine.assessRentProtecEligibility({
+            rawDaysToDueDate: remainingDaysToDue,
+            spreadRateDecimal: spreadDecimal,
+            targetCostDecimal,
+            minMonths: ratesSnapshot?.rentProtecMinMonths ?? 6,
+          })
+          const thresholdPct = eligibility.activationThresholdPct
           const thresholdKobo =
             RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               freshVault.targetAmountKobo,
-              termDays,
+              eligibility.activeCompoundingDays,
+              spreadDecimal,
+              targetCostDecimal,
             )
 
-          if (newPrincipalKobo >= thresholdKobo) {
+          if (eligibility.eligible && newPrincipalKobo >= thresholdKobo) {
             const existingSummary = await tx.upward_vault_treasury_summary.findUnique({
               where: { vaultId: freshVault.id },
             })
             if (!existingSummary || existingSummary.upfrontPremiumObligationKobo === 0n) {
-              const premPct =
-                freshVault.insurancePremiumPct > 0 ? freshVault.insurancePremiumPct : 2.0
               const obligationKobo = BigInt(
                 Math.round(Number(freshVault.targetAmountKobo) * (premPct / 100)),
               )
@@ -636,7 +860,9 @@ export class ProcessPaystackSavingsWebhookUseCase {
           vaultId: freshVault.id,
           userId: freshVault.userId,
           targetAmountKobo: freshVault.targetAmountKobo,
+          previousBalanceKobo: freshVault.currentPrincipalKobo + freshVault.accruedYieldKobo,
           newBalanceKobo,
+          unlockDate: freshVault.unlockDate,
           armJob,
         }
       })
@@ -689,8 +915,8 @@ export class ProcessPaystackSavingsWebhookUseCase {
         .create({
           data: {
             userId: commitResult.userId,
-            title: 'Rent Savings Credited',
-            message: `NGN ${amountNaira.toLocaleString()} has been added to your Rent Savings wallet. New balance: NGN ${balanceNaira.toLocaleString()}.`,
+            title: 'Savings Deposit Received',
+            message: `₦${amountNaira.toLocaleString()} added to your rent savings. Balance: ₦${balanceNaira.toLocaleString()}.`,
             type: 'PAYMENT',
             url: '/dashboard/savings',
           },
@@ -698,6 +924,35 @@ export class ProcessPaystackSavingsWebhookUseCase {
         .catch((err: any) => {
           this.logger.warn(`Failed to create rent savings deposit notification: ${err?.message}`)
         })
+    }
+
+    // 9b. Early-Target-Reached milestone notification (in-app + push) when a deposit hits target before unlockDate
+    const reachedTargetEarly =
+      commitResult.targetAmountKobo > 0n &&
+      commitResult.previousBalanceKobo < commitResult.targetAmountKobo &&
+      commitResult.newBalanceKobo >= commitResult.targetAmountKobo &&
+      Boolean(commitResult.unlockDate) &&
+      new Date() < new Date(commitResult.unlockDate!)
+
+    if (reachedTargetEarly) {
+      const targetNaira = Math.round(Number(commitResult.targetAmountKobo) / 100)
+      const earlyPayload = {
+        title: 'Rent Goal Reached Early!',
+        message: `You hit your ₦${targetNaira.toLocaleString()} rent goal ahead of schedule. Your savings keep earning daily interest until rent day.`,
+        type: 'SAVINGS_TARGET_REACHED',
+        url: '/dashboard/savings',
+      }
+      if (this.notificationService) {
+        await this.notificationService
+          .notifyUser(commitResult.userId, earlyPayload)
+          .catch((err: any) => {
+            this.logger.warn(`Failed to send early-target push notification: ${err?.message}`)
+          })
+      } else if (this.prisma?.upward_notification) {
+        await this.prisma.upward_notification
+          .create({ data: { userId: commitResult.userId, ...earlyPayload } })
+          .catch(() => {})
+      }
     }
 
     // 10. Update savings score asynchronously (non-blocking for ledger consistency)

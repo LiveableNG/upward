@@ -41,7 +41,24 @@ export interface CompletedPayment {
   paystack_reference: string
   company_name: string
   type?: 'debit' | 'credit'
-  transactionType?: 'PAYMENT' | 'FUTURE_CREDIT'
+  transactionType?:
+    | 'PAYMENT'
+    | 'FUTURE_CREDIT'
+    | 'SAVINGS_DEPOSIT'
+    | 'SAVINGS_YIELD'
+    | 'SAVINGS_CASHBACK'
+    | 'SAVINGS_SETTLEMENT'
+    | 'SAVINGS_WITHDRAWAL'
+    | 'SAVINGS_SURPLUS'
+    | 'DVA_HELD_INFLOW'
+    | 'DVA_ARM_FALLBACK'
+    | 'DVA_WALLET_DEPOSIT'
+    | 'SAVINGS'
+  fundingType?: string
+  holdingLocation?: string
+  routingTarget?: string
+  routingStatus?: string
+  source?: string
   property_address?: string
   lineItems?: any[]
   isManual?: boolean

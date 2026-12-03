@@ -1,23 +1,19 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Landmark,
   Loader2,
   ShieldCheck,
 } from 'lucide-react'
-import { api } from '@/lib/api'
-import { useAuth } from '@/features/auth/AuthContext'
 import type {
   MeansOfIdentificationType,
   SavingsLockMode,
@@ -61,10 +57,6 @@ export interface ArmInvestorKycFormValues {
   next_of_kin_name: string
   next_of_kin_relationship: string
   next_of_kin_phone: string
-  settlement_bank_code: string
-  settlement_bank_name: string
-  settlement_account_number: string
-  settlement_account_name: string
   accepted_terms: boolean
   accepted_arm_mandate: boolean
 }
@@ -94,10 +86,10 @@ export interface ArmInvestorKycSubmitData {
   next_of_kin_name: string
   next_of_kin_relationship: string
   next_of_kin_phone: string
-  settlement_bank_code: string
-  settlement_bank_name: string
-  settlement_account_number: string
-  settlement_account_name: string
+  settlement_bank_code?: string
+  settlement_bank_name?: string
+  settlement_account_number?: string
+  settlement_account_name?: string
   consent_accepted: true
   terms_version: string
   consent_doc_version: string
@@ -106,34 +98,6 @@ export interface ArmInvestorKycSubmitData {
 export type KycFormStep = 1 | 2 | 3
 
 const KYC_DRAFT_STORAGE_KEY = 'upward_arm_kyc_draft_v1'
-
-function doesAccountNameMatchLegalName(
-  accountName: string,
-  firstName?: string | null,
-  lastName?: string | null,
-): boolean {
-  const cleanWord = (s: string) => s.replace(/[^a-zA-Z]/g, '').toLowerCase()
-  const f = cleanWord(firstName || '')
-  const l = cleanWord(lastName || '')
-  if (!f || !l) return true
-
-  const tokens = (accountName || '')
-    .replace(/\(verified\)/gi, ' ')
-    .replace(/[^a-zA-Z\s]/g, ' ')
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2)
-  const compact = tokens.join(' ')
-  if (!tokens.length) return false
-
-  const hasToken = (needle: string) =>
-    tokens.includes(needle) ||
-    tokens.some((t) => t.length >= 3 && needle.length >= 3 && (t.startsWith(needle) || needle.startsWith(t))) ||
-    compact.includes(needle)
-
-  return hasToken(f) && hasToken(l)
-}
 
 interface ArmInvestorKycFormProps {
   formId?: string
@@ -183,16 +147,6 @@ function buildSchema(hasVerifiedBvn: boolean, hasVerifiedNin: boolean) {
       next_of_kin_name: z.string().trim().min(2, 'Next of kin full name is required.'),
       next_of_kin_relationship: z.string().min(1),
       next_of_kin_phone: z.string().trim().min(10, 'Valid Next of Kin phone number is required.'),
-      settlement_bank_code: z.string().trim().min(1, 'Please select your bank.'),
-      settlement_bank_name: z.string(),
-      settlement_account_number: z
-        .string()
-        .trim()
-        .regex(/^\d{10}$/, 'Enter your 10-digit BVN-linked bank account number.'),
-      settlement_account_name: z
-        .string()
-        .trim()
-        .min(2, 'Account name must be verified before continuing.'),
       accepted_terms: z.boolean().refine((v) => v === true, {
         message: 'Please accept the Rent Savings Terms & Conditions.',
       }),
@@ -282,29 +236,9 @@ export function ArmInvestorKycForm({
     onStepChange?.(next)
   }
 
-  const { user } = useAuth()
   const [showIdDates, setShowIdDates] = useState(false)
   const [showBillDate, setShowBillDate] = useState(false)
   const [draft] = useState<Partial<ArmInvestorKycFormValues>>(() => readKycDraft())
-  const [banks, setBanks] = useState<Array<{ code: string; name: string }>>([])
-  const [loadingBanks, setLoadingBanks] = useState(true)
-  const [resolvingBank, setResolvingBank] = useState(false)
-  const [bankResolveError, setBankResolveError] = useState<string | null>(null)
-  const resolveReqRef = useRef(0)
-
-  const expectedFirstName = prefill?.account_holder_first_name || user?.firstName || ''
-  const expectedLastName = prefill?.account_holder_last_name || user?.lastName || ''
-  const expectedFullName =
-    prefill?.account_holder_full_name ||
-    `${expectedFirstName} ${expectedLastName}`.trim()
-  const strictBankNameMatch = prefill?.strict_bank_name_match !== false
-
-  const prefillBankCode = prefill?.settlement_bank?.bank_code || prefill?.settlement_bank_code || ''
-  const prefillBankName = prefill?.settlement_bank?.bank_name || prefill?.settlement_bank_name || ''
-  const prefillAccountNumber =
-    prefill?.settlement_bank?.account_number || prefill?.settlement_account_number || ''
-  const prefillAccountName =
-    prefill?.settlement_bank?.account_name || prefill?.settlement_account_name || ''
 
   const schema = useMemo(
     () => buildSchema(hasVerifiedBvn, hasVerifiedNin),
@@ -353,65 +287,14 @@ export function ArmInvestorKycForm({
       next_of_kin_relationship:
         draft.next_of_kin_relationship || prefill?.next_of_kin_relationship || 'Spouse',
       next_of_kin_phone: draft.next_of_kin_phone || prefill?.next_of_kin_phone || '',
-      settlement_bank_code: draft.settlement_bank_code || prefillBankCode,
-      settlement_bank_name: draft.settlement_bank_name || prefillBankName,
-      settlement_account_number: draft.settlement_account_number || prefillAccountNumber,
-      settlement_account_name: draft.settlement_account_name || prefillAccountName,
       accepted_terms: false,
       accepted_arm_mandate: false,
     },
   })
 
-  // Load Nigerian bank list once for payout bank verification
-  useEffect(() => {
-    let active = true
-    api
-      .getBanks()
-      .then((list) => {
-        if (active && Array.isArray(list)) setBanks(list)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingBanks(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const resolveBankAccount = async (accountNumber: string, bankCode: string) => {
-    if (accountNumber.length !== 10 || !bankCode) return
-    const reqId = ++resolveReqRef.current
-    setResolvingBank(true)
-    setBankResolveError(null)
-    try {
-      const res = await api.resolveAccount(accountNumber, bankCode)
-      if (reqId !== resolveReqRef.current) return
-      if (res?.accountName) {
-        setValue('settlement_account_name', res.accountName, { shouldValidate: true })
-        setBankResolveError(null)
-      } else {
-        setValue('settlement_account_name', '', { shouldValidate: true })
-        setBankResolveError('Could not verify this account number. Please double-check your bank and account.')
-      }
-    } catch {
-      if (reqId !== resolveReqRef.current) return
-      setValue('settlement_account_name', '', { shouldValidate: true })
-      setBankResolveError('Could not verify this account number. Please double-check your bank and account.')
-    } finally {
-      if (reqId === resolveReqRef.current) setResolvingBank(false)
-    }
-  }
-
   // Hydrate prefill asynchronously when loaded
   useEffect(() => {
     if (!prefill) return
-    const nextBankCode = prefill.settlement_bank?.bank_code || prefill.settlement_bank_code || ''
-    const nextBankName = prefill.settlement_bank?.bank_name || prefill.settlement_bank_name || ''
-    const nextAccountNumber =
-      prefill.settlement_bank?.account_number || prefill.settlement_account_number || ''
-    const nextAccountName =
-      prefill.settlement_bank?.account_name || prefill.settlement_account_name || ''
     reset((curr) => ({
       ...curr,
       bvn: curr.bvn || prefill.bvn || '',
@@ -438,10 +321,6 @@ export function ArmInvestorKycForm({
       next_of_kin_relationship:
         curr.next_of_kin_relationship || prefill.next_of_kin_relationship || 'Spouse',
       next_of_kin_phone: curr.next_of_kin_phone || prefill.next_of_kin_phone || '',
-      settlement_bank_code: curr.settlement_bank_code || nextBankCode,
-      settlement_bank_name: curr.settlement_bank_name || nextBankName,
-      settlement_account_number: curr.settlement_account_number || nextAccountNumber,
-      settlement_account_name: curr.settlement_account_name || nextAccountName,
     }))
   }, [prefill, reset])
 
@@ -460,10 +339,6 @@ export function ArmInvestorKycForm({
   const utilityDocKey = allWatched.utility_bill_doc_key || ''
   const utilityDocName = allWatched.utility_bill_file_name || ''
   const utilityDocMime = allWatched.utility_bill_mime_type || 'image/jpeg'
-  const bankCodeVal = allWatched.settlement_bank_code || ''
-  const bankNameVal = allWatched.settlement_bank_name || ''
-  const accountNumberVal = allWatched.settlement_account_number || ''
-  const accountNameVal = allWatched.settlement_account_name || ''
   const acceptedTerms = allWatched.accepted_terms
   const acceptedArmMandate = allWatched.accepted_arm_mandate
 
@@ -494,10 +369,6 @@ export function ArmInvestorKycForm({
         next_of_kin_name: allWatched.next_of_kin_name,
         next_of_kin_relationship: allWatched.next_of_kin_relationship,
         next_of_kin_phone: allWatched.next_of_kin_phone,
-        settlement_bank_code: allWatched.settlement_bank_code,
-        settlement_bank_name: allWatched.settlement_bank_name,
-        settlement_account_number: allWatched.settlement_account_number,
-        settlement_account_name: allWatched.settlement_account_name,
       }
       window.sessionStorage.setItem(KYC_DRAFT_STORAGE_KEY, JSON.stringify(safeDraft))
     } catch {
@@ -529,15 +400,6 @@ export function ArmInvestorKycForm({
     idDocKey,
   ])
 
-  const bankNameMatchesLegalName = useMemo(() => {
-    if (!accountNameVal.trim()) return true
-    return doesAccountNameMatchLegalName(accountNameVal, expectedFirstName, expectedLastName)
-  }, [accountNameVal, expectedFirstName, expectedLastName])
-
-  const bankNameMismatchBlocks = Boolean(
-    accountNameVal.trim() && !bankNameMatchesLegalName && strictBankNameMatch,
-  )
-
   const isStep2Valid = useMemo(() => {
     return (
       (allWatched.residential_address_number || '').trim().length >= 1 &&
@@ -548,25 +410,11 @@ export function ArmInvestorKycForm({
       (allWatched.mothers_maiden_name || '').trim().length >= 2 &&
       (allWatched.occupation || '').trim().length >= 2 &&
       (allWatched.next_of_kin_name || '').trim().length >= 2 &&
-      (allWatched.next_of_kin_phone || '').trim().length >= 10 &&
-      bankCodeVal.trim().length >= 1 &&
-      /^\d{10}$/.test(accountNumberVal.trim()) &&
-      accountNameVal.trim().length >= 2 &&
-      !resolvingBank &&
-      !bankNameMismatchBlocks
+      (allWatched.next_of_kin_phone || '').trim().length >= 10
     )
-  }, [
-    allWatched,
-    utilityDocKey,
-    bankCodeVal,
-    accountNumberVal,
-    accountNameVal,
-    resolvingBank,
-    bankNameMismatchBlocks,
-  ])
+  }, [allWatched, utilityDocKey])
 
-  const isStep3Valid =
-    Boolean(acceptedTerms) && Boolean(acceptedArmMandate) && isValid && !bankNameMismatchBlocks
+  const isStep3Valid = Boolean(acceptedTerms) && Boolean(acceptedArmMandate) && isValid
 
   const currentStepValid =
     activeStep === 1 ? isStep1Valid : activeStep === 2 ? isStep2Valid : isStep3Valid
@@ -599,9 +447,6 @@ export function ArmInvestorKycForm({
         'next_of_kin_name',
         'next_of_kin_relationship',
         'next_of_kin_phone',
-        'settlement_bank_code',
-        'settlement_account_number',
-        'settlement_account_name',
       ])
       if (ok && isStep2Valid) setStep(3)
     }
@@ -651,10 +496,6 @@ export function ArmInvestorKycForm({
       next_of_kin_name: vals.next_of_kin_name.trim(),
       next_of_kin_relationship: vals.next_of_kin_relationship || 'Spouse',
       next_of_kin_phone: vals.next_of_kin_phone.trim(),
-      settlement_bank_code: vals.settlement_bank_code.trim(),
-      settlement_bank_name: vals.settlement_bank_name.trim() || 'Commercial Bank',
-      settlement_account_number: vals.settlement_account_number.trim(),
-      settlement_account_name: vals.settlement_account_name.trim(),
       consent_accepted: true,
       terms_version: SAVINGS_TERMS_VERSION,
       consent_doc_version: SAVINGS_CONSENT_DOC_VERSION,
@@ -1051,119 +892,6 @@ export function ArmInvestorKycForm({
           )}
         </div>
       </section>
-
-      {/* SECTION 4: BVN-LINKED PAYOUT BANK ACCOUNT (REQUIRED BY ARM) */}
-      <section className="arm-kyc-form__section">
-        <div className="arm-kyc-form__section-header">
-          <Landmark size={16} className="arm-kyc-form__section-icon" />
-          <div>
-            <h4 className="arm-kyc-form__section-title">Payout Bank Account</h4>
-            <p className="arm-kyc-form__section-sub">
-              Must match your BVN name{expectedFullName ? ` (${expectedFullName})` : ''} or
-              verification will fail.
-            </p>
-          </div>
-        </div>
-
-        <div className="rent-calculator__field">
-          <label className="rent-calculator__label">Bank</label>
-          <select
-            className="rent-calculator__input rent-calculator__input--no-prefix"
-            disabled={isSubmitting || loadingBanks}
-            value={bankCodeVal}
-            onChange={(e) => {
-              const code = e.target.value
-              const matched = banks.find((b) => b.code === code)
-              setValue('settlement_bank_code', code, { shouldValidate: true })
-              setValue('settlement_bank_name', matched?.name || '', { shouldValidate: true })
-              setValue('settlement_account_name', '', { shouldValidate: true })
-              setBankResolveError(null)
-              if (code && accountNumberVal.length === 10) {
-                void resolveBankAccount(accountNumberVal, code)
-              }
-            }}
-          >
-            <option value="">
-              {loadingBanks ? 'Loading Nigerian banks...' : 'Select your bank...'}
-            </option>
-            {bankCodeVal && !banks.some((b) => b.code === bankCodeVal) && (
-              <option value={bankCodeVal}>{bankNameVal || bankCodeVal}</option>
-            )}
-            {banks.map((bank) => (
-              <option key={bank.code} value={bank.code}>
-                {bank.name}
-              </option>
-            ))}
-          </select>
-          {errors.settlement_bank_code && (
-            <span className="arm-kyc-form__field-error">
-              {errors.settlement_bank_code.message}
-            </span>
-          )}
-        </div>
-
-        <div className="rent-calculator__field">
-          <label className="rent-calculator__label">10-Digit Account Number</label>
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={10}
-            placeholder="e.g. 0123456789"
-            className="rent-calculator__input rent-calculator__input--no-prefix"
-            disabled={isSubmitting}
-            value={accountNumberVal}
-            onChange={(e) => {
-              const clean = e.target.value.replace(/\D/g, '').slice(0, 10)
-              setValue('settlement_account_number', clean, { shouldValidate: true })
-              setValue('settlement_account_name', '', { shouldValidate: true })
-              setBankResolveError(null)
-              if (clean.length === 10 && bankCodeVal) {
-                void resolveBankAccount(clean, bankCodeVal)
-              }
-            }}
-          />
-          {errors.settlement_account_number ? (
-            <span className="arm-kyc-form__field-error">
-              {errors.settlement_account_number.message}
-            </span>
-          ) : (
-            <span className="arm-kyc-form__field-hint">{accountNumberVal.length}/10 digits</span>
-          )}
-        </div>
-
-        {resolvingBank ? (
-          <div className="arm-kyc-form__field-hint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Loader2 size={14} className="animate-spin" />
-            <span>Verifying account...</span>
-          </div>
-        ) : accountNameVal && !bankNameMatchesLegalName && strictBankNameMatch ? (
-          <div className="arm-kyc-form__alert" role="alert">
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              <strong>{accountNameVal}</strong> does not match your BVN name. Use an account in your
-              own name.
-            </span>
-          </div>
-        ) : accountNameVal && !bankNameMatchesLegalName && !strictBankNameMatch ? (
-          <div className="arm-kyc-form__alert arm-kyc-form__alert--warning">
-            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              <strong>{accountNameVal}</strong> — name mismatch allowed in test mode only.
-            </span>
-          </div>
-        ) : accountNameVal ? (
-          <div className="arm-kyc-form__verified-pill">
-            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
-            <span>{accountNameVal}</span>
-          </div>
-        ) : bankResolveError ? (
-          <span className="arm-kyc-form__field-error">{bankResolveError}</span>
-        ) : errors.settlement_account_name && accountNumberVal.length === 10 ? (
-          <span className="arm-kyc-form__field-error">
-            {errors.settlement_account_name.message}
-          </span>
-        ) : null}
-      </section>
       </>
       )}
 
@@ -1195,21 +923,6 @@ export function ArmInvestorKycForm({
             Edit
           </button>
         </div>
-        {accountNameVal && (
-          <div className="arm-kyc-summary__row">
-            <CheckCircle2 size={15} className="arm-kyc-summary__icon" />
-            <span>
-              {bankNameVal || 'Bank'} • •••• {accountNumberVal.slice(-4)} ({accountNameVal})
-            </span>
-            <button
-              type="button"
-              className="arm-kyc-summary__edit"
-              onClick={() => setStep(2)}
-            >
-              Edit
-            </button>
-          </div>
-        )}
       </div>
 
       <SavingsConsentCard

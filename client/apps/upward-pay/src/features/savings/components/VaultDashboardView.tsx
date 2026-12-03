@@ -14,6 +14,8 @@ import {
   Loader2,
   Calendar,
   Unlock,
+  Award,
+  X,
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { API_BASE } from '@/lib/api-client'
@@ -24,13 +26,18 @@ import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import { getRentDepositReceipt } from '@/features/payments/services/paymentService'
 import { useUpdateVaultSchedule } from '../hooks/useRentSavings'
 import { FundVaultModal, type VaultFundingMode } from './FundVaultModal'
+import { FairBreakoutModal } from './FairBreakoutModal'
+import { MaturedWithdrawalModal } from './MaturedWithdrawalModal'
 import { readSavingsRentPlan } from '../utils/savingsRentPlan'
 import { ordinalDay, REMINDER_DAYS } from '../utils/reminderDay'
+import { promptPushNotificationsIfNeeded } from '@/features/notifications/services/pushNotificationService'
 import {
+  buildScheduledDepositDatesUtc,
   type SavingsCadence,
   type SavingsLockMode,
   type SavingsPlanPattern,
   type SavingsProductOption,
+  type VaultOnTrackStatus,
   type VaultTransactionItem,
 } from '../services/savingsService'
 import { SAVINGS_FUND_CODE, SAVINGS_FUND_NAME } from '../constants/savingsLegal'
@@ -50,9 +57,22 @@ interface VaultDashboardViewProps {
     current_month_paid_kobo?: number
     current_month_remaining_kobo?: number
     current_month_fulfilled?: boolean
+    suggested_deposit_today_kobo?: number
+    catch_up_today_kobo?: number
+    on_track_status?: VaultOnTrackStatus
+    is_target_reached_early?: boolean
+    remaining_scheduled_deposits?: number
+    active_compounding_days?: number
     preferred_payday_day?: number
+    target_saving_months?: number | null
     is_rent_protec?: boolean
     insurance_premium_pct?: number
+    unrecovered_premium_kobo?: number
+    premium_recovered_kobo?: number
+    upfront_premium_obligation_kobo?: number
+    is_early_withdrawal_locked?: boolean
+    early_withdrawal_lock_reason?: string | null
+    withdrawal_fee_rate_pct?: number
     has_completed_arm_kyc?: boolean
     address_verification_status?: string | null
     consent?: {
@@ -107,9 +127,18 @@ interface VaultDashboardViewProps {
     transactions?: VaultTransactionItem[]
   }
   onGoToSettlementHub?: () => void
+  onRestartVault?: () => void
+  onPinVault?: () => void
+  onUnpinVault?: () => void
 }
 
-export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboardViewProps) {
+export function VaultDashboardView({
+  vault,
+  onGoToSettlementHub,
+  onRestartVault,
+  onPinVault,
+  onUnpinVault,
+}: VaultDashboardViewProps) {
   const isInitialPrompt = vault.current_balance_kobo === 0
   const [fundModalMode, setFundModalMode] = useState<VaultFundingMode>(() =>
     isInitialPrompt ? 'INITIAL_DEPOSIT' : vault.current_month_fulfilled ? 'EXTRA_TOPUP' : 'MONTHLY',
@@ -124,6 +153,16 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
     return isInitialPrompt
   })
   const [editingPayday, setEditingPayday] = useState(false)
+  const [showBreakoutModal, setShowBreakoutModal] = useState(false)
+  const [showMaturedWithdrawModal, setShowMaturedWithdrawModal] = useState(false)
+  const [dismissedEarlyTarget, setDismissedEarlyTarget] = useState(() => {
+    if (typeof window === 'undefined') return true
+    try {
+      return localStorage.getItem(`upward_early_target_celebrated_${vault.vault_id}`) === '1'
+    } catch {
+      return false
+    }
+  })
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null)
   const [downloadingConsent, setDownloadingConsent] = useState(false)
   const { user } = useAuth()
@@ -195,20 +234,79 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
       )) / 100,
   )
   const currentMonthFulfilled = Boolean(vault.current_month_fulfilled)
-  const monthTargetMet =
+  const onTrackStatus: VaultOnTrackStatus = vault.on_track_status ?? 'ON_TRACK'
+  const isTargetReachedEarly = Boolean(
+    vault.is_target_reached_early || onTrackStatus === 'TARGET_REACHED',
+  )
+  const plannedInitialDepositNaira = Math.round((vault.initial_deposit_kobo ?? 0) / 100)
+  const isPendingInitialDeposit =
+    vault.plan_pattern === 'INITIAL_DEPOSIT' &&
+    plannedInitialDepositNaira > 0 &&
+    currentBalanceNaira < plannedInitialDepositNaira &&
+    !isTargetReachedEarly
+  const remainingInitialDepositNaira = isPendingInitialDeposit
+    ? Math.max(0, Math.round(plannedInitialDepositNaira - currentBalanceNaira))
+    : 0
+  const isBehindPlan =
     currentBalanceNaira > 0 &&
-    plannedMonthlyNaira > 0 &&
-    (currentMonthFulfilled || currentMonthRemainingNaira <= 0)
+    !isPendingInitialDeposit &&
+    !isTargetReachedEarly &&
+    onTrackStatus === 'BEHIND'
+  const suggestedDepositTodayNaira =
+    vault.suggested_deposit_today_kobo !== undefined && vault.suggested_deposit_today_kobo > 0
+      ? Math.round(vault.suggested_deposit_today_kobo / 100)
+      : isPendingInitialDeposit
+        ? remainingInitialDepositNaira
+        : currentMonthRemainingNaira > 0
+          ? currentMonthRemainingNaira
+          : plannedMonthlyNaira
+  const monthTargetMet =
+    isTargetReachedEarly ||
+    (!isPendingInitialDeposit &&
+      currentBalanceNaira > 0 &&
+      plannedMonthlyNaira > 0 &&
+      !isBehindPlan &&
+      (currentMonthFulfilled || currentMonthRemainingNaira <= 0))
   const monthlyButtonLabel =
     currentBalanceNaira === 0
       ? 'Pay Initial Deposit'
-      : currentMonthRemainingNaira > 0 && currentMonthRemainingNaira < plannedMonthlyNaira
-        ? `Pay ${formatCurrency(currentMonthRemainingNaira, 'NGN')} left`
-        : plannedMonthlyNaira > 0
-          ? `Pay ${formatCurrency(plannedMonthlyNaira, 'NGN')}`
-          : 'Pay Monthly'
+      : isPendingInitialDeposit && remainingInitialDepositNaira > 0
+        ? `Complete Initial Deposit (${formatCurrency(remainingInitialDepositNaira, 'NGN')})`
+        : isBehindPlan && suggestedDepositTodayNaira > 0
+          ? `Save ${formatCurrency(suggestedDepositTodayNaira, 'NGN')} to catch up`
+          : currentMonthRemainingNaira > 0 && currentMonthRemainingNaira < plannedMonthlyNaira
+            ? `Save ${formatCurrency(currentMonthRemainingNaira, 'NGN')} to stay on plan`
+            : suggestedDepositTodayNaira > 0
+              ? `Save ${formatCurrency(suggestedDepositTodayNaira, 'NGN')} to stay on plan`
+              : plannedMonthlyNaira > 0
+                ? `Save ${formatCurrency(plannedMonthlyNaira, 'NGN')} to stay on plan`
+                : 'Save to stay on plan'
   const preferredPaydayDay = vault.preferred_payday_day ?? 28
   const currentMonthShort = new Date(nowTimestamp).toLocaleDateString('en-GB', { month: 'short' })
+  const lastScheduledDepositLabel = (() => {
+    if (!vault.unlock_date) return null
+    const unlockMs = new Date(vault.unlock_date).getTime()
+    if (!Number.isFinite(unlockMs) || unlockMs <= nowTimestamp) return null
+    const allRemaining = buildScheduledDepositDatesUtc({
+      startMs: nowTimestamp,
+      unlockMs,
+      cadence: vault.cadence ?? 'MONTHLY',
+      paydayDayOfMonth: preferredPaydayDay,
+    })
+    if (allRemaining.length === 0) return null
+    const cappedCount =
+      vault.remaining_scheduled_deposits && vault.remaining_scheduled_deposits > 0
+        ? Math.min(allRemaining.length, vault.remaining_scheduled_deposits)
+        : vault.target_saving_months && vault.target_saving_months > 0
+          ? Math.min(allRemaining.length, vault.target_saving_months)
+          : allRemaining.length
+    const finalMs = allRemaining[cappedCount - 1]
+    return new Date(finalMs).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  })()
 
   const targetCompletionPercentage =
     targetAmountNaira > 0
@@ -226,8 +324,9 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
   const handlePaydayChange = async (nextDay: number) => {
     try {
       await updateScheduleMutation.mutateAsync(nextDay)
-      toastSuccess(`Reminder set to the ${ordinalDay(nextDay)}. You can still save any day.`)
+      toastSuccess(`Reminder set for the ${ordinalDay(nextDay)}. You can still save anytime.`)
       setEditingPayday(false)
+      promptPushNotificationsIfNeeded(true)
     } catch {
       toastError('Could not update monthly savings day.')
     }
@@ -366,7 +465,7 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
                   fontWeight: 700,
                 }}
               >
-                Rent Protec • {savingsAnnualRatePct}% p.a.
+                Rent Protec • Up to {savingsAnnualRatePct}% p.a.
               </span>
             ) : isFlexiblePlan ? (
               <span
@@ -383,7 +482,7 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
                 }}
               >
                 <Unlock size={11} />
-                Flexible • {savingsAnnualRatePct}% p.a.
+                Flexible • Up to {savingsAnnualRatePct}% p.a.
               </span>
             ) : (
               <span
@@ -396,7 +495,7 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
                   fontWeight: 700,
                 }}
               >
-                Full Lock • {savingsAnnualRatePct}% p.a.
+                Full Lock • Up to {savingsAnnualRatePct}% p.a.
               </span>
             )}
             <span className="vault-dashboard__countdown-pill">{daysRemaining} Days Left</span>
@@ -442,29 +541,77 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
           </div>
         </div>
 
-        {/* Monthly amount, with a reminder day the user can move to any date */}
-        {plannedMonthlyNaira > 0 && (
+        {/* Monthly amount, with live daily-compounding status & editable reminder day */}
+        {(plannedMonthlyNaira > 0 || isTargetReachedEarly) && (
           <div className="vault-monthly-strip">
             <div className="vault-monthly-strip__title-row">
               <Calendar size={14} color="var(--clay)" />
               <span className="vault-monthly-strip__label">
-                Monthly <strong>{formatCurrency(plannedMonthlyNaira, 'NGN')}</strong>
+                {isTargetReachedEarly ? (
+                  <>
+                    Rent target <strong>reached</strong>
+                  </>
+                ) : isPendingInitialDeposit ? (
+                  <>
+                    Initial deposit{' '}
+                    <strong>{formatCurrency(remainingInitialDepositNaira, 'NGN')}</strong> left
+                  </>
+                ) : isBehindPlan && suggestedDepositTodayNaira > 0 ? (
+                  <>
+                    Stay on plan <strong>{formatCurrency(suggestedDepositTodayNaira, 'NGN')}</strong>
+                  </>
+                ) : (
+                  <>
+                    Monthly <strong>{formatCurrency(plannedMonthlyNaira, 'NGN')}</strong>
+                  </>
+                )}
               </span>
               <span
                 className={`vault-monthly-strip__pill ${
-                  currentMonthFulfilled
+                  isTargetReachedEarly || (!isPendingInitialDeposit && currentMonthFulfilled)
                     ? 'vault-monthly-strip__pill--paid'
-                    : 'vault-monthly-strip__pill--due'
+                    : isBehindPlan
+                      ? 'vault-monthly-strip__pill--behind'
+                      : 'vault-monthly-strip__pill--due'
                 }`}
               >
-                {currentMonthFulfilled
-                  ? `Paid for ${currentMonthShort}`
-                  : currentMonthRemainingNaira > 0 &&
-                      currentMonthRemainingNaira < plannedMonthlyNaira
-                    ? `${formatCurrency(currentMonthRemainingNaira, 'NGN')} left`
-                    : 'This month'}
+                {isTargetReachedEarly
+                  ? 'Target reached'
+                  : isPendingInitialDeposit
+                    ? 'Upfront due'
+                    : isBehindPlan
+                      ? 'Catch-up due'
+                      : currentMonthFulfilled
+                        ? `Paid for ${currentMonthShort}`
+                        : currentMonthRemainingNaira > 0 &&
+                            currentMonthRemainingNaira < plannedMonthlyNaira
+                          ? `${formatCurrency(currentMonthRemainingNaira, 'NGN')} left`
+                          : 'This month'}
               </span>
             </div>
+            {isTargetReachedEarly ? (
+              <div className="vault-monthly-strip__note">
+                Goal hit! Your savings keep earning up to {savingsAnnualRatePct}% p.a. (ARM MMF)
+                until rent day.
+              </div>
+            ) : isPendingInitialDeposit ? (
+              <div className="vault-monthly-strip__note">
+                Finish your {formatCurrency(plannedInitialDepositNaira, 'NGN')} upfront deposit to
+                keep your {formatCurrency(plannedMonthlyNaira, 'NGN')}/mo plan on track.
+              </div>
+            ) : isBehindPlan ? (
+              <div className="vault-monthly-strip__note">
+                Adjusted today so you still hit your rent goal on time.
+              </div>
+            ) : null}
+            {lastScheduledDepositLabel && !isTargetReachedEarly && (
+              <div className="vault-monthly-strip__note">
+                Final scheduled deposit: <strong>{lastScheduledDepositLabel}</strong>
+                {vault.target_saving_months
+                  ? ` (${vault.target_saving_months}m early finish · keeps compounding to unlock)`
+                  : ' (stops ≥1m before unlock)'}
+              </div>
+            )}
             <div className="vault-monthly-strip__sub">
               <span>Reminder on the {ordinalDay(preferredPaydayDay)}</span>
               <button
@@ -500,49 +647,127 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
         )}
 
         <div className="vault-dashboard__actions">
-          {!isOptInOnly && !monthTargetMet && (
-            <button
-              type="button"
-              className="vault-btn-primary"
-              onClick={() =>
-                openFundingModal(currentBalanceNaira === 0 ? 'INITIAL_DEPOSIT' : 'MONTHLY')
-              }
-            >
-              <PlusCircle size={17} />
-              <span>{monthlyButtonLabel}</span>
-            </button>
+          {canSettleLandlord && monthTargetMet ? (
+            <>
+              <button
+                type="button"
+                className="vault-btn-primary"
+                onClick={onGoToSettlementHub}
+              >
+                <span>Pay Landlord</span>
+                <ArrowRight size={16} />
+              </button>
+              {!isOptInOnly && (
+                <button
+                  type="button"
+                  className="vault-btn-secondary"
+                  onClick={() => openFundingModal('EXTRA_TOPUP')}
+                >
+                  <span>Top up any amount</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {!isOptInOnly && !monthTargetMet && (
+                <button
+                  type="button"
+                  className="vault-btn-primary"
+                  onClick={() =>
+                    openFundingModal(
+                      currentBalanceNaira === 0 || isPendingInitialDeposit
+                        ? 'INITIAL_DEPOSIT'
+                        : 'MONTHLY',
+                    )
+                  }
+                >
+                  <PlusCircle size={17} />
+                  <span>{monthlyButtonLabel}</span>
+                </button>
+              )}
+
+              {!isOptInOnly && monthTargetMet && (
+                <button
+                  type="button"
+                  className="vault-btn-primary"
+                  onClick={() => openFundingModal('EXTRA_TOPUP')}
+                >
+                  <span>Top up any amount</span>
+                </button>
+              )}
+
+              {canSettleLandlord && (
+                <button
+                  type="button"
+                  className="vault-btn-secondary"
+                  onClick={onGoToSettlementHub}
+                >
+                  <span>Pay Landlord</span>
+                  <ArrowRight size={16} />
+                </button>
+              )}
+
+              {!isOptInOnly && currentBalanceNaira > 0 && !monthTargetMet && (
+                <button
+                  type="button"
+                  className="vault-dashboard__text-action"
+                  onClick={() => openFundingModal('EXTRA_TOPUP')}
+                >
+                  Top up any amount
+                </button>
+              )}
+            </>
           )}
 
-          {!isOptInOnly && monthTargetMet && (
-            <button
-              type="button"
-              className="vault-btn-primary"
-              onClick={() => openFundingModal('EXTRA_TOPUP')}
-            >
-              <span>Add extra top-up</span>
-            </button>
-          )}
-
-          {canSettleLandlord && (
-            <button
-              type="button"
-              className="vault-btn-secondary"
-              onClick={onGoToSettlementHub}
-            >
-              <span>Pay Landlord</span>
-              <ArrowRight size={16} />
-            </button>
-          )}
-
-          {!isOptInOnly && currentBalanceNaira > 0 && !monthTargetMet && (
+          {currentBalanceNaira > 0 && daysRemaining <= 30 && (
             <button
               type="button"
               className="vault-dashboard__text-action"
-              onClick={() => openFundingModal('EXTRA_TOPUP')}
+              onClick={() => {
+                onPinVault?.()
+                setShowMaturedWithdrawModal(true)
+              }}
             >
-              Add extra top-up
+              {(vault.withdrawal_fee_rate_pct ?? 1.5) > 0
+                ? `Withdraw to My Bank (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+                : 'Withdraw to My Bank (₦0 Fee)'}
             </button>
           )}
+
+          {currentBalanceNaira > 0 &&
+            daysRemaining > 30 &&
+            ((
+              vault.is_early_withdrawal_locked ??
+              ((vault.product_option === 'RENT_PROTEC' || vault.is_rent_protec) &&
+                (vault.unrecovered_premium_kobo ?? 0) > 0)
+            ) ? (
+              <Link
+                href="/dashboard/help"
+                className="vault-dashboard__text-action vault-dashboard__text-action--muted"
+              >
+                Need funds early? Contact support
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="vault-dashboard__text-action"
+                style={
+                  isFlexiblePlan
+                    ? undefined
+                    : { color: 'var(--text-muted)', fontSize: '0.8125rem' }
+                }
+                onClick={() => {
+                  onPinVault?.()
+                  setShowBreakoutModal(true)
+                }}
+              >
+                {isFlexiblePlan
+                  ? (vault.withdrawal_fee_rate_pct ?? 1.5) > 0
+                    ? `Withdraw Savings (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+                    : 'Withdraw Savings (₦0 Fee)'
+                  : 'Need your money early? Withdraw'}
+              </button>
+            ))}
         </div>
       </div>
 
@@ -596,8 +821,8 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
 
         {transactions.length === 0 ? (
           <div className="vault-ledger__empty">
-            No savings or deposit transactions yet. Transfer to your dedicated account to start
-            earning {savingsAnnualRatePct}% p.a. daily interest.
+            No deposits yet. Transfer to your account to start earning up to {savingsAnnualRatePct}%
+            p.a. daily interest.
           </div>
         ) : (
           <div className="vault-ledger__list">
@@ -702,12 +927,27 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
         plannedMonthlyNaira={plannedMonthlyNaira}
         currentMonthRemainingNaira={currentMonthRemainingNaira}
         currentMonthFulfilled={currentMonthFulfilled}
+        suggestedTodayNaira={suggestedDepositTodayNaira}
+        onTrackStatus={onTrackStatus}
+        isTargetReachedEarly={isTargetReachedEarly}
+        contractualDueDate={targetDueDate}
+        paydayDayOfMonth={preferredPaydayDay}
         recommendedAmountNaira={(() => {
           const periodicNaira = plannedMonthlyNaira
 
+          if (isPendingInitialDeposit && remainingInitialDepositNaira > 0) {
+            return remainingInitialDepositNaira
+          }
+
           if (vault.current_balance_kobo > 0) {
+            if (isBehindPlan && suggestedDepositTodayNaira > 0) {
+              return suggestedDepositTodayNaira
+            }
             if (currentMonthRemainingNaira > 0) {
               return currentMonthRemainingNaira
+            }
+            if (suggestedDepositTodayNaira > 0) {
+              return suggestedDepositTodayNaira
             }
             const remainingToTarget = Math.max(
               0,
@@ -755,8 +995,112 @@ export function VaultDashboardView({ vault, onGoToSettlementHub }: VaultDashboar
         productOption={vault.product_option || (vault.is_rent_protec ? 'RENT_PROTEC' : 'SAVE_AND_EARN')}
         planPattern={vault.plan_pattern || 'INITIAL_DEPOSIT'}
         currentBalanceNaira={currentBalanceNaira}
-        isInitialDeposit={vault.current_balance_kobo === 0}
+        isInitialDeposit={vault.current_balance_kobo === 0 || isPendingInitialDeposit}
       />
+
+      {showBreakoutModal && (
+        <FairBreakoutModal
+          vaultId={vault.vault_id}
+          principalKobo={vault.principal_kobo ?? vault.current_balance_kobo}
+          accruedYieldKobo={vault.accrued_yield_kobo ?? 0}
+          lockMode={vault.lock_mode ?? 'LOCKED'}
+          productOption={
+            vault.product_option || (vault.is_rent_protec ? 'RENT_PROTEC' : 'SAVE_AND_EARN')
+          }
+          annualRatePct={savingsAnnualRatePct}
+          onClose={() => {
+            setShowBreakoutModal(false)
+            onUnpinVault?.()
+          }}
+          onCompleted={onRestartVault}
+        />
+      )}
+
+      {showMaturedWithdrawModal && (
+        <MaturedWithdrawalModal
+          vaultId={vault.vault_id}
+          principalKobo={vault.principal_kobo ?? vault.current_balance_kobo}
+          accruedYieldKobo={vault.accrued_yield_kobo ?? 0}
+          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? 1.5}
+          onClose={() => {
+            setShowMaturedWithdrawModal(false)
+            onUnpinVault?.()
+          }}
+          onCompleted={onRestartVault}
+          onRestartVault={onRestartVault}
+        />
+      )}
+
+      {isTargetReachedEarly && daysRemaining > 30 && !dismissedEarlyTarget && (
+        <div
+          className="vault-modal-overlay"
+          onClick={() => {
+            try {
+              localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+            } catch {}
+            setDismissedEarlyTarget(true)
+          }}
+        >
+          <div
+            className="vault-modal-card"
+            style={{ maxWidth: 420, textAlign: 'center' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="vault-modal-header">
+              <span className="vault-modal-title">Rent Goal Reached Early!</span>
+              <button
+                type="button"
+                className="vault-modal-close"
+                aria-label="Close"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+                  } catch {}
+                  setDismissedEarlyTarget(true)
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: '50%',
+                  background: 'rgba(5, 150, 105, 0.12)',
+                  color: '#059669',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Award size={30} />
+              </div>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                You&apos;ve reached your{' '}
+                <strong>{formatCurrency(targetAmountNaira, 'NGN')}</strong> rent goal with{' '}
+                <strong>{daysRemaining} days</strong> to spare. Leave your savings right here — your
+                balance keeps earning up to <strong>{savingsAnnualRatePct}% p.a.</strong> daily
+                interest until rent day.
+              </p>
+              <button
+                type="button"
+                className="vault-btn-primary"
+                style={{ width: '100%' }}
+                onClick={() => {
+                  try {
+                    localStorage.setItem(`upward_early_target_celebrated_${vault.vault_id}`, '1')
+                  } catch {}
+                  setDismissedEarlyTarget(true)
+                }}
+              >
+                Keep Earning Until Rent Day
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

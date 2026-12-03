@@ -29,6 +29,8 @@ import {
   toIsoDateUtc,
   type EnginePlanId,
 } from '../utils/savingsFormulaEngine'
+import { FormulaGlossary } from './FormulaGlossary'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import '../styles/savings-engine.css'
 
 const engineFormSchema = z.object({
@@ -37,6 +39,7 @@ const engineFormSchema = z.object({
   startDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid start date'),
   rentDueDateIso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid rent due date'),
   upfrontDepositNaira: z.number().min(0),
+  targetSavingMonths: z.number().min(0).max(11),
   enableExtraTopUp: z.boolean(),
   extraTopUpMonth: z.number().min(1).max(10),
   extraTopUpAmountNaira: z.number().min(0).max(50_000_000),
@@ -99,6 +102,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-17',
       rentDueDateIso: '2026-12-17',
       upfrontDepositNaira: 1_200_000,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 200_000,
@@ -115,6 +119,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-01',
       rentDueDateIso: '2026-12-01',
       upfrontDepositNaira: 0,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 150_000,
@@ -131,6 +136,7 @@ const PRESETS: Array<{ id: string; label: string; values: EngineFormValues }> = 
       startDateIso: '2026-01-17',
       rentDueDateIso: '2026-12-17',
       upfrontDepositNaira: 400_000,
+      targetSavingMonths: 0,
       enableExtraTopUp: false,
       extraTopUpMonth: 4,
       extraTopUpAmountNaira: 150_000,
@@ -168,22 +174,39 @@ export function SavingsFormulaEnginePage() {
     mode: 'onChange',
   })
 
+  const { rates: platformRates } = usePlatformRates()
   const watched = useWatch({ control })
 
+  const getEffectivePlanRatePct = (planId: EnginePlanId) => {
+    if (planId === 'FULL_LOCK') return platformRates.savingsAnnualRatePct
+    if (planId === 'FLEXIBLE') return platformRates.flexibleSavingsAnnualRatePct
+    return platformRates.rentProtecRatePct
+  }
+
   const calc = useMemo(() => {
+    const selectedPlanId = (watched.planId as EnginePlanId) || 'FULL_LOCK'
+    const resolvedRatePct =
+      selectedPlanId === 'FULL_LOCK'
+        ? platformRates.savingsAnnualRatePct
+        : selectedPlanId === 'FLEXIBLE'
+          ? platformRates.flexibleSavingsAnnualRatePct
+          : platformRates.rentProtecRatePct
     return computeSavingsEngine({
       targetRentNaira: Number(watched.targetRentNaira) || 0,
-      planId: (watched.planId as EnginePlanId) || 'FULL_LOCK',
+      planId: selectedPlanId,
+      annualRatePctOverride: resolvedRatePct,
       startDateIso: watched.startDateIso || '2026-01-17',
       rentDueDateIso: watched.rentDueDateIso || '2026-12-17',
       upfrontDepositNaira: Number(watched.upfrontDepositNaira) || 0,
+      targetSavingMonths:
+        Number(watched.targetSavingMonths) > 0 ? Number(watched.targetSavingMonths) : null,
       enableExtraTopUp: Boolean(watched.enableExtraTopUp),
       extraTopUpMonth: Number(watched.extraTopUpMonth) || 4,
       extraTopUpAmountNaira: Number(watched.extraTopUpAmountNaira) || 0,
       depositDay: Number(watched.depositDay ?? 28),
       payFirstMonthOnStartDay: Boolean(watched.payFirstMonthOnStartDay),
     })
-  }, [watched])
+  }, [watched, platformRates.savingsAnnualRatePct, platformRates.flexibleSavingsAnnualRatePct, platformRates.rentProtecRatePct])
 
   const setRentDueByActiveMonths = (activeMonths: number) => {
     const startIso = watched.startDateIso || '2026-01-17'
@@ -229,10 +252,28 @@ export function SavingsFormulaEnginePage() {
       {/* Slim Header */}
       <header className="savings-engine__topbar">
         <div className="savings-engine__topbar-inner">
-          <Link href="/" className="savings-engine__brand">
-            <UpwardLogo size={24} color="var(--clay)" />
-            <span>Upward</span>
-          </Link>
+          <div className="savings-engine__topbar-left">
+            <Link href="/" className="savings-engine__brand">
+              <UpwardLogo size={24} color="var(--clay)" />
+              <span>Upward</span>
+            </Link>
+
+            <nav className="savings-engine__mode-nav" aria-label="Engine version">
+              <Link
+                href="/savings-engine"
+                className="savings-engine__mode-link savings-engine__mode-link--active"
+                aria-current="page"
+              >
+                Monthly (Old)
+              </Link>
+              <Link href="/savings-engine/daily" className="savings-engine__mode-link">
+                Daily (New)
+              </Link>
+              <Link href="/savings-engine/rent-protec" className="savings-engine__mode-link">
+                Rent Protec Economics
+              </Link>
+            </nav>
+          </div>
 
           <div className="savings-engine__topbar-actions">
             <button
@@ -352,7 +393,7 @@ export function SavingsFormulaEnginePage() {
                           setValue('planId', pid, { shouldValidate: true })
                         }}
                       >
-                        <div className="savings-engine__plan-rate">{plan.annualRatePct}%</div>
+                        <div className="savings-engine__plan-rate">{getEffectivePlanRatePct(pid)}%</div>
                         <div className="savings-engine__plan-name">{plan.shortLabel}</div>
                       </button>
                     )
@@ -436,7 +477,48 @@ export function SavingsFormulaEnginePage() {
                 {watched.planId === 'RENT_PROTEC' && !calc.isRentProtecEligible && (
                   <div className="savings-engine__note savings-engine__note--warn">
                     <AlertTriangle size={14} />
-                    <span>Rent Protec needs at least 6 months before rent day (5+ saving mo).</span>
+                    <span>
+                      {calc.rentProtecIneligibilityReason ||
+                        'Rent Protec requires at least 7 months before your rent due date at current market yields.'}
+                    </span>
+                  </div>
+                )}
+
+                {calc.maxDepositMonths > 1 && (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="savings-engine__field-top" style={{ marginBottom: 4 }}>
+                      <label className="savings-engine__mini-label" htmlFor="monthly-finish-in">
+                        Finish Deposits In (N−1)
+                      </label>
+                      <span className="savings-engine__meta">
+                        {calc.depositMonths} deposit{calc.depositMonths === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <select
+                      id="monthly-finish-in"
+                      className="savings-engine__date-input"
+                      value={
+                        Number(watched.targetSavingMonths) > 0 &&
+                        Number(watched.targetSavingMonths) <= calc.maxDepositMonths
+                          ? Number(watched.targetSavingMonths)
+                          : 0
+                      }
+                      onChange={(e) => {
+                        setActivePreset('')
+                        setValue('targetSavingMonths', parseInt(e.target.value, 10) || 0)
+                      }}
+                    >
+                      <option value={0}>
+                        Full {calc.maxDepositMonths} mos (stops ≥1m before unlock)
+                      </option>
+                      {Array.from({ length: calc.maxDepositMonths - 1 }, (_, i) => i + 1).map(
+                        (m) => (
+                          <option key={m} value={m}>
+                            {m} {m === 1 ? 'month' : 'months'} (compounds to unlock)
+                          </option>
+                        ),
+                      )}
+                    </select>
                   </div>
                 )}
               </div>
@@ -585,7 +667,9 @@ export function SavingsFormulaEnginePage() {
                       </>
                     ) : (
                       <>
-                        For {calc.months} months · saves{' '}
+                        For {calc.depositMonths} monthly{' '}
+                        {calc.depositMonths === 1 ? 'deposit' : 'deposits'} (compounds {calc.months}{' '}
+                        mo) · saves{' '}
                         <strong>{formatNaira(calc.monthlySavingsFromInterest)}/mo</strong> vs. plain
                         split
                       </>
@@ -768,6 +852,47 @@ export function SavingsFormulaEnginePage() {
                     </div>
                   </div>
 
+                  <FormulaGlossary
+                    plainSummary="In plain words: subtract what your upfront deposit grows to from your rent target, then divide by the monthly compounding factor across your scheduled deposits."
+                    items={[
+                      {
+                        symbol: 'M',
+                        name: 'Monthly deposit',
+                        description: 'Amount you deposit each payday cycle',
+                        liveValue: formatNaira(calc.monthlyDeposit),
+                      },
+                      {
+                        symbol: 'R',
+                        name: 'Target rent',
+                        description: 'Total rent goal you want ready by T−30 unlock',
+                        liveValue: formatNaira(calc.targetRent),
+                      },
+                      {
+                        symbol: 'D',
+                        name: 'Upfront deposit',
+                        description: 'Initial deposit locked in on Day 0',
+                        liveValue: formatNaira(calc.effectiveUpfront),
+                      },
+                      {
+                        symbol: 'I',
+                        name: 'Monthly interest rate',
+                        description: `Effective monthly rate for ${calc.annualRatePct}% p.a.`,
+                        liveValue: `${(calc.monthlyRate * 100).toFixed(2)}%/mo`,
+                      },
+                      {
+                        symbol: 'n',
+                        name: 'Number of months',
+                        description: 'Monthly compounding cycles before unlock',
+                        liveValue: `${calc.months} mos`,
+                      },
+                      {
+                        symbol: '⌈ … ⌉',
+                        name: 'Round up to ₦1',
+                        description: 'Rounds up to the next whole Naira so rent is covered',
+                      },
+                    ]}
+                  />
+
                   {/* 4 Clean One-Line Steps (with collapsible Why? explainers on I & F) */}
                   <div className="savings-engine__steps">
                     <div className="savings-engine__step-group">
@@ -878,8 +1003,8 @@ export function SavingsFormulaEnginePage() {
                             </div>
                             <div className="savings-engine__step-eq">
                               &lceil; {formatNaira(calc.fundingGap)} &divide;{' '}
-                              {calc.growthFactor.toFixed(3)} &rceil; ({calc.months} pmts +{' '}
-                              {(calc.growthFactor - calc.months).toFixed(3)} interest)
+                              {calc.growthFactor.toFixed(3)} &rceil; ({calc.depositMonths} pmts +{' '}
+                              {(calc.growthFactor - calc.depositMonths).toFixed(3)} interest)
                             </div>
                           </div>
                         </div>
@@ -915,10 +1040,10 @@ export function SavingsFormulaEnginePage() {
                             </div>
                             Your earlier monthly payments sit in your vault longer, so they earn
                             interest too — not just your upfront deposit. Over{' '}
-                            <strong>{calc.months} months</strong>, your money works like{' '}
+                            <strong>{calc.months} months</strong>, your {calc.depositMonths} deposits work like{' '}
                             <strong>{calc.growthFactor.toFixed(2)} payments</strong> instead of{' '}
-                            {calc.months}: <strong>{calc.months} from your pocket</strong> +{' '}
-                            <strong>{(calc.growthFactor - calc.months).toFixed(2)} free from interest</strong>.
+                            {calc.depositMonths}: <strong>{calc.depositMonths} from your pocket</strong> +{' '}
+                            <strong>{(calc.growthFactor - calc.depositMonths).toFixed(2)} free from interest</strong>.
                           </div>
 
                           <div className="savings-engine__mini-table-wrap">
@@ -946,7 +1071,7 @@ export function SavingsFormulaEnginePage() {
                                 ))}
                                 <tr className="savings-engine__row--unlock">
                                   <td>Total</td>
-                                  <td className="savings-engine__num">{calc.months} payments</td>
+                                  <td className="savings-engine__num">{calc.depositMonths} payments</td>
                                   <td className="savings-engine__num">
                                     {calc.growthFactor.toFixed(3)}
                                   </td>
@@ -957,10 +1082,10 @@ export function SavingsFormulaEnginePage() {
 
                           <div className="savings-engine__explainer-benefit">
                             <strong>How this helps you:</strong> Without interest on your monthly
-                            deposits, splitting {formatNaira(calc.fundingGap)} across {calc.months}{' '}
-                            months would cost <strong>{formatNaira(calc.plainSplitMonthly)}/mo</strong>.
+                            deposits, splitting {formatNaira(calc.fundingGap)} across {calc.depositMonths}{' '}
+                            deposits would cost <strong>{formatNaira(calc.plainSplitMonthly)}/mo</strong>.
                             Because interest carries that extra{' '}
-                            {(calc.growthFactor - calc.months).toFixed(2)} share for you, you pay{' '}
+                            {(calc.growthFactor - calc.depositMonths).toFixed(2)} share for you, you pay{' '}
                             <strong>{formatNaira(calc.monthlySavingsFromInterest)} less every month</strong>{' '}
                             (<strong>{formatNaira(calc.monthlyDeposit)}/mo</strong>) — and still hit
                             your full rent even if you pay at the end of the month.
@@ -1167,7 +1292,7 @@ export function SavingsFormulaEnginePage() {
                       </div>
                       <ArrowRight size={13} className="savings-engine__timeline-arrow" />
                       <div className="savings-engine__timeline-node savings-engine__timeline-node--focus">
-                        <span>Deposit #{calc.months} (Final)</span>
+                        <span>Deposit #{calc.depositMonths} (Final)</span>
                         <strong>{calc.calendarSchedule.lastDepositDateLabel}</strong>
                       </div>
                       <ArrowRight size={13} className="savings-engine__timeline-arrow" />
@@ -1224,12 +1349,13 @@ export function SavingsFormulaEnginePage() {
                       ) : (
                         <>
                           <strong>
-                            Yes — Deposit #{calc.months} earns{' '}
+                            Yes — Deposit #{calc.depositMonths} earns{' '}
                             {calc.calendarSchedule.lastDepositDaysToCompound} days of daily interest
                             (+{formatNaira(calc.calendarSchedule.lastDepositUpwardInterest)}).
                           </strong>{' '}
-                          Because you start on day {calc.calendarSchedule.startDay} and deposit on
-                          day {calc.calendarSchedule.depositDay}, Deposit #{calc.months} lands on{' '}
+                          Because you start on day {calc.calendarSchedule.startDay} and finish
+                          deposits under the N−1 schedule on day {calc.calendarSchedule.depositDay},
+                          Deposit #{calc.depositMonths} lands on{' '}
                           <strong>{calc.calendarSchedule.lastDepositDateLabel}</strong> —{' '}
                           {calc.calendarSchedule.lastDepositDaysToCompound} days before your{' '}
                           {calc.calendarSchedule.unlockDateLabel} unlock. Upward guarantees full

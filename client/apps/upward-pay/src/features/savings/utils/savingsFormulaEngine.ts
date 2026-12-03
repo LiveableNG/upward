@@ -1,4 +1,7 @@
-import { getRentProtecMinimumDepositPct } from '../services/savingsService'
+import {
+  assessRentProtecEligibility,
+  getRentProtecMinimumDepositPct,
+} from '../services/savingsService'
 
 export type EnginePlanId = 'FULL_LOCK' | 'FLEXIBLE' | 'RENT_PROTEC'
 
@@ -34,7 +37,7 @@ export const ENGINE_PLANS: Record<EnginePlanId, EnginePlanConfig> = {
     shortLabel: 'Rent Protec',
     annualRatePct: 10,
     description: '10% p.a. compound yield + up to 100% annual rent coverage.',
-    accessNote: 'Locked until T-30 · Min 6 mo to rent',
+    accessNote: 'Locked until T-30 · Min 7 mo to rent',
   },
 }
 
@@ -56,11 +59,14 @@ export const MONTH_LABELS = [
 export interface EngineInputs {
   targetRentNaira: number
   planId: EnginePlanId
+  annualRatePctOverride?: number
   startDateIso: string // YYYY-MM-DD (e.g. '2026-01-17')
   rentDueDateIso: string // YYYY-MM-DD (e.g. '2027-01-01')
   upfrontDepositNaira: number
+  /** Optional shorter monthly deposit window (null/0 = full N-1 deposits before unlock) */
+  targetSavingMonths?: number | null
   enableExtraTopUp: boolean
-  extraTopUpMonth: number // 1..n-1
+  extraTopUpMonth: number // 1..depositMonths-1
   extraTopUpAmountNaira: number
   // Calendar timing comparison inputs
   depositDay?: number // 1..28 (default 28)
@@ -156,9 +162,12 @@ export interface EngineCalculationResult {
   annualRateDecimal: number
   monthlyRate: number
   months: number
+  depositMonths: number
+  maxDepositMonths: number
   savingDays: number
   daysUntilRent: number
   isRentProtecEligible: boolean
+  rentProtecIneligibilityReason?: string
   minUpfrontPct: number
   minUpfrontNaira: number
   requestedUpfront: number
@@ -246,7 +255,10 @@ function formatUtcDate(ms: number, includeYear = false): string {
 export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationResult {
   const targetRent = Math.max(0, Math.round(inputs.targetRentNaira || 0))
   const plan = ENGINE_PLANS[inputs.planId] ?? ENGINE_PLANS.FULL_LOCK
-  const annualRatePct = plan.annualRatePct
+  const annualRatePct =
+    inputs.annualRatePctOverride !== undefined && inputs.annualRatePctOverride > 0
+      ? inputs.annualRatePctOverride
+      : plan.annualRatePct
   const annualRateDecimal = annualRatePct / 100
 
   // Exact date-driven duration matching RentSavingsCalculatorEngine.simulate():
@@ -265,15 +277,23 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   const rawMonths = Math.max(1, Math.floor(savingDays / 30))
   const cappedAtMaxMonths = rawMonths > 11
   const months = Math.min(11, rawMonths)
+  // Enforce N-1 cutoff + optional user-chosen shorter saving duration (compounds through unlock month `months`)
+  const maxDepositMonths = Math.max(1, months - 1)
+  const depositMonths =
+    inputs.targetSavingMonths && inputs.targetSavingMonths > 0
+      ? Math.min(maxDepositMonths, Math.max(1, Math.round(inputs.targetSavingMonths)))
+      : maxDepositMonths
   const extraBufferDays = Math.max(0, savingDays - months * 30)
-  const isRentProtecEligible = daysUntilRent >= 6 * 28 // matches RentSavingsCalculatorEngine
+  const rpEligibility = assessRentProtecEligibility({ rawDaysToDueDate: daysUntilRent })
+  const isRentProtecEligible = rpEligibility.eligible
+  const rentProtecIneligibilityReason = rpEligibility.reason
 
   // Effective monthly compound rate: I = (1 + r_a)^(1/12) - 1
   const monthlyRate = Math.pow(1 + annualRateDecimal, 1 / 12) - 1
 
-  // Rent Protec breakeven upfront floor
+  // Rent Protec breakeven upfront floor over active compounding days
   const minUpfrontPct =
-    inputs.planId === 'RENT_PROTEC' ? getRentProtecMinimumDepositPct(daysUntilRent) : 0
+    inputs.planId === 'RENT_PROTEC' ? getRentProtecMinimumDepositPct(savingDays) : 0
   const minUpfrontNaira =
     inputs.planId === 'RENT_PROTEC' ? Math.round(targetRent * (minUpfrontPct / 100)) : 0
 
@@ -292,10 +312,10 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   // Step 3: Remaining funding gap
   const fundingGap = Math.max(0, targetRent - fvUpfront)
 
-  // Step 4: Ordinary annuity growth factor F = sum_{k=1..n} (1 + I)^(n - k)
+  // Step 4: Ordinary annuity growth factor over N-1 / selected depositMonths (compounds through `months`)
   const growthFactorBreakdown: GrowthFactorRow[] = []
   let growthFactor = 0
-  for (let k = 1; k <= months; k++) {
+  for (let k = 1; k <= depositMonths; k++) {
     const monthsToGrow = months - k
     const oneNairaBecomes = Math.pow(1 + monthlyRate, monthsToGrow)
     growthFactor += oneNairaBecomes
@@ -310,13 +330,18 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   // Step 5: Fixed monthly deposit rounded up
   const rawMonthlyDeposit = fundingGap > 0 && growthFactor > 0 ? fundingGap / growthFactor : 0
   const monthlyDeposit = rawMonthlyDeposit > 0 ? Math.ceil(rawMonthlyDeposit) : 0
-  const plainSplitMonthly = fundingGap > 0 ? Math.ceil(fundingGap / months) : 0
+  const plainSplitMonthly = fundingGap > 0 ? Math.ceil(fundingGap / depositMonths) : 0
   const monthlySavingsFromInterest = Math.max(0, plainSplitMonthly - monthlyDeposit)
 
   // Extra top-up simulation
-  const topUpMonth = Math.min(Math.max(1, months - 1), Math.max(1, Math.round(inputs.extraTopUpMonth || 1)))
+  const topUpMonth = Math.min(
+    Math.max(1, depositMonths - 1),
+    Math.max(1, Math.round(inputs.extraTopUpMonth || 1)),
+  )
   const topUpAmount = Math.max(0, Math.round(inputs.extraTopUpAmountNaira || 0))
-  const topUpApplied = Boolean(inputs.enableExtraTopUp && topUpAmount > 0 && months > 1 && monthlyDeposit > 0)
+  const topUpApplied = Boolean(
+    inputs.enableExtraTopUp && topUpAmount > 0 && depositMonths > 1 && monthlyDeposit > 0,
+  )
 
   // Build month-by-month ledger (with optional mid-plan extra top-up recalculation)
   const ledger: LedgerRow[] = [
@@ -345,7 +370,7 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
     const interestEarned = openingBalance * monthlyRate
     const isTopUpMonth = topUpApplied && m === topUpMonth
     const extraHere = isTopUpMonth ? topUpAmount : 0
-    const depositThisMonth = activeMonthly
+    const depositThisMonth = m <= depositMonths ? activeMonthly : 0
 
     const closingBalance = openingBalance + interestEarned + depositThisMonth + extraHere
     totalInterestEarned += interestEarned
@@ -353,32 +378,40 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
 
     ledger.push({
       month: m,
-      label: m === months ? `Month ${m} (Unlock)` : `Month ${m}`,
+      label:
+        m === months
+          ? `Month ${m} (Unlock)`
+          : m > depositMonths
+            ? `Month ${m} (Compounding only)`
+            : `Month ${m}`,
       openingBalance,
       interestEarned,
       monthlyDeposit: depositThisMonth,
       extraTopUp: extraHere,
       closingBalance,
       isTopUpMonth,
-      isReducedMonth: topUpApplied && m > topUpMonth && activeMonthly < monthlyDeposit,
+      isReducedMonth:
+        topUpApplied && m > topUpMonth && m <= depositMonths && activeMonthly < monthlyDeposit,
       isUnlockMonth: m === months,
     })
 
     runningBalance = closingBalance
 
-    // After an Extra Top-Up completes the month, recompute remaining months (capped at original M)
-    if (isTopUpMonth && m < months) {
-      const remainingMonths = months - m
+    // After an Extra Top-Up completes the month, recompute remaining deposits (still compounding through `months`)
+    if (isTopUpMonth && m < depositMonths) {
+      const remainingTotalMonths = months - m
+      const remainingDepositMonths = depositMonths - m
       if (runningBalance >= targetRent) {
         activeMonthly = 0
       } else {
-        const fvNow = runningBalance * Math.pow(1 + monthlyRate, remainingMonths)
+        const fvNow = runningBalance * Math.pow(1 + monthlyRate, remainingTotalMonths)
         const remainingGap = Math.max(0, targetRent - fvNow)
         let remFactor = 0
-        for (let j = 1; j <= remainingMonths; j++) {
-          remFactor += Math.pow(1 + monthlyRate, remainingMonths - j)
+        for (let j = 1; j <= remainingDepositMonths; j++) {
+          remFactor += Math.pow(1 + monthlyRate, remainingTotalMonths - j)
         }
-        const recomputed = remainingGap > 0 && remFactor > 0 ? Math.ceil(remainingGap / remFactor) : 0
+        const recomputed =
+          remainingGap > 0 && remFactor > 0 ? Math.ceil(remainingGap / remFactor) : 0
         activeMonthly = Math.min(monthlyDeposit, recomputed)
       }
       reducedMonthlyDeposit = activeMonthly
@@ -409,7 +442,7 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   const calcDailyOutcome = (pmt: number, dayOffsetWithinMonth: number) => {
     const horizonDays = months * (365 / 12)
     let bal = effectiveUpfront * Math.pow(1 + dailyRate, horizonDays)
-    for (let k = 1; k <= months; k++) {
+    for (let k = 1; k <= depositMonths; k++) {
       const depositDayInPlan = (365 / 12) * k - dayOffsetWithinMonth
       const daysToCompound = Math.max(0, horizonDays - depositDayInPlan)
       bal += pmt * Math.pow(1 + dailyRate, daysToCompound)
@@ -485,10 +518,32 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
   const firstMonthOffset = payFirstMonthOnStartDay ? 0 : depositDay > startDay ? 0 : 1
   const effectivePayDay = payFirstMonthOnStartDay ? Math.min(28, startDay) : depositDay
 
+  // Enforce N-1 cutoff (>= 1 calendar month before effective T-30 unlock) + optional shorter depositMonths
+  const unlockD = new Date(effectiveCompoundingHorizonMs)
+  const lastDayOfCutoffMonth = new Date(
+    Date.UTC(unlockD.getUTCFullYear(), unlockD.getUTCMonth(), 0),
+  ).getUTCDate()
+  const nMinusOneCutoffMs = Date.UTC(
+    unlockD.getUTCFullYear(),
+    unlockD.getUTCMonth() - 1,
+    Math.min(unlockD.getUTCDate(), lastDayOfCutoffMonth),
+  )
+
+  const scheduledDatesMs: number[] = []
   for (let k = 1; k <= months; k++) {
     const rawDepMs = Date.UTC(startYear, startMonth + firstMonthOffset + (k - 1), effectivePayDay)
-    const clampedToUnlock = rawDepMs > effectiveCompoundingHorizonMs
-    const depMs = clampedToUnlock ? effectiveCompoundingHorizonMs : rawDepMs
+    if (rawDepMs > nMinusOneCutoffMs) break
+    scheduledDatesMs.push(rawDepMs)
+    if (scheduledDatesMs.length >= depositMonths) break
+  }
+  if (scheduledDatesMs.length === 0) {
+    scheduledDatesMs.push(Math.min(effectiveCompoundingHorizonMs, nMinusOneCutoffMs))
+  }
+
+  for (let idx = 0; idx < scheduledDatesMs.length; idx++) {
+    const k = idx + 1
+    const depMs = scheduledDatesMs[idx]
+    const clampedToUnlock = false
     const daysToCompound = Math.max(
       0,
       Math.round((effectiveCompoundingHorizonMs - depMs) / DAY_MS),
@@ -504,7 +559,7 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
     calDelayedTotal += delFv
 
     if (k === 1) firstDepositDateLabel = dateLabel
-    if (k === months) {
+    if (k === scheduledDatesMs.length) {
       lastDepositDateLabel = dateLabel
       lastDepositDaysToCompound = daysToCompound
       lastDepositUpwardInterest = upInt
@@ -512,8 +567,8 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
 
     calendarRows.push({
       step: k,
-      label: k === months ? `Deposit #${k} (Final)` : `Deposit #${k}`,
-      dateLabel: clampedToUnlock ? `${dateLabel} (by unlock)` : dateLabel,
+      label: k === scheduledDatesMs.length ? `Deposit #${k} (Final)` : `Deposit #${k}`,
+      dateLabel,
       daysToCompound,
       upwardDeposit: monthlyDeposit,
       upwardInterest: upInt,
@@ -521,7 +576,7 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
       delayedDeposit: delayedMonthly,
       delayedInterest: delInt,
       delayedFutureValue: delFv,
-      isFinalDeposit: k === months,
+      isFinalDeposit: k === scheduledDatesMs.length,
       clampedToUnlock,
     })
   }
@@ -558,9 +613,12 @@ export function computeSavingsEngine(inputs: EngineInputs): EngineCalculationRes
     annualRateDecimal,
     monthlyRate,
     months,
+    depositMonths: scheduledDatesMs.length,
+    maxDepositMonths,
     savingDays,
     daysUntilRent,
     isRentProtecEligible,
+    rentProtecIneligibilityReason,
     minUpfrontPct,
     minUpfrontNaira,
     requestedUpfront,

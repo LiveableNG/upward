@@ -34,6 +34,7 @@ interface VaultSetupFlowProps {
     cadence: SavingsCadence
     periodicDepositKobo: number
     productOption?: SavingsProductOption
+    targetSavingMonths?: number | null
   }
   onBack: () => void
   onSuccess: () => void
@@ -45,6 +46,9 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
   const productOption: SavingsProductOption = initialConfig.productOption || 'RENT_PROTEC'
   const selectedCadence: SavingsCadence = initialConfig.cadence || 'MONTHLY'
   const [startAmountRaw, setStartAmountRaw] = useState<string>('50,000')
+  const [targetSavingMonths, setTargetSavingMonths] = useState<number | null>(
+    initialConfig.targetSavingMonths ?? null,
+  )
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false)
   const [acceptedArmMandate, setAcceptedArmMandate] = useState<boolean>(false)
   const [isKycModalOpen, setIsKycModalOpen] = useState<boolean>(false)
@@ -87,8 +91,17 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      rawDaysToDueDate: daysToDueDate,
+      contractualDueDate: initialConfig.contractualDueDate,
+      targetSavingMonths,
     },
   )
+
+  const maxSelectableMonths = payLessPlan.maxAvailableMonths ?? 11
+  const effectiveFinishMonths =
+    targetSavingMonths && targetSavingMonths > 0
+      ? Math.min(maxSelectableMonths, targetSavingMonths)
+      : maxSelectableMonths
 
   const executeVaultCreation = async () => {
     await createVaultMutation.mutateAsync({
@@ -97,6 +110,9 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
       cadence: selectedCadence,
       product_option: productOption,
       initial_deposit_kobo: Math.round(initialDepositNaira * 100),
+      ...(targetSavingMonths && targetSavingMonths > 0
+        ? { target_saving_months: targetSavingMonths }
+        : {}),
       preferred_funding_method: 'DVA',
       consent_accepted: true,
       terms_version: SAVINGS_TERMS_VERSION,
@@ -234,6 +250,43 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
             })}
           </div>
         </div>
+
+        {selectedCadence !== 'DAILY' && maxSelectableMonths > 1 && (
+          <div style={{ marginBottom: 16 }}>
+            <label
+              htmlFor="vault-setup-finish-months"
+              style={{
+                fontSize: '0.8125rem',
+                fontWeight: 700,
+                color: 'var(--text)',
+                display: 'block',
+                marginBottom: 8,
+              }}
+            >
+              Reach target faster (months)
+            </label>
+            <select
+              id="vault-setup-finish-months"
+              className="rent-calculator__input rent-calculator__input--no-prefix"
+              value={effectiveFinishMonths}
+              onChange={(e) => {
+                const val = Number(e.target.value)
+                setTargetSavingMonths(val > 0 && val < maxSelectableMonths ? val : null)
+              }}
+            >
+              {Array.from({ length: maxSelectableMonths }, (_, i) => maxSelectableMonths - i).map(
+                (m) => (
+                  <option key={m} value={m}>
+                    {m} {m === 1 ? 'month' : 'months'}
+                  </option>
+                ),
+              )}
+            </select>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+              Default runs until rent day. Choose fewer months to save faster.
+            </span>
+          </div>
+        )}
 
         {/* Clean 2-Stat Summary Card */}
         <div

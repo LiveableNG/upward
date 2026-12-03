@@ -23,7 +23,17 @@ import { PlatformRatesService } from '../../../shared/infrastructure/common/plat
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service'
 import { RecordSavingsConsentUseCase } from './record-savings-consent.use-case'
 import { ApplyReservedSavingsCashbackUseCase } from './apply-reserved-savings-cashback.use-case'
+import {
+  DEFAULT_PAYSTACK_TITAN_BANK_NAME,
+  checkBankAccountNameMatchesBvn,
+  cleanBankPersonName,
+  resolveAndPersistVerifiedPayoutBank,
+  resolvePaystackTitanBankCode,
+  type VerifiedPayoutBank,
+} from './payout-bank.helper'
 import { isProductionRuntime } from '../../../shared/utils/runtime-env'
+
+export { checkBankAccountNameMatchesBvn }
 
 export class OnboardSavingsInvestorDto {
   @IsOptional()
@@ -198,13 +208,15 @@ export class OnboardSavingsInvestorDto {
   @IsNumber()
   @Type(() => Number)
   payday_day_of_month?: number
+
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  target_saving_months?: number
 }
 
 function cleanName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .trim()
+  return cleanBankPersonName(name)
 }
 
 function checkNameMatch(
@@ -243,74 +255,6 @@ function checkNameMatch(
       rawResponse?.verification_status === 'sandbox')
   ) {
     return true
-  }
-
-  return false
-}
-
-export function checkBankAccountNameMatchesBvn(params: {
-  accountName: string
-  bvnFirst: string
-  bvnLast: string
-  userFirst: string
-  userLast: string
-  isProduction: boolean
-  bvnRawResponse?: any
-}): boolean {
-  const { accountName, bvnFirst, bvnLast, userFirst, userLast, isProduction, bvnRawResponse } =
-    params
-
-  const stripDecorators = (raw: string) =>
-    raw
-      .replace(/\(verified\)/gi, ' ')
-      .replace(/[^a-zA-Z\s]/g, ' ')
-      .toLowerCase()
-      .trim()
-
-  const toTokens = (raw: string) =>
-    stripDecorators(raw)
-      .split(/\s+/)
-      .filter((t) => t.length >= 2)
-
-  const accTokens = toTokens(accountName || '')
-  const accCompact = accTokens.join(' ')
-  if (!accTokens.length) return false
-
-  const hasToken = (needle: string) => {
-    const clean = cleanName(needle)
-    if (!clean || clean.length < 2) return false
-    return (
-      accTokens.includes(clean) ||
-      accTokens.some((t) => t.length >= 3 && clean.length >= 3 && (t.startsWith(clean) || clean.startsWith(t))) ||
-      accCompact.includes(clean)
-    )
-  }
-
-  // Primary check: Bank account name must contain BOTH the BVN legal first and last name
-  const bvnF = cleanName(bvnFirst)
-  const bvnL = cleanName(bvnLast)
-  if (bvnF && bvnL && hasToken(bvnF) && hasToken(bvnL)) {
-    return true
-  }
-
-  // Secondary check: if BVN already matched Upward account name, also accept exact user first + last
-  const usrF = cleanName(userFirst)
-  const usrL = cleanName(userLast)
-  if (usrF && usrL && hasToken(usrF) && hasToken(usrL)) {
-    return true
-  }
-
-  // Dev / staging workaround ONLY — NEVER active in production
-  if (!isProduction && process.env.STRICT_BANK_NAME_MATCH !== 'true') {
-    const isKnownSandbox =
-      (accCompact.includes('ronald') && accCompact.includes('ekom')) ||
-      (accCompact.includes('chidera') && accCompact.includes('johnson')) ||
-      accountName.toUpperCase().includes('(VERIFIED)') ||
-      bvnRawResponse?.is_sandbox === true ||
-      bvnRawResponse?.verification_status === 'sandbox'
-    if (isKnownSandbox || process.env.NODE_ENV !== 'production') {
-      return true
-    }
   }
 
   return false
@@ -464,9 +408,18 @@ export class OnboardSavingsInvestorUseCase {
 
     const activeProp = (user.properties || []).find((p: any) => !p.isPastTenancy) || user.properties?.[0]
     const propAddress = activeProp?.location
-      ? [activeProp.location.address, activeProp.location.area, activeProp.location.state]
-          .filter(Boolean)
-          .join(', ')
+      ? (() => {
+          const base = (activeProp.location.address || '').trim()
+          const parts: string[] = base ? [base] : []
+          const seen = base.toLowerCase()
+          for (const extra of [activeProp.location.area, activeProp.location.state]) {
+            const cleaned = (extra || '').trim()
+            if (cleaned && !seen.includes(cleaned.toLowerCase())) {
+              parts.push(cleaned)
+            }
+          }
+          return parts.join(', ') || null
+        })()
       : null
 
     const latestVault = this.prisma?.upward_rent_vault
@@ -490,11 +443,142 @@ export class OnboardSavingsInvestorUseCase {
       ? Number(latestVault.targetAmountKobo) / 100
       : activeProp?.rentAmount || null
 
-    const effectiveDueDate = latestVault?.contractualDueDate
-      ? new Date(latestVault.contractualDueDate).toISOString().split('T')[0]
+    let effectiveDueDateObj: Date | null = latestVault?.contractualDueDate
+      ? new Date(latestVault.contractualDueDate)
       : activeProp?.rentEndDate
-        ? new Date(activeProp.rentEndDate).toISOString().split('T')[0]
+        ? new Date(activeProp.rentEndDate)
         : null
+
+    // If the latest rent cycle for this due date has already been paid in full (either via a
+    // full vault settlement or a PAID rent payment request), roll the next due date forward by 1 year.
+    if (effectiveDueDateObj && this.prisma) {
+      let cycleAlreadyPaid = false
+
+      if (latestVault?.lockStatus === 'SETTLED') {
+        const openPartialPr = this.prisma.upward_payment_request
+          ? await this.prisma.upward_payment_request
+              .findFirst({
+                where: {
+                  userId,
+                  status: { in: ['PENDING', 'PARTIAL'] },
+                },
+              })
+              .catch(() => null)
+          : null
+        if (!openPartialPr) {
+          cycleAlreadyPaid = true
+        }
+      }
+
+      if (!cycleAlreadyPaid && this.prisma.upward_payment_request) {
+        const latestPaidPr = await this.prisma.upward_payment_request
+          .findFirst({
+            where: { userId, status: 'PAID' },
+            orderBy: { paidAt: 'desc' },
+          })
+          .catch(() => null)
+        const paidCycleEnd = latestPaidPr?.rentEndDate || latestPaidPr?.dueDate
+        if (paidCycleEnd && new Date(paidCycleEnd).getTime() >= effectiveDueDateObj.getTime() - 7 * 86_400_000) {
+          cycleAlreadyPaid = true
+        }
+      }
+
+      if (cycleAlreadyPaid) {
+        const nextDue = new Date(effectiveDueDateObj)
+        nextDue.setUTCFullYear(nextDue.getUTCFullYear() + 1)
+        const nowMs = Date.now()
+        while (nextDue.getTime() <= nowMs) {
+          nextDue.setUTCFullYear(nextDue.getUTCFullYear() + 1)
+        }
+        effectiveDueDateObj = nextDue
+
+        // Ensure repeat savers who aren't on GoodTenants still have a persistent rental record
+        // with their rolled-forward next due date so Home, Pay Rent, and Savings stay in sync.
+        if (!activeProp && effectiveTargetRent && effectiveTargetRent > 0 && this.prisma.upward_user_property) {
+          try {
+            const latestSettlement = this.prisma.upward_rent_settlement
+              ? await this.prisma.upward_rent_settlement.findFirst({
+                  where: { userId },
+                  orderBy: { createdAt: 'desc' },
+                })
+              : null
+
+            let locationId: number | null = null
+            const addr =
+              latestSettlement?.propertyAddress ||
+              [
+                latestKyc?.residentialAddressNumber,
+                latestKyc?.residentialStreet,
+                latestKyc?.residentialTown,
+              ]
+                .filter(Boolean)
+                .join(', ')
+            if (addr && this.prisma.upward_location) {
+              const loc = await this.prisma.upward_location.create({
+                data: {
+                  country: 'Nigeria',
+                  state: latestKyc?.residentialState || 'Lagos',
+                  area: latestKyc?.residentialTown || 'Lagos',
+                  address: addr,
+                },
+              })
+              locationId = loc.id
+            }
+
+            let manualAccountId: number | null = null
+            if (
+              latestSettlement?.landlordAccountNumber &&
+              this.prisma.upward_manual_account
+            ) {
+              const existingAcc = await this.prisma.upward_manual_account.findFirst({
+                where: {
+                  accountNumber: latestSettlement.landlordAccountNumber,
+                  bankCode: latestSettlement.landlordBankCode,
+                },
+              })
+              if (existingAcc) {
+                manualAccountId = existingAcc.id
+              } else {
+                const createdAcc = await this.prisma.upward_manual_account.create({
+                  data: {
+                    accountNumber: latestSettlement.landlordAccountNumber,
+                    accountName: latestSettlement.landlordName,
+                    bankName: latestSettlement.landlordBankCode,
+                    bankCode: latestSettlement.landlordBankCode,
+                  },
+                })
+                manualAccountId = createdAcc.id
+              }
+            }
+
+            const prevDue = latestVault?.contractualDueDate
+              ? new Date(latestVault.contractualDueDate)
+              : new Date()
+            await this.prisma.upward_user_property.create({
+              data: {
+                userId,
+                locationId,
+                manualAccountId,
+                rentAmount: effectiveTargetRent,
+                currency: 'NGN',
+                rentStartDate: prevDue,
+                rentEndDate: effectiveDueDateObj,
+                amountPaid: 0,
+                amountRemaining: effectiveTargetRent,
+                isPastTenancy: false,
+                rentType: 'Annually',
+              },
+            })
+          } catch {
+            // Non-blocking repeat-saver continuity backfill
+          }
+        }
+      }
+    }
+
+    const effectiveDueDate = effectiveDueDateObj
+      ? effectiveDueDateObj.toISOString().split('T')[0]
+      : null
 
     const hasVerifiedBvn = !!(
       latestKyc?.status === 'VERIFIED' &&
@@ -508,6 +592,75 @@ export class OnboardSavingsInvestorUseCase {
         latestKyc?.utilityBillDocKey &&
         latestKyc?.residentialStreet,
     )
+    const isRepeatSaver = Boolean(hasCompletedArmKyc && latestVault)
+
+    // Compute any unapplied cashback waiting to kickstart the user's next Rent Savings plan
+    // (unapplied settlement cashback from a previous SETTLED vault + any RESERVED activation grant)
+    let availableCashbackKobo = 0n
+    let availableCashbackSource: 'SETTLEMENT_CASHBACK' | 'ACTIVATION_BONUS' | null = null
+    if (this.prisma) {
+      if (this.prisma.upward_rent_settlement && this.prisma.upward_rent_vault_transaction) {
+        const latestCashbackSettlement = await this.prisma.upward_rent_settlement
+          .findFirst({
+            where: { userId, cashbackCreditedKobo: { gt: 0n } },
+            orderBy: { createdAt: 'desc' },
+          })
+          .catch(() => null)
+        if (latestCashbackSettlement) {
+          const rolloverRef = `CASHBACK_ROLLOVER_${latestCashbackSettlement.settlementReference}`
+          const alreadyRolled = await this.prisma.upward_rent_vault_transaction
+            .findUnique({ where: { reference: rolloverRef } })
+            .catch(() => null)
+          if (!alreadyRolled) {
+            availableCashbackKobo += latestCashbackSettlement.cashbackCreditedKobo
+            availableCashbackSource = 'SETTLEMENT_CASHBACK'
+          }
+        }
+      }
+      if (this.prisma.upward_savings_cashback_grant) {
+        const reservedGrant = await this.prisma.upward_savings_cashback_grant
+          .findFirst({
+            where: { userId, status: 'RESERVED' },
+            orderBy: { createdAt: 'desc' },
+          })
+          .catch(() => null)
+        if (reservedGrant && reservedGrant.amountKobo > 0n) {
+          availableCashbackKobo += reservedGrant.amountKobo
+          if (!availableCashbackSource) {
+            availableCashbackSource = 'ACTIVATION_BONUS'
+          }
+        }
+      }
+    }
+
+    // Read user DVA holding wallet balance & funding-type breakdown
+    let dvaHoldingBalanceNgn = 0
+    let availableSurplusNgn = 0
+    let unallocatedDvaNgn = 0
+    let armFallbackHeldNgn = 0
+    if (this.prisma?.upward_wallet && this.prisma?.upward_wallet_transaction) {
+      const userWallet = await this.prisma.upward_wallet
+        .findUnique({
+          where: { userId },
+          include: {
+            transactions: {
+              orderBy: { createdAt: 'desc' },
+              take: 50,
+            },
+          },
+        })
+        .catch(() => null)
+      if (userWallet) {
+        dvaHoldingBalanceNgn = Number(userWallet.balance || 0)
+        for (const wt of userWallet.transactions) {
+          const meta = (wt.metadata as Record<string, unknown> | null) || {}
+          if (meta.routingStatus === 'ROUTED' || Number(wt.amount) <= 0) continue
+          if (wt.type === 'SETTLEMENT_SURPLUS') availableSurplusNgn += Number(wt.amount)
+          else if (wt.type === 'UNALLOCATED_DVA_INFLOW') unallocatedDvaNgn += Number(wt.amount)
+          else if (wt.type === 'ARM_SUBSCRIPTION_FALLBACK') armFallbackHeldNgn += Number(wt.amount)
+        }
+      }
+    }
 
     const strictBankNameMatch =
       isProductionRuntime(process.env.PAYSTACK_SECRET_KEY) ||
@@ -520,6 +673,28 @@ export class OnboardSavingsInvestorUseCase {
         has_verified_bvn: hasVerifiedBvn,
         has_verified_nin: hasVerifiedNin,
         has_completed_arm_kyc: hasCompletedArmKyc,
+        is_repeat_saver: isRepeatSaver,
+        has_previous_vault: Boolean(latestVault),
+        available_cashback_kobo: Number(availableCashbackKobo),
+        available_cashback_ngn: Number(availableCashbackKobo) / 100,
+        available_cashback_source: availableCashbackSource,
+        dva_holding_balance_ngn: dvaHoldingBalanceNgn,
+        available_surplus_ngn: availableSurplusNgn,
+        unallocated_dva_ngn: unallocatedDvaNgn,
+        arm_fallback_held_ngn: armFallbackHeldNgn,
+        previous_product_option: latestVault?.productOption || null,
+        previous_lock_mode: latestVault?.lockMode || null,
+        previous_plan_pattern: latestVault?.planPattern || null,
+        previous_payday_day: latestVault?.paydayDayOfMonth || null,
+        previous_dva: latestVault?.dvaAccountNumber
+          ? {
+              bank_name: latestVault.dvaBankName || DEFAULT_PAYSTACK_TITAN_BANK_NAME,
+              account_number: latestVault.dvaAccountNumber,
+              account_name:
+                latestVault.dvaAccountName ||
+                `Upward / ${`${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Tenant'}`,
+            }
+          : null,
         has_signed_consent: Boolean(latestConsent),
         consent_accepted_at: latestConsent?.acceptedAt?.toISOString() || null,
         account_holder_first_name: user.firstName || null,
@@ -866,107 +1041,34 @@ export class OnboardSavingsInvestorUseCase {
       }
     }
 
-    // 5b. Resolve & verify BVN-linked payout bank account BEFORE marking KYC verified or calling ARM
+    // 5b. Validate optional settlement bank if explicitly supplied (not required during KYC now that
+    // Paystack-Titan DVAs are generated and passed directly to ARM during onboarding).
     const isProd = isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
-    const enforceStrictBankMatch = isProd || process.env.STRICT_BANK_NAME_MATCH === 'true'
 
-    let candidateBankCode = dto.settlement_bank_code?.trim() || ''
-    let candidateBankName = dto.settlement_bank_name?.trim() || ''
-    let candidateAccountNumber = dto.settlement_account_number
+    const candidateBankCode = dto.settlement_bank_code?.trim() || ''
+    const candidateBankName = dto.settlement_bank_name?.trim() || ''
+    const candidateAccountNumber = dto.settlement_account_number
       ? dto.settlement_account_number.replace(/\D/g, '')
       : ''
-    let candidateClientAccountName = dto.settlement_account_name?.trim() || ''
+    const candidateClientAccountName = dto.settlement_account_name?.trim() || ''
 
-    if ((!candidateBankCode || candidateAccountNumber.length !== 10) && this.prisma?.upward_user_bank_details?.findUnique) {
-      const savedBank = await this.prisma.upward_user_bank_details.findUnique({
-        where: { userId },
-      })
-      if (savedBank?.bankCode && savedBank?.accountNumber) {
-        candidateBankCode = candidateBankCode || savedBank.bankCode.trim()
-        candidateBankName = candidateBankName || savedBank.bankName || 'Commercial Bank'
-        candidateAccountNumber =
-          candidateAccountNumber.length === 10
-            ? candidateAccountNumber
-            : savedBank.accountNumber.replace(/\D/g, '')
-        candidateClientAccountName = candidateClientAccountName || savedBank.accountName || ''
-      }
-    }
-
-    if (!candidateBankCode || candidateAccountNumber.length !== 10) {
-      throw new BadRequestException(
-        'A valid 10-digit Nigerian bank account linked to your BVN is required to complete KYC.',
-      )
-    }
-
-    let serverVerifiedAccountName = ''
-    if (this.paymentGateway?.verifyAccountNumber) {
-      try {
-        const resolved = await this.paymentGateway.verifyAccountNumber(
-          candidateAccountNumber,
-          candidateBankCode,
-        )
-        serverVerifiedAccountName = (resolved?.accountName || '').trim()
-      } catch (bankErr: any) {
-        if (enforceStrictBankMatch) {
-          this.logger.warn(
-            `Bank account resolution failed in strict/prod mode for user ID ${user.id}: ${bankErr?.message}`,
-          )
-          throw new BadRequestException(
-            'We could not verify this bank account number with your bank. Please double-check your bank and 10-digit account number.',
-          )
-        }
-        this.logger.warn(
-          `[Dev/Staging Workaround] Bank resolution failed for user ID ${user.id} (${bankErr?.message}); falling back to submitted/user account name.`,
-        )
-      }
-    }
-
-    if (!serverVerifiedAccountName) {
-      if (enforceStrictBankMatch) {
-        throw new BadRequestException(
-          'We could not resolve a valid account name for this bank account. Please check your bank and 10-digit account number.',
-        )
-      }
-      serverVerifiedAccountName =
-        candidateClientAccountName || `${user.firstName} ${user.lastName}`.trim()
-    }
-
-    const bankNameMatched = checkBankAccountNameMatchesBvn({
-      accountName: serverVerifiedAccountName,
-      bvnFirst: returnedFirst,
-      bvnLast: returnedLast,
-      userFirst: user.firstName,
-      userLast: user.lastName,
-      isProduction: isProd,
-      bvnRawResponse: verificationResult.rawResponse,
-    })
-
-    if (!bankNameMatched) {
-      const bvnFullDisplay =
-        `${returnedFirst} ${returnedLast}`.trim() || `${user.firstName} ${user.lastName}`.trim()
-      this.logger.warn(
-        `KYC failed: bank account name ("${serverVerifiedAccountName}") does not match BVN legal name ("${bvnFullDisplay}") for user ID ${user.id}`,
-      )
-      throw new BadRequestException(
-        `Your bank account name (${serverVerifiedAccountName}) does not match your BVN legal name (${bvnFullDisplay}). Please use a personal bank account registered in your BVN name or KYC will fail.`,
-      )
-    }
-
-    if (!isProd) {
-      const strictCheckInNonProd = checkBankAccountNameMatchesBvn({
-        accountName: serverVerifiedAccountName,
-        bvnFirst: returnedFirst,
-        bvnLast: returnedLast,
-        userFirst: user.firstName,
-        userLast: user.lastName,
-        isProduction: true,
+    let resolvedOptionalBankDetails: VerifiedPayoutBank | null = null
+    if (candidateBankCode && candidateAccountNumber.length === 10) {
+      resolvedOptionalBankDetails = await resolveAndPersistVerifiedPayoutBank({
+        prisma: this.prisma,
+        paymentGateway: this.paymentGateway,
+        userId,
+        userFirstName: user.firstName,
+        userLastName: user.lastName,
+        bvnFirstName: returnedFirst,
+        bvnLastName: returnedLast,
         bvnRawResponse: verificationResult.rawResponse,
+        bankCode: candidateBankCode,
+        bankName: candidateBankName,
+        accountNumber: candidateAccountNumber,
+        accountName: candidateClientAccountName,
+        logger: this.logger,
       })
-      if (!strictCheckInNonProd) {
-        this.logger.warn(
-          `[Dev/Staging Workaround] Allowing non-matching sandbox bank account name ("${serverVerifiedAccountName}") for user ID ${user.id} (BVN: "${returnedFirst} ${returnedLast}"). In production this fails KYC.`,
-        )
-      }
     }
 
     // Extract biometric portrait photo from BVN or NIN provider response (Prembly / Monnify)
@@ -1017,39 +1119,6 @@ export class OnboardSavingsInvestorUseCase {
       ...(user.dateOfBirth ? {} : returnedDob ? { dateOfBirth: returnedDob } : {}),
       ...(user.gender ? {} : normalizedGender ? { gender: normalizedGender } : {}),
     })
-
-    // Upsert verified payout settlement bank details (always persisting server-resolved accountName)
-    const resolvedBankDetails: {
-      bankCode: string
-      bankName: string
-      accountNumber: string
-      accountName: string
-    } = {
-      bankCode: candidateBankCode,
-      bankName: candidateBankName || 'Commercial Bank',
-      accountNumber: candidateAccountNumber,
-      accountName: serverVerifiedAccountName,
-    }
-
-    if (this.prisma?.upward_user_bank_details?.upsert) {
-      await this.prisma.upward_user_bank_details.upsert({
-        where: { userId },
-        create: {
-          uuid: crypto.randomUUID(),
-          userId,
-          bankCode: resolvedBankDetails.bankCode,
-          bankName: resolvedBankDetails.bankName,
-          accountNumber: resolvedBankDetails.accountNumber,
-          accountName: resolvedBankDetails.accountName,
-        },
-        update: {
-          bankCode: resolvedBankDetails.bankCode,
-          bankName: resolvedBankDetails.bankName,
-          accountNumber: resolvedBankDetails.accountNumber,
-          accountName: resolvedBankDetails.accountName,
-        },
-      })
-    }
 
     // Record verified investor KYC audit record (BVN + NIN + Means of ID + Residential Address + Utility Bill)
     const createdKyc = await this.prisma.upward_kyc_verification.create({
@@ -1104,9 +1173,11 @@ export class OnboardSavingsInvestorUseCase {
       },
     })
 
-    // Provision / Sync Dedicated Virtual Account (Wema Bank) for rent funding
-    let dvaBankName = 'Wema Bank'
+    // Provision / Sync Dedicated Virtual Account (Paystack-Titan) for rent funding & ARM settlement
+    let dvaBankName = DEFAULT_PAYSTACK_TITAN_BANK_NAME
+    let dvaBankCode = resolvePaystackTitanBankCode()
     let dvaAccountNumber: string | null = null
+    let dvaAccountNameFromPaystack: string | null = null
     let paystackCustomerCode: string | null = null
 
     try {
@@ -1134,17 +1205,22 @@ export class OnboardSavingsInvestorUseCase {
         }
       }
 
-      // Request Wema Bank Dedicated Virtual Account from Paystack
+      // Request Paystack-Titan Dedicated Virtual Account from Paystack
       if (paystackCustomerCode && this.paymentGateway.createDedicatedAccount) {
         try {
           const dvaRes = await this.paymentGateway.createDedicatedAccount({
             customerCode: paystackCustomerCode,
-            preferredBank: 'wema-bank',
+            preferredBank: 'titan-paystack',
+            ...(isProd ? { disableFallback: true } : {}),
           })
           if (dvaRes?.data?.account_number) {
             dvaAccountNumber = dvaRes.data.account_number
-            dvaBankName = dvaRes.data.bank?.name || 'Wema Bank'
-            this.logger.log(`Paystack provisioned DVA: ${dvaAccountNumber} (${dvaBankName})`)
+            dvaBankName = dvaRes.data.bank?.name || DEFAULT_PAYSTACK_TITAN_BANK_NAME
+            dvaBankCode = dvaRes.data.bank?.code || dvaBankCode
+            dvaAccountNameFromPaystack = dvaRes.data.account_name || null
+            this.logger.log(
+              `Paystack provisioned DVA: ${dvaAccountNumber} (${dvaBankName}, code=${dvaBankCode})`,
+            )
           }
         } catch (dvaErr: any) {
           this.logger.warn(`Paystack DVA creation note: ${dvaErr.message}`)
@@ -1156,15 +1232,17 @@ export class OnboardSavingsInvestorUseCase {
       )
     }
 
-    // In non-production only, ensure a sandbox Wema Bank NUBAN is assigned if Paystack DVA didn't return one
+    // In non-production only, ensure a sandbox Paystack-Titan NUBAN is assigned if Paystack DVA didn't return one
     const isNonProd = !isProductionRuntime(process.env.PAYSTACK_SECRET_KEY)
     if (!dvaAccountNumber && isNonProd) {
-      const randomAcc = '02' + Math.floor(10000000 + Math.random() * 90000000).toString()
+      const randomAcc = '99' + Math.floor(10000000 + Math.random() * 90000000).toString()
       dvaAccountNumber = randomAcc
-      dvaBankName = 'Wema Bank'
+      dvaBankName = DEFAULT_PAYSTACK_TITAN_BANK_NAME
     }
 
-    const dvaAccountName = `Upward / ${user.firstName} ${user.lastName}`
+    const dvaAccountName =
+      dvaAccountNameFromPaystack?.trim() ||
+      `Upward / ${user.firstName} ${user.lastName}`.replace(/\s+/g, ' ').trim()
 
     // Find active property in Settings (Single Source of Truth)
     const activeProperty = this.prisma?.upward_user_property
@@ -1255,11 +1333,25 @@ export class OnboardSavingsInvestorUseCase {
       const effectiveDueDate: Date =
         updateData.contractualDueDate ?? activeVault.contractualDueDate
       const rawDaysRem = RentSavingsCalculatorEngine.calculateDaysRemaining(effectiveDueDate)
+      const activeDaysRem =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRem)
+      const onboardSpreadDecimal =
+        (Math.max(
+          platformRates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        ) -
+          resolvedAnnualRatePct) /
+        100
+      const onboardTargetCost =
+        (platformRates?.insurancePremiumPct ?? 2.0) / 100 +
+        RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
       const minRpInitKobo =
         chosenOption === 'RENT_PROTEC'
           ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               effectiveTargetKobo,
-              rawDaysRem,
+              activeDaysRem,
+              onboardSpreadDecimal,
+              onboardTargetCost,
             )
           : 0n
       const providedInitKobo =
@@ -1285,6 +1377,7 @@ export class OnboardSavingsInvestorUseCase {
             productOption: chosenOption,
             lockMode: resolvedLockMode,
             planPattern: dto.plan_pattern || 'INITIAL_DEPOSIT',
+            targetSavingMonths: dto.target_saving_months ?? activeVault.targetSavingMonths ?? null,
             annualNetYieldRate: resolvedAnnualRatePct / 100,
             maxSavingsMonths: platformRates?.maxSavingsMonths ?? 11,
             rentProtecMinMonths: platformRates?.rentProtecMinMonths ?? 6,
@@ -1302,6 +1395,9 @@ export class OnboardSavingsInvestorUseCase {
       updateData.planPattern = chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT')
       updateData.initialDepositKobo = resolvedInitKobo
       updateData.plannedMonthlyDepositKobo = plannedMonthlyKobo
+      if (dto.target_saving_months !== undefined) {
+        updateData.targetSavingMonths = dto.target_saving_months
+      }
       updateData.paydayDayOfMonth = clampReminderDay(
         dto.payday_day_of_month ?? activeVault.paydayDayOfMonth,
       )
@@ -1334,11 +1430,25 @@ export class OnboardSavingsInvestorUseCase {
             ? (platformRates?.flexibleSavingsAnnualRatePct ?? 12.0)
             : (platformRates?.savingsAnnualRatePct ?? 16.0)
       const rawDaysRem = RentSavingsCalculatorEngine.calculateDaysRemaining(resolvedDueDate)
+      const activeDaysRem =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(rawDaysRem)
+      const onboardSpreadDecimal =
+        (Math.max(
+          platformRates?.savingsAnnualRatePct ?? 16.0,
+          RentSavingsCalculatorEngine.DEFAULT_ARM_GROSS_ANNUAL_RATE_PCT,
+        ) -
+          resolvedAnnualRatePct) /
+        100
+      const onboardTargetCost =
+        (platformRates?.insurancePremiumPct ?? 2.0) / 100 +
+        RentSavingsCalculatorEngine.RENT_PROTEC_BUFFER_DECIMAL
       const minRpInitKobo =
         chosenOption === 'RENT_PROTEC'
           ? RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
               targetAmountKobo,
-              rawDaysRem,
+              activeDaysRem,
+              onboardSpreadDecimal,
+              onboardTargetCost,
             )
           : 0n
       const providedInitKobo = dto.initial_deposit_kobo
@@ -1363,6 +1473,8 @@ export class OnboardSavingsInvestorUseCase {
             productOption: chosenOption,
             lockMode: resolvedLockMode,
             planPattern: chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT'),
+            paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
+            targetSavingMonths: dto.target_saving_months ?? null,
             annualNetYieldRate: resolvedAnnualRatePct / 100,
             maxSavingsMonths: platformRates?.maxSavingsMonths ?? 11,
             rentProtecMinMonths: platformRates?.rentProtecMinMonths ?? 6,
@@ -1387,6 +1499,7 @@ export class OnboardSavingsInvestorUseCase {
           planPattern: chosenOption === 'RENT_PROTEC' ? 'INITIAL_DEPOSIT' : (dto.plan_pattern || 'INITIAL_DEPOSIT'),
           initialDepositKobo: resolvedInitKobo,
           plannedMonthlyDepositKobo: plannedMonthlyKobo,
+          targetSavingMonths: dto.target_saving_months ?? null,
           paydayDayOfMonth: clampReminderDay(dto.payday_day_of_month),
           appliedAnnualRatePct: resolvedAnnualRatePct,
           insurancePremiumPct:
@@ -1510,14 +1623,22 @@ export class OnboardSavingsInvestorUseCase {
           idExpiryDate: dto.means_of_id_expiry_date,
           utilityBillIssueDate: dto.utility_bill_issue_date,
         },
-        bankDetails: resolvedBankDetails
+        bankDetails: dvaAccountNumber
           ? {
-              bankName: resolvedBankDetails.bankName,
-              accountName: resolvedBankDetails.accountName,
-              accountNumber: resolvedBankDetails.accountNumber,
-              bankCode: resolvedBankDetails.bankCode,
+              bankName: dvaBankName,
+              accountName: dvaAccountName,
+              accountNumber: dvaAccountNumber,
+              bankCode: dvaBankCode,
+              nibbsCode: dvaBankCode,
             }
-          : undefined,
+          : resolvedOptionalBankDetails
+            ? {
+                bankName: resolvedOptionalBankDetails.bankName,
+                accountName: resolvedOptionalBankDetails.accountName,
+                accountNumber: resolvedOptionalBankDetails.accountNumber,
+                bankCode: resolvedOptionalBankDetails.bankCode,
+              }
+            : undefined,
         nextOfKin: {
           name: dto.next_of_kin_name,
           gender: 'Male' as const,
@@ -1622,7 +1743,7 @@ export class OnboardSavingsInvestorUseCase {
     return {
       status: 'success',
       message: dvaAccountNumber
-        ? 'Investor KYC verified and dedicated Wema Bank funding account generated.'
+        ? `Investor KYC verified and dedicated ${dvaBankName} funding account generated.`
         : 'Investor KYC verified. Your dedicated funding account is being provisioned.',
       data: {
         is_verified: true,

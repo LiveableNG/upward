@@ -36,6 +36,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
         planPattern: data.planPattern ?? 'INITIAL_DEPOSIT',
         initialDepositKobo: data.initialDepositKobo ?? 0n,
         plannedMonthlyDepositKobo: data.plannedMonthlyDepositKobo ?? 0n,
+        targetSavingMonths: data.targetSavingMonths ?? null,
         appliedAnnualRatePct:
           data.appliedAnnualRatePct ??
           (data.productOption === 'RENT_PROTEC'
@@ -172,6 +173,8 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
       updatePayload.initialDepositKobo = data.initialDepositKobo
     if (data.plannedMonthlyDepositKobo !== undefined)
       updatePayload.plannedMonthlyDepositKobo = data.plannedMonthlyDepositKobo
+    if (data.targetSavingMonths !== undefined)
+      updatePayload.targetSavingMonths = data.targetSavingMonths
     if (data.appliedAnnualRatePct !== undefined)
       updatePayload.appliedAnnualRatePct = data.appliedAnnualRatePct
     if (data.insurancePremiumPct !== undefined)
@@ -405,6 +408,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
       planPattern: record.planPattern as RentVault['planPattern'],
       initialDepositKobo: record.initialDepositKobo,
       plannedMonthlyDepositKobo: record.plannedMonthlyDepositKobo ?? 0n,
+      targetSavingMonths: record.targetSavingMonths ?? null,
       appliedAnnualRatePct: record.appliedAnnualRatePct,
       insurancePremiumPct: record.insurancePremiumPct,
       contractualDueDate: record.contractualDueDate,
@@ -423,6 +427,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
       providerMembershipId: record.providerMembershipId,
       providerAccountNumber: record.providerAccountNumber,
       providerCrmStatus: record.providerCrmStatus,
+      armHoldingMembershipId: record.armHoldingMembershipId ?? null,
       armPurchaseId: record.armPurchaseId,
       armWithdrawalId: record.armWithdrawalId,
       lastYieldSyncAt: record.lastYieldSyncAt,

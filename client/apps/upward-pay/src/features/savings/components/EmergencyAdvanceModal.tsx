@@ -28,7 +28,7 @@ const advanceFormSchema = z.object({
     .string()
     .min(10, 'Account number must be 10 digits')
     .max(10, 'Account number must be 10 digits')
-    .regex(/^\d{10}$/, 'Must be numeric 10-digit NUBAN'),
+    .regex(/^\d{10}$/, 'Enter a 10-digit account number'),
 })
 
 type AdvanceFormData = z.infer<typeof advanceFormSchema>
@@ -356,7 +356,7 @@ export function EmergencyAdvanceModal({
               </div>
 
               <div className="rent-calculator__field">
-                <label className="rent-calculator__label">Account Number (NUBAN)</label>
+                <label className="rent-calculator__label">Account Number</label>
                 <div className="rent-calculator__input-wrapper">
                   <input
                     type="text"
@@ -370,7 +370,7 @@ export function EmergencyAdvanceModal({
                 {isResolving && (
                   <div className="vault-account-resolving">
                     <Loader2 size={13} className="animate-spin" />
-                    <span>Verifying account details with Paystack...</span>
+                    <span>Checking account name...</span>
                   </div>
                 )}
 

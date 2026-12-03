@@ -24,6 +24,7 @@ import {
   type SavingsCadence,
   type SavingsPlanPattern,
   type SavingsProductOption,
+  type VaultOnTrackStatus,
 } from '../services/savingsService'
 import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 
@@ -37,6 +38,11 @@ interface FundVaultModalProps {
   plannedMonthlyNaira?: number
   currentMonthRemainingNaira?: number
   currentMonthFulfilled?: boolean
+  suggestedTodayNaira?: number
+  onTrackStatus?: VaultOnTrackStatus
+  isTargetReachedEarly?: boolean
+  contractualDueDate?: string
+  paydayDayOfMonth?: number
   cadence?: SavingsCadence
   dedicatedAccount?: {
     bank_name: string
@@ -62,6 +68,11 @@ export function FundVaultModal({
   plannedMonthlyNaira = 0,
   currentMonthRemainingNaira = 0,
   currentMonthFulfilled = false,
+  suggestedTodayNaira = 0,
+  onTrackStatus = 'ON_TRACK',
+  isTargetReachedEarly = false,
+  contractualDueDate,
+  paydayDayOfMonth = 28,
   cadence = 'MONTHLY',
   dedicatedAccount,
   targetAmountNaira,
@@ -77,7 +88,7 @@ export function FundVaultModal({
     initialFundingMode ||
     (isInitialDeposit || currentBalanceNaira === 0
       ? 'INITIAL_DEPOSIT'
-      : currentMonthFulfilled
+      : isTargetReachedEarly || (currentMonthFulfilled && onTrackStatus !== 'BEHIND')
         ? 'EXTRA_TOPUP'
         : 'MONTHLY')
   const [fundingMode, setFundingMode] = useState<VaultFundingMode>(resolvedDefaultMode)
@@ -91,10 +102,21 @@ export function FundVaultModal({
 
   const defaultAmountForMode = (() => {
     if (fundingMode === 'EXTRA_TOPUP') {
+      if (
+        initialFundingMode === 'EXTRA_TOPUP' &&
+        recommendedAmountNaira &&
+        recommendedAmountNaira > 0
+      ) {
+        return Math.round(recommendedAmountNaira)
+      }
       return 100_000
     }
     if (fundingMode === 'MONTHLY') {
+      if (onTrackStatus === 'BEHIND' && suggestedTodayNaira > 0) {
+        return Math.round(suggestedTodayNaira)
+      }
       if (currentMonthRemainingNaira > 0) return Math.round(currentMonthRemainingNaira)
+      if (suggestedTodayNaira > 0) return Math.round(suggestedTodayNaira)
       if (plannedMonthlyNaira > 0) return Math.round(plannedMonthlyNaira)
     }
     if (recommendedAmountNaira && recommendedAmountNaira > 0) {
@@ -224,7 +246,7 @@ export function FundVaultModal({
   if (!isOpen || !isClient || typeof document === 'undefined') return null
 
   const isNonProd = process.env.NODE_ENV !== 'production'
-  const bankName = dedicatedAccount?.bank_name || 'Wema Bank'
+  const bankName = dedicatedAccount?.bank_name || 'Paystack-Titan'
   const accountNumber = dedicatedAccount?.account_number || (isNonProd ? '9012345678' : '')
   const accountName = dedicatedAccount?.account_name || 'Upward Rent Savings'
 
@@ -321,6 +343,8 @@ export function FundVaultModal({
       maxMonths: platformRates.maxSavingsMonths,
       minRentProtecMonths: platformRates.rentProtecMinMonths,
       insurancePremiumPct: platformRates.insurancePremiumPct,
+      contractualDueDate,
+      paydayDayOfMonth,
     },
   )
 
@@ -334,14 +358,18 @@ export function FundVaultModal({
     currentPlannedMonthlyNaira: fixedMonthlyNaira,
     maxMonths: platformRates.maxSavingsMonths,
     currentMonthAlreadyFulfilled: currentMonthFulfilled || fundingMode === 'EXTRA_TOPUP',
+    contractualDueDate,
+    paydayDayOfMonth,
   })
   const projectedInterestNaira = initialPlanPreview.projectedYieldNaira
 
   const modalTitle =
     fundingMode === 'MONTHLY'
-      ? 'Pay Monthly Contribution'
+      ? onTrackStatus === 'BEHIND'
+        ? 'Catch Up on Your Plan'
+        : 'Save to Stay on Plan'
       : fundingMode === 'EXTRA_TOPUP'
-        ? 'Add Extra Top-Up'
+        ? 'Top Up Any Amount'
         : 'Pay Initial Deposit'
 
   return (
@@ -365,7 +393,7 @@ export function FundVaultModal({
               }`}
               onClick={() => setFundingMode('MONTHLY')}
             >
-              Pay Monthly
+              Stay on plan
             </button>
             <button
               type="button"
@@ -376,7 +404,7 @@ export function FundVaultModal({
               }`}
               onClick={() => setFundingMode('EXTRA_TOPUP')}
             >
-              Add Extra Top-Up
+              Top up any amount
             </button>
           </div>
         )}
@@ -429,40 +457,43 @@ export function FundVaultModal({
               }}
             >
               {fundingMode === 'MONTHLY' ? (
-                currentMonthFulfilled ? (
+                isTargetReachedEarly ? (
                   <>
-                    You&apos;ve already completed this month&apos;s{' '}
-                    <strong>{formatCurrency(fixedMonthlyNaira, 'NGN')}</strong> contribution. Switch
-                    to <strong>Add Extra Top-Up</strong> to lower future monthly payments.
+                    Target already hit! Any extra top-up keeps earning up to{' '}
+                    <strong>{effectiveRatePct}% p.a.</strong> (ARM MMF) until rent day.
+                  </>
+                ) : onTrackStatus === 'BEHIND' ? (
+                  <>
+                    Saving <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> today
+                    brings your rent plan back on track and earns daily interest right away.
+                  </>
+                ) : currentMonthFulfilled ? (
+                  <>
+                    This month&apos;s{' '}
+                    <strong>{formatCurrency(fixedMonthlyNaira, 'NGN')}</strong> goal is done. Use{' '}
+                    <strong>Top up any amount</strong> to lower future payments.
                   </>
                 ) : currentMonthRemainingNaira > 0 &&
                   parsedDepositAmount < currentMonthRemainingNaira ? (
                   <>
                     Counts toward this month&apos;s{' '}
-                    <strong>{formatCurrency(fixedMonthlyNaira, 'NGN')}</strong> target (
+                    <strong>{formatCurrency(fixedMonthlyNaira, 'NGN')}</strong> goal (
                     <strong>
                       {formatCurrency(currentMonthRemainingNaira - parsedDepositAmount, 'NGN')}
                     </strong>{' '}
-                    left for this month). Your monthly plan stays{' '}
-                    <strong style={{ color: 'var(--clay)' }}>
-                      {formatCurrency(fixedMonthlyNaira, 'NGN')}/mo
-                    </strong>
-                    .
+                    left) and starts earning daily interest today.
                   </>
                 ) : (
                   <>
-                    Completes this month&apos;s contribution. Your monthly target stays fixed at{' '}
-                    <strong style={{ color: 'var(--clay)' }}>
-                      {formatCurrency(fixedMonthlyNaira, 'NGN')}/mo
-                    </strong>{' '}
-                    for remaining months.
+                    Completes this month&apos;s goal and starts earning up to{' '}
+                    <strong>{effectiveRatePct}% p.a.</strong> (ARM MMF) today.
                   </>
                 )
               ) : fundingMode === 'EXTRA_TOPUP' ? (
                 reducedMonthlyAfterExtraNaira > 0 ? (
                   <>
-                    Adding <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> extra
-                    lowers your future monthly contribution from{' '}
+                    Adding <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> today
+                    lowers future monthly deposits from{' '}
                     <strong>{formatCurrency(fixedMonthlyNaira, 'NGN')}/mo</strong> to{' '}
                     <strong style={{ color: '#059669' }}>
                       {formatCurrency(reducedMonthlyAfterExtraNaira, 'NGN')}/mo
@@ -471,20 +502,20 @@ export function FundVaultModal({
                   </>
                 ) : (
                   <>
-                    Adding <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> completes
-                    your <strong>{formatCurrency(effectiveTargetRent, 'NGN')}</strong> rent savings
-                    target!
+                    Adding <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> today
+                    hits your <strong>{formatCurrency(effectiveTargetRent, 'NGN')}</strong> rent
+                    goal and keeps earning daily interest until rent day.
                   </>
                 )
               ) : initialPlanPreview.periodicDepositNaira > 0 ? (
                 <>
                   Start with <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> today,
-                  then save a fixed{' '}
+                  then save{' '}
                   <strong style={{ color: 'var(--clay)' }}>
                     {formatCurrency(initialPlanPreview.periodicDepositNaira, 'NGN')}/mo
                   </strong>{' '}
                   <span style={{ color: '#059669', fontWeight: 600 }}>
-                    (expected +{formatCurrency(projectedInterestNaira, 'NGN')} in returns)
+                    (expected +{formatCurrency(projectedInterestNaira, 'NGN')} interest)
                   </span>
                   .
                 </>
@@ -492,7 +523,7 @@ export function FundVaultModal({
                 <>
                   Adding <strong>{formatCurrency(parsedDepositAmount, 'NGN')}</strong> today
                   completes your <strong>{formatCurrency(effectiveTargetRent, 'NGN')}</strong> rent
-                  savings target!
+                  goal!
                 </>
               )}
             </div>

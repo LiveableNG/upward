@@ -30,6 +30,7 @@ export interface RentVault {
   planPattern?: SavingsPlanPattern
   initialDepositKobo?: bigint
   plannedMonthlyDepositKobo?: bigint
+  targetSavingMonths?: number | null
   appliedAnnualRatePct?: number
   insurancePremiumPct?: number
   contractualDueDate: Date
@@ -48,6 +49,7 @@ export interface RentVault {
   providerMembershipId?: string | null
   providerAccountNumber?: string | null
   providerCrmStatus?: string | null
+  armHoldingMembershipId?: string | null
   armPurchaseId?: string | null
   armWithdrawalId?: string | null
   lastYieldSyncAt?: Date | null

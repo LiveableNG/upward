@@ -104,12 +104,14 @@ export class GetAdminInsuranceLedgerUseCase {
           (v.contractualDueDate.getTime() - v.createdAt.getTime()) / (1000 * 60 * 60 * 24),
         ),
       )
+      const activeTermDays =
+        RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays(termDays)
       const activationThresholdPct =
-        RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(termDays)
+        RentSavingsCalculatorEngine.getRentProtecActivationThresholdPct(activeTermDays)
       const activationThresholdKobo =
         RentSavingsCalculatorEngine.getRentProtecActivationThresholdKobo(
           v.targetAmountKobo,
-          termDays,
+          activeTermDays,
         )
       const fundingProgressPct =
         targetNgn > 0 ? Math.min(100, Number(((principalNgn / targetNgn) * 100).toFixed(1))) : 0

@@ -691,6 +691,17 @@ select.rent-calculator__input:focus {
   color: var(--clay);
 }
 
+.vault-dashboard__text-action--muted {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.vault-dashboard__text-action--muted:hover {
+  color: var(--text-secondary);
+}
+
 .vault-dashboard__footer {
   display: flex;
   flex-direction: column;
@@ -3530,15 +3541,26 @@ select.rent-calculator__input:focus {
 }
 
 .rent-protec-payday__select {
+  appearance: none;
+  -webkit-appearance: none;
   border: 1px solid var(--shell-border, #e0d8ce);
   border-radius: 8px;
-  background: var(--bg, #faf9f5);
+  background-color: var(--bg, #faf9f5);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2359524a' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
   color: var(--text);
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  padding: 6px 10px;
+  padding: 6px 32px 6px 12px;
   cursor: pointer;
+}
+
+.rent-protec-payday__select:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 1px;
 }
 
 .savings-consent__lock-summary {
@@ -3629,6 +3651,17 @@ select.rent-calculator__input:focus {
 .vault-monthly-strip__pill--due {
   background: var(--clay-faint);
   color: var(--clay);
+}
+
+.vault-monthly-strip__pill--behind {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.vault-monthly-strip__note {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .vault-monthly-strip__picker {

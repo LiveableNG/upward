@@ -4,6 +4,7 @@ export type SavingsCadence = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY'
 export type SavingsProductOption = 'SAVE_AND_EARN' | 'RENT_PROTEC'
 export type SavingsLockMode = 'LOCKED' | 'FLEXIBLE'
 export type SavingsPlanPattern = 'EQUAL' | 'INITIAL_DEPOSIT' | 'STEP_UP' | 'ACCELERATED'
+export type VaultOnTrackStatus = 'TARGET_REACHED' | 'AHEAD' | 'ON_TRACK' | 'BEHIND'
 export type MeansOfIdentificationType = 'NIN' | 'INTERNATIONAL_PASSPORT' | 'DRIVERS_LICENSE'
 export type SavingsKycDocumentKind = 'id_card' | 'utility_bill'
 
@@ -24,6 +25,8 @@ export interface SimulateRentSavingsPayload {
   lock_mode?: SavingsLockMode
   plan_pattern?: SavingsPlanPattern
   monthly_income_kobo?: number
+  payday_day_of_month?: number
+  target_saving_months?: number
 }
 
 export interface CreateVaultPayload {
@@ -33,9 +36,11 @@ export interface CreateVaultPayload {
   preferred_funding_method: 'DVA' | 'CARD_TOKEN' | 'DIRECT_DEBIT'
   product_option?: SavingsProductOption
   lock_mode?: SavingsLockMode
+  plan_pattern?: SavingsPlanPattern
   initial_deposit_kobo?: number
   planned_monthly_deposit_kobo?: number
   payday_day_of_month?: number
+  target_saving_months?: number
   card_authorization_code?: string
   consent_accepted?: boolean
   terms_version?: string
@@ -59,6 +64,7 @@ export interface ExecuteSettlementPayload {
 
 export interface SimulateRentSavingsData {
   days_remaining: number
+  active_compounding_days?: number
   months_remaining?: number
   periodic_deposit_kobo: number
   first_period_deposit_kobo?: number
@@ -67,9 +73,13 @@ export interface SimulateRentSavingsData {
   minimum_initial_deposit_kobo?: number
   minimum_initial_deposit_pct?: number
   number_of_payments: number
+  max_available_months?: number
+  selected_saving_months?: number | null
+  last_scheduled_deposit_date?: string | null
   total_tenant_contribution_kobo: number
   projected_yield_kobo: number
   net_annual_yield_rate: number
+  daily_yield_rate?: number
   product_option?: SavingsProductOption
   lock_mode?: SavingsLockMode
   plan_pattern?: SavingsPlanPattern
@@ -85,14 +95,79 @@ export interface SimulateRentSavingsData {
   }
 }
 
-export interface BreakoutResultData {
-  breakout_reference: string
+export interface BreakoutPayoutDestination {
+  bank_code: string
+  bank_name: string
+  account_number: string
+  account_name: string
+}
+
+export interface BreakoutPreviewData {
+  vault_id: string
+  tier: 'FLEXIBLE' | 'FULL_LOCK' | 'RENT_PROTEC'
+  lock_mode: SavingsLockMode
+  product_option: SavingsProductOption
+  is_matured: boolean
+  days_remaining: number
   original_principal_kobo: number
+  accrued_yield_kobo: number
   forfeited_yield_kobo: number
   recalculated_base_yield_kobo: number
+  recalculation_rate_pct: number
+  admin_fee_rate_pct: number
   admin_fee_kobo: number
   advance_deduction_kobo: number
+  premium_recovery_deduction_kobo: number
+  unrecovered_premium_kobo?: number
+  early_withdrawal_locked?: boolean
+  early_withdrawal_lock_reason?: string | null
   net_payout_kobo: number
+  deposit_count: number
+  weighted_days_held: number
+  score_penalty_points: number
+  payout_destination: BreakoutPayoutDestination | null
+}
+
+export interface BreakoutResultData {
+  breakout_reference: string
+  tier?: 'FLEXIBLE' | 'FULL_LOCK' | 'RENT_PROTEC'
+  lock_mode?: SavingsLockMode
+  payout_status?: string
+  estimated_settlement_window?: string
+  original_principal_kobo: number
+  forfeited_yield_kobo: number
+  forfeited_spread_kobo?: number
+  recalculated_base_yield_kobo: number
+  recalculation_rate_pct?: number
+  admin_fee_rate_pct?: number
+  admin_fee_kobo: number
+  advance_deduction_kobo: number
+  premium_recovery_deduction_kobo?: number
+  net_payout_kobo: number
+  arm_redemption_kobo?: number
+  deposit_count?: number
+  weighted_days_held?: number
+  score_penalty_points?: number
+  payout_destination?: BreakoutPayoutDestination | null
+}
+
+export interface MaturedWithdrawalResultData {
+  withdrawal_reference: string
+  nip_session_id?: string
+  principal_kobo: number
+  accrued_yield_kobo: number
+  admin_fee_rate_pct?: number
+  admin_fee_kobo?: number
+  advance_deduction_kobo: number
+  premium_recovery_deduction_kobo: number
+  net_payout_kobo: number
+  arm_redemption_kobo?: number
+  destination_bank_code: string
+  destination_bank_name: string
+  destination_account_number: string
+  destination_account_name: string
+  payout_status: string
+  estimated_settlement_window?: string
 }
 
 export interface EmergencyAdvanceResultData {
@@ -109,6 +184,10 @@ export interface SettlementResultData {
   settlement_reference: string
   nip_session_id: string
   amount_paid_to_landlord_kobo: number
+  target_rent_kobo?: number
+  remaining_balance_kobo?: number
+  is_partial_settlement?: boolean
+  balance_payment_request_uuid?: string | null
   cashback_credited_kobo: number
   early_bird_bonus_applied: boolean
   settlement_status: string
@@ -146,9 +225,22 @@ export interface RentVaultData {
   current_month_paid_kobo?: number
   current_month_remaining_kobo?: number
   current_month_fulfilled?: boolean
+  suggested_deposit_today_kobo?: number
+  catch_up_today_kobo?: number
+  on_track_status?: VaultOnTrackStatus
+  is_target_reached_early?: boolean
+  remaining_scheduled_deposits?: number
+  active_compounding_days?: number
   preferred_payday_day?: number
+  target_saving_months?: number | null
   is_rent_protec?: boolean
   insurance_premium_pct?: number
+  unrecovered_premium_kobo?: number
+  premium_recovered_kobo?: number
+  upfront_premium_obligation_kobo?: number
+  is_early_withdrawal_locked?: boolean
+  early_withdrawal_lock_reason?: string | null
+  withdrawal_fee_rate_pct?: number
   has_completed_arm_kyc?: boolean
   address_verification_status?: string | null
   consent?: {
@@ -214,6 +306,20 @@ export interface SavingsOnboardingPrefillData {
   has_verified_bvn: boolean
   has_verified_nin?: boolean
   has_completed_arm_kyc?: boolean
+  is_repeat_saver?: boolean
+  has_previous_vault?: boolean
+  available_cashback_kobo?: number
+  available_cashback_ngn?: number
+  available_cashback_source?: 'SETTLEMENT_CASHBACK' | 'ACTIVATION_BONUS' | null
+  previous_product_option?: SavingsProductOption | null
+  previous_lock_mode?: SavingsLockMode | null
+  previous_plan_pattern?: SavingsPlanPattern | null
+  previous_payday_day?: number | null
+  previous_dva?: {
+    bank_name: string
+    account_number: string
+    account_name: string
+  } | null
   has_signed_consent?: boolean
   consent_accepted_at?: string | null
   account_holder_first_name?: string | null
@@ -346,6 +452,7 @@ export async function consentToSavings(
     plan_pattern?: SavingsPlanPattern
     initial_deposit_kobo?: number
     payday_day_of_month?: number
+    target_saving_months?: number
   },
 ) {
   const payload = {
@@ -373,28 +480,270 @@ export async function consentToSavings(
   return res
 }
 
+export const RENT_PROTEC_DEFAULT_ARM_GROSS_PCT = 16.55
+export const RENT_PROTEC_DEFAULT_SPREAD_DECIMAL = 0.0655
+export const RENT_PROTEC_BUFFER_DECIMAL = 0.0045
+export const RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL = 0.0245 // 2.0% AXA + 0.45% buffer
+export const RENT_PROTEC_MIN_SUSTAINABLE_SPREAD_DECIMAL = 0.025
+export const RENT_PROTEC_MIN_UPFRONT_RATIO = 0.2
+export const RENT_PROTEC_MAX_UPFRONT_RATIO = 0.6
+
 /**
- * Algebraic breakeven deposit percentage for Rent Protec coverage activation:
- *   d_min(T) = clamp((2 * c_target) / (s * (T / 365)) - 1, 0.20, 0.45)
- * At s = 6.55% spread and c_target = 2.15%:
- *   7-11 months (>= 210 days) -> 20%
- *   6 months (180 days)       -> 33%
+ * Active compounding days before the 30-day pre-rent unlock window.
+ * Matches backend RentSavingsCalculatorEngine.getRentProtecActiveCompoundingDays().
  */
-export function getRentProtecMinimumDepositPct(
-  daysToDueDate: number,
-  spreadRateDecimal = 0.0655,
-  targetCostDecimal = 0.0215,
-): number {
-  const safeDays = Math.max(1, daysToDueDate)
-  const safeSpread = Math.max(0.01, spreadRateDecimal)
-  const rawRatio = (2 * targetCostDecimal) / (safeSpread * (safeDays / 365)) - 1
-  const clampedRatio = Math.min(0.45, Math.max(0.2, rawRatio))
-  return Math.round(clampedRatio * 100)
+export function getRentProtecActiveCompoundingDays(daysToDueDate: number): number {
+  return Math.max(1, Math.round(daysToDueDate) - 30)
 }
 
 /**
- * Recomputes the remaining monthly contribution after an Extra Top-Up.
- * Never increases above currentPlannedMonthlyNaira due to calendar rounding.
+ * Hardened algebraic breakeven deposit percentage for Rent Protec coverage activation:
+ *   raw(T_active) = (2 * c_target) / (s * (T_active / 365)) - 1
+ *   d_min(T_active) = clamp(raw(T_active), 0.20, 0.60)
+ *
+ * Evaluated over actual active compounding days (due date minus 30-day unlock):
+ *   9-11 months (>= 240 active days) -> 20%
+ *   8 months    (210 active days)    -> 30%
+ *   7 months    (180 active days)    -> 52%
+ *   6 months    (150 active days)    -> 82% raw (> 60% cap -> blocked at 16.55% ARM)
+ */
+export function getRentProtecMinimumDepositPct(
+  activeCompoundingDays: number,
+  spreadRateDecimal = RENT_PROTEC_DEFAULT_SPREAD_DECIMAL,
+  targetCostDecimal = RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL,
+): number {
+  const safeDays = Math.max(1, activeCompoundingDays)
+  if (!Number.isFinite(spreadRateDecimal) || spreadRateDecimal <= 0) {
+    return 100
+  }
+  const rawRatio = (2 * targetCostDecimal) / (spreadRateDecimal * (safeDays / 365)) - 1
+  const clampedRatio = Math.min(
+    RENT_PROTEC_MAX_UPFRONT_RATIO,
+    Math.max(RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
+  )
+  return Math.round(clampedRatio * 1000) / 10
+}
+
+export function assessRentProtecEligibility(params: {
+  rawDaysToDueDate: number
+  spreadRateDecimal?: number
+  targetCostDecimal?: number
+  minMonths?: number
+}): {
+  eligible: boolean
+  reason?: string
+  activeCompoundingDays: number
+  rawRatio: number
+  activationThresholdPct: number
+} {
+  const minMonths = Math.max(1, params.minMonths ?? 6)
+  const spread = params.spreadRateDecimal ?? RENT_PROTEC_DEFAULT_SPREAD_DECIMAL
+  const targetCost = params.targetCostDecimal ?? RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL
+  const activeCompoundingDays = getRentProtecActiveCompoundingDays(params.rawDaysToDueDate)
+
+  if (params.rawDaysToDueDate < minMonths * 28 || activeCompoundingDays < 150) {
+    return {
+      eligible: false,
+      reason: `Rent Protec requires at least ${minMonths} months before your rent due date.`,
+      activeCompoundingDays,
+      rawRatio: 1,
+      activationThresholdPct: 100,
+    }
+  }
+
+  if (!Number.isFinite(spread) || spread < RENT_PROTEC_MIN_SUSTAINABLE_SPREAD_DECIMAL) {
+    return {
+      eligible: false,
+      reason: 'Rent Protec is temporarily unavailable at current money market yields.',
+      activeCompoundingDays,
+      rawRatio: 1,
+      activationThresholdPct: 100,
+    }
+  }
+
+  const rawRatio = (2 * targetCost) / (spread * (activeCompoundingDays / 365)) - 1
+  if (rawRatio > RENT_PROTEC_MAX_UPFRONT_RATIO) {
+    return {
+      eligible: false,
+      reason:
+        'At current rates, your timeline needs over 60% upfront to cover Rent Protec. Extend your timeline or use Save & Earn.',
+      activeCompoundingDays,
+      rawRatio,
+      activationThresholdPct: 100,
+    }
+  }
+
+  const clampedRatio = Math.min(
+    RENT_PROTEC_MAX_UPFRONT_RATIO,
+    Math.max(RENT_PROTEC_MIN_UPFRONT_RATIO, rawRatio),
+  )
+  return {
+    eligible: true,
+    activeCompoundingDays,
+    rawRatio,
+    activationThresholdPct: Math.round(clampedRatio * 1000) / 10,
+  }
+}
+
+/**
+ * Resolves the effective minimum whole months required for Rent Protec eligibility
+ * under current ARM spread conditions (e.g. 7 months at ~16.55% ARM yield).
+ */
+export function getEffectiveRentProtecMinMonths(params?: {
+  spreadRateDecimal?: number
+  targetCostDecimal?: number
+  minMonths?: number
+}): number {
+  const floorMonths = Math.max(1, params?.minMonths ?? 6)
+  for (let months = floorMonths; months <= 11; months++) {
+    const check = assessRentProtecEligibility({
+      rawDaysToDueDate: months * 30,
+      spreadRateDecimal: params?.spreadRateDecimal,
+      targetCostDecimal: params?.targetCostDecimal,
+      minMonths: floorMonths,
+    })
+    if (check.eligible) {
+      return months
+    }
+  }
+  return Math.max(floorMonths, 7)
+}
+
+const DAY_MS = 86_400_000
+
+/**
+ * Canonical effective daily compounding rate:
+ *   r_d = (1 + r_a)^(1/365) - 1
+ * Guarantees 365 days of daily compounding equals exactly r_a effective p.a.
+ */
+export function getEffectiveDailyRate(annualRateDecimal: number): number {
+  return Math.pow(1 + Math.max(0, annualRateDecimal), 1 / 365) - 1
+}
+
+function toUtcMidnightMs(d: Date): number {
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+}
+
+function parseDueDateUtcMs(dueDateIso?: string, fallbackRunwayDays = 330): number {
+  if (dueDateIso) {
+    const parsed = new Date(dueDateIso)
+    if (!Number.isNaN(parsed.getTime())) {
+      return toUtcMidnightMs(parsed)
+    }
+  }
+  const todayUtc = toUtcMidnightMs(new Date())
+  return todayUtc + (Math.max(1, Math.round(fallbackRunwayDays)) + 30) * DAY_MS
+}
+
+/**
+ * Computes the N-1 contribution cutoff timestamp (1 calendar month before T-30 unlock).
+ */
+export function getOneMonthBeforeUnlockUtcMs(unlockMs: number): number {
+  const unlockDate = new Date(unlockMs)
+  const targetMonthIndex = unlockDate.getUTCMonth() - 1
+  const lastDayOfTargetMonth = new Date(
+    Date.UTC(unlockDate.getUTCFullYear(), targetMonthIndex + 1, 0),
+  ).getUTCDate()
+  const day = Math.min(unlockDate.getUTCDate(), lastDayOfTargetMonth)
+  return Date.UTC(unlockDate.getUTCFullYear(), targetMonthIndex, day)
+}
+
+/**
+ * Generates exact UTC calendar deposit timestamps between startMs and `unlockMs - 1 month`
+ * (N-1 rule for MONTHLY/QUARTERLY cadences), anchored to paydayDayOfMonth (1..28), and optionally
+ * sliced to a user-chosen shorter contribution window (`targetSavingMonths`).
+ */
+export function buildScheduledDepositDatesUtc(params: {
+  startMs: number
+  unlockMs: number
+  cadence: SavingsCadence
+  paydayDayOfMonth?: number
+  maxMonths?: number
+  targetSavingMonths?: number | null
+}): number[] {
+  const {
+    startMs,
+    unlockMs,
+    cadence,
+    paydayDayOfMonth = 28,
+    maxMonths = 11,
+    targetSavingMonths = null,
+  } = params
+  const safeUnlockMs = Math.max(startMs, unlockMs)
+
+  if (cadence === 'DAILY') {
+    const days = Math.max(1, Math.round((safeUnlockMs - startMs) / DAY_MS))
+    const dates: number[] = []
+    for (let i = 1; i <= days; i++) {
+      dates.push(Math.min(safeUnlockMs, startMs + i * DAY_MS))
+    }
+    return dates
+  }
+
+  if (cadence === 'WEEKLY') {
+    const effectiveMaxMonths =
+      targetSavingMonths && targetSavingMonths > 0
+        ? Math.min(maxMonths, Math.max(1, Math.round(targetSavingMonths)))
+        : maxMonths
+    const maxWeeks = Math.max(1, effectiveMaxMonths * 4)
+    const dates: number[] = []
+    for (let i = 1; i <= maxWeeks; i++) {
+      const candidate = startMs + i * 7 * DAY_MS
+      if (candidate > safeUnlockMs) break
+      dates.push(candidate)
+    }
+    return dates.length > 0 ? dates : [safeUnlockMs]
+  }
+
+  const startDate = new Date(startMs)
+  const startYear = startDate.getUTCFullYear()
+  const startMonth = startDate.getUTCMonth()
+  const startDay = startDate.getUTCDate()
+  const clampedDay = Math.min(28, Math.max(1, Math.round(paydayDayOfMonth || 28)))
+  const firstMonthOffset = clampedDay > startDay ? 0 : 1
+  const monthStep = cadence === 'QUARTERLY' ? 3 : 1
+  const maxCount =
+    cadence === 'QUARTERLY'
+      ? Math.max(1, Math.floor(maxMonths / 3))
+      : Math.min(11, Math.max(1, maxMonths))
+
+  // Enforce N-1 rule: final monthly/quarterly deposit lands >= 1 calendar month before T-30 unlock
+  const nMinusOneCutoffMs = getOneMonthBeforeUnlockUtcMs(safeUnlockMs)
+  const dates: number[] = []
+  for (let i = 0; i < 24 && dates.length < maxCount; i++) {
+    const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i * monthStep, clampedDay)
+    if (candidateMs < startMs) continue
+    if (candidateMs > nMinusOneCutoffMs) break
+    dates.push(candidateMs)
+  }
+
+  if (dates.length === 0) {
+    for (let i = 0; i < 3; i++) {
+      const candidateMs = Date.UTC(startYear, startMonth + firstMonthOffset + i * monthStep, clampedDay)
+      if (candidateMs < startMs) continue
+      if (candidateMs <= safeUnlockMs) {
+        dates.push(candidateMs)
+        break
+      }
+    }
+  }
+
+  const available = dates.length > 0 ? dates : [safeUnlockMs]
+  if (targetSavingMonths && targetSavingMonths > 0) {
+    const customCap =
+      cadence === 'QUARTERLY'
+        ? Math.max(1, Math.floor(Math.round(targetSavingMonths) / 3))
+        : Math.max(1, Math.round(targetSavingMonths))
+    return available.slice(0, Math.min(available.length, customCap))
+  }
+
+  return available
+}
+
+/**
+ * Recomputes the remaining periodic contribution using exact calendar-day effective compounding:
+ *   r_d = (1 + r_a)^(1/365) - 1
+ * By default never increases above currentPlannedMonthlyNaira on Extra Top-Ups.
  */
 export function recalculateReducedMonthlyNaira(params: {
   targetRentNaira: number
@@ -404,6 +753,9 @@ export function recalculateReducedMonthlyNaira(params: {
   currentPlannedMonthlyNaira?: number
   maxMonths?: number
   currentMonthAlreadyFulfilled?: boolean
+  contractualDueDate?: string
+  paydayDayOfMonth?: number
+  allowIncrease?: boolean
 }): number {
   const {
     targetRentNaira,
@@ -413,38 +765,49 @@ export function recalculateReducedMonthlyNaira(params: {
     currentPlannedMonthlyNaira = 0,
     maxMonths = 11,
     currentMonthAlreadyFulfilled = false,
+    contractualDueDate,
+    paydayDayOfMonth = 28,
+    allowIncrease = false,
   } = params
 
   if (newBalanceNaira >= targetRentNaira) return 0
 
-  const totalRemainingMonths = Math.min(
-    Math.min(11, Math.max(1, maxMonths)),
-    Math.max(1, Math.floor(Math.max(1, activeDaysRemaining) / 30)),
-  )
-  const futurePayments = currentMonthAlreadyFulfilled
-    ? Math.max(1, totalRemainingMonths - 1)
-    : totalRemainingMonths
+  const startUtcMs = toUtcMidnightMs(new Date())
+  const dueUtcMs = parseDueDateUtcMs(contractualDueDate, activeDaysRemaining)
+  const unlockUtcMs = Math.max(startUtcMs, dueUtcMs - 30 * DAY_MS)
+  const activeDays = Math.max(0, Math.round((unlockUtcMs - startUtcMs) / DAY_MS))
+  const dailyRate = getEffectiveDailyRate(annualRatePct / 100)
 
-  const monthlyRate = Math.pow(1 + Math.max(0, annualRatePct) / 100, 1 / 12) - 1
-  const fvCurrent = newBalanceNaira * Math.pow(1 + monthlyRate, totalRemainingMonths)
+  const fvCurrent = newBalanceNaira * Math.pow(1 + dailyRate, activeDays)
   const deficit = Math.max(0, targetRentNaira - fvCurrent)
   if (deficit <= 0) return 0
 
+  const allDates = buildScheduledDepositDatesUtc({
+    startMs: startUtcMs,
+    unlockMs: unlockUtcMs,
+    cadence: 'MONTHLY',
+    paydayDayOfMonth,
+    maxMonths: Math.min(11, Math.max(1, maxMonths)),
+  })
+  const futureDates =
+    currentMonthAlreadyFulfilled && allDates.length > 1 ? allDates.slice(1) : allDates
+
   let discountSum = 0
-  for (let i = 1; i <= futurePayments; i++) {
-    discountSum += Math.pow(1 + monthlyRate, Math.max(0, futurePayments - i))
+  for (const depMs of futureDates) {
+    const daysToUnlock = Math.max(0, Math.round((unlockUtcMs - depMs) / DAY_MS))
+    discountSum += Math.pow(1 + dailyRate, daysToUnlock)
   }
 
   const recomputed = discountSum > 0 ? Math.ceil(deficit / discountSum) : 0
-  if (currentPlannedMonthlyNaira > 0 && recomputed > currentPlannedMonthlyNaira) {
+  if (!allowIncrease && currentPlannedMonthlyNaira > 0 && recomputed > currentPlannedMonthlyNaira) {
     return currentPlannedMonthlyNaira
   }
   return recomputed
 }
 
 /**
- * Rent Protec / Save & Earn compound yield calculator
- * Uses effective monthly rate r_m = (1 + r_a)^(1/12) - 1 and caps horizon at <= 11 months.
+ * Rent Protec / Save & Earn exact calendar-day effective compound yield calculator.
+ * Uses canonical effective daily rate r_d = (1 + r_a)^(1/365) - 1 and releases 30 days before due date.
  */
 export function calculatePayLessPlan(
   targetRentNaira: number,
@@ -459,6 +822,9 @@ export function calculatePayLessPlan(
     minRentProtecMonths?: number
     insurancePremiumPct?: number
     rawDaysToDueDate?: number
+    contractualDueDate?: string
+    paydayDayOfMonth?: number
+    targetSavingMonths?: number | null
     customStepStartNaira?: number
     customStepIncrementNaira?: number
   },
@@ -468,16 +834,33 @@ export function calculatePayLessPlan(
   const productOption: SavingsProductOption = options?.productOption ?? 'SAVE_AND_EARN'
   const planPattern: SavingsPlanPattern = options?.planPattern ?? 'INITIAL_DEPOSIT'
 
-  // Active savings horizon capped at <= 11 months (strictly releases 30 days before due date).
+  const startUtcMs = toUtcMidnightMs(new Date())
+  const dueUtcMs = parseDueDateUtcMs(options?.contractualDueDate, runwayDays)
+  const unlockUtcMs = Math.max(startUtcMs, dueUtcMs - 30 * DAY_MS)
+  const activeCompoundingDays = Math.max(1, Math.round((unlockUtcMs - startUtcMs) / DAY_MS))
+
   const rawDays = Math.max(1, Math.round(runwayDays))
-  const monthsRemaining = Math.min(maxMonths, Math.max(1, Math.floor(rawDays / 30)))
-  const days = Math.min(rawDays, maxMonths * 30)
-  const daysUntilDueDate = options?.rawDaysToDueDate ?? rawDays + 30
-  const isRentProtecEligible = daysUntilDueDate >= minRentProtecMonths * 28
+  const daysUntilDueDate =
+    options?.rawDaysToDueDate ??
+    Math.max(1, Math.round((dueUtcMs - startUtcMs) / DAY_MS) || rawDays + 30)
+  const premiumPct = productOption === 'RENT_PROTEC' ? (options?.insurancePremiumPct ?? 2.0) : 0
+  const liveSpreadDecimal =
+    (Math.max(RENT_PROTEC_DEFAULT_ARM_GROSS_PCT, annualRatePct + 6.55) - annualRatePct) / 100
+  const liveTargetCostDecimal =
+    premiumPct > 0 ? premiumPct / 100 + RENT_PROTEC_BUFFER_DECIMAL : RENT_PROTEC_DEFAULT_TARGET_COST_DECIMAL
+  const rpEligibility = assessRentProtecEligibility({
+    rawDaysToDueDate: daysUntilDueDate,
+    spreadRateDecimal: liveSpreadDecimal,
+    targetCostDecimal: liveTargetCostDecimal,
+    minMonths: minRentProtecMonths,
+  })
+  const isRentProtecEligible = rpEligibility.eligible
 
   const annualRateDecimal = annualRatePct / 100
+  const dailyRate = getEffectiveDailyRate(annualRateDecimal)
+
   const minimumInitialDepositPct =
-    productOption === 'RENT_PROTEC' ? getRentProtecMinimumDepositPct(daysUntilDueDate) : 0
+    productOption === 'RENT_PROTEC' ? rpEligibility.activationThresholdPct : 0
   const requiredInitialDepositNaira =
     productOption === 'RENT_PROTEC'
       ? Math.round(targetRentNaira * (minimumInitialDepositPct / 100))
@@ -493,20 +876,40 @@ export function calculatePayLessPlan(
         ? initialSavedNaira
         : 0
 
-  let numberOfPayments = monthsRemaining
-  let periodRate = Math.pow(1 + annualRateDecimal, 1 / 12) - 1
-  if (cadence === 'WEEKLY') {
-    numberOfPayments = Math.max(1, Math.min(maxMonths * 4, Math.floor(days / 7)))
-    periodRate = Math.pow(1 + annualRateDecimal, 1 / 52) - 1
-  } else if (cadence === 'QUARTERLY') {
-    numberOfPayments = Math.max(1, Math.floor(monthsRemaining / 3))
-    periodRate = Math.pow(1 + annualRateDecimal, 1 / 4) - 1
-  } else if (cadence === 'DAILY') {
-    numberOfPayments = Math.max(1, days)
-    periodRate = Math.pow(1 + annualRateDecimal, 1 / 365) - 1
-  }
+  const maxAvailableDatesMs = buildScheduledDepositDatesUtc({
+    startMs: startUtcMs,
+    unlockMs: unlockUtcMs,
+    cadence,
+    paydayDayOfMonth: options?.paydayDayOfMonth ?? 28,
+    maxMonths,
+  })
+  const scheduledDatesMs =
+    options?.targetSavingMonths && options.targetSavingMonths > 0
+      ? buildScheduledDepositDatesUtc({
+          startMs: startUtcMs,
+          unlockMs: unlockUtcMs,
+          cadence,
+          paydayDayOfMonth: options?.paydayDayOfMonth ?? 28,
+          maxMonths,
+          targetSavingMonths: options.targetSavingMonths,
+        })
+      : maxAvailableDatesMs
+  const numberOfPayments = scheduledDatesMs.length
+  const maxAvailableMonths = maxAvailableDatesMs.length
+  const lastScheduledDepositDate =
+    scheduledDatesMs.length > 0
+      ? new Date(scheduledDatesMs[scheduledDatesMs.length - 1]!).toISOString().split('T')[0]
+      : null
+  const monthsRemaining =
+    cadence === 'MONTHLY'
+      ? numberOfPayments
+      : Math.min(maxMonths, Math.max(1, Math.floor(activeCompoundingDays / 30)))
 
-  const fvInitial = effectiveInitialNaira * Math.pow(1 + periodRate, numberOfPayments)
+  const daysToUnlockPerPayment = scheduledDatesMs.map((depMs) =>
+    Math.max(0, Math.round((unlockUtcMs - depMs) / DAY_MS)),
+  )
+
+  const fvInitial = effectiveInitialNaira * Math.pow(1 + dailyRate, activeCompoundingDays)
   const deficit = Math.max(0, targetRentNaira - fvInitial)
 
   let schedule: number[] = []
@@ -515,10 +918,10 @@ export function calculatePayLessPlan(
   if (planPattern === 'STEP_UP') {
     let sumDiscount = 0
     let sumIndexDiscount = 0
-    for (let i = 1; i <= numberOfPayments; i++) {
-      const discountFactor = Math.pow(1 + periodRate, numberOfPayments - i)
+    for (let i = 0; i < numberOfPayments; i++) {
+      const discountFactor = Math.pow(1 + dailyRate, daysToUnlockPerPayment[i] ?? 0)
       sumDiscount += discountFactor
-      sumIndexDiscount += (i - 1) * discountFactor
+      sumIndexDiscount += i * discountFactor
     }
 
     let startNaira = 0
@@ -540,8 +943,8 @@ export function calculatePayLessPlan(
       stepIncrementNaira = sumIndexDiscount > 0 ? Math.ceil(rem / sumIndexDiscount) : 0
     }
 
-    for (let i = 1; i <= numberOfPayments; i++) {
-      schedule.push(Math.max(0, startNaira + (i - 1) * stepIncrementNaira))
+    for (let i = 0; i < numberOfPayments; i++) {
+      schedule.push(Math.max(0, startNaira + i * stepIncrementNaira))
     }
   } else {
     const weights: number[] = []
@@ -555,9 +958,8 @@ export function calculatePayLessPlan(
     }
 
     let denominator = 0
-    for (let i = 1; i <= numberOfPayments; i++) {
-      const periodsRemaining = Math.max(0, numberOfPayments - i)
-      denominator += weights[i - 1] * Math.pow(1 + periodRate, periodsRemaining)
+    for (let i = 0; i < numberOfPayments; i++) {
+      denominator += weights[i] * Math.pow(1 + dailyRate, daysToUnlockPerPayment[i] ?? 0)
     }
 
     const basePayment = deficit > 0 && denominator > 0 ? Math.ceil(deficit / denominator) : 0
@@ -570,9 +972,8 @@ export function calculatePayLessPlan(
   const totalTenantContributionNaira = effectiveInitialNaira + totalPeriodicContributionNaira
 
   let futureValue = fvInitial
-  for (let i = 1; i <= numberOfPayments; i++) {
-    futureValue +=
-      (schedule[i - 1] ?? 0) * Math.pow(1 + periodRate, Math.max(0, numberOfPayments - i))
+  for (let i = 0; i < numberOfPayments; i++) {
+    futureValue += (schedule[i] ?? 0) * Math.pow(1 + dailyRate, daysToUnlockPerPayment[i] ?? 0)
   }
   const projectedYieldNaira = Math.max(0, Math.round(futureValue - totalTenantContributionNaira))
   const rentDiscountPct =
@@ -585,6 +986,8 @@ export function calculatePayLessPlan(
     productOption,
     planPattern,
     monthsRemaining,
+    activeCompoundingDays,
+    dailyRate,
     isRentProtecEligible,
     requiredInitialDepositNaira: effectiveInitialNaira,
     minimumInitialDepositNaira: requiredInitialDepositNaira,
@@ -594,6 +997,8 @@ export function calculatePayLessPlan(
     lastPeriodDepositNaira,
     stepIncrementNaira,
     numberOfPayments,
+    maxAvailableMonths,
+    lastScheduledDepositDate,
     totalTenantContributionNaira,
     projectedYieldNaira,
     rentDiscountPct,
@@ -628,11 +1033,54 @@ export async function executeLandlordSettlement(
   return res.data
 }
 
-export async function breakoutRentVault(vaultId: string): Promise<BreakoutResultData> {
+export interface WithdrawalDestinationBankPayload {
+  destination_bank_code: string
+  destination_bank_name?: string
+  destination_account_number: string
+  destination_account_name?: string
+}
+
+export interface WithdrawMaturedPayload extends Partial<WithdrawalDestinationBankPayload> {
+  reason?: string
+}
+
+export async function getBreakoutPreview(vaultId: string): Promise<BreakoutPreviewData> {
+  const res = await request<{ status: string; data: BreakoutPreviewData }>(
+    `/rent-vaults/${vaultId}/breakout/preview`,
+    {
+      method: 'GET',
+    },
+  )
+  return res.data
+}
+
+export async function breakoutRentVault(
+  vaultId: string,
+  payload?: Partial<WithdrawalDestinationBankPayload>,
+): Promise<BreakoutResultData> {
   const res = await request<{ status: string; data: BreakoutResultData }>(
     `/rent-vaults/${vaultId}/breakout`,
     {
       method: 'POST',
+      body: JSON.stringify(payload || {}),
+    },
+  )
+  return res.data
+}
+
+export async function withdrawMaturedRentVault(
+  vaultId: string,
+  payloadOrReason?: string | WithdrawMaturedPayload,
+): Promise<MaturedWithdrawalResultData> {
+  const bodyObj: WithdrawMaturedPayload =
+    typeof payloadOrReason === 'string'
+      ? { reason: payloadOrReason }
+      : payloadOrReason || {}
+  const res = await request<{ status: string; data: MaturedWithdrawalResultData }>(
+    `/rent-vaults/${vaultId}/withdraw-matured`,
+    {
+      method: 'POST',
+      body: JSON.stringify(bodyObj),
     },
   )
   return res.data
@@ -705,6 +1153,7 @@ export interface OnboardInvestorPayload {
   initial_deposit_kobo?: number
   planned_monthly_deposit_kobo?: number
   payday_day_of_month?: number
+  target_saving_months?: number
 }
 
 export async function uploadSavingsKycDocument(

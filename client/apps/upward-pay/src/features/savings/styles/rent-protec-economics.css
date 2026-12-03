@@ -1,0 +1,618 @@
+/* Rent Protec Interactive Model — Clean Executive Layout (BEM) */
+
+.rp-econ__grid {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .rp-econ__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rp-econ__panel {
+  background: var(--bg);
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: var(--radius-lg, 16px);
+  padding: 20px;
+  box-shadow: 0 2px 12px rgba(24, 20, 16, 0.03);
+}
+
+.rp-econ__panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--dark);
+  margin: 0 0 18px;
+}
+
+.rp-econ__field {
+  margin-bottom: 18px;
+}
+
+.rp-econ__field:last-child {
+  margin-bottom: 0;
+}
+
+.rp-econ__label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.rp-econ__label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dark);
+}
+
+.rp-econ__value-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--clay);
+  background: var(--clay-faint);
+  padding: 3px 9px;
+  border-radius: var(--radius-full, 999px);
+}
+
+.rp-econ__quick-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.rp-econ__chip {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-solid, #e2d9ce);
+  background: var(--surface, #fbf9f6);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.rp-econ__chip--active {
+  border-color: var(--clay);
+  background: var(--clay-faint);
+  color: var(--clay);
+}
+
+.rp-econ__months-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.rp-econ__month-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-solid, #e2d9ce);
+  background: var(--bg);
+  color: var(--dark);
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.rp-econ__month-btn strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.rp-econ__month-btn span {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.rp-econ__month-btn--active {
+  border-color: var(--clay);
+  background: var(--clay-faint);
+  color: var(--clay);
+}
+
+.rp-econ__month-btn--active span {
+  color: var(--clay);
+  font-weight: 700;
+}
+
+.rp-econ__range {
+  width: 100%;
+  accent-color: var(--clay);
+  cursor: pointer;
+}
+
+.rp-econ__range-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.rp-econ__behavior-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rp-econ__behavior-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 10px);
+  border: 1.5px solid var(--border-solid, #e2d9ce);
+  background: var(--bg);
+  color: var(--dark);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.14s ease;
+}
+
+.rp-econ__behavior-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.rp-econ__behavior-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.rp-econ__behavior-btn--active {
+  border-color: var(--clay);
+  background: #fff8f4;
+}
+
+.rp-econ__behavior-btn--active .rp-econ__behavior-title {
+  color: var(--clay);
+}
+
+.rp-econ__segmented {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.rp-econ__seg-btn {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-solid, #e2d9ce);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  text-align: center;
+}
+
+.rp-econ__seg-btn--active {
+  border-color: var(--clay);
+  background: var(--clay-faint);
+  color: var(--clay);
+}
+
+.rp-econ__accordion-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-solid, #d8cfc4);
+  background: var(--surface, #fbf9f6);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rp-econ__advanced {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--shell-border, #e8e1d8);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Top 3 Executive Summary Cards */
+.rp-econ__kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 720px) {
+  .rp-econ__kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rp-econ__kpi {
+  background: var(--bg);
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: var(--radius-md, 14px);
+  padding: 16px;
+}
+
+.rp-econ__kpi--highlight {
+  background: linear-gradient(135deg, #211d1a 0%, #342c26 100%);
+  border-color: #342c26;
+  color: #ffffff;
+}
+
+.rp-econ__kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.rp-econ__kpi--highlight .rp-econ__kpi-label {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.rp-econ__kpi-val {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--dark);
+}
+
+.rp-econ__kpi--highlight .rp-econ__kpi-val {
+  color: #ffffff;
+}
+
+.rp-econ__kpi-val--positive {
+  color: #059669;
+}
+
+.rp-econ__kpi-val--warn {
+  color: #b45309;
+}
+
+.rp-econ__kpi-val--danger {
+  color: #dc2626;
+}
+
+.rp-econ__kpi-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.rp-econ__kpi--highlight .rp-econ__kpi-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* Tabs */
+.rp-econ__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.rp-econ__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: var(--radius-full, 999px);
+  border: 1px solid var(--border-solid, #e2d9ce);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.rp-econ__tab--active {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: #ffffff;
+}
+
+/* 3-Step Visual Flow */
+.rp-econ__steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 720px) {
+  .rp-econ__steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rp-econ__step {
+  background: var(--surface, #fbf9f6);
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.rp-econ__step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--clay);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.rp-econ__step-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--dark);
+  margin-bottom: 4px;
+}
+
+.rp-econ__step-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* Meter */
+.rp-econ__meter-box {
+  background: var(--surface, #fbf9f6);
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.rp-econ__meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.rp-econ__meter-bar {
+  height: 12px;
+  border-radius: 999px;
+  background: #ede6dc;
+  overflow: hidden;
+  display: flex;
+}
+
+.rp-econ__meter-seg--spread {
+  background: #059669;
+  height: 100%;
+}
+
+.rp-econ__meter-seg--offset {
+  background: #d97706;
+  height: 100%;
+}
+
+.rp-econ__meter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Compare Grid */
+.rp-econ__compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 680px) {
+  .rp-econ__compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rp-econ__compare-card {
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: 12px;
+  padding: 15px;
+  background: var(--surface, #fbf9f6);
+}
+
+.rp-econ__compare-card--active {
+  border-color: var(--clay);
+  background: #fffaf7;
+}
+
+.rp-econ__kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 12.5px;
+  border-bottom: 1px dashed rgba(122, 114, 104, 0.2);
+}
+
+.rp-econ__kv:last-child {
+  border-bottom: none;
+}
+
+/* Clean Typographic Formula Box */
+.rp-econ__formula-card {
+  background: var(--surface, #fbf9f6);
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-left: 3.5px solid var(--clay);
+  border-radius: 10px;
+  padding: 15px 16px;
+  margin-top: 14px;
+}
+
+.rp-econ__formula-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--dark);
+  margin-bottom: 10px;
+}
+
+.rp-econ__formula-row {
+  margin-bottom: 10px;
+}
+
+.rp-econ__formula-row:last-of-type {
+  margin-bottom: 0;
+}
+
+.rp-econ__formula-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+
+.rp-econ__math-pill {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 14px;
+  color: var(--dark);
+  background: #ffffff;
+  border: 1px solid var(--shell-border, #e8e1d8);
+  border-radius: 8px;
+  padding: 9px 13px;
+}
+
+.rp-econ__frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 2px;
+  line-height: 1.15;
+  font-size: 12.5px;
+}
+
+.rp-econ__frac-num {
+  border-bottom: 1.2px solid var(--dark);
+  padding: 0 6px 2px;
+}
+
+.rp-econ__frac-den {
+  padding: 2px 6px 0;
+}
+
+.rp-econ__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.rp-econ__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rp-econ__table th {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1.5px solid var(--shell-border, #e8e1d8);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.rp-econ__table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid rgba(226, 217, 206, 0.5);
+  color: var(--dark);
+  white-space: nowrap;
+}
+
+.rp-econ__table tr.rp-econ__row--selected {
+  background: #fff7f2;
+}
+
+.rp-econ__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rp-econ__badge--green {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rp-econ__badge--amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.rp-econ__badge--clay {
+  background: var(--clay-faint);
+  color: var(--clay);
+}
+
+.rp-econ__callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid rgba(194, 80, 31, 0.22);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-top: 12px;
+}
