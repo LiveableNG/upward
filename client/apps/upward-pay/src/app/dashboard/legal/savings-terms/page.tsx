@@ -4,10 +4,11 @@ import React from 'react'
 import { useRouter } from 'next/navigation'
 import { ShieldCheck } from 'lucide-react'
 import { PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
   LETTER_OF_CONSENT,
   RENT_SAVINGS_TERMS_HEADER,
-  RENT_SAVINGS_TERMS_SECTIONS,
+  buildRentSavingsTermsSections,
   SAVINGS_CONSENT_DOC_VERSION,
   SAVINGS_FUND_CODE,
   SAVINGS_FUND_MANAGER,
@@ -18,6 +19,8 @@ import {
 
 export default function SavingsTermsPage() {
   const router = useRouter()
+  const { rates: platformRates } = usePlatformRates()
+  const termsSections = buildRentSavingsTermsSections(platformRates.withdrawalFeeRatePct)
 
   return (
     <PayPageShell
@@ -77,7 +80,7 @@ export default function SavingsTermsPage() {
             <p key={i}>{para}</p>
           ))}
 
-          {RENT_SAVINGS_TERMS_SECTIONS.map((sec) => (
+          {termsSections.map((sec) => (
             <div key={sec.heading} style={{ marginBottom: 16 }}>
               <h3>{sec.heading}</h3>
               {sec.paragraphs?.map((para, idx) => (

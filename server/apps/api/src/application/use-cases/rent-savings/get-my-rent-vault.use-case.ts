@@ -505,8 +505,9 @@ export class GetMyRentVaultUseCase {
             RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
               investmentProvider: vault.investmentProvider,
               isRentProtec: resolvedProductOption === 'RENT_PROTEC',
-            }) * 1000,
-          ) / 10,
+              configuredFeeRateDecimal: rates?.withdrawalFeeRateDecimal,
+            }) * 10000,
+          ) / 100,
         has_completed_arm_kyc: Boolean(latestArmKyc),
         address_verification_status: latestArmKyc?.addressVerificationStatus || null,
         consent: latestConsent

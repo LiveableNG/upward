@@ -131,7 +131,7 @@ describe('WithdrawMaturedRentVaultUseCase — Matured Tenant Self-Withdrawal (T-
     }
   }
 
-  it('disburses 100% principal + 100% accrued yield minus temporary 1.5% ARM fee to verified KYC bank and enqueues ARM REDEEM', async () => {
+  it('disburses 100% principal + 100% accrued yield minus default 1% ARM fee to verified KYC bank and enqueues ARM REDEEM', async () => {
     const { useCase, createdTxs, vaultUpdates, createdArmJobs, enqueuedArmJobs } = buildDeps()
 
     const res = await useCase.execute(12, 'vault-matured-99')
@@ -139,9 +139,9 @@ describe('WithdrawMaturedRentVaultUseCase — Matured Tenant Self-Withdrawal (T-
     expect(res.status).toBe('success')
     expect(res.data.principal_kobo).toBe(190_000_000)
     expect(res.data.accrued_yield_kobo).toBe(15_000_000)
-    expect(res.data.admin_fee_rate_pct).toBe(1.5)
-    expect(res.data.admin_fee_kobo).toBe(2_850_000)
-    expect(res.data.net_payout_kobo).toBe(202_150_000)
+    expect(res.data.admin_fee_rate_pct).toBe(1)
+    expect(res.data.admin_fee_kobo).toBe(1_900_000)
+    expect(res.data.net_payout_kobo).toBe(203_100_000)
     expect(res.data.destination_bank_name).toBe('Guaranty Trust Bank')
     expect(res.data.destination_account_number).toBe('0123456789')
     expect(res.data.payout_status).toBe('PROCESSING_REDEMPTION')
@@ -246,10 +246,10 @@ describe('WithdrawMaturedRentVaultUseCase — Matured Tenant Self-Withdrawal (T-
 
     const res = await useCase.execute(12, 'vault-matured-99')
 
-    expect(res.data.admin_fee_kobo).toBe(2_850_000)
+    expect(res.data.admin_fee_kobo).toBe(1_900_000)
     expect(res.data.advance_deduction_kobo).toBe(16_000_000)
     expect(res.data.premium_recovery_deduction_kobo).toBe(2_500_000)
-    expect(res.data.net_payout_kobo).toBe(205_000_000 - 2_850_000 - 16_000_000 - 2_500_000)
+    expect(res.data.net_payout_kobo).toBe(205_000_000 - 1_900_000 - 16_000_000 - 2_500_000)
     expect(treasuryLedgerEntries).toHaveLength(2)
     expect(treasuryLedgerEntries[0].entryType).toBe('MATURITY_RECOVERY')
     expect(treasuryLedgerEntries[1].entryType).toBe('MATURITY_WITHDRAWAL_FEE')
@@ -262,7 +262,7 @@ describe('WithdrawMaturedRentVaultUseCase — Matured Tenant Self-Withdrawal (T-
 
     const res = await useCase.execute(12, 'vault-matured-99')
 
-    expect(res.data.net_payout_kobo).toBe(202_150_000)
+    expect(res.data.net_payout_kobo).toBe(203_100_000)
     expect(res.data.arm_redemption_kobo).toBe(155_000_000) // ₦2.05M - ₦500k uninvested
     expect(createdArmJobs).toHaveLength(1)
     expect(createdArmJobs[0].amountKobo).toBe(155_000_000n)

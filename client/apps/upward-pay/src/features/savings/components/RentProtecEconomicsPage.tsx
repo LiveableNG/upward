@@ -138,11 +138,12 @@ export function RentProtecEconomicsPage() {
         rentProtecAnnualRatePct: values.rentProtecAnnualRatePct,
         fullLockAnnualRatePct: platformRates.savingsAnnualRatePct,
         insurancePremiumPct: values.insurancePremiumPct,
+        withdrawalFeeRatePct: platformRates.withdrawalFeeRatePct,
         customUpfrontPct: values.useCustomUpfront ? values.customUpfrontPct : null,
         axaTiming: values.axaTiming,
         behavior: values.behavior,
       }),
-    [values, platformRates.savingsAnnualRatePct],
+    [values, platformRates.savingsAnnualRatePct, platformRates.withdrawalFeeRatePct],
   )
 
   const selectMonthsToDueDate = (months: number) => {
@@ -851,7 +852,9 @@ export function RentProtecEconomicsPage() {
                     </div>
                     {sim.exitAdminFeeNaira > 0 && (
                       <div className="rp-econ__kv">
-                        <span>Early Exit Fee (1.5%) + Retained Yield</span>
+                        <span>
+                          Early Exit Fee ({platformRates.withdrawalFeeRatePct}%) + Retained Yield
+                        </span>
                         <strong>
                           +{formatNaira(sim.exitAdminFeeNaira + sim.forfeitedSpreadNaira)}
                         </strong>

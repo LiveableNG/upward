@@ -4,6 +4,7 @@ import { IRentAdvanceRepository } from '../../../domains/rent-savings/rent-advan
 import { RentAdvance, RentVault } from '../../../domains/rent-savings/rent-vault.types'
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 
 export type BreakoutTier = 'FLEXIBLE' | 'FULL_LOCK' | 'RENT_PROTEC'
 
@@ -60,8 +61,9 @@ export async function computeEarlyBreakoutQuote(params: {
   rentVaultRepo: IRentVaultRepository
   rentAdvanceRepo: IRentAdvanceRepository
   prisma?: PrismaService
+  platformRates?: PlatformRatesService
 }): Promise<ComputedBreakoutQuote> {
-  const { userId, vaultUuid, rentVaultRepo, rentAdvanceRepo, prisma } = params
+  const { userId, vaultUuid, rentVaultRepo, rentAdvanceRepo, prisma, platformRates } = params
   const now = params.now ?? new Date()
 
   const vault = await rentVaultRepo.findByUuid(vaultUuid)
@@ -87,9 +89,15 @@ export async function computeEarlyBreakoutQuote(params: {
   const isFlexible = !isRentProtec && vault.lockMode === 'FLEXIBLE'
   const isFullLock = !isRentProtec && !isFlexible
   const tier: BreakoutTier = isFlexible ? 'FLEXIBLE' : isRentProtec ? 'RENT_PROTEC' : 'FULL_LOCK'
+  const configuredRates = platformRates?.getRates
+    ? await platformRates.getRates()
+    : platformRates?.getCachedRates
+      ? platformRates.getCachedRates()
+      : null
   const withdrawalFeeRateDecimal = RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
     investmentProvider: vault.investmentProvider,
     isRentProtec,
+    configuredFeeRateDecimal: configuredRates?.withdrawalFeeRateDecimal,
   })
 
   let principalKobo = vault.currentPrincipalKobo
@@ -106,9 +114,9 @@ export async function computeEarlyBreakoutQuote(params: {
 
   if (isFlexible) {
     // Flexible Save & Earn: 100% principal + 100% accrued yield, 0 score penalty,
-    // plus temporary 1.5% ARM transaction & maintenance fee when backed by ARM.
+    // plus temporary ARM transaction & maintenance fee when backed by ARM.
     recalculatedYieldKobo = vault.accruedYieldKobo
-    adminFeeRatePct = Math.round(withdrawalFeeRateDecimal * 1000) / 10
+    adminFeeRatePct = Math.round(withdrawalFeeRateDecimal * 10000) / 100
     adminFeeKobo = RentSavingsCalculatorEngine.calculateWithdrawalFeeKobo(
       vault.currentPrincipalKobo,
       withdrawalFeeRateDecimal,

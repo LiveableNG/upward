@@ -38,6 +38,7 @@ export class AdminFeesController {
       savingsAnnualRatePct?: number
       flexibleSavingsAnnualRatePct?: number
       rentProtecRatePct?: number
+      withdrawalFeeRatePct?: number
       insurancePremiumPct?: number
       rentProtecMinMonths?: number
       maxSavingsMonths?: number
@@ -52,6 +53,7 @@ export class AdminFeesController {
       savingsAnnualRatePct: body.savingsAnnualRatePct,
       flexibleSavingsAnnualRatePct: body.flexibleSavingsAnnualRatePct,
       rentProtecRatePct: body.rentProtecRatePct,
+      withdrawalFeeRatePct: body.withdrawalFeeRatePct,
       insurancePremiumPct: body.insurancePremiumPct,
       rentProtecMinMonths: body.rentProtecMinMonths,
       maxSavingsMonths: body.maxSavingsMonths,

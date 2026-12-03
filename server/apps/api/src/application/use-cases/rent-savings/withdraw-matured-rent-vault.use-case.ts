@@ -21,6 +21,7 @@ import { IPaymentGateway, PAYMENT_GATEWAY } from '../../../domains/payments/paym
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 import {
   WithdrawalPayoutBankDto,
   resolveWithdrawalDestinationBank,
@@ -55,6 +56,8 @@ export class WithdrawMaturedRentVaultUseCase {
     @Optional()
     @Inject(PAYMENT_GATEWAY)
     private readonly paymentGateway?: IPaymentGateway,
+    @Optional()
+    private readonly platformRates?: PlatformRatesService,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto?: WithdrawMaturedRentVaultDto) {
@@ -128,12 +131,18 @@ export class WithdrawMaturedRentVaultUseCase {
         ? totalAccumulatedBalance - uninvestedArmKobo
         : 0n
 
-    // Temporary ARM transaction & maintenance fee (1.5% on principal) while funds are held with ARM
+    // Temporary ARM transaction & maintenance fee (configurable, default 1.0% on principal) while funds are held with ARM
+    const configuredRates = this.platformRates?.getRates
+      ? await this.platformRates.getRates()
+      : this.platformRates?.getCachedRates
+        ? this.platformRates.getCachedRates()
+        : null
     const adminFeeRateDecimal = RentSavingsCalculatorEngine.getWithdrawalFeeRateDecimal({
       investmentProvider: vault.investmentProvider,
       isRentProtec: false,
+      configuredFeeRateDecimal: configuredRates?.withdrawalFeeRateDecimal,
     })
-    const adminFeeRatePct = Math.round(adminFeeRateDecimal * 1000) / 10
+    const adminFeeRatePct = Math.round(adminFeeRateDecimal * 10000) / 100
     const adminFeeKobo = RentSavingsCalculatorEngine.calculateWithdrawalFeeKobo(
       vault.currentPrincipalKobo,
       adminFeeRateDecimal,
@@ -513,7 +522,7 @@ export class WithdrawMaturedRentVaultUseCase {
               principalBaseKobo: vault.currentPrincipalKobo,
               netMarginDeltaKobo: adminFeeKobo,
               reference: `MAT_WD_FEE_${withdrawalReference}`,
-              notes: `ARM ${adminFeeRatePct.toFixed(1)}% transaction & maintenance fee on matured self-withdrawal`,
+              notes: `ARM ${Number(adminFeeRatePct.toFixed(2))}% transaction & maintenance fee on matured self-withdrawal`,
             },
           })
           .catch(() => {})

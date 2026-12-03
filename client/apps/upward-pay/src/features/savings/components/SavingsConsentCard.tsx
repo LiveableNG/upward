@@ -3,10 +3,11 @@
 import React, { useState } from 'react'
 import { FileCheck2, FileText, ShieldCheck } from 'lucide-react'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
+import { usePlatformRates } from '@/features/payments/hooks/usePlatformRates'
 import {
   LETTER_OF_CONSENT,
   RENT_SAVINGS_TERMS_HEADER,
-  RENT_SAVINGS_TERMS_SECTIONS,
+  buildRentSavingsTermsSections,
   SAVINGS_CONSENT_DOC_VERSION,
   SAVINGS_FUND_MANAGER,
   SAVINGS_FUND_NAME,
@@ -40,6 +41,9 @@ export function SavingsConsentCard({
   disabled = false,
 }: SavingsConsentCardProps) {
   const [activeDoc, setActiveDoc] = useState<'TERMS' | 'CONSENT' | null>(null)
+  const { rates: platformRates } = usePlatformRates()
+  const withdrawalFeePct = platformRates.withdrawalFeeRatePct
+  const termsSections = buildRentSavingsTermsSections(withdrawalFeePct)
   const isFlexible = lockMode === 'FLEXIBLE' && productOption !== 'RENT_PROTEC'
 
   return (
@@ -57,10 +61,16 @@ export function SavingsConsentCard({
 
         <p className="savings-consent__lock-summary">
           {isFlexible
-            ? 'Withdraw anytime. A temporary 1.5% ARM transaction & maintenance fee applies to bank withdrawals.'
+            ? withdrawalFeePct > 0
+              ? `Withdraw anytime. A temporary ${withdrawalFeePct}% ARM transaction & maintenance fee applies to bank withdrawals.`
+              : 'Withdraw anytime with ₦0 withdrawal fee.'
             : productOption === 'RENT_PROTEC'
-              ? 'Unlocks 30 days before rent day. Early exit opens after cover cost recovery (7% p.a. · 1.5% fee). Direct rent payment is ₦0 fee.'
-              : 'Unlocks 30 days before rent day. Early exit earns 10% p.a. with a temporary 1.5% ARM withdrawal fee (direct rent payment is ₦0 fee).'}
+              ? withdrawalFeePct > 0
+                ? `Unlocks 30 days before rent day. Early exit opens after cover cost recovery (7% p.a. · ${withdrawalFeePct}% fee). Direct rent payment is ₦0 fee.`
+                : 'Unlocks 30 days before rent day. Early exit opens after cover cost recovery (7% p.a.). Direct rent payment is ₦0 fee.'
+              : withdrawalFeePct > 0
+                ? `Unlocks 30 days before rent day. Early exit earns 10% p.a. with a temporary ${withdrawalFeePct}% ARM withdrawal fee (direct rent payment is ₦0 fee).`
+                : 'Unlocks 30 days before rent day. Early exit earns 10% p.a. (direct rent payment is ₦0 fee).'}
         </p>
 
         <div className="savings-consent__checkboxes">
@@ -140,7 +150,7 @@ export function SavingsConsentCard({
                   </p>
                 ))}
               </div>
-              {RENT_SAVINGS_TERMS_SECTIONS.map((section) => (
+              {termsSections.map((section) => (
                 <div key={section.heading} className="savings-consent__modal-section">
                   <h4 className="savings-consent__modal-heading">{section.heading}</h4>
                   {section.paragraphs?.map((para, idx) => (

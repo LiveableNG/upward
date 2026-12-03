@@ -251,7 +251,7 @@ describe('RentSavingsCalculatorEngine', () => {
   })
 
   describe('M-13: Fair Exit Breakout Recalculation', () => {
-    it('should recalculate interest to base 7.0% p.a. and deduct 1.5% admin fee', () => {
+    it('should recalculate interest to base 7.0% p.a. and deduct default 1% admin fee', () => {
       const principalKobo = 100_000_000n // ₦1,000,000
       const daysHeld = 90 // 3 months
 
@@ -262,8 +262,8 @@ describe('RentSavingsCalculatorEngine', () => {
       expect(Number(breakout.recalculatedYieldKobo)).toBeGreaterThan(1_600_000)
       expect(Number(breakout.recalculatedYieldKobo)).toBeLessThan(1_900_000)
 
-      // 1.5% admin fee on ₦1,000,000: ₦15,000 (1,500,000 kobo)
-      expect(breakout.adminFeeKobo).toBe(1_500_000n)
+      // 1% admin fee on ₦1,000,000: ₦10,000 (1,000,000 kobo)
+      expect(breakout.adminFeeKobo).toBe(1_000_000n)
 
       // Net payout should be principal + yield - fee
       const expectedNet = principalKobo + breakout.recalculatedYieldKobo - breakout.adminFeeKobo

@@ -24,6 +24,7 @@ export interface RentProtecEconomicsInputs {
   rentProtecAnnualRatePct: number // default 10.0
   fullLockAnnualRatePct: number // default 16.0
   insurancePremiumPct: number // default 2.0
+  withdrawalFeeRatePct?: number // default 1.0
   customUpfrontPct: number | null // null = use formula floor
   axaTiming: AxaTimingMode
   behavior: EconomicsBehaviorMode
@@ -317,7 +318,8 @@ export function simulateRentProtecScenario(
     }
     const capped7 = Math.min(custYield, replayed7)
     forfeitedSpreadNaira = Math.max(0, custYield - capped7)
-    exitAdminFeeNaira = principal * 0.015
+    const withdrawalFeeDecimal = Math.max(0, (inputs.withdrawalFeeRatePct ?? 1.0) / 100)
+    exitAdminFeeNaira = principal * withdrawalFeeDecimal
     const basePayout = Math.max(0, principal + capped7 - exitAdminFeeNaira)
     exitOrMaturityOffsetNaira = Math.min(basePayout, unrecoveredPremium)
     unrecoveredPremium = Math.max(0, unrecoveredPremium - exitOrMaturityOffsetNaira)

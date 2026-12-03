@@ -10,12 +10,14 @@ export interface PlatformRatesSnapshot {
   savingsAnnualRatePct: number;
   flexibleSavingsAnnualRatePct: number;
   rentProtecRatePct: number;
+  withdrawalFeeRatePct: number;
   insurancePremiumPct: number;
   rentProtecMinMonths: number;
   maxSavingsMonths: number;
   savingsAnnualRateDecimal: number;
   flexibleSavingsAnnualRateDecimal: number;
   rentProtecRateDecimal: number;
+  withdrawalFeeRateDecimal: number;
   savingsDailyRate: number;
   flexibleSavingsDailyRate: number;
   rentProtecDailyRate: number;
@@ -33,6 +35,10 @@ const DEFAULT_SAVINGS_MODE: SavingsMode = 'LIVE';
 const DEFAULT_SAVINGS_ANNUAL_RATE_PCT = 16.0;
 const DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT = 12.0;
 const DEFAULT_RENT_PROTEC_RATE_PCT = 10.0;
+const DEFAULT_WITHDRAWAL_FEE_RATE_PCT = (() => {
+  const raw = Number(process.env.SAVINGS_WITHDRAWAL_FEE_PCT);
+  return Number.isFinite(raw) && raw >= 0 && raw <= 100 ? raw : 1.0;
+})();
 const DEFAULT_INSURANCE_PREMIUM_PCT = 2.0;
 const DEFAULT_RENT_PROTEC_MIN_MONTHS = 6;
 const DEFAULT_MAX_SAVINGS_MONTHS = 11;
@@ -54,6 +60,7 @@ export class PlatformRatesService implements OnModuleInit {
   private cachedSavingsAnnualRatePct = DEFAULT_SAVINGS_ANNUAL_RATE_PCT;
   private cachedFlexibleSavingsAnnualRatePct = DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
   private cachedRentProtecRatePct = DEFAULT_RENT_PROTEC_RATE_PCT;
+  private cachedWithdrawalFeeRatePct = DEFAULT_WITHDRAWAL_FEE_RATE_PCT;
   private cachedInsurancePremiumPct = DEFAULT_INSURANCE_PREMIUM_PCT;
   private cachedRentProtecMinMonths = DEFAULT_RENT_PROTEC_MIN_MONTHS;
   private cachedMaxSavingsMonths = DEFAULT_MAX_SAVINGS_MONTHS;
@@ -138,6 +145,8 @@ export class PlatformRatesService implements OnModuleInit {
         this.cachedFlexibleSavingsAnnualRatePct =
           (record as any).flexibleSavingsAnnualRatePct ?? DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
         this.cachedRentProtecRatePct = record.rentProtecRatePct;
+        this.cachedWithdrawalFeeRatePct =
+          (record as any).withdrawalFeeRatePct ?? DEFAULT_WITHDRAWAL_FEE_RATE_PCT;
         this.cachedInsurancePremiumPct = record.insurancePremiumPct;
         this.cachedRentProtecMinMonths = record.rentProtecMinMonths;
         this.cachedMaxSavingsMonths = record.maxSavingsMonths;
@@ -151,6 +160,7 @@ export class PlatformRatesService implements OnModuleInit {
             savingsAnnualRatePct: DEFAULT_SAVINGS_ANNUAL_RATE_PCT,
             flexibleSavingsAnnualRatePct: DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT,
             rentProtecRatePct: DEFAULT_RENT_PROTEC_RATE_PCT,
+            withdrawalFeeRatePct: DEFAULT_WITHDRAWAL_FEE_RATE_PCT,
             insurancePremiumPct: DEFAULT_INSURANCE_PREMIUM_PCT,
             rentProtecMinMonths: DEFAULT_RENT_PROTEC_MIN_MONTHS,
             maxSavingsMonths: DEFAULT_MAX_SAVINGS_MONTHS,
@@ -165,6 +175,8 @@ export class PlatformRatesService implements OnModuleInit {
         this.cachedFlexibleSavingsAnnualRatePct =
           (created as any).flexibleSavingsAnnualRatePct ?? DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
         this.cachedRentProtecRatePct = created.rentProtecRatePct;
+        this.cachedWithdrawalFeeRatePct =
+          (created as any).withdrawalFeeRatePct ?? DEFAULT_WITHDRAWAL_FEE_RATE_PCT;
         this.cachedInsurancePremiumPct = created.insurancePremiumPct;
         this.cachedRentProtecMinMonths = created.rentProtecMinMonths;
         this.cachedMaxSavingsMonths = created.maxSavingsMonths;
@@ -176,6 +188,7 @@ export class PlatformRatesService implements OnModuleInit {
       this.cachedSavingsAnnualRatePct = DEFAULT_SAVINGS_ANNUAL_RATE_PCT;
       this.cachedFlexibleSavingsAnnualRatePct = DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
       this.cachedRentProtecRatePct = DEFAULT_RENT_PROTEC_RATE_PCT;
+      this.cachedWithdrawalFeeRatePct = DEFAULT_WITHDRAWAL_FEE_RATE_PCT;
       this.cachedInsurancePremiumPct = DEFAULT_INSURANCE_PREMIUM_PCT;
       this.cachedRentProtecMinMonths = DEFAULT_RENT_PROTEC_MIN_MONTHS;
       this.cachedMaxSavingsMonths = DEFAULT_MAX_SAVINGS_MONTHS;
@@ -190,6 +203,7 @@ export class PlatformRatesService implements OnModuleInit {
     const savingsAnnualRateDecimal = effectiveFullRatePct / 100;
     const flexibleSavingsAnnualRateDecimal = this.cachedFlexibleSavingsAnnualRatePct / 100;
     const rentProtecRateDecimal = this.cachedRentProtecRatePct / 100;
+    const withdrawalFeeRateDecimal = this.cachedWithdrawalFeeRatePct / 100;
     const insurancePremiumRateDecimal = this.cachedInsurancePremiumPct / 100;
     return {
       savingsEnabled: this.cachedSavingsEnabled,
@@ -197,12 +211,14 @@ export class PlatformRatesService implements OnModuleInit {
       savingsAnnualRatePct: effectiveFullRatePct,
       flexibleSavingsAnnualRatePct: this.cachedFlexibleSavingsAnnualRatePct,
       rentProtecRatePct: this.cachedRentProtecRatePct,
+      withdrawalFeeRatePct: this.cachedWithdrawalFeeRatePct,
       insurancePremiumPct: this.cachedInsurancePremiumPct,
       rentProtecMinMonths: this.cachedRentProtecMinMonths,
       maxSavingsMonths: this.cachedMaxSavingsMonths,
       savingsAnnualRateDecimal,
       flexibleSavingsAnnualRateDecimal,
       rentProtecRateDecimal,
+      withdrawalFeeRateDecimal,
       savingsDailyRate: Math.pow(1 + Math.max(0, savingsAnnualRateDecimal), 1 / 365) - 1,
       flexibleSavingsDailyRate:
         Math.pow(1 + Math.max(0, flexibleSavingsAnnualRateDecimal), 1 / 365) - 1,
@@ -233,6 +249,8 @@ export class PlatformRatesService implements OnModuleInit {
         this.cachedFlexibleSavingsAnnualRatePct =
           (record as any).flexibleSavingsAnnualRatePct ?? DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
         this.cachedRentProtecRatePct = record.rentProtecRatePct;
+        this.cachedWithdrawalFeeRatePct =
+          (record as any).withdrawalFeeRatePct ?? DEFAULT_WITHDRAWAL_FEE_RATE_PCT;
         this.cachedInsurancePremiumPct = record.insurancePremiumPct;
         this.cachedRentProtecMinMonths = record.rentProtecMinMonths;
         this.cachedMaxSavingsMonths = record.maxSavingsMonths;
@@ -251,6 +269,7 @@ export class PlatformRatesService implements OnModuleInit {
     savingsAnnualRatePct?: number;
     flexibleSavingsAnnualRatePct?: number;
     rentProtecRatePct?: number;
+    withdrawalFeeRatePct?: number;
     insurancePremiumPct?: number;
     rentProtecMinMonths?: number;
     maxSavingsMonths?: number;
@@ -288,6 +307,10 @@ export class PlatformRatesService implements OnModuleInit {
       params.rentProtecRatePct !== undefined
         ? Number(params.rentProtecRatePct)
         : current.rentProtecRatePct;
+    const nextWithdrawalFeeRatePct =
+      params.withdrawalFeeRatePct !== undefined
+        ? Number(params.withdrawalFeeRatePct)
+        : current.withdrawalFeeRatePct;
     const nextInsurancePct =
       params.insurancePremiumPct !== undefined
         ? Number(params.insurancePremiumPct)
@@ -314,6 +337,13 @@ export class PlatformRatesService implements OnModuleInit {
     if (!Number.isFinite(nextRentProtecPct) || nextRentProtecPct < 0 || nextRentProtecPct > 100) {
       throw new BadRequestException('Rent Protec annual rate must be between 0% and 100%');
     }
+    if (
+      !Number.isFinite(nextWithdrawalFeeRatePct) ||
+      nextWithdrawalFeeRatePct < 0 ||
+      nextWithdrawalFeeRatePct > 100
+    ) {
+      throw new BadRequestException('Withdrawal & transaction fee must be between 0% and 100%');
+    }
     if (!Number.isFinite(nextInsurancePct) || nextInsurancePct < 0 || nextInsurancePct > 100) {
       throw new BadRequestException('Insurance premium percentage must be between 0% and 100%');
     }
@@ -333,6 +363,7 @@ export class PlatformRatesService implements OnModuleInit {
         savingsAnnualRatePct: nextSavingsPct,
         flexibleSavingsAnnualRatePct: nextFlexibleSavingsPct,
         rentProtecRatePct: nextRentProtecPct,
+        withdrawalFeeRatePct: nextWithdrawalFeeRatePct,
         insurancePremiumPct: nextInsurancePct,
         rentProtecMinMonths: nextMinMonths,
         maxSavingsMonths: nextMaxMonths,
@@ -344,6 +375,7 @@ export class PlatformRatesService implements OnModuleInit {
         savingsAnnualRatePct: nextSavingsPct,
         flexibleSavingsAnnualRatePct: nextFlexibleSavingsPct,
         rentProtecRatePct: nextRentProtecPct,
+        withdrawalFeeRatePct: nextWithdrawalFeeRatePct,
         insurancePremiumPct: nextInsurancePct,
         rentProtecMinMonths: nextMinMonths,
         maxSavingsMonths: nextMaxMonths,
@@ -378,6 +410,8 @@ export class PlatformRatesService implements OnModuleInit {
     this.cachedFlexibleSavingsAnnualRatePct =
       (updated as any).flexibleSavingsAnnualRatePct ?? DEFAULT_FLEXIBLE_SAVINGS_ANNUAL_RATE_PCT;
     this.cachedRentProtecRatePct = updated.rentProtecRatePct;
+    this.cachedWithdrawalFeeRatePct =
+      (updated as any).withdrawalFeeRatePct ?? nextWithdrawalFeeRatePct;
     this.cachedInsurancePremiumPct = updated.insurancePremiumPct;
     this.cachedRentProtecMinMonths = updated.rentProtecMinMonths;
     this.cachedMaxSavingsMonths = updated.maxSavingsMonths;
