@@ -736,11 +736,18 @@ export function VaultDashboardView({
 
           {currentBalanceNaira > 0 &&
             daysRemaining > 30 &&
-            !(
+            ((
               vault.is_early_withdrawal_locked ??
               ((vault.product_option === 'RENT_PROTEC' || vault.is_rent_protec) &&
                 (vault.unrecovered_premium_kobo ?? 0) > 0)
-            ) && (
+            ) ? (
+              <Link
+                href="/dashboard/help"
+                className="vault-dashboard__text-action vault-dashboard__text-action--muted"
+              >
+                Need funds early? Contact support
+              </Link>
+            ) : (
               <button
                 type="button"
                 className="vault-dashboard__text-action"
@@ -760,7 +767,7 @@ export function VaultDashboardView({
                     : 'Withdraw Savings (₦0 Fee)'
                   : 'Need your money early? Withdraw'}
               </button>
-            )}
+            ))}
         </div>
       </div>
 

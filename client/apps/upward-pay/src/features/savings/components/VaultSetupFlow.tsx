@@ -263,7 +263,7 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
                 marginBottom: 8,
               }}
             >
-              How many months?
+              Reach target faster (months)
             </label>
             <select
               id="vault-setup-finish-months"
@@ -277,11 +277,14 @@ export function VaultSetupFlow({ initialConfig, onBack, onSuccess }: VaultSetupF
               {Array.from({ length: maxSelectableMonths }, (_, i) => maxSelectableMonths - i).map(
                 (m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {m} {m === 1 ? 'month' : 'months'}
                   </option>
                 ),
               )}
             </select>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+              Default runs until rent day. Choose fewer months to save faster.
+            </span>
           </div>
         )}
 
