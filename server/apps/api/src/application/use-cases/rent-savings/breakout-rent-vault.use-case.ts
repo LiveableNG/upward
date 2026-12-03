@@ -12,6 +12,7 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-j
 import { IPaymentGateway, PAYMENT_GATEWAY } from '../../../domains/payments/payment.repository'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 import { computeEarlyBreakoutQuote } from './breakout-quote.helper'
 import {
   WithdrawalPayoutBankDto,
@@ -39,6 +40,8 @@ export class BreakoutRentVaultUseCase {
     @Optional()
     @Inject(PAYMENT_GATEWAY)
     private readonly paymentGateway?: IPaymentGateway,
+    @Optional()
+    private readonly platformRates?: PlatformRatesService,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto?: BreakoutRentVaultDto) {
@@ -59,6 +62,7 @@ export class BreakoutRentVaultUseCase {
       rentVaultRepo: this.rentVaultRepo,
       rentAdvanceRepo: this.rentAdvanceRepo,
       prisma: this.prisma,
+      platformRates: this.platformRates,
     })
 
     const {
@@ -107,16 +111,17 @@ export class BreakoutRentVaultUseCase {
 
     const txType = isRentProtec ? 'LIQUIDATION_PENALTY' : 'BREAKOUT_PAYOUT'
     const txAmount = netPayoutKobo
+    const feePctLabel = Number(adminFeeRatePct.toFixed(2))
     const feePhrase =
       adminFeeKobo > 0n
-        ? `${adminFeeRatePct.toFixed(1)}% transaction & maintenance fee applied`
+        ? `${feePctLabel}% transaction & maintenance fee applied`
         : '₦0 fee'
     const narration = isFlexible
       ? `Flexible savings withdrawal executed: 100% principal & accrued yield returned, ${feePhrase}`
       : isFullLock
         ? `Early Full Lock withdrawal executed: ${recalculationAnnualRatePct.toFixed(1)}% p.a. per-deposit yield applied, ${feePhrase}`
         : premiumRecoveryDeductionKobo > 0n
-          ? `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${adminFeeRatePct.toFixed(1)}% fee & unrecovered Rent Protec premium deducted`
+          ? `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${feePctLabel}% fee & unrecovered Rent Protec premium deducted`
           : `Fair exit breakout executed: ${recalculationAnnualRatePct.toFixed(1)}% per-deposit base yield applied, ${feePhrase}`
 
     // Liquidate underlying MMF units via BullMQ durable outbox job (or direct fallback in tests)

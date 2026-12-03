@@ -216,7 +216,7 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       }
     }
 
-    it('returns 100% principal + 100% accrued yield with temporary 1.5% ARM fee (₦0 off-ARM) and zero score penalty for FLEXIBLE vaults', async () => {
+    it('returns 100% principal + 100% accrued yield with default 1% ARM fee (₦0 off-ARM) and zero score penalty for FLEXIBLE vaults', async () => {
       const { useCase, createdTxs, scoreUpdates } = buildBreakoutDeps({
         productOption: 'SAVE_AND_EARN',
         lockMode: 'FLEXIBLE',
@@ -225,11 +225,11 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       const res = await useCase.execute(7, 'vault-flex-42')
 
       expect(res.data.lock_mode).toBe('FLEXIBLE')
-      expect(res.data.admin_fee_rate_pct).toBe(1.5)
-      expect(res.data.admin_fee_kobo).toBe(1_500_000)
+      expect(res.data.admin_fee_rate_pct).toBe(1)
+      expect(res.data.admin_fee_kobo).toBe(1_000_000)
       expect(res.data.forfeited_yield_kobo).toBe(0)
       expect(res.data.recalculated_base_yield_kobo).toBe(5_000_000)
-      expect(res.data.net_payout_kobo).toBe(103_500_000)
+      expect(res.data.net_payout_kobo).toBe(104_000_000)
       expect(createdTxs[0].type).toBe('BREAKOUT_PAYOUT')
       expect(scoreUpdates).toHaveLength(0)
 
@@ -244,7 +244,7 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       expect(nonArmRes.data.net_payout_kobo).toBe(105_000_000)
     })
 
-    it('allows Full Lock Save & Earn early withdrawal at 10.0% p.a. per-deposit replay with temporary 1.5% ARM fee and -30 score penalty', async () => {
+    it('allows Full Lock Save & Earn early withdrawal at 10.0% p.a. per-deposit replay with default 1% ARM fee and -30 score penalty', async () => {
       const now = new Date()
       const deposit1At = new Date(now.getTime() - 100 * 24 * 60 * 60 * 1000)
       const deposit2At = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000)
@@ -290,16 +290,16 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
 
       expect(preview.data.tier).toBe('FULL_LOCK')
       expect(preview.data.recalculation_rate_pct).toBe(10)
-      expect(preview.data.admin_fee_rate_pct).toBe(1.5)
-      expect(preview.data.admin_fee_kobo).toBe(1_500_000)
+      expect(preview.data.admin_fee_rate_pct).toBe(1)
+      expect(preview.data.admin_fee_kobo).toBe(1_000_000)
       expect(preview.data.recalculated_base_yield_kobo).toBe(expectedYield)
       expect(preview.data.recalculated_base_yield_kobo).toBeLessThan(naive100dYield)
       expect(preview.data.net_payout_kobo).toBe(res.data.net_payout_kobo)
 
       expect(res.data.tier).toBe('FULL_LOCK')
-      expect(res.data.admin_fee_kobo).toBe(1_500_000)
+      expect(res.data.admin_fee_kobo).toBe(1_000_000)
       expect(res.data.recalculated_base_yield_kobo).toBe(expectedYield)
-      expect(res.data.net_payout_kobo).toBe(100_000_000 + expectedYield - 1_500_000)
+      expect(res.data.net_payout_kobo).toBe(100_000_000 + expectedYield - 1_000_000)
       expect(createdTxs[0].type).toBe('BREAKOUT_PAYOUT')
       expect(scoreUpdates).toHaveLength(1)
     })
@@ -341,11 +341,11 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       expect(previewUnlocked.data.early_withdrawal_locked).toBe(false)
 
       const resUnlocked = await unlockedDeps.useCase.execute(7, 'vault-flex-42')
-      expect(resUnlocked.data.admin_fee_kobo).toBe(1_500_000)
+      expect(resUnlocked.data.admin_fee_kobo).toBe(1_000_000)
       expect(unlockedDeps.createdTxs[0].type).toBe('LIQUIDATION_PENALTY')
     })
 
-    it('applies Fair Exit (7.0% base yield + 1.5% admin fee + score penalty) for Rent Protec', async () => {
+    it('applies Fair Exit (7.0% base yield + 1% admin fee + score penalty) for Rent Protec and respects dynamic PlatformRates override', async () => {
       const { useCase, createdTxs, scoreUpdates } = buildBreakoutDeps({
         productOption: 'RENT_PROTEC',
         lockMode: 'LOCKED',
@@ -354,12 +354,26 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       const res = await useCase.execute(7, 'vault-flex-42')
 
       expect(res.data.lock_mode).toBe('LOCKED')
-      expect(res.data.admin_fee_kobo).toBe(1_500_000) // 1.5% of 1M
+      expect(res.data.admin_fee_kobo).toBe(1_000_000) // 1% of 1M
       expect(res.data.forfeited_yield_kobo).toBe(5_000_000)
       expect(res.data.net_payout_kobo).toBeLessThan(105_000_000)
       expect(createdTxs[0].type).toBe('LIQUIDATION_PENALTY')
       expect(createdTxs[0].amountKobo).toBe(BigInt(res.data.net_payout_kobo))
       expect(scoreUpdates).toHaveLength(1)
+
+      // Configured PlatformRates withdrawalFeeRatePct (e.g. 0.5%) dynamically overrides default 1%
+      const dynamicPlatformRates: any = {
+        getRates: jest.fn().mockResolvedValue({ withdrawalFeeRateDecimal: 0.005 }),
+      }
+      const dynamicPreviewUseCase = new PreviewBreakoutRentVaultUseCase(
+        (useCase as any).rentVaultRepo,
+        (useCase as any).rentAdvanceRepo,
+        undefined,
+        dynamicPlatformRates,
+      )
+      const dynamicPreview = await dynamicPreviewUseCase.execute(7, 'vault-flex-42')
+      expect(dynamicPreview.data.admin_fee_rate_pct).toBe(0.5)
+      expect(dynamicPreview.data.admin_fee_kobo).toBe(500_000)
     })
 
     it('rejects early breakout on a matured locked vault and caps recalculated yield at accrued yield', async () => {
@@ -383,8 +397,8 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       })
       const cappedRes = await lowAccrualUseCase.execute(7, 'vault-flex-42')
       expect(cappedRes.data.recalculated_base_yield_kobo).toBe(100_000)
-      expect(cappedRes.data.admin_fee_kobo).toBe(1_500_000)
-      expect(cappedRes.data.net_payout_kobo).toBe(98_600_000)
+      expect(cappedRes.data.admin_fee_kobo).toBe(1_000_000)
+      expect(cappedRes.data.net_payout_kobo).toBe(99_100_000)
     })
   })
 
@@ -712,6 +726,8 @@ describe('Nov 26 Savings Rules — Hardened Breakeven Formula, Flexible Exit & D
       expect(liveRates.savingsRateSource).toBe('ARM_LIVE')
       expect(liveRates.flexibleSavingsAnnualRatePct).toBe(12.0)
       expect(liveRates.rentProtecRatePct).toBe(10.0)
+      expect(liveRates.withdrawalFeeRatePct).toBe(1.0)
+      expect(liveRates.withdrawalFeeRateDecimal).toBe(0.01)
 
       // When ARM reports isLive=false (e.g. offline/fallback), fall back cleanly to DB config (16.0%)
       armProviderLive.getYieldMetrics.mockResolvedValueOnce({

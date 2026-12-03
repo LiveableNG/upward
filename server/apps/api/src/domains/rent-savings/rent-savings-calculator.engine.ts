@@ -639,19 +639,28 @@ export class RentSavingsCalculatorEngine {
   public static readonly ADVANCE_MAX_RATIO = 0.4 // 40% cap
   public static readonly ADVANCE_FACILITY_FEE_RATE = 0.035 // 3.5%
   public static readonly ADVANCE_LATE_FEE_DAILY_RATE = 0.001 // 0.1%/day
-  public static readonly BREAKOUT_ADMIN_FEE_RATE = 0.015 // 1.5%
-  public static readonly ARM_WITHDRAWAL_FEE_RATE = 0.015 // 1.5% temporary ARM transaction & maintenance fee
+  public static readonly BREAKOUT_ADMIN_FEE_RATE = 0.01 // 1.0% default
+  public static readonly ARM_WITHDRAWAL_FEE_RATE = 0.01 // 1.0% temporary ARM transaction & maintenance fee default
 
   /**
    * Returns the withdrawal transaction & maintenance fee decimal rate.
    * While vaults are backed by ARM (`investmentProvider === 'ARM'`), personal bank withdrawals
-   * carry a temporary 1.5% transaction & maintenance fee across all tiers; Rent Protec also carries 1.5%.
+   * carry a temporary transaction & maintenance fee (default 1.0%, configurable via PlatformRatesService);
+   * Rent Protec also applies the configured withdrawal fee rate.
    */
   public static getWithdrawalFeeRateDecimal(params: {
     investmentProvider?: string | null
     isRentProtec?: boolean
+    configuredFeeRateDecimal?: number | null
   }): number {
     if (params.isRentProtec || params.investmentProvider === 'ARM') {
+      if (
+        typeof params.configuredFeeRateDecimal === 'number' &&
+        Number.isFinite(params.configuredFeeRateDecimal) &&
+        params.configuredFeeRateDecimal >= 0
+      ) {
+        return params.configuredFeeRateDecimal
+      }
       return this.ARM_WITHDRAWAL_FEE_RATE
     }
     return 0
@@ -1113,9 +1122,13 @@ export class RentSavingsCalculatorEngine {
   }
 
   /**
-   * Recalculates fair exit early breakout payout (7.0% p.a. yield & 1.5% admin fee)
+   * Recalculates fair exit early breakout payout (7.0% p.a. yield & configurable admin fee)
    */
-  public static calculateFairBreakout(principalKobo: bigint, daysHeld: number) {
+  public static calculateFairBreakout(
+    principalKobo: bigint,
+    daysHeld: number,
+    adminFeeRateDecimal = this.BREAKOUT_ADMIN_FEE_RATE,
+  ) {
     if (principalKobo <= 0n) {
       return {
         principalKobo: 0n,
@@ -1131,8 +1144,7 @@ export class RentSavingsCalculatorEngine {
     const totalWithBaseYield = principalNum * compoundFactor
     const recalculatedYieldKobo = BigInt(Math.max(0, Math.round(totalWithBaseYield - principalNum)))
 
-    // 1.5% admin fee on principal
-    const adminFeeKobo = BigInt(Math.round(principalNum * this.BREAKOUT_ADMIN_FEE_RATE))
+    const adminFeeKobo = this.calculateWithdrawalFeeKobo(principalKobo, adminFeeRateDecimal)
     const netPayoutKobo = principalKobo + recalculatedYieldKobo - adminFeeKobo
 
     return {
@@ -1176,8 +1188,8 @@ export class RentSavingsCalculatorEngine {
       adminFeeRateDecimal,
     } = params
     const asOf = params.asOfDate ?? new Date()
-    const ratePct = Math.round(Math.max(0, recalculationAnnualRateDecimal) * 1000) / 10
-    const feePct = Math.round(Math.max(0, adminFeeRateDecimal) * 1000) / 10
+    const ratePct = Math.round(Math.max(0, recalculationAnnualRateDecimal) * 10000) / 100
+    const feePct = Math.round(Math.max(0, adminFeeRateDecimal) * 10000) / 100
 
     if (currentPrincipalKobo <= 0n) {
       return {

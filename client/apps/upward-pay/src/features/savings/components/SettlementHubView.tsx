@@ -480,7 +480,8 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           </h3>
         </div>
         {(() => {
-          const withdrawalFeeRatePct = vault.withdrawal_fee_rate_pct ?? 1.5
+          const withdrawalFeeRatePct =
+            vault.withdrawal_fee_rate_pct ?? platformRates.withdrawalFeeRatePct
           return (
             <>
               <p
@@ -525,7 +526,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           vaultId={vault.vault_id}
           principalKobo={vault.principal_kobo}
           accruedYieldKobo={vault.accrued_yield_kobo}
-          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? 1.5}
+          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? platformRates.withdrawalFeeRatePct}
           onClose={() => setShowMaturedWithdrawModal(false)}
           onCompleted={() => {
             setShowMaturedWithdrawModal(false)

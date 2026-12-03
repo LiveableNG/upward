@@ -212,6 +212,7 @@ export function VaultDashboardView({
     : vault.days_remaining
 
   const { rates: platformRates } = usePlatformRates()
+  const fallbackWithdrawalFeePct = platformRates.withdrawalFeeRatePct
   const isFlexiblePlan = vault.lock_mode === 'FLEXIBLE' && !vault.is_rent_protec
   const savingsAnnualRatePct =
     vault.annual_yield_rate_pct ??
@@ -728,8 +729,8 @@ export function VaultDashboardView({
                 setShowMaturedWithdrawModal(true)
               }}
             >
-              {(vault.withdrawal_fee_rate_pct ?? 1.5) > 0
-                ? `Withdraw to My Bank (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+              {(vault.withdrawal_fee_rate_pct ?? fallbackWithdrawalFeePct) > 0
+                ? `Withdraw to My Bank (${vault.withdrawal_fee_rate_pct ?? fallbackWithdrawalFeePct}% Fee)`
                 : 'Withdraw to My Bank (₦0 Fee)'}
             </button>
           )}
@@ -762,8 +763,8 @@ export function VaultDashboardView({
                 }}
               >
                 {isFlexiblePlan
-                  ? (vault.withdrawal_fee_rate_pct ?? 1.5) > 0
-                    ? `Withdraw Savings (${vault.withdrawal_fee_rate_pct ?? 1.5}% Fee)`
+                  ? (vault.withdrawal_fee_rate_pct ?? fallbackWithdrawalFeePct) > 0
+                    ? `Withdraw Savings (${vault.withdrawal_fee_rate_pct ?? fallbackWithdrawalFeePct}% Fee)`
                     : 'Withdraw Savings (₦0 Fee)'
                   : 'Need your money early? Withdraw'}
               </button>
@@ -1021,7 +1022,7 @@ export function VaultDashboardView({
           vaultId={vault.vault_id}
           principalKobo={vault.principal_kobo ?? vault.current_balance_kobo}
           accruedYieldKobo={vault.accrued_yield_kobo ?? 0}
-          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? 1.5}
+          withdrawalFeeRatePct={vault.withdrawal_fee_rate_pct ?? fallbackWithdrawalFeePct}
           onClose={() => {
             setShowMaturedWithdrawModal(false)
             onUnpinVault?.()
