@@ -156,7 +156,10 @@ function makeSection(
   }
 }
 
-export const RENT_SAVINGS_TERMS_SECTIONS: LegalSection[] = [
+export function buildRentSavingsTermsSections(withdrawalFeeRatePct = 1): LegalSection[] {
+  const feeRateLabel = `${Number(withdrawalFeeRatePct.toFixed(2))}%`
+  const hasFee = withdrawalFeeRatePct > 0
+  return [
   makeSection('Definitions', [
     '“Authorized Housing Purpose” means the payment of residential rent, security deposits, lease renewals, or the acquisition of housing-related products and services facilitated through the Platform.',
     '“Fund Manager” means Asset & Resource Management Holding Company (ARM) and its relevant Securities and Exchange Commission (SEC)-regulated asset management subsidiaries.',
@@ -178,7 +181,7 @@ export const RENT_SAVINGS_TERMS_SECTIONS: LegalSection[] = [
   makeSection('Investment Structure, Indicative Returns & Commission', [
     'Fund Allocation: Upon funding your Upward savings wallet, you instruct and authorize Upward to remit your funds to the Fund Manager for investment in low-risk, SEC-regulated money market instruments and fixed-income securities tailored toward your housing goals.',
     'Indicative Rate of Return & Market Fluctuations: Funds are invested in the ARM Money Market Fund (ARMMMF), which offers a variable, indicative money-market yield based on prevailing Central Bank of Nigeria (CBN) policy rates and macroeconomic conditions. Historical or indicative yields do not guarantee future performance.',
-    'Plan Tiers, Management Spread & Fees: Depending on the savings option selected in the Platform, your returns reflect the applicable indicative tier rate (Save & Earn Full Lock tracked against the live ARM Money Market Fund rate, Save & Earn Flexible Access at the flexible tier rate, or Rent Protec at the protected tier rate where Upward retains yield spread to fund the underlying rent protection cover). Where underlying funds are temporarily custodied and redeemed through ARM, a temporary 1.5% transaction and maintenance fee applies to personal bank withdrawals. Direct rent disbursements to your landlord carry ₦0 withdrawal fee.',
+    `Plan Tiers, Management Spread & Fees: Depending on the savings option selected in the Platform, your returns reflect the applicable indicative tier rate (Save & Earn Full Lock tracked against the live ARM Money Market Fund rate, Save & Earn Flexible Access at the flexible tier rate, or Rent Protec at the protected tier rate where Upward retains yield spread to fund the underlying rent protection cover). ${hasFee ? `Where underlying funds are temporarily custodied and redeemed through ARM, a temporary ${feeRateLabel} transaction and maintenance fee applies to personal bank withdrawals.` : 'Personal bank withdrawals carry ₦0 withdrawal fee.'} Direct rent disbursements to your landlord carry ₦0 withdrawal fee.`,
     "Transparency & Disclosures: Any material changes to prevailing yields, Upward's spread, or temporary withdrawal fees shall be disclosed in-app prior to withdrawal and communicated via the Platform or registered email.",
   ]),
   makeSection(
@@ -199,7 +202,7 @@ export const RENT_SAVINGS_TERMS_SECTIONS: LegalSection[] = [
   ]),
   makeSection('Funding & Maturity', [
     'Funding: You may fund your savings plan via automated recurring debits or manual transfers using the payment channels integrated on the Platform.',
-    'Maturity & Early Withdrawal: Locked savings plans unlock thirty (30) days before your designated rent due date. Direct rent payments to your landlord incur ₦0 withdrawal fee. For personal bank withdrawals while underlying funds are managed on ARM, a temporary 1.5% transaction and maintenance fee applies to principal withdrawn across Flexible Access (full accrued interest kept), Save & Earn Full Lock (early exit interest recalculated at 10% p.a. with Upward Savings Score impact), matured self-withdrawals, and Rent Protec early exits (disabled until accrued returns cover the rent protection premium, then subject to 7% p.a. recalculated interest, the 1.5% fee, and score impact).',
+    `Maturity & Early Withdrawal: Locked savings plans unlock thirty (30) days before your designated rent due date. Direct rent payments to your landlord incur ₦0 withdrawal fee. ${hasFee ? `For personal bank withdrawals while underlying funds are managed on ARM, a temporary ${feeRateLabel} transaction and maintenance fee applies to principal withdrawn across Flexible Access (full accrued interest kept), Save & Earn Full Lock (early exit interest recalculated at 10% p.a. with Upward Savings Score impact), matured self-withdrawals, and Rent Protec early exits (disabled until accrued returns cover the rent protection premium, then subject to 7% p.a. recalculated interest, the ${feeRateLabel} fee, and score impact).` : 'Personal bank withdrawals cover Flexible Access (full accrued interest kept), Save & Earn Full Lock (early exit interest recalculated at 10% p.a. with Upward Savings Score impact), matured self-withdrawals, and Rent Protec early exits (disabled until accrued returns cover the rent protection premium, then subject to 7% p.a. recalculated interest and score impact).'}`,
     'Payout & T+1 Settlement Timeline: ARM Money Market Fund subscriptions and redemptions follow standard T+1 (next business day) settlement. Valid withdrawal requests after T+1 fund settlement shall be processed and remitted to your verified bank account within one (1) to three (3) business days (excluding weekends and public holidays).',
   ]),
   makeSection('Anti-Money Laundering', [
@@ -260,4 +263,7 @@ export const RENT_SAVINGS_TERMS_SECTIONS: LegalSection[] = [
   makeSection('Acceptance', [
     'By checking the acceptance box or clicking “I Agree” below, you confirm that you have read, understood, and agreed to be legally bound by these Housing Savings & Investment Terms of Service, and you adopt this electronic action as your valid, binding signature.',
   ]),
-]
+  ]
+}
+
+export const RENT_SAVINGS_TERMS_SECTIONS: LegalSection[] = buildRentSavingsTermsSections(1)

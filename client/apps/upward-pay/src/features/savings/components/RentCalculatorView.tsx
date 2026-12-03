@@ -1078,6 +1078,8 @@ export function RentCalculatorView({
 
     const continuePlanLabel = canContinuePlan ? 'Continue' : 'Choose a plan'
 
+    const withdrawalFeePct = platformRates.withdrawalFeeRatePct
+
     const compareRows = [
       {
         label: 'Yearly Interest',
@@ -1087,9 +1089,14 @@ export function RentCalculatorView({
       },
       {
         label: 'Early Withdrawal',
-        flexible: 'Anytime · 1.5% ARM fee',
-        locked: '10% p.a. · 1.5% ARM fee',
-        rentProtec: 'After cover recovery · 7% p.a. · 1.5% fee',
+        flexible:
+          withdrawalFeePct > 0 ? `Anytime · ${withdrawalFeePct}% ARM fee` : 'Anytime · ₦0 fee',
+        locked:
+          withdrawalFeePct > 0 ? `10% p.a. · ${withdrawalFeePct}% ARM fee` : '10% p.a. · ₦0 fee',
+        rentProtec:
+          withdrawalFeePct > 0
+            ? `After cover recovery · 7% p.a. · ${withdrawalFeePct}% fee`
+            : 'After cover recovery · 7% p.a.',
       },
       {
         label: 'Rent Protection',
@@ -1222,7 +1229,9 @@ export function RentCalculatorView({
                       </span>
                     </div>
                     <p className="plan-suboption__desc">
-                      Withdraw anytime. Temporary 1.5% ARM withdrawal fee.
+                      {withdrawalFeePct > 0
+                        ? `Withdraw anytime. Temporary ${withdrawalFeePct}% ARM withdrawal fee.`
+                        : 'Withdraw anytime. ₦0 withdrawal fee.'}
                     </p>
                   </button>
 

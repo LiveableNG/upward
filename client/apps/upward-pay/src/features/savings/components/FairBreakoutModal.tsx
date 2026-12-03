@@ -93,7 +93,7 @@ export function FairBreakoutModal({
 
   const recalcRatePct =
     preview?.recalculation_rate_pct ?? (isFlexible ? annualRate : isFullLock ? 10 : 7)
-  const adminFeeRatePct = preview?.admin_fee_rate_pct ?? 1.5
+  const adminFeeRatePct = preview?.admin_fee_rate_pct ?? platformRates.withdrawalFeeRatePct
   const scorePenaltyPoints = preview?.score_penalty_points ?? (isFlexible ? 0 : 30)
 
   const principalKoboDisplay = preview?.original_principal_kobo ?? principalKobo

@@ -39,7 +39,7 @@ export function MaturedWithdrawalModal({
   vaultId,
   principalKobo,
   accruedYieldKobo,
-  withdrawalFeeRatePct = 1.5,
+  withdrawalFeeRatePct = 1,
   onClose,
   onCompleted,
   onRestartVault,

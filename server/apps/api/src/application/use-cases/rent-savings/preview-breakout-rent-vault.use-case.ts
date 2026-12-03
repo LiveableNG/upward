@@ -8,6 +8,7 @@ import {
   RENT_ADVANCE_REPOSITORY,
 } from '../../../domains/rent-savings/rent-advance.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 import { computeEarlyBreakoutQuote } from './breakout-quote.helper'
 
 @Injectable()
@@ -19,6 +20,8 @@ export class PreviewBreakoutRentVaultUseCase {
     private readonly rentAdvanceRepo: IRentAdvanceRepository,
     @Optional()
     private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly platformRates?: PlatformRatesService,
   ) {}
 
   async execute(userId: number, vaultUuid: string) {
@@ -28,6 +31,7 @@ export class PreviewBreakoutRentVaultUseCase {
       rentVaultRepo: this.rentVaultRepo,
       rentAdvanceRepo: this.rentAdvanceRepo,
       prisma: this.prisma,
+      platformRates: this.platformRates,
     })
 
     return {

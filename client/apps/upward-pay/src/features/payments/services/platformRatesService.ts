@@ -8,12 +8,14 @@ export interface PlatformRates {
   savingsAnnualRatePct: number
   flexibleSavingsAnnualRatePct: number
   rentProtecRatePct: number
+  withdrawalFeeRatePct: number
   insurancePremiumPct: number
   rentProtecMinMonths: number
   maxSavingsMonths: number
   savingsAnnualRateDecimal: number
   flexibleSavingsAnnualRateDecimal: number
   rentProtecRateDecimal: number
+  withdrawalFeeRateDecimal: number
   savingsDailyRate: number
   flexibleSavingsDailyRate: number
   rentProtecDailyRate: number
@@ -36,12 +38,14 @@ export const DEFAULT_PLATFORM_RATES: PlatformRates = {
   savingsAnnualRatePct: 16.0,
   flexibleSavingsAnnualRatePct: 12.0,
   rentProtecRatePct: 10.0,
+  withdrawalFeeRatePct: 1.0,
   insurancePremiumPct: 2.0,
   rentProtecMinMonths: 6,
   maxSavingsMonths: 11,
   savingsAnnualRateDecimal: 0.16,
   flexibleSavingsAnnualRateDecimal: 0.12,
   rentProtecRateDecimal: 0.1,
+  withdrawalFeeRateDecimal: 0.01,
   savingsDailyRate: getEffectiveDailyRate(0.16),
   flexibleSavingsDailyRate: getEffectiveDailyRate(0.12),
   rentProtecDailyRate: getEffectiveDailyRate(0.1),
