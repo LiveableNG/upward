@@ -30,10 +30,10 @@ async function bootstrap() {
 
   const fastifyAdapterOptions: any = {
     bodyLimit: 1048576 * 100, // 100MB limit for base64 file uploads
+    disableRequestLogging: true,
   }
 
   if (isDev) {
-    fastifyAdapterOptions.disableRequestLogging = true
     fastifyAdapterOptions.logger = {
       level: 'debug',
       transport: {

@@ -29,6 +29,7 @@ export class UserVoucherController {
     return {
       data: {
         wallet: data.wallet,
+        orderVouchers: data.orderVouchers,
         ledger: data.ledger.map((entry) => ({
           id: entry.id,
           uuid: entry.uuid,

@@ -26,6 +26,11 @@ export interface PreviewCommerceOrderResponse {
   availableVoucherKobo: string
   voucherEligibleSubtotalKobo: string
   appliedVoucherKobo: string
+  availableOrderVoucherCount?: number
+  eligibleOrderVoucherAmountKobo?: string
+  orderVoucherMinOrderKobo?: string
+  appliedOrderVoucherKobo?: string
+  appliedWalletVoucherKobo?: string
   deliveryEligible?: boolean
   deliveryMessage?: string
   subOrders: Array<{
@@ -102,6 +107,7 @@ export class PreviewCommerceOrderUseCase {
         deliveryZones: offering.deliveryZones,
         leadTimeDays: offering.leadTimeDays,
         status: offering.status,
+        voucherEligible: Boolean(offering.voucherEligible),
         vendor: offering.vendor,
         packageItems: offering.packageItems?.map((pi) => ({
           componentId: pi.componentId,
@@ -138,22 +144,56 @@ export class PreviewCommerceOrderUseCase {
       }
     }
 
-    // Compute authoritative server-side voucher balance & opt-in discount (never trust client-supplied discountKobo)
+    // Compute authoritative server-side voucher balance & discrete ₦5k order vouchers
     let availableVoucherKobo = 0n
+    let availableOrderVoucherCount = 0
+    let eligibleOrderVoucherAmountKobo = 0n
+    let orderVoucherMinOrderKobo = 1_000_000n
+
     if (userUuid && this.voucherRepo && this.userRepo) {
       const user = await this.userRepo.findByUuid(userUuid)
       if (user?.id) {
-        availableVoucherKobo = await this.voucherRepo.getAvailableBalanceKobo(user.id)
+        const [walletBalance, userOrderVouchers] = await Promise.all([
+          this.voucherRepo.getAvailableBalanceKobo(user.id),
+          this.voucherRepo.listUserOrderVouchers(user.id),
+        ])
+        availableVoucherKobo = walletBalance
+        const now = new Date()
+        const availableTickets = userOrderVouchers.filter(
+          (v) => v.status === 'AVAILABLE' && (!v.expiresAt || v.expiresAt > now),
+        )
+        availableOrderVoucherCount = availableTickets.length
+        if (availableTickets[0]) {
+          orderVoucherMinOrderKobo = availableTickets[0].minOrderKobo
+        }
+        const eligibleTicket = availableTickets.find(
+          (v) => voucherEligibleSubtotalKobo >= v.minOrderKobo,
+        )
+        if (eligibleTicket) {
+          eligibleOrderVoucherAmountKobo =
+            eligibleTicket.amountKobo > voucherEligibleSubtotalKobo
+              ? voucherEligibleSubtotalKobo
+              : eligibleTicket.amountKobo
+        }
       }
     }
 
-    let discountKobo = 0n
-    if (dto.applyVoucher === true && voucherEligibleSubtotalKobo > 0n && availableVoucherKobo > 0n) {
-      discountKobo =
-        availableVoucherKobo >= voucherEligibleSubtotalKobo
-          ? voucherEligibleSubtotalKobo
+    // Stackable: discrete ₦5k order voucher (max 1 per order) + pooled Voucher Wallet balance
+    const appliedOrderVoucherKobo =
+      dto.applyOrderVoucher === true && eligibleOrderVoucherAmountKobo > 0n
+        ? eligibleOrderVoucherAmountKobo
+        : 0n
+    const remainingEligibleForWallet =
+      voucherEligibleSubtotalKobo > appliedOrderVoucherKobo
+        ? voucherEligibleSubtotalKobo - appliedOrderVoucherKobo
+        : 0n
+    const appliedWalletVoucherKobo =
+      dto.applyVoucher === true && remainingEligibleForWallet > 0n && availableVoucherKobo > 0n
+        ? availableVoucherKobo >= remainingEligibleForWallet
+          ? remainingEligibleForWallet
           : availableVoucherKobo
-    }
+        : 0n
+    const discountKobo = appliedOrderVoucherKobo + appliedWalletVoucherKobo
 
     // Calculate using the shared deterministic pricing engine
     const pricing = CommercePricingEngine.calculateOrderPricing({
@@ -171,6 +211,11 @@ export class PreviewCommerceOrderUseCase {
       availableVoucherKobo: availableVoucherKobo.toString(),
       voucherEligibleSubtotalKobo: voucherEligibleSubtotalKobo.toString(),
       appliedVoucherKobo: pricing.discountKobo.toString(),
+      availableOrderVoucherCount,
+      eligibleOrderVoucherAmountKobo: eligibleOrderVoucherAmountKobo.toString(),
+      orderVoucherMinOrderKobo: orderVoucherMinOrderKobo.toString(),
+      appliedOrderVoucherKobo: appliedOrderVoucherKobo.toString(),
+      appliedWalletVoucherKobo: appliedWalletVoucherKobo.toString(),
       deliveryEligible,
       deliveryMessage,
       subOrders: pricing.subOrders.map((sub) => ({

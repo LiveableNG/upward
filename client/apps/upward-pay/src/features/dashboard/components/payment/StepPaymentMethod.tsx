@@ -56,7 +56,7 @@ export function StepPaymentMethod({
           <CreditCard size={22} />
         </div>
         <div className="pay-flow__method-card-body">
-          <p className="pay-flow__method-card-title">Pay now (Bank Transfer, Card or USSD)</p>
+          <p className="pay-flow__method-card-title">Pay online</p>
           <p className="pay-flow__method-card-desc">Instant payment through Upward · Immediate confirmation</p>
         </div>
       </button>

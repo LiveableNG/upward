@@ -5,7 +5,6 @@ import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Eye, EyeOff, Lock, LogOut, MessageSquare, Power } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { NotificationSwitch } from '@/features/notifications/components/NotificationSwitch'
 import { PayFlowPrimaryButton, PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
 import { api } from '@/lib/api'
 import { useToast } from '@/components/common/Toast'
@@ -74,16 +73,13 @@ export default function SettingsPage() {
   return (
     <PayPageShell
       title="Settings"
-      subtitle="Security, notifications, and account preferences."
+      subtitle="Security and account preferences."
       showBack
       onBack={() => router.push('/dashboard')}
     >
       <section className="settings-page__section profile-page__section">
-        <h3 className="profile-page__section-label">Security &amp; notifications</h3>
+        <h3 className="profile-page__section-label">Security</h3>
         <div className="settings-page__menu-card">
-          <NotificationSwitch />
-          
-
           <button
             type="button"
             className="settings-page__row"

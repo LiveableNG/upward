@@ -15,6 +15,14 @@ enum VoucherLedgerEntryType {
   ADMIN_REVERSAL
 }
 
+enum UserVoucherStatus {
+  AVAILABLE
+  RESERVED
+  REDEEMED
+  EXPIRED
+  REVOKED
+}
+
 model upward_voucher_campaign {
   id                Int                   @id @default(autoincrement())
   uuid              String                @unique @default(uuid())
@@ -34,6 +42,7 @@ model upward_voucher_campaign {
   updatedAt         DateTime              @updatedAt
 
   ledgerEntries     upward_voucher_ledger_entry[]
+  userVouchers      upward_user_voucher[]
 
   @@index([code])
   @@index([type, isActive])
@@ -85,4 +94,32 @@ model upward_voucher_ledger_entry {
   @@index([orderId])
   @@index([campaignId])
   @@index([grantedByAdminId])
+}
+
+model upward_user_voucher {
+  id             Int                      @id @default(autoincrement())
+  uuid           String                   @unique @default(uuid())
+  userId         Int
+  campaignId     Int?
+  packCode       String                   @db.VarChar(64)
+  slotNumber     Int
+  amountKobo     BigInt
+  minOrderKobo   BigInt                   @default(1000000)
+  status         UserVoucherStatus        @default(AVAILABLE)
+  orderId        Int?
+  idempotencyKey String                   @unique @db.VarChar(150)
+  reservedAt     DateTime?
+  redeemedAt     DateTime?
+  expiresAt      DateTime?
+  metadata       Json?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  user           upward_user              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign       upward_voucher_campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  order          upward_commerce_order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([orderId])
+  @@index([packCode])
 }

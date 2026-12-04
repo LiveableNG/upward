@@ -249,12 +249,15 @@ export class RecordTransactionUseCase {
           const p = await txClient.upward_user_property.findUnique({ where: { uuid: data.userPropertyUuid } })
           propertyId = p?.id
         }
-        if (!propertyId && user?.id && data.type === 'RENT') {
-          const fallbackProp = await txClient.upward_user_property.findFirst({
+        if (!propertyId && user?.id && data.type === 'RENT' && pr?.reference?.startsWith('BAL_')) {
+          const activeProps = await txClient.upward_user_property.findMany({
             where: { userId: user.id, isPastTenancy: false },
-            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+            take: 2,
           })
-          propertyId = fallbackProp?.id
+          if (activeProps.length === 1) {
+            propertyId = activeProps[0]?.id
+          }
         }
 
         const benefitsAllocated = (distribution.allocatedItems || []).reduce((sum: number, item: any) => {

@@ -13,8 +13,9 @@ import {
 } from '@nestjs/common'
 import { AdminJwtAuthGuard } from '../../../application/auth/guards/admin-jwt-auth.guard'
 import { AdminGrantVoucherUseCase } from '../../../application/vouchers/use-cases/admin-grant-voucher.use-case'
+import { AdminReverseVoucherUseCase } from '../../../application/vouchers/use-cases/admin-reverse-voucher.use-case'
 import { GetUserVoucherSummaryUseCase } from '../../../application/vouchers/use-cases/get-user-voucher-summary.use-case'
-import { AdminGrantVoucherDto } from '../../../application/vouchers/dto/voucher.dto'
+import { AdminGrantVoucherDto, AdminReverseVoucherDto } from '../../../application/vouchers/dto/voucher.dto'
 import {
   VOUCHER_REPOSITORY,
   VoucherRepository,
@@ -25,6 +26,7 @@ import {
 export class AdminVoucherController {
   constructor(
     private readonly adminGrantVoucherUseCase: AdminGrantVoucherUseCase,
+    private readonly adminReverseVoucherUseCase: AdminReverseVoucherUseCase,
     private readonly getUserVoucherSummaryUseCase: GetUserVoucherSummaryUseCase,
     @Inject(VOUCHER_REPOSITORY)
     private readonly voucherRepo: VoucherRepository,
@@ -84,6 +86,32 @@ export class AdminVoucherController {
       message: data.alreadyApplied
         ? 'Voucher grant already processed (idempotent)'
         : 'Voucher credited successfully',
+      data,
+    }
+  }
+
+  @Post('users/:userIdentifier/reverse')
+  @HttpCode(HttpStatus.OK)
+  async reverseUserVoucher(
+    @Req() req: any,
+    @Param('userIdentifier') userIdentifier: string,
+    @Body() dto: AdminReverseVoucherDto,
+  ) {
+    const adminId = req.user?.id || req.user?.sub
+    if (!adminId) {
+      throw new UnauthorizedException('Admin authentication required')
+    }
+
+    const data = await this.adminReverseVoucherUseCase.execute({
+      userIdentifier,
+      adminId: String(adminId),
+      dto,
+    })
+
+    return {
+      message: data.alreadyApplied
+        ? 'Voucher reversal already processed (idempotent)'
+        : 'Voucher reversed successfully',
       data,
     }
   }

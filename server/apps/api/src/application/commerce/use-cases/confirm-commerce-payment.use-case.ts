@@ -22,6 +22,7 @@ import {
   CommerceWalletRepository,
 } from '../../../domains/commerce/commerce-wallet.repository'
 import { SendCommerceReceiptEmailUseCase } from './send-commerce-receipt-email.use-case'
+import { AwardFirstTopupVoucherPackUseCase } from '../../vouchers/use-cases/award-first-topup-voucher-pack.use-case'
 
 export interface PaystackPaymentWebhookData {
   reference: string
@@ -59,6 +60,8 @@ export class ConfirmCommercePaymentUseCase {
     @Optional()
     @Inject(COMMERCE_WALLET_REPOSITORY)
     private readonly walletRepo?: CommerceWalletRepository,
+    @Optional()
+    private readonly awardVoucherPackUseCase?: AwardFirstTopupVoucherPackUseCase,
   ) {}
 
   async execute(data: PaystackPaymentWebhookData): Promise<ConfirmCommercePaymentResult> {
@@ -202,14 +205,31 @@ export class ConfirmCommercePaymentUseCase {
       }
     }
 
-    // Finalize reserved voucher redemption on confirmed payment
+    // Finalize reserved voucher redemption on confirmed payment (both pooled wallet and ₦5k order ticket)
     if (this.voucherRepo && order.id && order.discountKobo > 0n) {
       try {
         await this.voucherRepo.redeemReservedVoucherForOrder(order.id)
+        await this.voucherRepo.redeemReservedOrderVoucherForOrder(order.id)
       } catch (voucherErr) {
         this.logger.error(
           `Failed to finalize voucher redemption for paid order #${order.id}`,
           voucherErr,
+        )
+      }
+    }
+
+    // Award 3 × ₦5,000 order voucher pack if direct checkout / cumulative paid orders reach ≥ ₦10,000
+    if (this.awardVoucherPackUseCase && order.userId) {
+      try {
+        await this.awardVoucherPackUseCase.execute({
+          userId: order.userId,
+          triggerSource: 'DIRECT_CHECKOUT',
+          reference,
+        })
+      } catch (packErr) {
+        this.logger.error(
+          `Failed to evaluate 3×₦5k voucher pack award after direct checkout order #${order.id}`,
+          packErr,
         )
       }
     }

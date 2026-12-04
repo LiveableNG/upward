@@ -16,11 +16,15 @@ import {
   Wrench,
   Loader2,
   CreditCard,
+  Trash2,
 } from 'lucide-react'
 import {
   useTenantOrders,
   useDownloadCommerceReceipt,
+  useDeleteAbandonedCommerceOrder,
 } from '../hooks/useCommerceOrders'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
+import { useToast } from '@/components/common/Toast'
 import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
 import type { CustomerFulfilmentStatus, TenantOrderSummaryDto } from '../types/commerce.types'
 import '../styles/goals.css'
@@ -187,12 +191,65 @@ export function OrdersListSkeleton({ onBack }: { onBack?: () => void }) {
   )
 }
 
+const NON_DELETABLE_PAYMENT_STATUSES = new Set([
+  'PAID',
+  'REFUNDED',
+  'PARTIALLY_REFUNDED',
+  'REVERSED',
+])
+
+const NON_DELETABLE_ORDER_STATUSES = new Set([
+  'CONFIRMED',
+  'PROCESSING',
+  'COMPLETED',
+  'REFUNDED',
+  'PARTIALLY_REFUNDED',
+])
+
+const IN_TRANSIT_OR_ACTIVE_STATUSES = new Set([
+  'PROCESSING',
+  'DISPATCHED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'SERVICE_SCHEDULED',
+  'TECHNICIAN_EN_ROUTE',
+  'SERVICE_COMPLETED',
+  'RECEIVED_CONFIRMED',
+  'DISPUTED',
+])
+
+function canUserDeleteOrder(ord: TenantOrderSummaryDto): boolean {
+  if (NON_DELETABLE_PAYMENT_STATUSES.has(ord.paymentStatus)) return false
+  if (NON_DELETABLE_ORDER_STATUSES.has(ord.status)) return false
+  if (IN_TRANSIT_OR_ACTIVE_STATUSES.has(ord.primaryStatus)) return false
+  return true
+}
+
 export function OrdersListScreen() {
   const router = useRouter()
+  const toast = useToast()
   const [activeTab, setActiveTab] = useState<'ACTIVE' | 'PAST'>('ACTIVE')
   const { data, isLoading } = useTenantOrders({ take: 50 })
   const downloadReceipt = useDownloadCommerceReceipt()
+  const deleteOrder = useDeleteAbandonedCommerceOrder()
   const [downloadingUuid, setDownloadingUuid] = useState<string | null>(null)
+  const [orderToDelete, setOrderToDelete] = useState<TenantOrderSummaryDto | null>(null)
+
+  const handleConfirmDelete = async () => {
+    if (!orderToDelete) return
+    try {
+      const res = await deleteOrder.mutateAsync(orderToDelete.uuid)
+      const restoredNaira = Math.floor(Number(res.voucherRestoredKobo || 0) / 100)
+      toast.success(
+        restoredNaira > 0
+          ? `Order ${orderToDelete.orderNumber} deleted and ₦${restoredNaira.toLocaleString('en-NG')} voucher restored.`
+          : `Order ${orderToDelete.orderNumber} deleted.`,
+      )
+      setOrderToDelete(null)
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not delete this order.')
+    }
+  }
 
   const handleDownload = async (uuid: string, orderNumber: string) => {
     try {
@@ -450,6 +507,24 @@ export function OrdersListScreen() {
                         </div>
 
                         <div className="orders-hub__actions">
+                          {canUserDeleteOrder(order) && (
+                            <button
+                              type="button"
+                              className="orders-hub__receipt-btn"
+                              style={{
+                                color: '#dc2626',
+                                borderColor: 'rgba(220, 38, 38, 0.25)',
+                                background: 'rgba(220, 38, 38, 0.05)',
+                              }}
+                              onClick={() => setOrderToDelete(order)}
+                              aria-label={`Delete abandoned order ${order.orderNumber}`}
+                              title="Delete abandoned order"
+                            >
+                              <Trash2 size={14} />
+                              <span>Delete</span>
+                            </button>
+                          )}
+
                           {['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.paymentStatus) && (
                             <button
                               type="button"
@@ -532,6 +607,76 @@ export function OrdersListScreen() {
           </div>
         )}
       </div>
+
+      <BottomSheetModal
+        isOpen={Boolean(orderToDelete)}
+        onClose={() => {
+          if (!deleteOrder.isPending) setOrderToDelete(null)
+        }}
+        title="Delete Abandoned Order?"
+        subtitle={orderToDelete ? orderToDelete.orderNumber : undefined}
+        maxWidth="440px"
+        footer={
+          <div style={{ display: 'flex', gap: 10, width: '100%' }}>
+            <button
+              type="button"
+              onClick={() => setOrderToDelete(null)}
+              disabled={deleteOrder.isPending}
+              style={{
+                flex: 1,
+                height: 44,
+                borderRadius: 12,
+                border: '1px solid var(--border-solid, #e2ddd7)',
+                background: 'var(--surface, #fff)',
+                color: 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 13.5,
+                cursor: 'pointer',
+              }}
+            >
+              Keep Order
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deleteOrder.isPending}
+              style={{
+                flex: 1,
+                height: 44,
+                borderRadius: 12,
+                border: 'none',
+                background: '#dc2626',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 13.5,
+                cursor: deleteOrder.isPending ? 'not-allowed' : 'pointer',
+                opacity: deleteOrder.isPending ? 0.7 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              {deleteOrder.isPending ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Deleting…</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 size={14} />
+                  <span>Delete Order</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55, color: 'var(--text-secondary)' }}>
+          This unpaid order will be permanently removed from your list. Any reserved Upward Voucher
+          balance linked to it will be returned to your Voucher Wallet immediately.
+        </p>
+      </BottomSheetModal>
     </div>
   )
 }
