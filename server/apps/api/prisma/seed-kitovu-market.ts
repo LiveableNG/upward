@@ -153,9 +153,9 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [12, 24],
+      deliveryDaysOfMonth: [17, 30],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '12th & 24th of every month (72h cutoff)',
+      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
       sortOrder: 1,
     },
     create: {
@@ -167,13 +167,13 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [12, 24],
+      deliveryDaysOfMonth: [17, 30],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '12th & 24th of every month (72h cutoff)',
+      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
       sortOrder: 1,
     },
   })
-  console.log('  📍 Upserted estate delivery zones: AMITY ([17, 30]) & PRINDEX ([12, 24])')
+  console.log('  📍 Upserted estate delivery zones: AMITY ([17, 30]) & PRINDEX ([17, 30])')
 
   // 2. Kitovu Vendor
   const kitovuVendor = await client.upward_commerce_vendor.upsert({

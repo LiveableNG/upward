@@ -63,9 +63,9 @@ const ESTATE_SCHEDULES: EstateScheduleSeed[] = [
     state: 'Lagos',
     region: '51 Club Road, Yabatech GRA',
     areasCovered: '51 Club Road, Yabatech GRA — Delivered to estate drop-off point (provide Apartment / Room No.)',
-    deliveryDaysOfMonth: [12, 24],
+    deliveryDaysOfMonth: [17, 30],
     cutoffHoursBeforeDelivery: 72,
-    estimatedDeliveryDays: '12th & 24th of every month (72h cutoff)',
+    estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
     sortOrder: 1,
   },
 ]
