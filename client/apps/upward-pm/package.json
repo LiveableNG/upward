@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbo -p 3002",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "cap:sync": "cross-env NEXT_OUTPUT=export next build && cap sync",
+    "cap:sync": "cross-env NEXT_OUTPUT=export next build --webpack && cap sync",
     "cap:open:ios": "cap open ios",
     "cap:open:android": "cap open android",
     "type-check": "tsc --noEmit"
