@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useQueryClient } from '@tanstack/react-query'
+import { type InfiniteData, useQueryClient } from '@tanstack/react-query'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import {
   Clock,
   Download,
@@ -16,10 +17,64 @@ import { useToast } from '@/components/common/Toast'
 import * as myHomeService from '../services/myHomeService'
 import { useDocumentsInfinite } from '../hooks/useMyHome'
 import { useSelectedProperty } from '../context/MyHomePropertyContext'
-import type { HomeDocument } from '../types'
+import type { HomeDocument, Paginated } from '../types'
 
 function documentTitle(doc: HomeDocument) {
   return doc.is_custom ? doc.document_subject || 'Document' : doc.name || 'Document'
+}
+
+function safePdfFilename(title: string) {
+  const cleaned = title
+    .replace(/[/\\:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const base = cleaned || 'document'
+  return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`
+}
+
+function isShareCancel(err: unknown) {
+  if (!err || typeof err !== 'object') return false
+  const name = 'name' in err ? String(err.name) : ''
+  const message = 'message' in err ? String(err.message).toLowerCase() : ''
+  return name === 'AbortError' || message.includes('cancel')
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      const result = reader.result as string | null
+      if (result) {
+        const commaIndex = result.indexOf(',')
+        resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result)
+      } else {
+        reject(new Error('Failed to convert blob to base64'))
+      }
+    }
+    reader.onerror = () => reject(reader.error || new Error('Failed to read file'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+async function fetchPdfBase64Native(pdfUrl: string): Promise<string> {
+  try {
+    const res = await CapacitorHttp.get({
+      url: pdfUrl,
+      responseType: 'blob',
+    })
+    if (res.status >= 200 && res.status < 300 && typeof res.data === 'string' && res.data.length > 0) {
+      const commaIndex = res.data.indexOf(',')
+      return commaIndex >= 0 ? res.data.slice(commaIndex + 1) : res.data
+    }
+  } catch {
+    // Fall back to standard fetch below
+  }
+
+  const response = await fetch(pdfUrl)
+  if (!response.ok) {
+    throw new Error(`Failed to fetch document (${response.status})`)
+  }
+  return blobToBase64(await response.blob())
 }
 
 function statusLabel(status: string) {
@@ -52,7 +107,7 @@ function DocumentDetailModal({
   propertyUuid: string | null
   document: HomeDocument | null
   onClose: () => void
-  onStatusChange: () => void
+  onStatusChange: (documentId: string, status: HomeDocument['status']) => void
 }) {
   const toast = useToast()
   const [isDownloading, setIsDownloading] = useState(false)
@@ -62,22 +117,59 @@ function DocumentDetailModal({
   const handleDownload = async () => {
     if (!propertyUuid || !document || !pdfUrl) return
 
+    const filename = safePdfFilename(documentTitle(document))
+
     try {
       setIsDownloading(true)
-      await myHomeService.markDocumentDownloaded(propertyUuid, document.document_id)
-      onStatusChange()
+      try {
+        await myHomeService.markDocumentDownloaded(propertyUuid, document.document_id)
+        onStatusChange(document.document_id, 'downloaded')
+      } catch {
+        // Proceed with download even if status tracking fails
+      }
 
-      const response = await fetch(pdfUrl)
-      const blob = await response.blob()
-      const downloadUrl = window.URL.createObjectURL(blob)
-      const link = window.document.createElement('a')
-      link.href = downloadUrl
-      link.download = `${documentTitle(document)}.pdf`
-      window.document.body.appendChild(link)
-      link.click()
-      window.document.body.removeChild(link)
-      window.URL.revokeObjectURL(downloadUrl)
-    } catch {
+      if (Capacitor.isNativePlatform()) {
+        const [{ Filesystem, Directory }, { Share }, base64Data] = await Promise.all([
+          import('@capacitor/filesystem'),
+          import('@capacitor/share'),
+          fetchPdfBase64Native(pdfUrl),
+        ])
+
+        const writeResult = await Filesystem.writeFile({
+          path: filename,
+          data: base64Data,
+          directory: Directory.Cache,
+        })
+
+        await Share.share({
+          title: filename,
+          text: `Here is the document: ${filename}`,
+          url: writeResult.uri,
+          dialogTitle: 'Save or share document',
+        })
+        return
+      }
+
+      try {
+        const response = await fetch(pdfUrl)
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`)
+        }
+        const blob = await response.blob()
+        const downloadUrl = window.URL.createObjectURL(blob)
+        const link = window.document.createElement('a')
+        link.href = downloadUrl
+        link.download = filename
+        window.document.body.appendChild(link)
+        link.click()
+        window.document.body.removeChild(link)
+        window.URL.revokeObjectURL(downloadUrl)
+      } catch {
+        // Fallback for cross-origin PDFs that disallow fetch() via CORS on web
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer')
+      }
+    } catch (err) {
+      if (isShareCancel(err)) return
       toast.error('Could not download this document', 'Download failed')
     } finally {
       setIsDownloading(false)
@@ -158,8 +250,43 @@ export function DocumentsScreen() {
   const documents = query.data?.pages.flatMap((page) => page.data) ?? []
   const isEmpty = !query.isPending && documents.length === 0
 
-  const invalidateDocuments = () => {
-    void queryClient.invalidateQueries({ queryKey: ['my-home', 'documents', selectedUuid] })
+  const updateDocumentStatus = (documentId: string, status: HomeDocument['status']) => {
+    setOpenDocument((prev) =>
+      prev?.document_id === documentId ? { ...prev, status } : prev,
+    )
+
+    if (selectedUuid) {
+      queryClient.setQueryData<InfiniteData<Paginated<HomeDocument>>>(
+        ['my-home', 'documents', 'infinite', selectedUuid],
+        (prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            pages: prev.pages.map((page) => ({
+              ...page,
+              data: page.data.map((item) =>
+                item.document_id === documentId ? { ...item, status } : item,
+              ),
+            })),
+          }
+        },
+      )
+
+      queryClient.setQueryData<Paginated<HomeDocument>>(
+        ['my-home', 'documents', selectedUuid],
+        (prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            data: prev.data.map((item) =>
+              item.document_id === documentId ? { ...item, status } : item,
+            ),
+          }
+        },
+      )
+    }
+
+    void queryClient.invalidateQueries({ queryKey: ['my-home', 'documents'] })
   }
 
   const handleOpenDocument = async (document: HomeDocument) => {
@@ -172,10 +299,7 @@ export function DocumentsScreen() {
     ) {
       try {
         await myHomeService.markDocumentViewed(selectedUuid, document.document_id)
-        invalidateDocuments()
-        setOpenDocument((prev) =>
-          prev?.document_id === document.document_id ? { ...prev, status: 'viewed' } : prev,
-        )
+        updateDocumentStatus(document.document_id, 'viewed')
       } catch {
         // List item still opens; status may refresh on next load
       }
@@ -269,7 +393,7 @@ export function DocumentsScreen() {
         propertyUuid={selectedUuid}
         document={openDocument}
         onClose={() => setOpenDocument(null)}
-        onStatusChange={invalidateDocuments}
+        onStatusChange={updateDocumentStatus}
       />
     </>
   )
