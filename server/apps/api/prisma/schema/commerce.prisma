@@ -134,6 +134,7 @@ model upward_commerce_order {
   paymentAttempts       upward_commerce_payment_attempt[]
   auditLogs             upward_commerce_order_audit[]
   voucherLedgerEntries  upward_voucher_ledger_entry[]
+  userVouchers          upward_user_voucher[]
   
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt

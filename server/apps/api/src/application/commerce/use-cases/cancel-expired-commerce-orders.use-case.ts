@@ -35,9 +35,10 @@ export class CancelExpiredCommerceOrdersUseCase {
       // 1. Release reserved inventory
       await this.orderRepo.releaseInventory(order.id!, reason)
 
-      // 2. Release reserved voucher credit back to user's wallet
+      // 2. Release reserved voucher credit (pooled wallet + ₦5k order ticket)
       if (this.voucherRepo && order.discountKobo > 0n) {
         await this.voucherRepo.releaseReservedVoucherForOrder(order.id!, reason)
+        await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id!)
       }
 
       // 3. Mark order and its sub-orders as cancelled

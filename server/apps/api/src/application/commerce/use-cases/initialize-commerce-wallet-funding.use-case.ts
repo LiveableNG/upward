@@ -55,8 +55,14 @@ export class InitializeCommerceWalletFundingUseCase {
       throw new BadRequestException('Minimum wallet funding amount is ₦100')
     }
 
-    // Ensure wallet exists
-    await this.walletRepo.getOrCreateWallet(user.id)
+    // Ensure wallet exists and enforce ₦10,000 minimum on first-time top-up
+    const wallet = await this.walletRepo.getOrCreateWallet(user.id)
+    const isFirstTopUp = wallet.lifetimeFundedKobo <= 0n && wallet.availableBalanceKobo <= 0n
+    if (isFirstTopUp && amountKobo < 1_000_000n) {
+      throw new BadRequestException(
+        'Minimum first wallet top-up is ₦10,000. Top up at least ₦10,000 to activate your wallet and unlock 3 × ₦5,000 vouchers.',
+      )
+    }
 
     // Optional order validation if this is a shortfall top-up for a specific order
     let orderNumber: string | undefined

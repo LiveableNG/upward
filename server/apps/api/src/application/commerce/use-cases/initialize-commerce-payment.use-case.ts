@@ -47,6 +47,7 @@ export class InitializeCommercePaymentUseCase {
     orderUuid: string
     ipAddress?: string
     applyVoucher?: boolean
+    applyOrderVoucher?: boolean
   }): Promise<InitializeCommercePaymentResponse> {
     const rawUser = params.userUuid ?? params.userId
     let resolvedUserId: number
@@ -90,8 +91,13 @@ export class InitializeCommercePaymentUseCase {
       throw new BadRequestException('A quoted price has not been set for this service request yet')
     }
 
-    // 2b. Optional server-authoritative voucher application (e.g. on service quotes or unpaid eligible orders)
-    if (params.applyVoucher === true && order.discountKobo === 0n && this.voucherRepo && order.id) {
+    // 2b. Optional server-authoritative voucher application (stackable: 1 × ₦5k order ticket + pooled Voucher Wallet)
+    if (
+      (params.applyVoucher === true || params.applyOrderVoucher === true) &&
+      order.discountKobo === 0n &&
+      this.voucherRepo &&
+      order.id
+    ) {
       let eligibleSubtotalKobo = 0n
       const subOrderEligibleMap = new Map<number, bigint>()
 
@@ -110,16 +116,35 @@ export class InitializeCommercePaymentUseCase {
       }
 
       if (eligibleSubtotalKobo > 0n) {
-        const reserveResult = await this.voucherRepo.reserveVoucherForOrder({
-          userId: resolvedUserId,
-          orderId: order.id,
-          maxAmountKobo: eligibleSubtotalKobo,
-          idempotencyKey: `ORDER_RESERVE:${order.id}`,
-          reason: `Voucher applied to order #${order.orderNumber}`,
-        })
+        let reservedOrderVoucherKobo = 0n
+        if (params.applyOrderVoucher === true) {
+          const ticketRes = await this.voucherRepo.reserveOrderVoucherForOrder({
+            userId: resolvedUserId,
+            orderId: order.id,
+            eligibleSubtotalKobo,
+          })
+          reservedOrderVoucherKobo = ticketRes.reservedKobo
+        }
 
-        if (reserveResult.reservedKobo > 0n) {
-          const appliedDiscount = reserveResult.reservedKobo
+        const remainingEligibleForWallet =
+          eligibleSubtotalKobo > reservedOrderVoucherKobo
+            ? eligibleSubtotalKobo - reservedOrderVoucherKobo
+            : 0n
+
+        let reservedWalletVoucherKobo = 0n
+        if (params.applyVoucher === true && remainingEligibleForWallet > 0n) {
+          const walletRes = await this.voucherRepo.reserveVoucherForOrder({
+            userId: resolvedUserId,
+            orderId: order.id,
+            maxAmountKobo: remainingEligibleForWallet,
+            idempotencyKey: `ORDER_RESERVE:${order.id}`,
+            reason: `Voucher applied to order #${order.orderNumber}`,
+          })
+          reservedWalletVoucherKobo = walletRes.reservedKobo
+        }
+
+        const appliedDiscount = reservedOrderVoucherKobo + reservedWalletVoucherKobo
+        if (appliedDiscount > 0n) {
           const grossTotal = order.itemsSubtotalKobo + order.deliveryFeeKobo + order.taxKobo
           const newTotal = grossTotal > appliedDiscount ? grossTotal - appliedDiscount : 0n
 
@@ -157,6 +182,7 @@ export class InitializeCommercePaymentUseCase {
       })
       if (this.voucherRepo) {
         await this.voucherRepo.redeemReservedVoucherForOrder(order.id)
+        await this.voucherRepo.redeemReservedOrderVoucherForOrder(order.id)
       }
       return {
         authorizationUrl: '',

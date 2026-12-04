@@ -48,4 +48,8 @@ export class PreviewCommerceOrderDto {
   @IsBoolean()
   @IsOptional()
   applyVoucher?: boolean
+
+  @IsBoolean()
+  @IsOptional()
+  applyOrderVoucher?: boolean
 }

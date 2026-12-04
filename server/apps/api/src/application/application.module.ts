@@ -30,6 +30,8 @@ import { SubmitGoalQuestionnaireUseCase } from './goals/use-cases/submit-goal-qu
 import { GetOfferingsUseCase } from './goals/use-cases/get-offerings.use-case'
 import { CreditSignupVoucherUseCase } from './vouchers/use-cases/credit-signup-voucher.use-case'
 import { AdminGrantVoucherUseCase } from './vouchers/use-cases/admin-grant-voucher.use-case'
+import { AdminReverseVoucherUseCase } from './vouchers/use-cases/admin-reverse-voucher.use-case'
+import { AwardFirstTopupVoucherPackUseCase } from './vouchers/use-cases/award-first-topup-voucher-pack.use-case'
 import { GetUserVoucherSummaryUseCase } from './vouchers/use-cases/get-user-voucher-summary.use-case'
 import { GetOfferingDetailUseCase } from './goals/use-cases/get-offering-detail.use-case'
 import { AdminManageCategoriesUseCase } from './goals/use-cases/admin/admin-manage-categories.use-case'
@@ -69,6 +71,7 @@ import { AdminSetServiceQuoteUseCase } from './commerce/use-cases/admin/admin-se
 import { CreateServiceQuoteOrderUseCase } from './commerce/use-cases/create-service-quote-order.use-case'
 import { PostCommerceOrderMessageUseCase } from './commerce/use-cases/post-commerce-order-message.use-case'
 import { DeclineServiceQuoteUseCase } from './commerce/use-cases/decline-service-quote.use-case'
+import { DeleteAbandonedCommerceOrderUseCase } from './commerce/use-cases/delete-abandoned-commerce-order.use-case'
 import { AdminUpdateSubOrderFulfilmentUseCase } from './commerce/use-cases/admin/admin-update-sub-order-fulfilment.use-case'
 import { TenantConfirmSubOrderReceiptUseCase } from './commerce/use-cases/tenant-confirm-sub-order-receipt.use-case'
 import { GetCommerceReceiptPdfUseCase } from './commerce/use-cases/get-commerce-receipt-pdf.use-case'
@@ -1307,6 +1310,7 @@ const UseCases: any[] = [
   CreateServiceQuoteOrderUseCase,
   PostCommerceOrderMessageUseCase,
   DeclineServiceQuoteUseCase,
+  DeleteAbandonedCommerceOrderUseCase,
   AdminUpdateSubOrderFulfilmentUseCase,
   TenantConfirmSubOrderReceiptUseCase,
   GetCommerceReceiptPdfUseCase,
@@ -1325,6 +1329,8 @@ const UseCases: any[] = [
   // Voucher & Gaming Reward Use Cases
   CreditSignupVoucherUseCase,
   AdminGrantVoucherUseCase,
+  AdminReverseVoucherUseCase,
+  AwardFirstTopupVoucherPackUseCase,
   GetUserVoucherSummaryUseCase,
 ]
 

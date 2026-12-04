@@ -136,10 +136,11 @@ export class PayCommerceOrderWithWalletUseCase {
       paidAt: now,
     })
 
-    // 3. Finalize reserved voucher redemption if applicable
+    // 3. Finalize reserved voucher redemption if applicable (pooled wallet + ₦5k order ticket)
     if (this.voucherRepo && order.id && order.discountKobo > 0n) {
       try {
         await this.voucherRepo.redeemReservedVoucherForOrder(order.id)
+        await this.voucherRepo.redeemReservedOrderVoucherForOrder(order.id)
       } catch (voucherErr) {
         this.logger.error(
           `Failed to finalize voucher redemption for wallet-paid order #${order.id}`,

@@ -219,21 +219,17 @@ function BankPaymentModal({
   isOpen,
   paymentInfo,
   onClose,
-  propertyUuid,
-  onPaid,
+  onDone,
   onUploadProof,
 }: {
   isOpen: boolean
   paymentInfo: PendingPaymentInfo | null
   onClose: () => void
-  propertyUuid: string
-  onPaid: () => void
+  onDone: () => void
   onUploadProof: () => void
 }) {
   const toast = useToast()
   const [copiedField, setCopiedField] = useState<string | null>(null)
-  const [isPolling, setIsPolling] = useState(false)
-  const [pollingStatus, setPollingStatus] = useState<'waiting' | 'success' | 'failed'>('waiting')
 
   const handleCopy = (text: string, label: string) => {
     void navigator.clipboard.writeText(text)
@@ -241,43 +237,6 @@ function BankPaymentModal({
     toast.success(`${label} copied`)
     window.setTimeout(() => setCopiedField(null), 2000)
   }
-
-  const pollForConfirmation = useCallback(async () => {
-    if (!paymentInfo) return
-
-    setIsPolling(true)
-    setPollingStatus('waiting')
-
-    let attempts = 0
-    const maxAttempts = 10
-    const pollInterval = 3000
-
-    const check = async () => {
-      try {
-        const response = await myHomeService.checkTransactionStatus(propertyUuid, paymentInfo.id)
-        if (response.data?.status === 'completed') {
-          setPollingStatus('success')
-          setIsPolling(false)
-          onPaid()
-          return
-        }
-      } catch {
-        // keep polling until max attempts
-      }
-
-      attempts += 1
-      if (attempts >= maxAttempts) {
-        setPollingStatus('failed')
-        setIsPolling(false)
-        toast.error('Payment confirmation timed out. If you transferred, check back shortly.')
-        return
-      }
-
-      window.setTimeout(check, pollInterval)
-    }
-
-    void check()
-  }, [onPaid, paymentInfo, propertyUuid, toast])
 
   if (!paymentInfo) return null
 
@@ -288,89 +247,75 @@ function BankPaymentModal({
       <div className="my-home-detail">
         <h3 className="my-home-detail__title">Bank Transfer</h3>
 
-        {pollingStatus === 'success' ? (
-          <div className="my-home-tx__poll-success">
-            <Check size={32} />
-            <p>Payment confirmed</p>
-          </div>
-        ) : isPolling ? (
-          <div className="my-home-tx__poll-wait">
-            <Loader2 size={28} className="my-home-tx__spin" />
-            <p>Waiting for payment confirmation…</p>
-          </div>
-        ) : (
-          <>
-            <p className="my-home-tx__bank-hint">
-              Transfer the exact total to the account below, then tap &quot;I&apos;ve paid&quot;.
-            </p>
+        <p className="my-home-tx__bank-hint">
+          Transfer the exact total to the account below, then tap &quot;I&apos;ve paid&quot;.
+        </p>
 
-            <div className="my-home-tx__bank-fields">
-              {[
-                { label: 'Bank name', value: paymentInfo.bank_name },
-                { label: 'Account number', value: paymentInfo.account_number },
-                { label: 'Account name', value: paymentInfo.account_name },
-              ].map((field) => (
-                <div key={field.label} className="my-home-tx__bank-row">
-                  <div>
-                    <p className="my-home-tx__bank-label">{field.label}</p>
-                    <p className="my-home-tx__bank-value">{field.value}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="my-home-detail__secondary-btn my-home-tx__copy-btn"
-                    onClick={() => handleCopy(field.value, field.label)}
-                  >
-                    {copiedField === field.label ? <Check size={15} /> : <Copy size={15} />}
-                  </button>
-                </div>
-              ))}
-
-              <div className="my-home-tx__bank-row">
-                <div>
-                  <p className="my-home-tx__bank-label">Amount</p>
-                  <p className="my-home-tx__bank-value">
-                    {formatCurrency(paymentInfo.amount_info.amount, currency)}
-                  </p>
-                </div>
+        <div className="my-home-tx__bank-fields">
+          {[
+            { label: 'Bank name', value: paymentInfo.bank_name },
+            { label: 'Account number', value: paymentInfo.account_number },
+            { label: 'Account name', value: paymentInfo.account_name },
+          ].map((field) => (
+            <div key={field.label} className="my-home-tx__bank-row">
+              <div>
+                <p className="my-home-tx__bank-label">{field.label}</p>
+                <p className="my-home-tx__bank-value">{field.value}</p>
               </div>
-
-              <div className="my-home-tx__bank-row">
-                <div>
-                  <p className="my-home-tx__bank-label">Fees</p>
-                  <p className="my-home-tx__bank-value">
-                    {formatCurrency(paymentInfo.amount_info.fees, currency)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="my-home-tx__bank-row my-home-tx__bank-row--total">
-                <div>
-                  <p className="my-home-tx__bank-label">Total to transfer</p>
-                  <p className="my-home-tx__bank-total">
-                    {formatCurrency(paymentInfo.amount_info.total_amount, currency)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="my-home-detail__secondary-btn my-home-tx__copy-btn"
-                  onClick={() =>
-                    handleCopy(String(paymentInfo.amount_info.total_amount), 'Total amount')
-                  }
-                >
-                  {copiedField === 'Total amount' ? <Check size={15} /> : <Copy size={15} />}
-                </button>
-              </div>
+              <button
+                type="button"
+                className="my-home-detail__secondary-btn my-home-tx__copy-btn"
+                onClick={() => handleCopy(field.value, field.label)}
+              >
+                {copiedField === field.label ? <Check size={15} /> : <Copy size={15} />}
+              </button>
             </div>
+          ))}
 
-            <PayFlowPrimaryButton onClick={() => void pollForConfirmation()}>
-              I&apos;ve paid
-            </PayFlowPrimaryButton>
-            <button type="button" className="my-home-tx__proof-link" onClick={onUploadProof}>
-              <Upload size={15} />
-              Upload proof of payment
+          <div className="my-home-tx__bank-row">
+            <div>
+              <p className="my-home-tx__bank-label">Amount</p>
+              <p className="my-home-tx__bank-value">
+                {formatCurrency(paymentInfo.amount_info.amount, currency)}
+              </p>
+            </div>
+          </div>
+
+          <div className="my-home-tx__bank-row">
+            <div>
+              <p className="my-home-tx__bank-label">Fees</p>
+              <p className="my-home-tx__bank-value">
+                {formatCurrency(paymentInfo.amount_info.fees, currency)}
+              </p>
+            </div>
+          </div>
+
+          <div className="my-home-tx__bank-row my-home-tx__bank-row--total">
+            <div>
+              <p className="my-home-tx__bank-label">Total to transfer</p>
+              <p className="my-home-tx__bank-total">
+                {formatCurrency(paymentInfo.amount_info.total_amount, currency)}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="my-home-detail__secondary-btn my-home-tx__copy-btn"
+              onClick={() =>
+                handleCopy(String(paymentInfo.amount_info.total_amount), 'Total amount')
+              }
+            >
+              {copiedField === 'Total amount' ? <Check size={15} /> : <Copy size={15} />}
             </button>
-          </>
-        )}
+          </div>
+        </div>
+
+        <PayFlowPrimaryButton onClick={onDone}>
+          I&apos;ve paid
+        </PayFlowPrimaryButton>
+        <button type="button" className="my-home-tx__proof-link" onClick={onUploadProof}>
+          <Upload size={15} />
+          Upload proof of payment
+        </button>
       </div>
     </Modal>
   )
@@ -680,9 +625,9 @@ export function PaymentsScreen() {
             setBankModalOpen(false)
             setPaymentInfo(null)
           }}
-          propertyUuid={selectedUuid}
-          onPaid={() => {
-            toast.success('Payment received')
+          onDone={() => {
+            setBankModalOpen(false)
+            setPaymentInfo(null)
             void refetchAll()
           }}
           onUploadProof={() => {

@@ -54,4 +54,8 @@ export class CreateCommerceOrderDto {
   @IsBoolean()
   @IsOptional()
   applyVoucher?: boolean
+
+  @IsBoolean()
+  @IsOptional()
+  applyOrderVoucher?: boolean
 }

@@ -1011,10 +1011,6 @@
   cursor: not-allowed;
 }
 
-.my-home-modal-sheet {
-  overflow: hidden;
-}
-
 .my-home-form {
   display: flex;
   flex-direction: column;
@@ -1025,31 +1021,13 @@
 }
 
 .my-home-form--sheet {
-  flex: 1;
-  min-height: 0;
   max-height: none;
-  overflow: hidden;
-  gap: 14px;
+  overflow: visible;
+  padding-right: 0;
 }
 
-.my-home-form--sheet .my-home-detail__title {
-  flex-shrink: 0;
-  margin-bottom: 0;
-}
-
-.my-home-form__body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.my-home-form--sheet .my-home-detail__copy-btn {
-  flex-shrink: 0;
-  margin-top: 2px;
+.my-home-form__submit {
+  margin-top: 0;
 }
 
 .my-home-form__field {

@@ -4,6 +4,10 @@ export class InitializeCommercePaymentDto {
   @IsBoolean()
   @IsOptional()
   applyVoucher?: boolean
+
+  @IsBoolean()
+  @IsOptional()
+  applyOrderVoucher?: boolean
 }
 
 export interface InitializeCommercePaymentResponse {

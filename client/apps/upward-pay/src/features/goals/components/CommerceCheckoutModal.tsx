@@ -137,6 +137,9 @@ export function CommerceCheckoutModal({
   const verifyWalletFunding = useVerifyCommerceWalletFunding()
 
   const walletAvailableKobo = BigInt(commerceWallet?.availableBalanceKobo || '0')
+  const walletLifetimeFundedKobo = BigInt(commerceWallet?.lifetimeFundedKobo || '0')
+  const isFirstWalletTopUp =
+    walletLifetimeFundedKobo <= BigInt(0) && walletAvailableKobo <= BigInt(0)
   const walletAvailableNaira = Number(walletAvailableKobo) / 100
   const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'PAYSTACK'>('WALLET')
   const [hasChosenMethod, setHasChosenMethod] = useState(false)
@@ -147,9 +150,13 @@ export function CommerceCheckoutModal({
     }
   }, [commerceWallet, walletAvailableNaira, hasChosenMethod])
   const [applyVoucher, setApplyVoucher] = useState(false)
+  const [applyOrderVoucher, setApplyOrderVoucher] = useState(false)
   const [serverVoucherMeta, setServerVoucherMeta] = useState<{
     availableNaira: number
     eligibleSubtotalNaira: number
+    availableOrderVoucherCount: number
+    eligibleOrderVoucherAmountNaira: number
+    orderVoucherMinOrderNaira: number
   } | null>(null)
 
   useEffect(() => {
@@ -363,10 +370,11 @@ export function CommerceCheckoutModal({
     .map((it) => `${it.offeringUuid || it.offeringId}:${it.quantity}`)
     .join('|')
 
-  // Reset voucher toggle when modal opens/closes
+  // Reset voucher toggles when modal opens/closes
   useEffect(() => {
     if (!isOpen) {
       setApplyVoucher(false)
+      setApplyOrderVoucher(false)
       setServerVoucherMeta(null)
     }
   }, [isOpen])
@@ -384,12 +392,16 @@ export function CommerceCheckoutModal({
         })),
         deliveryZoneTag: selectedLocation?.zoneTag,
         applyVoucher,
+        applyOrderVoucher,
       })
       .then((res) => {
         if (cancelled) return
         setServerVoucherMeta({
           availableNaira: Number(res.availableVoucherKobo || 0) / 100,
           eligibleSubtotalNaira: Number(res.voucherEligibleSubtotalKobo || 0) / 100,
+          availableOrderVoucherCount: res.availableOrderVoucherCount ?? 0,
+          eligibleOrderVoucherAmountNaira: Number(res.eligibleOrderVoucherAmountKobo || 0) / 100,
+          orderVoucherMinOrderNaira: Number(res.orderVoucherMinOrderKobo || 1_000_000) / 100,
         })
       })
       .catch(() => {
@@ -399,7 +411,7 @@ export function CommerceCheckoutModal({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, itemsKey, selectedLocation?.zoneTag])
+  }, [isOpen, itemsKey, selectedLocation?.zoneTag, applyVoucher, applyOrderVoucher])
 
   const itemsSubtotal = effectiveItems.reduce(
     (acc, it) => acc + (it.lineTotal ?? it.price * it.quantity),
@@ -415,11 +427,34 @@ export function CommerceCheckoutModal({
     0
   const voucherEligibleSubtotal =
     serverVoucherMeta?.eligibleSubtotalNaira ?? localEligibleSubtotal
-  const canApplyVoucher = availableVoucherNaira > 0 && voucherEligibleSubtotal > 0
-  const voucherDiscount =
+
+  const availableOrderVoucherCount =
+    serverVoucherMeta?.availableOrderVoucherCount ??
+    voucherSummary?.orderVouchers?.availableCount ??
+    0
+  const orderVoucherMinOrderNaira =
+    serverVoucherMeta?.orderVoucherMinOrderNaira ??
+    voucherSummary?.orderVouchers?.minOrderNaira ??
+    10000
+  const orderVoucherTicketNaira =
+    voucherSummary?.orderVouchers?.ticketAmountNaira ?? 5000
+  const eligibleOrderVoucherNaira =
+    serverVoucherMeta?.eligibleOrderVoucherAmountNaira ??
+    (availableOrderVoucherCount > 0 && voucherEligibleSubtotal >= orderVoucherMinOrderNaira
+      ? Math.min(orderVoucherTicketNaira, voucherEligibleSubtotal)
+      : 0)
+
+  const canApplyOrderVoucher = availableOrderVoucherCount > 0 && eligibleOrderVoucherNaira > 0
+  const orderVoucherDiscount =
+    canApplyOrderVoucher && applyOrderVoucher ? eligibleOrderVoucherNaira : 0
+
+  const remainingEligibleForWallet = Math.max(0, voucherEligibleSubtotal - orderVoucherDiscount)
+  const canApplyVoucher = availableVoucherNaira > 0 && remainingEligibleForWallet > 0
+  const walletVoucherDiscount =
     canApplyVoucher && applyVoucher
-      ? Math.min(availableVoucherNaira, voucherEligibleSubtotal)
+      ? Math.min(availableVoucherNaira, remainingEligibleForWallet)
       : 0
+  const voucherDiscount = orderVoucherDiscount + walletVoucherDiscount
 
   const allServices = effectiveItems.length > 0 && effectiveItems.every((it) => it.type === 'SERVICE')
   const deliveryFee = allServices
@@ -575,6 +610,7 @@ export function CommerceCheckoutModal({
             preferredCycleKey: getStoredPreferredCycleKey(selectedLocation.zoneTag) || undefined,
             deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
+            applyOrderVoucher: canApplyOrderVoucher && applyOrderVoucher,
             idempotencyKey: checkoutKey,
           })
         : await createOrder.mutateAsync({
@@ -584,6 +620,7 @@ export function CommerceCheckoutModal({
             deliveryZoneTag: selectedLocation.zoneTag,
             deliveryNotes: trimmedNotes || undefined,
             applyVoucher: canApplyVoucher && applyVoucher,
+            applyOrderVoucher: canApplyOrderVoucher && applyOrderVoucher,
             idempotencyKey: checkoutKey,
             items: effectiveItems.map((it) => ({
               offeringUuid: it.offeringUuid,
@@ -628,8 +665,13 @@ export function CommerceCheckoutModal({
           return
         }
 
-        // Top up exact shortfall via Paystack, then atomically lock full order total into Escrow
-        const shortfallKobo = orderTotalKobo - walletAvailableKobo
+        // Top up shortfall via Paystack (enforcing ₦10,000 minimum on first wallet deposit), then lock order total in Escrow
+        const rawShortfallKobo = orderTotalKobo - walletAvailableKobo
+        const minFirstTopUpKobo = BigInt(1000000)
+        const shortfallKobo =
+          isFirstWalletTopUp && rawShortfallKobo < minFirstTopUpKobo
+            ? minFirstTopUpKobo
+            : rawShortfallKobo
         const shortfallNaira = Math.ceil(Number(shortfallKobo) / 100)
         const fundInit = await initWalletFunding.mutateAsync({
           amountKobo: Number(shortfallKobo),
@@ -639,14 +681,18 @@ export function CommerceCheckoutModal({
         if (fundInit.accessCode) {
           try {
             const paidRef = await openPaystackInline(fundInit.accessCode, shortfallNaira)
-            await verifyWalletFunding.mutateAsync({
+            const verifyRes = await verifyWalletFunding.mutateAsync({
               reference: paidRef || fundInit.reference,
               orderUuid: createdOrder.uuid,
             })
             if (isMarketListCheckout) {
               queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
             }
-            toast.success('Wallet topped up & order paid! Funds are protected in Upward Escrow.')
+            toast.success(
+              verifyRes?.voucherPackAwarded
+                ? 'Wallet topped up, order paid & 3 × ₦5,000 vouchers unlocked!'
+                : 'Wallet topped up & order paid! Funds are protected in Upward Escrow.',
+            )
             onSuccess?.()
             onClose()
             router.push(`/dashboard/lifestyle/orders?uuid=${createdOrder.uuid}`)
@@ -1328,7 +1374,68 @@ export function CommerceCheckoutModal({
             </div>
           )}
 
-          {/* Opt-in Upward Voucher Card (only shown when user has balance & item is eligible) */}
+          {/* Opt-in ₦5,000 Order Voucher Ticket (1 per eligible order ≥ ₦10,000, stackable with Voucher Wallet) */}
+          {availableOrderVoucherCount > 0 && voucherEligibleSubtotal > 0 && (
+            canApplyOrderVoucher ? (
+              <button
+                type="button"
+                className={`voucher-apply-card ${applyOrderVoucher ? 'voucher-apply-card--active' : ''}`}
+                onClick={() => setApplyOrderVoucher((prev) => !prev)}
+                disabled={isProcessing}
+                role="switch"
+                aria-checked={applyOrderVoucher}
+              >
+                <div className="voucher-apply-card__left">
+                  <span className="voucher-apply-card__icon" aria-hidden="true">
+                    <Ticket size={16} />
+                  </span>
+                  <div className="voucher-apply-card__copy">
+                    <span className="voucher-apply-card__title">
+                      Apply {formatNgn(orderVoucherTicketNaira)} Order Voucher ({availableOrderVoucherCount} left)
+                    </span>
+                    <span
+                      className={`voucher-apply-card__sub ${
+                        applyOrderVoucher ? 'voucher-apply-card__sub--saving' : ''
+                      }`}
+                    >
+                      {applyOrderVoucher
+                        ? `Saving ${formatNgn(orderVoucherDiscount)} on this order`
+                        : `1 voucher per eligible order (${formatNgn(orderVoucherMinOrderNaira)}+)`}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`voucher-apply-card__switch ${
+                    applyOrderVoucher ? 'voucher-apply-card__switch--on' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  <span className="voucher-apply-card__knob" />
+                </span>
+              </button>
+            ) : (
+              <div
+                className="voucher-apply-card"
+                style={{ opacity: 0.65, cursor: 'not-allowed' }}
+              >
+                <div className="voucher-apply-card__left">
+                  <span className="voucher-apply-card__icon" aria-hidden="true">
+                    <Ticket size={16} />
+                  </span>
+                  <div className="voucher-apply-card__copy">
+                    <span className="voucher-apply-card__title">
+                      {formatNgn(orderVoucherTicketNaira)} Order Voucher ({availableOrderVoucherCount} left)
+                    </span>
+                    <span className="voucher-apply-card__sub">
+                      Add {formatNgn(Math.max(0, orderVoucherMinOrderNaira - voucherEligibleSubtotal))} more in eligible items to unlock
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )
+          )}
+
+          {/* Opt-in Upward Voucher Wallet Card (stackable with ₦5k order voucher) */}
           {canApplyVoucher && (
             <button
               type="button"
@@ -1343,14 +1450,14 @@ export function CommerceCheckoutModal({
                   <Ticket size={16} />
                 </span>
                 <div className="voucher-apply-card__copy">
-                  <span className="voucher-apply-card__title">Apply Upward Voucher</span>
+                  <span className="voucher-apply-card__title">Apply Voucher Wallet Balance</span>
                   <span
                     className={`voucher-apply-card__sub ${
                       applyVoucher ? 'voucher-apply-card__sub--saving' : ''
                     }`}
                   >
                     {applyVoucher
-                      ? `Saving ${formatNgn(voucherDiscount)} on this order`
+                      ? `Saving ${formatNgn(walletVoucherDiscount)} on this order`
                       : `${formatNgn(availableVoucherNaira)} available`}
                   </span>
                 </div>

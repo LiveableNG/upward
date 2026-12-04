@@ -113,15 +113,37 @@ export class AdminCancelCommerceOrderUseCase {
       this.logger.warn(`Inventory release note for order #${order.orderNumber}: ${invErr?.message}`)
     }
 
-    // 1b. Release any reserved (unredeemed) voucher credit back to the user's wallet
+    // 1b. Restore any reserved OR already-redeemed voucher credit (both pooled wallet and ₦5k order ticket)
+    let voucherRestoredKobo = 0n
     if (this.voucherRepo && order.discountKobo > 0n) {
       try {
-        await this.voucherRepo.releaseReservedVoucherForOrder(
+        const releaseResult = await this.voucherRepo.releaseReservedVoucherForOrder(
           order.id,
           `Admin cancellation: ${reason}`,
         )
+        if (releaseResult.releasedKobo > 0n) {
+          voucherRestoredKobo += releaseResult.releasedKobo
+        } else {
+          const refundResult = await this.voucherRepo.refundRedeemedVoucherForOrder(
+            order.id,
+            `Admin cancellation voucher refund: ${reason}`,
+          )
+          if (refundResult.refundedKobo > 0n) {
+            voucherRestoredKobo += refundResult.refundedKobo
+          }
+        }
+
+        const ticketRelease = await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id)
+        if (ticketRelease.releasedKobo > 0n) {
+          voucherRestoredKobo += ticketRelease.releasedKobo
+        } else {
+          const ticketRefund = await this.voucherRepo.refundRedeemedOrderVoucherForOrder(order.id)
+          if (ticketRefund.refundedKobo > 0n) {
+            voucherRestoredKobo += ticketRefund.refundedKobo
+          }
+        }
       } catch (vErr: any) {
-        this.logger.warn(`Voucher release note for order #${order.orderNumber}: ${vErr?.message}`)
+        this.logger.warn(`Voucher restore note for order #${order.orderNumber}: ${vErr?.message}`)
       }
     }
 
@@ -174,6 +196,11 @@ export class AdminCancelCommerceOrderUseCase {
 
     // 3. Transition all sub-orders to CANCELLED and log customer-visible fulfilment event
     const formattedRefund = `₦${(Number(totalRefundedKobo) / 100).toLocaleString('en-NG')}`
+    const formattedVoucherRestored = `₦${(Number(voucherRestoredKobo) / 100).toLocaleString('en-NG')}`
+    const voucherRestoreSentence =
+      voucherRestoredKobo > 0n
+        ? ` ${formattedVoucherRestored} has been restored to your Upward Voucher Wallet.`
+        : ''
 
     for (const sub of subOrders) {
       await this.prisma.upward_commerce_vendor_suborder.update({
@@ -189,11 +216,14 @@ export class AdminCancelCommerceOrderUseCase {
         data: {
           subOrderId: sub.id,
           status: 'CANCELLED',
-          title: isPaid && totalRefundedKobo > 0n ? 'Order Cancelled & Refunded to Wallet' : 'Order Cancelled',
+          title:
+            isPaid && (totalRefundedKobo > 0n || voucherRestoredKobo > 0n)
+              ? 'Order Cancelled & Refunded'
+              : 'Order Cancelled',
           description:
             isPaid && totalRefundedKobo > 0n
-              ? `Order cancelled by Upward Operations: ${reason}. ${formattedRefund} has been credited back to your Upward Shopping Wallet.`
-              : `This order was cancelled by Upward Operations: ${reason}`,
+              ? `Order cancelled by Upward Operations: ${reason}. ${formattedRefund} has been credited back to your Upward Shopping Wallet.${voucherRestoreSentence}`
+              : `This order was cancelled by Upward Operations: ${reason}.${voucherRestoreSentence}`,
           isCustomerVisible: true,
           actorType: 'ADMIN',
           actorId: actorIdStr,
@@ -213,6 +243,7 @@ export class AdminCancelCommerceOrderUseCase {
         previousPaymentStatus: order.paymentStatus,
         nextPaymentStatus: updatedOrder.paymentStatus,
         refundedToWalletKobo: totalRefundedKobo.toString(),
+        voucherRestoredKobo: voucherRestoredKobo.toString(),
         subOrdersCancelledCount: subOrders.length,
       },
     })
@@ -220,10 +251,12 @@ export class AdminCancelCommerceOrderUseCase {
     // 5. Send in-app, push, and email (with SMS fallback) notification to the customer
     const refundNote =
       isPaid && totalRefundedKobo > 0n
-        ? ` ${formattedRefund} has been refunded to your Upward Shopping Wallet.`
-        : isPaid
-          ? ' Your order payment has been marked as refunded.'
-          : ' No payment was captured for this order.'
+        ? ` ${formattedRefund} has been refunded to your Upward Shopping Wallet.${voucherRestoreSentence}`
+        : isPaid && voucherRestoredKobo > 0n
+          ? voucherRestoreSentence
+          : isPaid
+            ? ' Your order payment has been marked as refunded.'
+            : ` No payment was captured for this order.${voucherRestoreSentence}`
 
     try {
       const customerUser = this.userRepo
@@ -247,6 +280,11 @@ export class AdminCancelCommerceOrderUseCase {
           isPaid && totalRefundedKobo > 0n
             ? `<strong>${formattedRefund}</strong> has been credited back to your <strong>Upward Shopping Wallet</strong> and is available immediately for future orders.`
             : 'No payment was captured for this order, and any reserved voucher balance has been returned to your wallet.',
+          ...(voucherRestoredKobo > 0n
+            ? [
+                `<strong>${formattedVoucherRestored}</strong> has been restored to your <strong>Upward Voucher Wallet</strong> and is available immediately.`,
+              ]
+            : []),
         ],
         smsText: `Upward: Order ${order.orderNumber} was cancelled (${reason}).${refundNote}`,
         url: `/dashboard/lifestyle/orders?uuid=${order.uuid}`,
@@ -264,9 +302,12 @@ export class AdminCancelCommerceOrderUseCase {
     return {
       message:
         isPaid && totalRefundedKobo > 0n
-          ? `Order #${order.orderNumber} cancelled and ${formattedRefund} refunded to customer's Shopping Wallet`
-          : `Order #${order.orderNumber} successfully cancelled`,
+          ? `Order #${order.orderNumber} cancelled and ${formattedRefund} refunded to customer's Shopping Wallet${voucherRestoredKobo > 0n ? ` (${formattedVoucherRestored} voucher restored)` : ''}`
+          : voucherRestoredKobo > 0n
+            ? `Order #${order.orderNumber} cancelled and ${formattedVoucherRestored} voucher restored to customer's Voucher Wallet`
+            : `Order #${order.orderNumber} successfully cancelled`,
       refundedToWalletKobo: totalRefundedKobo.toString(),
+      voucherRestoredKobo: voucherRestoredKobo.toString(),
       order: {
         uuid: updatedOrder.uuid,
         orderNumber: updatedOrder.orderNumber,

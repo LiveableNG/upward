@@ -71,6 +71,8 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
   summary,
 }) => {
   const wallet = summary?.wallet
+  const orderVouchers = summary?.orderVouchers
+  const orderVoucherItems = orderVouchers?.items || []
   const ledger = summary?.ledger || []
   const available = wallet?.availableBalanceNaira ?? 0
   const reserved = wallet?.reservedBalanceNaira ?? 0
@@ -80,14 +82,102 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
     <BottomSheetModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Upward Voucher Balance"
-      subtitle="Apply your credit at checkout on any eligible package or service quote."
+      title="Upward Vouchers"
+      subtitle="Apply your vouchers at checkout on any eligible package or service quote."
       maxWidth="480px"
     >
       <div className="voucher-sheet">
+        {orderVouchers && orderVouchers.totalCount > 0 ? (
+          <div
+            style={{
+              padding: '14px 16px',
+              borderRadius: 14,
+              background: 'rgba(182, 91, 55, 0.07)',
+              border: '1px solid rgba(182, 91, 55, 0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--clay, #b65b37)' }}>
+                  Order Vouchers ({orderVouchers.availableCount} of {orderVouchers.totalCount} left)
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginTop: 2 }}>
+                  {formatNgn(orderVouchers.ticketAmountNaira)} off per order
+                </div>
+              </div>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  background: '#ffffff',
+                  border: '1px solid rgba(182, 91, 55, 0.22)',
+                  color: 'var(--clay, #b65b37)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Min {formatNgn(orderVouchers.minOrderNaira)}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {orderVoucherItems.map((ticket) => {
+                const isAvail = ticket.status === 'AVAILABLE'
+                const isReserved = ticket.status === 'RESERVED'
+                return (
+                  <div
+                    key={ticket.uuid}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      background: isAvail ? '#ffffff' : 'rgba(255, 255, 255, 0.55)',
+                      border: isAvail
+                        ? '1px solid rgba(182, 91, 55, 0.35)'
+                        : '1px dashed var(--border-solid, #d6cfc7)',
+                      opacity: isAvail || isReserved ? 1 : 0.65,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 800, color: isAvail ? 'var(--clay, #b65b37)' : 'var(--text-secondary)' }}>
+                      {formatNgn(ticket.amountNaira)}
+                    </div>
+                    <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 2, color: isAvail ? '#047857' : isReserved ? '#b45309' : 'var(--text-muted)' }}>
+                      {isAvail ? 'Available' : isReserved ? 'Reserved' : 'Used'}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Use 1 voucher per eligible order of {formatNgn(orderVouchers.minOrderNaira)}+. Stackable with your Voucher Wallet balance below.
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 12,
+              background: 'rgba(182, 91, 55, 0.07)',
+              border: '1px solid rgba(182, 91, 55, 0.2)',
+              fontSize: 12.5,
+              lineHeight: 1.5,
+              color: '#7c2d12',
+            }}
+          >
+            <strong>Unlock 3 &times; ₦5,000 Vouchers:</strong> Top up your Shopping Wallet with at
+            least <strong>₦10,000</strong> (or complete ₦10,000+ in orders) to receive three ₦5,000
+            vouchers for 3 separate eligible orders.
+          </div>
+        )}
+
         <div className="voucher-sheet__hero">
           <div className="voucher-sheet__hero-top">
-            <span className="voucher-sheet__hero-label">Available Balance</span>
+            <span className="voucher-sheet__hero-label">Voucher Wallet Balance</span>
             <span className="voucher-sheet__hero-icon" aria-hidden="true">
               <Ticket size={16} />
             </span>

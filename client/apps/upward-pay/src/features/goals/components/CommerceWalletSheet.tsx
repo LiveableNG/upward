@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Lock,
   Loader2,
+  Ticket,
   Info,
 } from 'lucide-react'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
@@ -17,6 +18,7 @@ import {
   useCommerceWallet,
   useInitializeCommerceWalletFunding,
   useVerifyCommerceWalletFunding,
+  useUserVoucher,
 } from '../hooks/useCommerceOrders'
 import { openPaystackInline } from '../utils/paystackInline'
 import type { CommerceWalletLedgerEntryDto } from '../types/commerce.types'
@@ -76,8 +78,14 @@ function getLedgerVisuals(entry: CommerceWalletLedgerEntryDto): {
 export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProps) {
   const toast = useToast()
   const { data: wallet, isLoading } = useCommerceWallet(isOpen)
+  const { data: voucherSummary } = useUserVoucher(isOpen)
   const initializeFunding = useInitializeCommerceWalletFunding()
   const verifyFunding = useVerifyCommerceWalletFunding()
+
+  const orderVouchers = voucherSummary?.orderVouchers
+  const orderVoucherItems = orderVouchers?.items || []
+  const pooledVoucherNaira = voucherSummary?.wallet?.availableBalanceNaira ?? 0
+  const hasAnyVouchers = (orderVouchers?.totalCount ?? 0) > 0 || pooledVoucherNaira > 0
 
   const [amountInput, setAmountInput] = useState<string>('10000')
   const [isFunding, setIsFunding] = useState(false)
@@ -85,11 +93,19 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
   const numericAmount = Number(amountInput.replace(/[^0-9]/g, '')) || 0
   const availableKobo = wallet?.availableBalanceKobo || '0'
   const escrowKobo = wallet?.escrowBalanceKobo || '0'
+  const lifetimeFundedKobo = wallet?.lifetimeFundedKobo || '0'
   const activeOrdersCount = wallet?.activeEscrowOrdersCount || 0
+  const isFirstTopUp = !isLoading && Number(lifetimeFundedKobo) <= 0 && Number(availableKobo) <= 0
+  const minFundingNaira = isFirstTopUp ? 10000 : 100
+  const isBelowMinimum = numericAmount > 0 && numericAmount < minFundingNaira
 
   const handleFundWallet = async () => {
-    if (numericAmount < 100) {
-      toast.error('Minimum funding amount is ₦100')
+    if (numericAmount < minFundingNaira) {
+      toast.error(
+        isFirstTopUp
+          ? 'Minimum first wallet top-up is ₦10,000. Top up at least ₦10,000 to unlock 3 × ₦5,000 vouchers.'
+          : 'Minimum funding amount is ₦100',
+      )
       return
     }
 
@@ -101,8 +117,14 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
 
       if (init.accessCode) {
         const paidRef = await openPaystackInline(init.accessCode, numericAmount)
-        await verifyFunding.mutateAsync({ reference: paidRef || init.reference })
-        toast.success(`₦${numericAmount.toLocaleString('en-NG')} added to your Shopping Wallet`)
+        const verifyRes = await verifyFunding.mutateAsync({ reference: paidRef || init.reference })
+        if (verifyRes?.voucherPackAwarded) {
+          toast.success(
+            `₦${numericAmount.toLocaleString('en-NG')} added & 3 × ₦5,000 vouchers unlocked!`,
+          )
+        } else {
+          toast.success(`₦${numericAmount.toLocaleString('en-NG')} added to your Shopping Wallet`)
+        }
       } else if (init.authorizationUrl) {
         window.location.href = init.authorizationUrl
       }
@@ -165,6 +187,87 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
           </div>
         </section>
 
+        {/* 1b. Minimal Vouchers Summary inside Shopping Wallet */}
+        {hasAnyVouchers && (
+          <section
+            aria-label="Upward vouchers"
+            style={{
+              padding: '12px 14px',
+              borderRadius: 14,
+              background: 'rgba(182, 91, 55, 0.06)',
+              border: '1px solid rgba(182, 91, 55, 0.2)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Ticket size={15} color="var(--clay, #b65b37)" aria-hidden="true" />
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+                  Upward Vouchers
+                </span>
+              </div>
+              {pooledVoucherNaira > 0 && (
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--clay, #b65b37)',
+                  }}
+                >
+                  Wallet: ₦{pooledVoucherNaira.toLocaleString('en-NG')}
+                </span>
+              )}
+            </div>
+
+            {orderVouchers && orderVouchers.totalCount > 0 && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <span>
+                    <strong style={{ color: 'var(--text)' }}>
+                      {orderVouchers.availableCount} of {orderVouchers.totalCount}
+                    </strong>{' '}
+                    &times; ₦{orderVouchers.ticketAmountNaira.toLocaleString('en-NG')} order vouchers left
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Min ₦{orderVouchers.minOrderNaira.toLocaleString('en-NG')}/order
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {orderVoucherItems.map((ticket) => {
+                    const isAvail = ticket.status === 'AVAILABLE'
+                    const isReserved = ticket.status === 'RESERVED'
+                    return (
+                      <div
+                        key={ticket.uuid}
+                        style={{
+                          padding: '7px 8px',
+                          borderRadius: 10,
+                          background: isAvail ? '#ffffff' : 'rgba(255, 255, 255, 0.55)',
+                          border: isAvail
+                            ? '1px solid rgba(182, 91, 55, 0.35)'
+                            : '1px dashed var(--border-solid, #d6cfc7)',
+                          opacity: isAvail || isReserved ? 1 : 0.6,
+                          textAlign: 'center',
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5, fontWeight: 800, color: isAvail ? 'var(--clay, #b65b37)' : 'var(--text-secondary)' }}>
+                          ₦{ticket.amountNaira.toLocaleString('en-NG')}
+                        </div>
+                        <div style={{ fontSize: 10, fontWeight: 600, marginTop: 1, color: isAvail ? '#047857' : isReserved ? '#b45309' : 'var(--text-muted)' }}>
+                          {isAvail ? 'Available' : isReserved ? 'Reserved' : 'Used'}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
         {/* 2. Top Up Wallet */}
         <section className="commerce-wallet__section" aria-label="Top up wallet">
           <div className="commerce-wallet__section-header">
@@ -172,8 +275,27 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
             <span className="commerce-wallet__provider-note">Bank transfer via Paystack</span>
           </div>
 
+          {isFirstTopUp && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'rgba(182, 91, 55, 0.08)',
+                border: '1px solid rgba(182, 91, 55, 0.22)',
+                fontSize: 12.5,
+                lineHeight: 1.45,
+                color: '#7c2d12',
+                marginBottom: 10,
+              }}
+            >
+              <strong>First top-up bonus:</strong> Fund at least <strong>₦10,000</strong> on your
+              first deposit to unlock <strong>3 &times; ₦5,000 vouchers</strong> for 3 separate
+              eligible orders. Subsequent top-ups can be any amount.
+            </div>
+          )}
+
           <div className="commerce-wallet__chips" role="group" aria-label="Preset funding amounts">
-            {PRESET_AMOUNTS.map((preset) => (
+            {PRESET_AMOUNTS.filter((preset) => preset >= minFundingNaira).map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -198,16 +320,32 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
               className="commerce-wallet__input"
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value.replace(/[^0-9]/g, ''))}
-              placeholder="Enter custom amount"
+              placeholder={isFirstTopUp ? 'Minimum ₦10,000 for first top-up' : 'Enter custom amount'}
               aria-label="Wallet funding amount in Naira"
             />
           </div>
+
+          {isBelowMinimum && (
+            <p
+              role="alert"
+              style={{
+                margin: '6px 0 0',
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#dc2626',
+              }}
+            >
+              {isFirstTopUp
+                ? 'Minimum first wallet top-up is ₦10,000 to unlock your 3 × ₦5,000 vouchers.'
+                : 'Minimum funding amount is ₦100.'}
+            </p>
+          )}
 
           <button
             type="button"
             className="commerce-wallet__cta"
             onClick={handleFundWallet}
-            disabled={isFunding || numericAmount < 100}
+            disabled={isFunding || numericAmount < minFundingNaira}
           >
             {isFunding ? (
               <>
@@ -218,7 +356,7 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
               <>
                 <Plus size={16} />
                 <span>
-                  Fund {numericAmount >= 100 ? `₦${numericAmount.toLocaleString('en-NG')}` : 'Wallet'}
+                  Fund {numericAmount >= minFundingNaira ? `₦${numericAmount.toLocaleString('en-NG')}` : 'Wallet'}
                 </span>
               </>
             )}

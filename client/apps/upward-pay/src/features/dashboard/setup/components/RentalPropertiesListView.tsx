@@ -260,37 +260,59 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                     </div>
                   )}
                   <div style={{ marginTop: 8 }}>
-                    {prop.pmManualAccount || (prop.isVerified && (prop.isManaged || prop.isPlatformLinked || prop.companyName) && prop.manualAccount) ? (
-                      <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
-                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--forest)', flexShrink: 0 }} />
-                        <span>
-                          Bank: {(prop.pmManualAccount || prop.manualAccount)?.bankName || 'Bank'} · {(prop.pmManualAccount || prop.manualAccount)?.accountNumber}
-                        </span>
-                      </div>
-                    ) : (prop.isPlatformLinked || pAny.pmId || pAny.pm || pAny.managerId || pAny.manager || prop.managerName || prop.companyName || prop.isManaged) ? (
-                      <div>
-                        {prop.manualAccount ? (
-                          <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#92400e' }}>
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b', flexShrink: 0 }} />
-                            <span>Bank: {prop.manualAccount.bankName || 'Bank'} · {prop.manualAccount.accountNumber} {prop.isVerified ? '' : '(Pending PM Confirmation)'}</span>
+                    {(() => {
+                      const verifiedBank =
+                        prop.pmManualAccount ||
+                        (prop.isVerified && (prop.isManaged || prop.isPlatformLinked || prop.companyName)
+                          ? prop.manualAccount ||
+                            (pAny.subaccount?.accountNumber
+                              ? {
+                                  bankName: pAny.subaccount.bankName || pAny.subaccount.businessName || 'Bank',
+                                  accountNumber: pAny.subaccount.accountNumber,
+                                }
+                              : null)
+                          : null)
+
+                      if (verifiedBank) {
+                        return (
+                          <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
+                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--forest)', flexShrink: 0 }} />
+                            <span>
+                              Bank: {verifiedBank.bankName || 'Bank'} · {verifiedBank.accountNumber}
+                            </span>
                           </div>
-                        ) : prop.isVerified ? (
-                          <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--error)' }}>
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--error)', flexShrink: 0 }} />
-                            PM hasn&apos;t configured bank details for this property
+                        )
+                      }
+
+                      if (prop.isPlatformLinked || pAny.pmId || pAny.pm || pAny.managerId || pAny.manager || prop.managerName || prop.companyName || prop.isManaged) {
+                        return (
+                          <div>
+                            {prop.manualAccount ? (
+                              <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#92400e' }}>
+                                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b', flexShrink: 0 }} />
+                                <span>Bank: {prop.manualAccount.bankName || 'Bank'} · {prop.manualAccount.accountNumber} {prop.isVerified ? '' : '(Pending PM Confirmation)'}</span>
+                              </div>
+                            ) : prop.isVerified ? (
+                              <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--error)' }}>
+                                <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--error)', flexShrink: 0 }} />
+                                PM hasn&apos;t configured bank details for this property
+                              </div>
+                            ) : (
+                              <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#7a7268' }}>
+                                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#d97706', flexShrink: 0 }} />
+                                Linked to Property Manager (Pending Confirmation)
+                              </div>
+                            )}
                           </div>
-                        ) : (
-                          <div className="pay-flow__card-meta pay-flow__card-meta--muted" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#7a7268' }}>
-                            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#d97706', flexShrink: 0 }} />
-                            Linked to Property Manager (Pending Confirmation)
-                          </div>
-                        )}
-                      </div>
-                    ) : prop.manualAccount ? (
-                      <div className="pay-flow__card-meta pay-flow__card-meta--muted">
-                        Bank: {prop.manualAccount.bankName} - {prop.manualAccount.accountNumber}
-                      </div>
-                    ) : null}
+                        )
+                      }
+
+                      return prop.manualAccount ? (
+                        <div className="pay-flow__card-meta pay-flow__card-meta--muted">
+                          Bank: {prop.manualAccount.bankName} - {prop.manualAccount.accountNumber}
+                        </div>
+                      ) : null
+                    })()}
                   </div>
                 </div>
                 <ChevronRight size={18} className="pay-flow__card-trailing" />

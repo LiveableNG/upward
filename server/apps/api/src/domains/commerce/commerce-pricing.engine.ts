@@ -25,6 +25,7 @@ export interface PriceableOffering {
   deliveryZones?: string[]
   leadTimeDays?: number | null
   status: string // 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
+  voucherEligible?: boolean
   imageUrl?: string | null
   media?: Array<{ mediaUrl: string; isPrimary?: boolean }>
   vendor?: {
@@ -130,12 +131,14 @@ export class CommercePricingEngine {
   public static calculateOrderPricing(params: {
     items: PriceableItemInput[]
     totalDiscountKobo?: bigint
+    discountFundedBy?: 'PLATFORM' | 'VENDOR'
     commissionBps?: number
     taxKobo?: bigint
   }): PricingCalculationResult {
     const {
       items,
       totalDiscountKobo = 0n,
+      discountFundedBy = 'PLATFORM',
       commissionBps = CommercePricingEngine.DEFAULT_COMMISSION_BPS,
       taxKobo = 0n,
     } = params
@@ -146,6 +149,7 @@ export class CommercePricingEngine {
 
     // 1. Validate each offering and build line item pricing
     const vendorMap = new Map<number, CalculatedVendorSubOrder>()
+    const eligibleSubtotalByVendor = new Map<number, bigint>()
 
     for (const {
       offering,
@@ -282,6 +286,12 @@ export class CommercePricingEngine {
 
       subOrder.items.push(calculatedItem)
       subOrder.subtotalKobo += totalPriceKobo
+      if (offering.voucherEligible) {
+        eligibleSubtotalByVendor.set(
+          vendorId,
+          (eligibleSubtotalByVendor.get(vendorId) ?? 0n) + totalPriceKobo,
+        )
+      }
       if (deliveryFeeKobo > 0n) {
         subOrder.deliveryFeeKobo += deliveryFeeKobo
       }
@@ -291,21 +301,37 @@ export class CommercePricingEngine {
 
     // 2. Sum Items Subtotal across all vendor sub-orders
     const itemsSubtotalKobo = subOrders.reduce((acc, sub) => acc + sub.subtotalKobo, 0n)
+    const totalEligibleSubtotalKobo = Array.from(eligibleSubtotalByVendor.values()).reduce(
+      (acc, v) => acc + v,
+      0n,
+    )
 
     // 3. Discount Allocation using Largest Remainder Method
-    // Cap discount at total merchandise subtotal
+    // When voucher-eligible items are present, allocate strictly across eligible sub-orders
+    const useEligibleScope = totalEligibleSubtotalKobo > 0n
+    const discountScopeSubtotalKobo = useEligibleScope
+      ? totalEligibleSubtotalKobo
+      : itemsSubtotalKobo
     const effectiveTotalDiscountKobo =
-      totalDiscountKobo > itemsSubtotalKobo ? itemsSubtotalKobo : totalDiscountKobo
+      totalDiscountKobo > discountScopeSubtotalKobo ? discountScopeSubtotalKobo : totalDiscountKobo
 
-    if (effectiveTotalDiscountKobo > 0n && itemsSubtotalKobo > 0n) {
+    if (effectiveTotalDiscountKobo > 0n && discountScopeSubtotalKobo > 0n) {
       const discountFloat = Number(effectiveTotalDiscountKobo)
-      const subtotalFloat = Number(itemsSubtotalKobo)
+      const subtotalFloat = Number(discountScopeSubtotalKobo)
 
       let allocatedSum = 0n
       const remainders: Array<{ index: number; remainder: number }> = []
 
       for (const [i, sub] of subOrders.entries()) {
-        const subFloat = Number(sub.subtotalKobo)
+        const weightKobo = useEligibleScope
+          ? (eligibleSubtotalByVendor.get(sub.vendorId) ?? 0n)
+          : sub.subtotalKobo
+        if (weightKobo <= 0n) {
+          sub.allocatedDiscountKobo = 0n
+          continue
+        }
+
+        const subFloat = Number(weightKobo)
         const rawDiscount = (subFloat / subtotalFloat) * discountFloat
         const baseDiscount = BigInt(Math.floor(rawDiscount))
         const rem = rawDiscount - Math.floor(rawDiscount)
@@ -316,7 +342,7 @@ export class CommercePricingEngine {
       }
 
       // Distribute remaining kobo to largest remainders
-      let unallocatedKobo = Number(effectiveTotalDiscountKobo - allocatedSum)
+      const unallocatedKobo = Number(effectiveTotalDiscountKobo - allocatedSum)
       remainders.sort((a, b) => b.remainder - a.remainder || a.index - b.index)
 
       for (let i = 0; i < unallocatedKobo; i++) {
@@ -341,8 +367,12 @@ export class CommercePricingEngine {
     }
 
     // 4. Commission & Vendor Net Payable Calculations per Sub-order
+    // Platform-funded vouchers are subsidized by Upward so vendors receive full merchandise payout.
     for (const sub of subOrders) {
-      const effectiveMerchandise = sub.subtotalKobo - sub.allocatedDiscountKobo
+      const effectiveMerchandise =
+        discountFundedBy === 'VENDOR'
+          ? sub.subtotalKobo - sub.allocatedDiscountKobo
+          : sub.subtotalKobo
       const commissionKobo = BigInt(
         Math.round((Number(effectiveMerchandise) * commissionBps) / 10000),
       )

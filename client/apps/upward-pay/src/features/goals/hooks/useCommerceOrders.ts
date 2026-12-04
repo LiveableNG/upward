@@ -18,6 +18,7 @@ import {
   initializeCommerceWalletFunding,
   verifyCommerceWalletFunding,
   payCommerceOrderWithWallet,
+  deleteAbandonedCommerceOrder,
   type PreviewCommerceOrderInput,
   type CreateCommerceOrderInput,
   type CreateServiceQuoteOrderInput,
@@ -128,11 +129,16 @@ export function useCreateCommerceOrder() {
 export function useInitializeCommercePayment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: string | { orderUuid: string; applyVoucher?: boolean }) => {
+    mutationFn: (
+      input: string | { orderUuid: string; applyVoucher?: boolean; applyOrderVoucher?: boolean },
+    ) => {
       if (typeof input === 'string') {
         return initializeCommercePayment(input)
       }
-      return initializeCommercePayment(input.orderUuid, { applyVoucher: input.applyVoucher })
+      return initializeCommercePayment(input.orderUuid, {
+        applyVoucher: input.applyVoucher,
+        applyOrderVoucher: input.applyOrderVoucher,
+      })
     },
     onSuccess: (_, input) => {
       const orderUuid = typeof input === 'string' ? input : input.orderUuid
@@ -251,6 +257,7 @@ export function useVerifyCommerceWalletFunding() {
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order'] })
       queryClient.invalidateQueries({ queryKey: ['market-list'] })
+      queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
     },
   })
 }
@@ -264,6 +271,18 @@ export function usePayCommerceOrderWithWallet() {
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
       queryClient.invalidateQueries({ queryKey: ['tenant-commerce-order', orderUuid] })
       queryClient.invalidateQueries({ queryKey: ['market-list'] })
+      queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
+    },
+  })
+}
+
+export function useDeleteAbandonedCommerceOrder() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (orderUuid: string) => deleteAbandonedCommerceOrder(orderUuid),
+    onSuccess: (_data, orderUuid) => {
+      queryClient.invalidateQueries({ queryKey: ['tenant-commerce-orders'] })
+      queryClient.removeQueries({ queryKey: ['tenant-commerce-order', orderUuid] })
       queryClient.invalidateQueries({ queryKey: ['user-voucher-summary'] })
     },
   })
