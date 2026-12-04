@@ -81,12 +81,13 @@ export class DeclineServiceQuoteUseCase {
       throw new BadRequestException('Only pending quote requests can be declined')
     }
 
-    // Release any reserved voucher credit back to user's wallet if one was held on this quote
+    // Release any reserved voucher credit (pooled wallet + ₦5k order ticket) if held on this quote
     if (this.voucherRepo && order.discountKobo > 0n) {
       await this.voucherRepo.releaseReservedVoucherForOrder(
         order.id,
         'Released because customer declined service quote',
       )
+      await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id)
     }
 
     await this.orderRepo.declineQuoteOrder({

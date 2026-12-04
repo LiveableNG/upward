@@ -192,8 +192,40 @@ export interface UserVoucherLedgerEntryDto {
   createdAt: string
 }
 
+export interface UserOrderVoucherItemDto {
+  uuid: string
+  packCode: string
+  slotNumber: number
+  amountKobo: string
+  amountNaira: number
+  minOrderKobo: string
+  minOrderNaira: number
+  status: 'AVAILABLE' | 'RESERVED' | 'REDEEMED' | 'EXPIRED' | 'REVOKED'
+  order?: {
+    uuid: string
+    orderNumber: string
+  } | null
+  reservedAt?: string | null
+  redeemedAt?: string | null
+  expiresAt?: string | null
+  createdAt: string
+}
+
+export interface UserOrderVouchersSummaryDto {
+  availableCount: number
+  reservedCount: number
+  redeemedCount: number
+  totalCount: number
+  ticketAmountKobo: string
+  ticketAmountNaira: number
+  minOrderKobo: string
+  minOrderNaira: number
+  items: UserOrderVoucherItemDto[]
+}
+
 export interface UserVoucherSummaryDto {
   wallet: UserVoucherWalletDto
+  orderVouchers?: UserOrderVouchersSummaryDto
   ledger: UserVoucherLedgerEntryDto[]
 }
 

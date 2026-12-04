@@ -28,10 +28,18 @@ export class GetUserVoucherSummaryUseCase {
       throw new NotFoundException(`User '${userIdentifier}' not found`)
     }
 
-    const [wallet, ledger] = await Promise.all([
+    const [wallet, ledger, orderVouchers] = await Promise.all([
       this.voucherRepo.getWalletByUserId(user.id),
       this.voucherRepo.listLedgerByUserId(user.id, 100),
+      this.voucherRepo.listUserOrderVouchers(user.id),
     ])
+
+    const now = new Date()
+    const availableOrderVouchers = orderVouchers.filter(
+      (v) => v.status === 'AVAILABLE' && (!v.expiresAt || v.expiresAt > now),
+    )
+    const reservedOrderVouchers = orderVouchers.filter((v) => v.status === 'RESERVED')
+    const redeemedOrderVouchers = orderVouchers.filter((v) => v.status === 'REDEEMED')
 
     const availableKobo = wallet?.availableBalanceKobo ?? 0n
     const reservedKobo = wallet?.reservedBalanceKobo ?? 0n
@@ -56,6 +64,31 @@ export class GetUserVoucherSummaryUseCase {
         lifetimeEarnedNaira: Number(lifetimeEarnedKobo) / 100,
         lifetimeRedeemedKobo: lifetimeRedeemedKobo.toString(),
         lifetimeRedeemedNaira: Number(lifetimeRedeemedKobo) / 100,
+      },
+      orderVouchers: {
+        availableCount: availableOrderVouchers.length,
+        reservedCount: reservedOrderVouchers.length,
+        redeemedCount: redeemedOrderVouchers.length,
+        totalCount: orderVouchers.length,
+        ticketAmountKobo: (availableOrderVouchers[0]?.amountKobo ?? orderVouchers[0]?.amountKobo ?? 500_000n).toString(),
+        ticketAmountNaira: Number(availableOrderVouchers[0]?.amountKobo ?? orderVouchers[0]?.amountKobo ?? 500_000n) / 100,
+        minOrderKobo: (availableOrderVouchers[0]?.minOrderKobo ?? orderVouchers[0]?.minOrderKobo ?? 1_000_000n).toString(),
+        minOrderNaira: Number(availableOrderVouchers[0]?.minOrderKobo ?? orderVouchers[0]?.minOrderKobo ?? 1_000_000n) / 100,
+        items: orderVouchers.map((v) => ({
+          uuid: v.uuid,
+          packCode: v.packCode,
+          slotNumber: v.slotNumber,
+          amountKobo: v.amountKobo.toString(),
+          amountNaira: Number(v.amountKobo) / 100,
+          minOrderKobo: v.minOrderKobo.toString(),
+          minOrderNaira: Number(v.minOrderKobo) / 100,
+          status: v.status,
+          order: v.order || null,
+          reservedAt: v.reservedAt || null,
+          redeemedAt: v.redeemedAt || null,
+          expiresAt: v.expiresAt || null,
+          createdAt: v.createdAt,
+        })),
       },
       ledger: ledger.map((entry) => ({
         id: entry.id,

@@ -9,6 +9,38 @@ export type VoucherLedgerEntryType =
   | 'RELEASE_ORDER'
   | 'ADMIN_REVERSAL'
 
+export type UserVoucherStatus =
+  | 'AVAILABLE'
+  | 'RESERVED'
+  | 'REDEEMED'
+  | 'EXPIRED'
+  | 'REVOKED'
+
+export interface UserOrderVoucher {
+  id: number
+  uuid: string
+  userId: number
+  campaignId?: number | null
+  packCode: string
+  slotNumber: number
+  amountKobo: bigint
+  minOrderKobo: bigint
+  status: UserVoucherStatus
+  orderId?: number | null
+  idempotencyKey: string
+  reservedAt?: Date | null
+  redeemedAt?: Date | null
+  expiresAt?: Date | null
+  metadata?: any
+  createdAt: Date
+  updatedAt: Date
+  order?: {
+    id: number
+    uuid: string
+    orderNumber: string
+  } | null
+}
+
 export interface VoucherCampaign {
   id: number
   uuid: string
@@ -122,6 +154,39 @@ export interface VoucherRepository {
     grantedByAdminId: string
     reason: string
   }): Promise<CreditVoucherResult>
+
+  // Discrete single-order voucher tickets (e.g. 3 × ₦5,000 pack)
+  listUserOrderVouchers(userId: number): Promise<UserOrderVoucher[]>
+  findNextEligibleOrderVoucher(
+    userId: number,
+    eligibleSubtotalKobo: bigint,
+  ): Promise<UserOrderVoucher | null>
+  issueOrderVoucherPack(params: {
+    userId: number
+    packCode: string
+    count: number
+    amountKobo: bigint
+    minOrderKobo: bigint
+    metadata?: Record<string, any>
+  }): Promise<{ issued: UserOrderVoucher[]; alreadyIssued: boolean }>
+  reserveOrderVoucherForOrder(params: {
+    userId: number
+    orderId: number
+    eligibleSubtotalKobo: bigint
+  }): Promise<{
+    reservedKobo: bigint
+    voucher: UserOrderVoucher | null
+    alreadyReserved: boolean
+  }>
+  redeemReservedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ redeemedKobo: bigint; alreadyRedeemed: boolean }>
+  releaseReservedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ releasedKobo: bigint; alreadyReleased: boolean }>
+  refundRedeemedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ refundedKobo: bigint; alreadyRefunded: boolean }>
 }
 
 export const VOUCHER_REPOSITORY = Symbol('VOUCHER_REPOSITORY')

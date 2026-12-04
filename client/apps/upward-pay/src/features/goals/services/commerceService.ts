@@ -202,6 +202,7 @@ export interface PreviewCommerceOrderInput {
   deliveryZoneTag?: string
   discountKobo?: string
   applyVoucher?: boolean
+  applyOrderVoucher?: boolean
   idempotencyKey?: string
 }
 
@@ -215,6 +216,11 @@ export interface PreviewCommerceOrderResult {
   availableVoucherKobo?: string
   voucherEligibleSubtotalKobo?: string
   appliedVoucherKobo?: string
+  availableOrderVoucherCount?: number
+  eligibleOrderVoucherAmountKobo?: string
+  orderVoucherMinOrderKobo?: string
+  appliedOrderVoucherKobo?: string
+  appliedWalletVoucherKobo?: string
   deliveryEligible?: boolean
   deliveryMessage?: string
   subOrders: Array<{
@@ -253,6 +259,7 @@ export interface CreateCommerceOrderInput {
   items: Array<{ offeringUuid?: string; offeringId?: number; quantity: number }>
   discountKobo?: string
   applyVoucher?: boolean
+  applyOrderVoucher?: boolean
   idempotencyKey?: string
 }
 
@@ -288,13 +295,16 @@ export interface InitializeCommercePaymentResult {
 
 export async function initializeCommercePayment(
   orderUuid: string,
-  options?: { applyVoucher?: boolean },
+  options?: { applyVoucher?: boolean; applyOrderVoucher?: boolean },
 ): Promise<InitializeCommercePaymentResult> {
+  const payload: Record<string, boolean> = {}
+  if (options?.applyVoucher !== undefined) payload.applyVoucher = options.applyVoucher
+  if (options?.applyOrderVoucher !== undefined) payload.applyOrderVoucher = options.applyOrderVoucher
   const res = await request<{ data: InitializeCommercePaymentResult }>(
     `/user/commerce/orders/${orderUuid}/pay`,
     {
       method: 'POST',
-      body: JSON.stringify(options?.applyVoucher !== undefined ? { applyVoucher: options.applyVoucher } : {}),
+      body: JSON.stringify(payload),
     },
   )
   return res.data
@@ -470,6 +480,7 @@ export async function checkoutMarketList(payload: {
   preferredCycleKey?: string
   deliveryNotes?: string
   applyVoucher?: boolean
+  applyOrderVoucher?: boolean
   idempotencyKey?: string
 }): Promise<{
   message: string
@@ -527,6 +538,7 @@ export async function verifyCommerceWalletFunding(payload: {
   creditedAmountKobo: string
   availableBalanceKobo: string
   escrowBalanceKobo: string
+  voucherPackAwarded?: boolean
   orderPayment?: {
     success: boolean
     orderUuid: string

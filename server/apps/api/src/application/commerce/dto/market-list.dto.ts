@@ -84,6 +84,10 @@ export class CheckoutMarketListDto {
   @IsOptional()
   applyVoucher?: boolean
 
+  @IsBoolean()
+  @IsOptional()
+  applyOrderVoucher?: boolean
+
   @IsString()
   @IsOptional()
   @MaxLength(100)

@@ -113,7 +113,7 @@ export class AdminCancelCommerceOrderUseCase {
       this.logger.warn(`Inventory release note for order #${order.orderNumber}: ${invErr?.message}`)
     }
 
-    // 1b. Restore any reserved OR already-redeemed voucher credit back to the user's Voucher Wallet
+    // 1b. Restore any reserved OR already-redeemed voucher credit (both pooled wallet and ₦5k order ticket)
     let voucherRestoredKobo = 0n
     if (this.voucherRepo && order.discountKobo > 0n) {
       try {
@@ -124,13 +124,22 @@ export class AdminCancelCommerceOrderUseCase {
         if (releaseResult.releasedKobo > 0n) {
           voucherRestoredKobo += releaseResult.releasedKobo
         } else {
-          // Order voucher was already redeemed on a PAID order — refund it back to availableBalanceKobo
           const refundResult = await this.voucherRepo.refundRedeemedVoucherForOrder(
             order.id,
             `Admin cancellation voucher refund: ${reason}`,
           )
           if (refundResult.refundedKobo > 0n) {
             voucherRestoredKobo += refundResult.refundedKobo
+          }
+        }
+
+        const ticketRelease = await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id)
+        if (ticketRelease.releasedKobo > 0n) {
+          voucherRestoredKobo += ticketRelease.releasedKobo
+        } else {
+          const ticketRefund = await this.voucherRepo.refundRedeemedOrderVoucherForOrder(order.id)
+          if (ticketRefund.refundedKobo > 0n) {
+            voucherRestoredKobo += ticketRefund.refundedKobo
           }
         }
       } catch (vErr: any) {

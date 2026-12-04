@@ -214,17 +214,39 @@ export class CheckoutMarketListUseCase {
       })
     }
 
-    // 4. Authoritative opt-in voucher calculation
-    let discountKobo = 0n
-    if (dto.applyVoucher === true && voucherEligibleSubtotalKobo > 0n && this.voucherRepo) {
-      const availableVoucherKobo = await this.voucherRepo.getAvailableBalanceKobo(resolvedUserId)
-      if (availableVoucherKobo > 0n) {
-        discountKobo =
-          availableVoucherKobo >= voucherEligibleSubtotalKobo
-            ? voucherEligibleSubtotalKobo
-            : availableVoucherKobo
+    // 4. Authoritative opt-in voucher calculation (stackable: 1 × ₦5k order ticket + pooled Voucher Wallet)
+    let orderVoucherDiscountKobo = 0n
+    let walletVoucherDiscountKobo = 0n
+    if (voucherEligibleSubtotalKobo > 0n && this.voucherRepo) {
+      if (dto.applyOrderVoucher === true) {
+        const eligibleTicket = await this.voucherRepo.findNextEligibleOrderVoucher(
+          resolvedUserId,
+          voucherEligibleSubtotalKobo,
+        )
+        if (eligibleTicket) {
+          orderVoucherDiscountKobo =
+            eligibleTicket.amountKobo > voucherEligibleSubtotalKobo
+              ? voucherEligibleSubtotalKobo
+              : eligibleTicket.amountKobo
+        }
+      }
+
+      const remainingEligibleForWallet =
+        voucherEligibleSubtotalKobo > orderVoucherDiscountKobo
+          ? voucherEligibleSubtotalKobo - orderVoucherDiscountKobo
+          : 0n
+
+      if (dto.applyVoucher === true && remainingEligibleForWallet > 0n) {
+        const availableVoucherKobo = await this.voucherRepo.getAvailableBalanceKobo(resolvedUserId)
+        if (availableVoucherKobo > 0n) {
+          walletVoucherDiscountKobo =
+            availableVoucherKobo >= remainingEligibleForWallet
+              ? remainingEligibleForWallet
+              : availableVoucherKobo
+        }
       }
     }
+    const discountKobo = orderVoucherDiscountKobo + walletVoucherDiscountKobo
 
     const pricing = CommercePricingEngine.calculateOrderPricing({
       items: priceableItems,
@@ -280,18 +302,36 @@ export class CheckoutMarketListUseCase {
 
     const order: CommerceOrder = await this.orderRepo.createOrder(createOrderData)
 
-    // 6. Reserve voucher if applied
+    // 6. Reserve discrete ₦5k order ticket and/or pooled voucher wallet balance if applied
     if (pricing.discountKobo > 0n && this.voucherRepo && order.id) {
-      const reserveResult = await this.voucherRepo.reserveVoucherForOrder({
-        userId: resolvedUserId,
-        orderId: order.id,
-        maxAmountKobo: pricing.discountKobo,
-        idempotencyKey: `ORDER_RESERVE:${order.id}`,
-        reason: `Voucher applied to Market List order #${order.orderNumber}`,
-      })
+      let reservedOrderVoucherKobo = 0n
+      if (orderVoucherDiscountKobo > 0n) {
+        const ticketRes = await this.voucherRepo.reserveOrderVoucherForOrder({
+          userId: resolvedUserId,
+          orderId: order.id,
+          eligibleSubtotalKobo: voucherEligibleSubtotalKobo,
+        })
+        reservedOrderVoucherKobo = ticketRes.reservedKobo
+      }
 
-      if (reserveResult.reservedKobo < pricing.discountKobo) {
-        if (reserveResult.reservedKobo > 0n) {
+      let reservedWalletVoucherKobo = 0n
+      if (walletVoucherDiscountKobo > 0n) {
+        const walletRes = await this.voucherRepo.reserveVoucherForOrder({
+          userId: resolvedUserId,
+          orderId: order.id,
+          maxAmountKobo: walletVoucherDiscountKobo,
+          idempotencyKey: `ORDER_RESERVE:${order.id}`,
+          reason: `Voucher applied to Market List order #${order.orderNumber}`,
+        })
+        reservedWalletVoucherKobo = walletRes.reservedKobo
+      }
+
+      const totalReservedKobo = reservedOrderVoucherKobo + reservedWalletVoucherKobo
+      if (totalReservedKobo < pricing.discountKobo) {
+        if (reservedOrderVoucherKobo > 0n) {
+          await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id)
+        }
+        if (reservedWalletVoucherKobo > 0n) {
           await this.voucherRepo.releaseReservedVoucherForOrder(
             order.id,
             'Released due to concurrent voucher balance change during checkout',
@@ -316,7 +356,12 @@ export class CheckoutMarketListUseCase {
           channel: 'voucher',
           paidAt: new Date(),
         })
-        await this.voucherRepo.redeemReservedVoucherForOrder(order.id)
+        if (reservedOrderVoucherKobo > 0n) {
+          await this.voucherRepo.redeemReservedOrderVoucherForOrder(order.id)
+        }
+        if (reservedWalletVoucherKobo > 0n) {
+          await this.voucherRepo.redeemReservedVoucherForOrder(order.id)
+        }
         await this.marketListRepo.clearByUserId(resolvedUserId)
         const confirmedOrder = (await this.orderRepo.findOrderById(order.id)) || order
         return {

@@ -31,6 +31,7 @@ import { GetOfferingsUseCase } from './goals/use-cases/get-offerings.use-case'
 import { CreditSignupVoucherUseCase } from './vouchers/use-cases/credit-signup-voucher.use-case'
 import { AdminGrantVoucherUseCase } from './vouchers/use-cases/admin-grant-voucher.use-case'
 import { AdminReverseVoucherUseCase } from './vouchers/use-cases/admin-reverse-voucher.use-case'
+import { AwardFirstTopupVoucherPackUseCase } from './vouchers/use-cases/award-first-topup-voucher-pack.use-case'
 import { GetUserVoucherSummaryUseCase } from './vouchers/use-cases/get-user-voucher-summary.use-case'
 import { GetOfferingDetailUseCase } from './goals/use-cases/get-offering-detail.use-case'
 import { AdminManageCategoriesUseCase } from './goals/use-cases/admin/admin-manage-categories.use-case'
@@ -1329,6 +1330,7 @@ const UseCases: any[] = [
   CreditSignupVoucherUseCase,
   AdminGrantVoucherUseCase,
   AdminReverseVoucherUseCase,
+  AwardFirstTopupVoucherPackUseCase,
   GetUserVoucherSummaryUseCase,
 ]
 

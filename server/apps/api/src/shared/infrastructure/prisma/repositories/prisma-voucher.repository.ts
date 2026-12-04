@@ -4,6 +4,7 @@ import {
   CreditVoucherParams,
   CreditVoucherResult,
   ReserveVoucherResult,
+  UserOrderVoucher,
   VoucherCampaign,
   VoucherLedgerEntry,
   VoucherRepository,
@@ -550,6 +551,232 @@ export class PrismaVoucherRepository implements VoucherRepository {
         entry: entry as unknown as VoucherLedgerEntry,
         alreadyApplied: false,
       }
+    })
+  }
+
+  async listUserOrderVouchers(userId: number): Promise<UserOrderVoucher[]> {
+    const rows = await this.prisma.upward_user_voucher.findMany({
+      where: { userId },
+      orderBy: [{ status: 'asc' }, { slotNumber: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        order: {
+          select: { id: true, uuid: true, orderNumber: true },
+        },
+      },
+    })
+    return rows as unknown as UserOrderVoucher[]
+  }
+
+  async findNextEligibleOrderVoucher(
+    userId: number,
+    eligibleSubtotalKobo: bigint,
+  ): Promise<UserOrderVoucher | null> {
+    if (eligibleSubtotalKobo <= 0n) return null
+    const now = new Date()
+    const row = await this.prisma.upward_user_voucher.findFirst({
+      where: {
+        userId,
+        status: 'AVAILABLE',
+        minOrderKobo: { lte: eligibleSubtotalKobo },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      orderBy: [{ slotNumber: 'asc' }, { createdAt: 'asc' }],
+    })
+    return (row as unknown as UserOrderVoucher) || null
+  }
+
+  async issueOrderVoucherPack(params: {
+    userId: number
+    packCode: string
+    count: number
+    amountKobo: bigint
+    minOrderKobo: bigint
+    metadata?: Record<string, any>
+  }): Promise<{ issued: UserOrderVoucher[]; alreadyIssued: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.upward_user_voucher.findMany({
+        where: { userId: params.userId, packCode: params.packCode },
+        orderBy: { slotNumber: 'asc' },
+      })
+
+      if (existing.length >= params.count) {
+        return {
+          issued: existing as unknown as UserOrderVoucher[],
+          alreadyIssued: true,
+        }
+      }
+
+      const existingSlots = new Set(existing.map((e) => e.slotNumber))
+      const created: UserOrderVoucher[] = []
+
+      for (let slot = 1; slot <= params.count; slot++) {
+        if (existingSlots.has(slot)) continue
+        const idempotencyKey = `ORDER_VOUCHER_PACK:${params.packCode}:USER:${params.userId}:SLOT:${slot}`
+        const row = await tx.upward_user_voucher.create({
+          data: {
+            userId: params.userId,
+            packCode: params.packCode,
+            slotNumber: slot,
+            amountKobo: params.amountKobo,
+            minOrderKobo: params.minOrderKobo,
+            status: 'AVAILABLE',
+            idempotencyKey,
+            metadata: params.metadata ?? undefined,
+          },
+        })
+        created.push(row as unknown as UserOrderVoucher)
+      }
+
+      return {
+        issued: [...(existing as unknown as UserOrderVoucher[]), ...created],
+        alreadyIssued: created.length === 0,
+      }
+    })
+  }
+
+  async reserveOrderVoucherForOrder(params: {
+    userId: number
+    orderId: number
+    eligibleSubtotalKobo: bigint
+  }): Promise<{
+    reservedKobo: bigint
+    voucher: UserOrderVoucher | null
+    alreadyReserved: boolean
+  }> {
+    if (params.eligibleSubtotalKobo <= 0n) {
+      return { reservedKobo: 0n, voucher: null, alreadyReserved: false }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.upward_user_voucher.findFirst({
+        where: { orderId: params.orderId, status: { in: ['RESERVED', 'REDEEMED'] } },
+      })
+      if (existing) {
+        const discount =
+          existing.amountKobo > params.eligibleSubtotalKobo
+            ? params.eligibleSubtotalKobo
+            : existing.amountKobo
+        return {
+          reservedKobo: discount,
+          voucher: existing as unknown as UserOrderVoucher,
+          alreadyReserved: true,
+        }
+      }
+
+      const lockedRows = await tx.$queryRaw<Array<{ id: number; amountKobo: bigint }>>`
+        SELECT id, "amountKobo"
+        FROM upward_user_voucher
+        WHERE "userId" = ${params.userId}
+          AND status = 'AVAILABLE'
+          AND "minOrderKobo" <= ${params.eligibleSubtotalKobo}
+          AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+        ORDER BY "slotNumber" ASC, "createdAt" ASC
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      `
+      const candidate = lockedRows[0]
+      if (!candidate) {
+        return { reservedKobo: 0n, voucher: null, alreadyReserved: false }
+      }
+
+      const updated = await tx.upward_user_voucher.update({
+        where: { id: candidate.id },
+        data: {
+          status: 'RESERVED',
+          orderId: params.orderId,
+          reservedAt: new Date(),
+        },
+      })
+
+      const reservedKobo =
+        updated.amountKobo > params.eligibleSubtotalKobo
+          ? params.eligibleSubtotalKobo
+          : updated.amountKobo
+
+      return {
+        reservedKobo,
+        voucher: updated as unknown as UserOrderVoucher,
+        alreadyReserved: false,
+      }
+    })
+  }
+
+  async redeemReservedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ redeemedKobo: bigint; alreadyRedeemed: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const existingRedeemed = await tx.upward_user_voucher.findFirst({
+        where: { orderId, status: 'REDEEMED' },
+      })
+      if (existingRedeemed) {
+        return { redeemedKobo: existingRedeemed.amountKobo, alreadyRedeemed: true }
+      }
+
+      const reserved = await tx.upward_user_voucher.findFirst({
+        where: { orderId, status: 'RESERVED' },
+      })
+      if (!reserved) {
+        return { redeemedKobo: 0n, alreadyRedeemed: false }
+      }
+
+      await tx.upward_user_voucher.update({
+        where: { id: reserved.id },
+        data: {
+          status: 'REDEEMED',
+          redeemedAt: new Date(),
+        },
+      })
+
+      return { redeemedKobo: reserved.amountKobo, alreadyRedeemed: false }
+    })
+  }
+
+  async releaseReservedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ releasedKobo: bigint; alreadyReleased: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const reserved = await tx.upward_user_voucher.findFirst({
+        where: { orderId, status: 'RESERVED' },
+      })
+      if (!reserved) {
+        return { releasedKobo: 0n, alreadyReleased: true }
+      }
+
+      await tx.upward_user_voucher.update({
+        where: { id: reserved.id },
+        data: {
+          status: 'AVAILABLE',
+          orderId: null,
+          reservedAt: null,
+        },
+      })
+
+      return { releasedKobo: reserved.amountKobo, alreadyReleased: false }
+    })
+  }
+
+  async refundRedeemedOrderVoucherForOrder(
+    orderId: number,
+  ): Promise<{ refundedKobo: bigint; alreadyRefunded: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const redeemed = await tx.upward_user_voucher.findFirst({
+        where: { orderId, status: 'REDEEMED' },
+      })
+      if (!redeemed) {
+        return { refundedKobo: 0n, alreadyRefunded: true }
+      }
+
+      await tx.upward_user_voucher.update({
+        where: { id: redeemed.id },
+        data: {
+          status: 'AVAILABLE',
+          orderId: null,
+          reservedAt: null,
+          redeemedAt: null,
+        },
+      })
+
+      return { refundedKobo: redeemed.amountKobo, alreadyRefunded: false }
     })
   }
 }

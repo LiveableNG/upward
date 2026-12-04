@@ -135,6 +135,7 @@ export function OrderTrackingScreen({
   const deleteOrder = useDeleteAbandonedCommerceOrder()
   const { data: voucherSummary } = useUserVoucher()
   const [applyQuoteVoucher, setApplyQuoteVoucher] = useState(false)
+  const [applyQuoteOrderVoucher, setApplyQuoteOrderVoucher] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
 
   const [subOrderToConfirm, setSubOrderToConfirm] = useState<TenantSubOrderDetailDto | null>(null)
@@ -358,13 +359,14 @@ export function OrderTrackingScreen({
     }
   }
 
-  const handlePayNow = async (useVoucher = false) => {
+  const handlePayNow = async (useVoucher = false, useOrderVoucher = false) => {
     if (!order) return
     try {
       setIsPaying(true)
       const paymentInit = await initializePayment.mutateAsync({
         orderUuid: order.uuid,
         applyVoucher: useVoucher ? true : undefined,
+        applyOrderVoucher: useOrderVoucher ? true : undefined,
       })
 
       if (paymentInit.paidWithVoucher) {
@@ -1038,19 +1040,46 @@ export function OrderTrackingScreen({
                   const availableVoucherKobo = Number(
                     voucherSummary?.wallet?.availableBalanceKobo || 0,
                   )
+                  const availableOrderVoucherCount =
+                    voucherSummary?.orderVouchers?.availableCount ?? 0
+                  const orderVoucherTicketKobo = Number(
+                    voucherSummary?.orderVouchers?.ticketAmountKobo || 500_000,
+                  )
+                  const orderVoucherMinOrderKobo = Number(
+                    voucherSummary?.orderVouchers?.minOrderKobo || 1_000_000,
+                  )
                   const existingDiscountKobo = Number(order.discountKobo || 0)
                   const isQuoteVoucherEligible = subOrder.items.some(
                     (it) => Boolean(it.voucherEligible),
                   )
+                  const quotedTotalKobo = Number(order.totalAmountKobo || 0)
+
+                  const canToggleQuoteOrderVoucher =
+                    isQuoteVoucherEligible &&
+                    availableOrderVoucherCount > 0 &&
+                    quotedTotalKobo >= orderVoucherMinOrderKobo &&
+                    existingDiscountKobo === 0
+                  const previewOrderVoucherKobo =
+                    canToggleQuoteOrderVoucher && applyQuoteOrderVoucher
+                      ? Math.min(orderVoucherTicketKobo, quotedTotalKobo)
+                      : 0
+
+                  const remainingForWalletKobo = Math.max(
+                    0,
+                    quotedTotalKobo - previewOrderVoucherKobo,
+                  )
                   const canToggleQuoteVoucher =
                     isQuoteVoucherEligible &&
                     availableVoucherKobo > 0 &&
+                    remainingForWalletKobo > 0 &&
                     existingDiscountKobo === 0
-                  const quotedTotalKobo = Number(order.totalAmountKobo || 0)
-                  const previewDiscountKobo =
+                  const previewWalletVoucherKobo =
                     canToggleQuoteVoucher && applyQuoteVoucher
-                      ? Math.min(availableVoucherKobo, quotedTotalKobo)
+                      ? Math.min(availableVoucherKobo, remainingForWalletKobo)
                       : 0
+
+                  const previewDiscountKobo =
+                    previewOrderVoucherKobo + previewWalletVoucherKobo
                   const netPayableKobo = Math.max(0, quotedTotalKobo - previewDiscountKobo)
 
                   return (
@@ -1087,6 +1116,48 @@ export function OrderTrackingScreen({
                         </p>
                       )}
 
+                      {canToggleQuoteOrderVoucher && (
+                        <button
+                          type="button"
+                          className={`voucher-apply-card ${
+                            applyQuoteOrderVoucher ? 'voucher-apply-card--active' : ''
+                          }`}
+                          style={{ marginBottom: '10px' }}
+                          onClick={() => setApplyQuoteOrderVoucher((prev) => !prev)}
+                          disabled={isPaying || isDecliningQuote}
+                          role="switch"
+                          aria-checked={applyQuoteOrderVoucher}
+                        >
+                          <div className="voucher-apply-card__left">
+                            <span className="voucher-apply-card__icon" aria-hidden="true">
+                              <Ticket size={15} />
+                            </span>
+                            <div className="voucher-apply-card__copy">
+                              <span className="voucher-apply-card__title">
+                                Apply {formatKoboToNgn(String(orderVoucherTicketKobo))} Order Voucher ({availableOrderVoucherCount} left)
+                              </span>
+                              <span
+                                className={`voucher-apply-card__sub ${
+                                  applyQuoteOrderVoucher ? 'voucher-apply-card__sub--saving' : ''
+                                }`}
+                              >
+                                {applyQuoteOrderVoucher
+                                  ? `Saving ${formatKoboToNgn(String(previewOrderVoucherKobo))} on this quote`
+                                  : `1 voucher per eligible order (${formatKoboToNgn(String(orderVoucherMinOrderKobo))}+)`}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`voucher-apply-card__switch ${
+                              applyQuoteOrderVoucher ? 'voucher-apply-card__switch--on' : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <span className="voucher-apply-card__knob" />
+                          </span>
+                        </button>
+                      )}
+
                       {canToggleQuoteVoucher && (
                         <button
                           type="button"
@@ -1105,7 +1176,7 @@ export function OrderTrackingScreen({
                             </span>
                             <div className="voucher-apply-card__copy">
                               <span className="voucher-apply-card__title">
-                                Apply Upward Voucher
+                                Apply Voucher Wallet Balance
                               </span>
                               <span
                                 className={`voucher-apply-card__sub ${
@@ -1113,7 +1184,7 @@ export function OrderTrackingScreen({
                                 }`}
                               >
                                 {applyQuoteVoucher
-                                  ? `Saving ${formatKoboToNgn(String(previewDiscountKobo))} on this quote`
+                                  ? `Saving ${formatKoboToNgn(String(previewWalletVoucherKobo))} on this quote`
                                   : `${formatKoboToNgn(String(availableVoucherKobo))} available`}
                               </span>
                             </div>
@@ -1133,7 +1204,12 @@ export function OrderTrackingScreen({
                         <button
                           type="button"
                           className="order-tracking__quote-pay-btn"
-                          onClick={() => handlePayNow(canToggleQuoteVoucher && applyQuoteVoucher)}
+                          onClick={() =>
+                            handlePayNow(
+                              canToggleQuoteVoucher && applyQuoteVoucher,
+                              canToggleQuoteOrderVoucher && applyQuoteOrderVoucher,
+                            )
+                          }
                           disabled={isPaying || isDecliningQuote}
                         >
                           {isPaying ? (

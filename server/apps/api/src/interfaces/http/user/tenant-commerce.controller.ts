@@ -195,6 +195,7 @@ export class TenantCommerceController {
       orderUuid: uuid,
       ipAddress: typeof ipAddress === 'string' ? ipAddress : undefined,
       applyVoucher: dto?.applyVoucher,
+      applyOrderVoucher: dto?.applyOrderVoucher,
     })
     return { data }
   }

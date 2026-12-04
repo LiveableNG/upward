@@ -125,7 +125,7 @@ export class DeleteAbandonedCommerceOrderUseCase {
       )
     }
 
-    // 2. Release any reserved (unredeemed) voucher credit back to the user's Voucher Wallet
+    // 2. Release any reserved (unredeemed) voucher credit (pooled wallet + ₦5k order ticket)
     let voucherRestoredKobo = 0n
     if (this.voucherRepo && order.discountKobo > 0n) {
       try {
@@ -133,7 +133,10 @@ export class DeleteAbandonedCommerceOrderUseCase {
           order.id,
           `Abandoned order #${order.orderNumber} deleted by customer`,
         )
-        voucherRestoredKobo = releaseResult.releasedKobo
+        voucherRestoredKobo += releaseResult.releasedKobo
+
+        const ticketRelease = await this.voucherRepo.releaseReservedOrderVoucherForOrder(order.id)
+        voucherRestoredKobo += ticketRelease.releasedKobo
       } catch (vErr: any) {
         this.logger.warn(
           `Voucher release note while deleting order #${order.orderNumber}: ${vErr?.message}`,

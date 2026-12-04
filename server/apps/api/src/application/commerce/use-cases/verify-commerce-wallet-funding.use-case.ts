@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
@@ -20,6 +21,7 @@ import { NotificationService } from '../../../shared/infrastructure/common/notif
 import { EmailService } from '../../../shared/infrastructure/email/email.service'
 import { VerifyCommerceWalletFundingDto } from '../dto/commerce-wallet.dto'
 import { PayCommerceOrderWithWalletUseCase } from './pay-commerce-order-with-wallet.use-case'
+import { AwardFirstTopupVoucherPackUseCase } from '../../vouchers/use-cases/award-first-topup-voucher-pack.use-case'
 
 function formatKoboToNgn(kobo: bigint, currency = 'NGN'): string {
   const amount = Number(kobo) / 100
@@ -72,6 +74,8 @@ export class VerifyCommerceWalletFundingUseCase {
     private readonly emailService: EmailService,
     private readonly notificationService: NotificationService,
     private readonly configService: ConfigService,
+    @Optional()
+    private readonly awardVoucherPackUseCase?: AwardFirstTopupVoucherPackUseCase,
   ) {
     this.frontendUrl = (
       this.configService.get<string>('FRONTEND_URL') || 'https://upward.goodtenants.io'
@@ -134,6 +138,24 @@ export class VerifyCommerceWalletFundingUseCase {
 
     const latestWallet = await this.walletRepo.getOrCreateWallet(resolvedUserId)
 
+    // 2b. Award 3 × ₦5,000 order voucher pack once user reaches ≥ ₦10,000 wallet top-up
+    let voucherPackAwarded = false
+    if (this.awardVoucherPackUseCase) {
+      try {
+        const packRes = await this.awardVoucherPackUseCase.execute({
+          userId: resolvedUserId,
+          triggerSource: 'WALLET_TOPUP',
+          reference: dto.reference,
+        })
+        voucherPackAwarded = packRes.awarded
+      } catch (packErr) {
+        this.logger.error(
+          `Failed to evaluate 3×₦5k voucher pack award for user #${resolvedUserId} (ref=${dto.reference})`,
+          packErr,
+        )
+      }
+    }
+
     // 3. Fire-and-forget Email + Push + In-App notification (idempotent & non-blocking)
     if (!creditRes.alreadyProcessed) {
       void this.dispatchWalletFundedNotifications({
@@ -158,6 +180,7 @@ export class VerifyCommerceWalletFundingUseCase {
       availableBalanceKobo: latestWallet.availableBalanceKobo.toString(),
       escrowBalanceKobo: latestWallet.escrowBalanceKobo.toString(),
       orderPayment: orderPaymentResult,
+      voucherPackAwarded,
     }
   }
 
