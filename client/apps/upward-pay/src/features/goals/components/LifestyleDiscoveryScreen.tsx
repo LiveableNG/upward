@@ -46,7 +46,6 @@ import {
   Palette,
   Shield,
   Wallet,
-  Ticket,
   MapPin,
 } from 'lucide-react'
 import {
@@ -55,9 +54,8 @@ import {
   useUserGoals,
   useSetUserGoals,
 } from '../hooks/useGoals'
-import { useTenantOrders, useCommerceWallet, useUserVoucher } from '../hooks/useCommerceOrders'
+import { useTenantOrders, useCommerceWallet } from '../hooks/useCommerceOrders'
 import { CommerceWalletSheet } from './CommerceWalletSheet'
-import { VoucherWalletSheet } from './VoucherWalletSheet'
 import {
   getRecommendedOfferings,
   type RecommendedOfferingItem,
@@ -511,23 +509,9 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   const [isGoalSheetOpen, setIsGoalSheetOpen] = useState(() => isQueryGoalsOpen)
   const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false)
-  const [isVoucherSheetOpen, setIsVoucherSheetOpen] = useState(false)
   const { data: commerceWallet } = useCommerceWallet(true)
-  const { data: voucherSummary } = useUserVoucher(true)
   const walletAvailableNaira = Math.floor(Number(commerceWallet?.availableBalanceKobo || 0) / 100)
   const walletEscrowNaira = Math.floor(Number(commerceWallet?.escrowBalanceKobo || 0) / 100)
-  const voucherAvailableNaira = Math.floor(voucherSummary?.wallet?.availableBalanceNaira ?? 0)
-  const voucherReservedNaira = Math.floor(voucherSummary?.wallet?.reservedBalanceNaira ?? 0)
-  const orderVouchersAvailableCount = voucherSummary?.orderVouchers?.availableCount ?? 0
-  const orderVoucherTotalCount = voucherSummary?.orderVouchers?.totalCount ?? 0
-  const totalVoucherValueNaira =
-    voucherAvailableNaira +
-    orderVouchersAvailableCount * (voucherSummary?.orderVouchers?.ticketAmountNaira ?? 5000)
-  const hasVoucherActivity =
-    voucherAvailableNaira > 0 ||
-    voucherReservedNaira > 0 ||
-    orderVoucherTotalCount > 0 ||
-    (voucherSummary?.ledger?.length ?? 0) > 0
   const [selectedActiveGoalId, setSelectedActiveGoalId] = useState<number | 'ALL'>(initialGoalId)
 
   // Spring bounce feedback on Market List pill whenever an item is added
@@ -911,31 +895,6 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                 )}
               </button>
 
-              {hasVoucherActivity && (
-                <button
-                  type="button"
-                  tabIndex={showFloatingActions ? 0 : -1}
-                  className={`lifestyle-discovery__floating-pill ${
-                    totalVoucherValueNaira > 0
-                      ? 'lifestyle-discovery__floating-pill--active'
-                      : ''
-                  }`}
-                  onClick={() => setIsVoucherSheetOpen(true)}
-                  aria-label={
-                    totalVoucherValueNaira > 0
-                      ? `Upward Vouchers, ₦${totalVoucherValueNaira.toLocaleString('en-NG')} available`
-                      : 'Open Upward Voucher Wallet'
-                  }
-                >
-                  <Ticket size={15} strokeWidth={2.1} />
-                  <span>
-                    {totalVoucherValueNaira > 0
-                      ? `₦${totalVoucherValueNaira.toLocaleString('en-NG')}`
-                      : 'Voucher'}
-                  </span>
-                </button>
-              )}
-
               <button
                 type="button"
                 tabIndex={showFloatingActions ? 0 : -1}
@@ -1007,37 +966,6 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                 />
               )}
             </button>
-
-            {hasVoucherActivity && (
-              <button
-                type="button"
-                className={`lifestyle-discovery__icon-action ${
-                  totalVoucherValueNaira > 0
-                    ? 'lifestyle-discovery__icon-action--active'
-                    : ''
-                }`}
-                onClick={() => setIsVoucherSheetOpen(true)}
-                aria-label={
-                  totalVoucherValueNaira > 0
-                    ? `Upward Vouchers, ₦${totalVoucherValueNaira.toLocaleString('en-NG')} available`
-                    : 'Open Upward Voucher Wallet'
-                }
-                title={
-                  orderVouchersAvailableCount > 0
-                    ? `${orderVouchersAvailableCount} × ₦5,000 order vouchers available`
-                    : voucherReservedNaira > 0
-                      ? `Voucher · ₦${voucherReservedNaira.toLocaleString('en-NG')} reserved`
-                      : 'Upward Voucher Balance & History'
-                }
-              >
-                <Ticket size={16} strokeWidth={2.1} />
-                <span className="lifestyle-discovery__action-label">
-                  {totalVoucherValueNaira > 0
-                    ? `₦${totalVoucherValueNaira.toLocaleString('en-NG')}`
-                    : 'Voucher'}
-                </span>
-              </button>
-            )}
 
             <button
               type="button"
@@ -2014,12 +1942,6 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
       <CommerceWalletSheet
         isOpen={isWalletSheetOpen}
         onClose={() => setIsWalletSheetOpen(false)}
-      />
-
-      <VoucherWalletSheet
-        isOpen={isVoucherSheetOpen}
-        onClose={() => setIsVoucherSheetOpen(false)}
-        summary={voucherSummary}
       />
 
       {/* First-Visit & Switchable Estate Location Picker Modal */}

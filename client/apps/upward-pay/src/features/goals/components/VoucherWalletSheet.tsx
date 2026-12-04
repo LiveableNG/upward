@@ -87,7 +87,7 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
       maxWidth="480px"
     >
       <div className="voucher-sheet">
-        {orderVouchers && orderVouchers.totalCount > 0 && (
+        {orderVouchers && orderVouchers.totalCount > 0 ? (
           <div
             style={{
               padding: '14px 16px',
@@ -156,6 +156,22 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               Use 1 voucher per eligible order of {formatNgn(orderVouchers.minOrderNaira)}+. Stackable with your Voucher Wallet balance below.
             </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 12,
+              background: 'rgba(182, 91, 55, 0.07)',
+              border: '1px solid rgba(182, 91, 55, 0.2)',
+              fontSize: 12.5,
+              lineHeight: 1.5,
+              color: '#7c2d12',
+            }}
+          >
+            <strong>Unlock 3 &times; ₦5,000 Vouchers:</strong> Top up your Shopping Wallet with at
+            least <strong>₦10,000</strong> (or complete ₦10,000+ in orders) to receive three ₦5,000
+            vouchers for 3 separate eligible orders.
           </div>
         )}
 

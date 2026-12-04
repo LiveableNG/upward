@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Lock,
   Loader2,
+  Ticket,
   Info,
 } from 'lucide-react'
 import { BottomSheetModal } from '@/components/common/BottomSheetModal'
@@ -17,6 +18,7 @@ import {
   useCommerceWallet,
   useInitializeCommerceWalletFunding,
   useVerifyCommerceWalletFunding,
+  useUserVoucher,
 } from '../hooks/useCommerceOrders'
 import { openPaystackInline } from '../utils/paystackInline'
 import type { CommerceWalletLedgerEntryDto } from '../types/commerce.types'
@@ -76,8 +78,14 @@ function getLedgerVisuals(entry: CommerceWalletLedgerEntryDto): {
 export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProps) {
   const toast = useToast()
   const { data: wallet, isLoading } = useCommerceWallet(isOpen)
+  const { data: voucherSummary } = useUserVoucher(isOpen)
   const initializeFunding = useInitializeCommerceWalletFunding()
   const verifyFunding = useVerifyCommerceWalletFunding()
+
+  const orderVouchers = voucherSummary?.orderVouchers
+  const orderVoucherItems = orderVouchers?.items || []
+  const pooledVoucherNaira = voucherSummary?.wallet?.availableBalanceNaira ?? 0
+  const hasAnyVouchers = (orderVouchers?.totalCount ?? 0) > 0 || pooledVoucherNaira > 0
 
   const [amountInput, setAmountInput] = useState<string>('10000')
   const [isFunding, setIsFunding] = useState(false)
@@ -178,6 +186,87 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
             </p>
           </div>
         </section>
+
+        {/* 1b. Minimal Vouchers Summary inside Shopping Wallet */}
+        {hasAnyVouchers && (
+          <section
+            aria-label="Upward vouchers"
+            style={{
+              padding: '12px 14px',
+              borderRadius: 14,
+              background: 'rgba(182, 91, 55, 0.06)',
+              border: '1px solid rgba(182, 91, 55, 0.2)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Ticket size={15} color="var(--clay, #b65b37)" aria-hidden="true" />
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+                  Upward Vouchers
+                </span>
+              </div>
+              {pooledVoucherNaira > 0 && (
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--clay, #b65b37)',
+                  }}
+                >
+                  Wallet: ₦{pooledVoucherNaira.toLocaleString('en-NG')}
+                </span>
+              )}
+            </div>
+
+            {orderVouchers && orderVouchers.totalCount > 0 && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <span>
+                    <strong style={{ color: 'var(--text)' }}>
+                      {orderVouchers.availableCount} of {orderVouchers.totalCount}
+                    </strong>{' '}
+                    &times; ₦{orderVouchers.ticketAmountNaira.toLocaleString('en-NG')} order vouchers left
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Min ₦{orderVouchers.minOrderNaira.toLocaleString('en-NG')}/order
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {orderVoucherItems.map((ticket) => {
+                    const isAvail = ticket.status === 'AVAILABLE'
+                    const isReserved = ticket.status === 'RESERVED'
+                    return (
+                      <div
+                        key={ticket.uuid}
+                        style={{
+                          padding: '7px 8px',
+                          borderRadius: 10,
+                          background: isAvail ? '#ffffff' : 'rgba(255, 255, 255, 0.55)',
+                          border: isAvail
+                            ? '1px solid rgba(182, 91, 55, 0.35)'
+                            : '1px dashed var(--border-solid, #d6cfc7)',
+                          opacity: isAvail || isReserved ? 1 : 0.6,
+                          textAlign: 'center',
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5, fontWeight: 800, color: isAvail ? 'var(--clay, #b65b37)' : 'var(--text-secondary)' }}>
+                          ₦{ticket.amountNaira.toLocaleString('en-NG')}
+                        </div>
+                        <div style={{ fontSize: 10, fontWeight: 600, marginTop: 1, color: isAvail ? '#047857' : isReserved ? '#b45309' : 'var(--text-muted)' }}>
+                          {isAvail ? 'Available' : isReserved ? 'Reserved' : 'Used'}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {/* 2. Top Up Wallet */}
         <section className="commerce-wallet__section" aria-label="Top up wallet">
