@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown } from 'lucide-react'
-import { Modal } from '@/components/common/Modal'
+import { BottomSheetModal } from '@/components/common/BottomSheetModal'
 import { useToast } from '@/components/common/Toast'
 import {
   DEFAULT_VISITOR_FORM,
@@ -168,12 +168,26 @@ export function GenerateVisitorForm({ isOpen, onClose, propertyUuid, onSuccess }
     })
   }
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} size="md" className="my-home-modal-sheet">
-      <form className="my-home-form my-home-form--sheet" onSubmit={handleSubmit}>
-        <h3 className="my-home-detail__title">Generate Access</h3>
+  const formId = 'generate-visitor-form'
 
-        <div className="my-home-form__body">
+  return (
+    <BottomSheetModal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth="md"
+      title="Generate Access"
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          className="my-home-detail__copy-btn my-home-form__submit"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? 'Generating…' : 'Generate Access'}
+        </button>
+      }
+    >
+      <form id={formId} className="my-home-form my-home-form--sheet" onSubmit={handleSubmit}>
           <label className="my-home-form__field">
             <span className="my-home-form__label">Number of Visitors</span>
             <span className="my-home-form__select">
@@ -312,12 +326,7 @@ export function GenerateVisitorForm({ isOpen, onClose, propertyUuid, onSuccess }
               disabled={mutation.isPending}
             />
           </label>
-        </div>
-
-        <button type="submit" className="my-home-detail__copy-btn" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Generating…' : 'Generate Access'}
-        </button>
       </form>
-    </Modal>
+    </BottomSheetModal>
   )
 }
