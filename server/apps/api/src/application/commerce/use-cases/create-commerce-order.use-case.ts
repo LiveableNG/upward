@@ -140,6 +140,7 @@ export class CreateCommerceOrderUseCase {
         deliveryZones: offering.deliveryZones,
         leadTimeDays: offering.leadTimeDays,
         status: offering.status,
+        voucherEligible: Boolean(offering.voucherEligible),
         imageUrl:
           offering.media?.find((m) => m.isPrimary)?.mediaUrl ||
           offering.media?.[0]?.mediaUrl ||

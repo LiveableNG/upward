@@ -29,6 +29,7 @@ import {
   Key,
   Send,
   Ticket,
+  Trash2,
 } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
 import { formatEscrowCountdown, useEscrowNow } from '../utils/escrowCountdown'
@@ -40,6 +41,7 @@ import {
   useVerifyCommercePayment,
   usePostCommerceOrderMessage,
   useDeclineServiceQuote,
+  useDeleteAbandonedCommerceOrder,
   useUserVoucher,
 } from '../hooks/useCommerceOrders'
 import { openPaystackInline } from '../utils/paystackInline'
@@ -130,8 +132,10 @@ export function OrderTrackingScreen({
   const verifyPayment = useVerifyCommercePayment()
   const postOrderMessage = usePostCommerceOrderMessage()
   const declineServiceQuote = useDeclineServiceQuote()
+  const deleteOrder = useDeleteAbandonedCommerceOrder()
   const { data: voucherSummary } = useUserVoucher()
   const [applyQuoteVoucher, setApplyQuoteVoucher] = useState(false)
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
 
   const [subOrderToConfirm, setSubOrderToConfirm] = useState<TenantSubOrderDetailDto | null>(null)
   const [checkedItemUuids, setCheckedItemUuids] = useState<Set<string>>(new Set())
@@ -209,6 +213,39 @@ export function OrderTrackingScreen({
         </div>
       </div>
     )
+  }
+
+  const canDeleteOrder =
+    !['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED', 'REVERSED'].includes(order.paymentStatus) &&
+    !['CONFIRMED', 'PROCESSING', 'COMPLETED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.status) &&
+    !(order.subOrders || []).some((s) =>
+      [
+        'PROCESSING',
+        'DISPATCHED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'SERVICE_SCHEDULED',
+        'TECHNICIAN_EN_ROUTE',
+        'SERVICE_COMPLETED',
+        'RECEIVED_CONFIRMED',
+        'DISPUTED',
+      ].includes(s.customerStatus),
+    )
+
+  const handleConfirmDeleteOrder = async () => {
+    try {
+      const res = await deleteOrder.mutateAsync(order.uuid)
+      const restoredNaira = Math.floor(Number(res.voucherRestoredKobo || 0) / 100)
+      toast.success(
+        restoredNaira > 0
+          ? `Order ${order.orderNumber} deleted and ₦${restoredNaira.toLocaleString('en-NG')} voucher restored.`
+          : `Order ${order.orderNumber} deleted.`,
+      )
+      setIsDeleteModalOpen(false)
+      handleBack()
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not delete this order.')
+    }
   }
 
   const handleDownloadReceipt = async () => {
@@ -538,24 +575,50 @@ export function OrderTrackingScreen({
             <p className="order-tracking__unpaid-desc">
               Your order has been placed, but payment is not complete. Pay now with Paystack so the merchant can begin preparation and dispatch.
             </p>
-            <button
-              type="button"
-              className="order-tracking__unpaid-pay-btn"
-              onClick={() => handlePayNow(false)}
-              disabled={isPaying}
-            >
-              {isPaying ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>Connecting to Paystack...</span>
-                </>
-              ) : (
-                <>
-                  <CreditCard size={15} />
-                  <span>Pay {formatKoboToNgn(order.totalAmountKobo)} Now</span>
-                </>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                className="order-tracking__unpaid-pay-btn"
+                onClick={() => handlePayNow(false)}
+                disabled={isPaying || deleteOrder.isPending}
+              >
+                {isPaying ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Connecting to Paystack...</span>
+                  </>
+                ) : (
+                  <>
+                    <CreditCard size={15} />
+                    <span>Pay {formatKoboToNgn(order.totalAmountKobo)} Now</span>
+                  </>
+                )}
+              </button>
+
+              {canDeleteOrder && (
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(true)}
+                  disabled={isPaying || deleteOrder.isPending}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(220, 38, 38, 0.28)',
+                    background: 'rgba(220, 38, 38, 0.06)',
+                    color: '#dc2626',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Trash2 size={14} />
+                  <span>Delete Order</span>
+                </button>
               )}
-            </button>
+            </div>
           </div>
         </div>
       )}
@@ -2000,6 +2063,77 @@ export function OrderTrackingScreen({
             </button>
           </div>
         </div>
+      </BottomSheetModal>
+
+      {/* Delete Abandoned Order Confirmation Modal */}
+      <BottomSheetModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!deleteOrder.isPending) setIsDeleteModalOpen(false)
+        }}
+        title="Delete Abandoned Order?"
+        subtitle={order.orderNumber}
+        maxWidth="440px"
+        footer={
+          <div style={{ display: 'flex', gap: 10, width: '100%' }}>
+            <button
+              type="button"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={deleteOrder.isPending}
+              style={{
+                flex: 1,
+                height: 44,
+                borderRadius: 12,
+                border: '1px solid var(--border-solid, #e2ddd7)',
+                background: 'var(--surface, #fff)',
+                color: 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 13.5,
+                cursor: 'pointer',
+              }}
+            >
+              Keep Order
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmDeleteOrder()}
+              disabled={deleteOrder.isPending}
+              style={{
+                flex: 1,
+                height: 44,
+                borderRadius: 12,
+                border: 'none',
+                background: '#dc2626',
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: 13.5,
+                cursor: deleteOrder.isPending ? 'not-allowed' : 'pointer',
+                opacity: deleteOrder.isPending ? 0.7 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              {deleteOrder.isPending ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Deleting…</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 size={14} />
+                  <span>Delete Order</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55, color: 'var(--text-secondary)' }}>
+          This unpaid order will be permanently removed. Any reserved Upward Voucher credit linked
+          to it will be returned to your Voucher Wallet immediately.
+        </p>
       </BottomSheetModal>
     </div>
   )

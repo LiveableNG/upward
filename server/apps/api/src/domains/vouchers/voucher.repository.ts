@@ -114,6 +114,14 @@ export interface VoucherRepository {
   }): Promise<ReserveVoucherResult>
   redeemReservedVoucherForOrder(orderId: number): Promise<{ redeemedKobo: bigint; alreadyRedeemed: boolean }>
   releaseReservedVoucherForOrder(orderId: number, reason: string): Promise<{ releasedKobo: bigint; alreadyReleased: boolean }>
+  refundRedeemedVoucherForOrder(orderId: number, reason: string): Promise<{ refundedKobo: bigint; alreadyRefunded: boolean }>
+  reverseVoucher(params: {
+    userId: number
+    amountKobo: bigint
+    idempotencyKey: string
+    grantedByAdminId: string
+    reason: string
+  }): Promise<CreditVoucherResult>
 }
 
 export const VOUCHER_REPOSITORY = Symbol('VOUCHER_REPOSITORY')

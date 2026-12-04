@@ -558,3 +558,22 @@ export async function payCommerceOrderWithWallet(orderUuid: string): Promise<{
   })
   return res.data
 }
+
+export async function deleteAbandonedCommerceOrder(orderUuid: string): Promise<{
+  deleted: boolean
+  orderUuid: string
+  orderNumber: string
+  voucherRestoredKobo: string
+}> {
+  const res = await request<{
+    data: {
+      deleted: boolean
+      orderUuid: string
+      orderNumber: string
+      voucherRestoredKobo: string
+    }
+  }>(`/user/commerce/orders/${orderUuid}`, {
+    method: 'DELETE',
+  })
+  return res.data
+}

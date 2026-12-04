@@ -102,6 +102,7 @@ export class PreviewCommerceOrderUseCase {
         deliveryZones: offering.deliveryZones,
         leadTimeDays: offering.leadTimeDays,
         status: offering.status,
+        voucherEligible: Boolean(offering.voucherEligible),
         vendor: offering.vendor,
         packageItems: offering.packageItems?.map((pi) => ({
           componentId: pi.componentId,

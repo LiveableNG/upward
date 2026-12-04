@@ -414,4 +414,142 @@ export class PrismaVoucherRepository implements VoucherRepository {
       return { releasedKobo: actualRelease, alreadyReleased: false }
     })
   }
+
+  async refundRedeemedVoucherForOrder(
+    orderId: number,
+    reason: string,
+  ): Promise<{ refundedKobo: bigint; alreadyRefunded: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const refundKey = `ORDER_REFUND:${orderId}`
+      const existingRefund = await tx.upward_voucher_ledger_entry.findUnique({
+        where: { idempotencyKey: refundKey },
+      })
+      if (existingRefund) {
+        return { refundedKobo: existingRefund.amountKobo, alreadyRefunded: true }
+      }
+
+      const redeemEntry = await tx.upward_voucher_ledger_entry.findFirst({
+        where: { orderId, type: 'REDEEM_ORDER' },
+      })
+      if (!redeemEntry) {
+        return { refundedKobo: 0n, alreadyRefunded: false }
+      }
+
+      const redeemedAmountKobo =
+        redeemEntry.amountKobo < 0n ? -redeemEntry.amountKobo : redeemEntry.amountKobo
+      if (redeemedAmountKobo <= 0n) {
+        return { refundedKobo: 0n, alreadyRefunded: false }
+      }
+
+      const lockedRows = await tx.$queryRaw<Array<{ id: number; lifetimeRedeemedKobo: bigint }>>`
+        SELECT id, "lifetimeRedeemedKobo"
+        FROM upward_voucher_wallet
+        WHERE id = ${redeemEntry.walletId}
+        FOR UPDATE
+      `
+      const locked = lockedRows[0]
+      if (!locked) {
+        return { refundedKobo: 0n, alreadyRefunded: false }
+      }
+
+      const lifetimeDecrement =
+        locked.lifetimeRedeemedKobo >= redeemedAmountKobo
+          ? redeemedAmountKobo
+          : locked.lifetimeRedeemedKobo
+
+      const updatedWallet = await tx.upward_voucher_wallet.update({
+        where: { id: locked.id },
+        data: {
+          availableBalanceKobo: { increment: redeemedAmountKobo },
+          lifetimeRedeemedKobo: { decrement: lifetimeDecrement },
+          version: { increment: 1 },
+        },
+      })
+
+      await tx.upward_voucher_ledger_entry.create({
+        data: {
+          walletId: updatedWallet.id,
+          userId: redeemEntry.userId,
+          type: 'RELEASE_ORDER',
+          amountKobo: redeemedAmountKobo,
+          balanceAfterKobo: updatedWallet.availableBalanceKobo,
+          idempotencyKey: refundKey,
+          orderId,
+          reason: reason.slice(0, 250),
+          metadata: { source: 'PAID_ORDER_CANCELLATION_REFUND' },
+        },
+      })
+
+      return { refundedKobo: redeemedAmountKobo, alreadyRefunded: false }
+    })
+  }
+
+  async reverseVoucher(params: {
+    userId: number
+    amountKobo: bigint
+    idempotencyKey: string
+    grantedByAdminId: string
+    reason: string
+  }): Promise<CreditVoucherResult> {
+    if (params.amountKobo <= 0n) {
+      throw new Error('Reversal amount must be greater than zero')
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.upward_voucher_ledger_entry.findUnique({
+        where: { idempotencyKey: params.idempotencyKey },
+      })
+
+      if (existing) {
+        const wallet = await tx.upward_voucher_wallet.findUniqueOrThrow({
+          where: { id: existing.walletId },
+        })
+        return {
+          wallet: wallet as unknown as VoucherWallet,
+          entry: existing as unknown as VoucherLedgerEntry,
+          alreadyApplied: true,
+        }
+      }
+
+      const lockedRows = await tx.$queryRaw<
+        Array<{ id: number; availableBalanceKobo: bigint }>
+      >`
+        SELECT id, "availableBalanceKobo"
+        FROM upward_voucher_wallet
+        WHERE "userId" = ${params.userId}
+        FOR UPDATE
+      `
+      const locked = lockedRows[0]
+      if (!locked || locked.availableBalanceKobo < params.amountKobo) {
+        throw new Error('INSUFFICIENT_VOUCHER_BALANCE')
+      }
+
+      const updatedWallet = await tx.upward_voucher_wallet.update({
+        where: { id: locked.id },
+        data: {
+          availableBalanceKobo: { decrement: params.amountKobo },
+          version: { increment: 1 },
+        },
+      })
+
+      const entry = await tx.upward_voucher_ledger_entry.create({
+        data: {
+          walletId: updatedWallet.id,
+          userId: params.userId,
+          type: 'ADMIN_REVERSAL',
+          amountKobo: -params.amountKobo,
+          balanceAfterKobo: updatedWallet.availableBalanceKobo,
+          idempotencyKey: params.idempotencyKey,
+          grantedByAdminId: params.grantedByAdminId,
+          reason: params.reason.slice(0, 250),
+        },
+      })
+
+      return {
+        wallet: updatedWallet as unknown as VoucherWallet,
+        entry: entry as unknown as VoucherLedgerEntry,
+        alreadyApplied: false,
+      }
+    })
+  }
 }

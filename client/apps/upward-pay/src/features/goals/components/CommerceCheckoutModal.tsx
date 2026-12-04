@@ -399,7 +399,7 @@ export function CommerceCheckoutModal({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, itemsKey, selectedLocation?.zoneTag])
+  }, [isOpen, itemsKey, selectedLocation?.zoneTag, applyVoucher])
 
   const itemsSubtotal = effectiveItems.reduce(
     (acc, it) => acc + (it.lineTotal ?? it.price * it.quantity),

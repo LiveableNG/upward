@@ -72,3 +72,19 @@ export class AdminGrantVoucherDto {
   @MaxLength(120)
   idempotencyKey?: string
 }
+
+export class AdminReverseVoucherDto {
+  @IsNumber()
+  @Min(1)
+  @Max(10000000)
+  amountNaira!: number
+
+  @IsString()
+  @MaxLength(240)
+  reason!: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  idempotencyKey?: string
+}

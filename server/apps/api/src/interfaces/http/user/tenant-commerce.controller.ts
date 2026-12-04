@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -25,6 +26,7 @@ import { CreateCommerceInquiryUseCase } from '../../../application/commerce/use-
 import { CreateServiceQuoteOrderUseCase } from '../../../application/commerce/use-cases/create-service-quote-order.use-case'
 import { PostCommerceOrderMessageUseCase } from '../../../application/commerce/use-cases/post-commerce-order-message.use-case'
 import { DeclineServiceQuoteUseCase } from '../../../application/commerce/use-cases/decline-service-quote.use-case'
+import { DeleteAbandonedCommerceOrderUseCase } from '../../../application/commerce/use-cases/delete-abandoned-commerce-order.use-case'
 import { PreviewCommerceOrderDto } from '../../../application/commerce/dto/preview-commerce-order.dto'
 import { CreateCommerceOrderDto } from '../../../application/commerce/dto/create-commerce-order.dto'
 import { InitializeCommercePaymentDto } from '../../../application/commerce/dto/initialize-commerce-payment.dto'
@@ -54,6 +56,7 @@ export class TenantCommerceController {
     private readonly createServiceQuoteOrderUseCase: CreateServiceQuoteOrderUseCase,
     private readonly postCommerceOrderMessageUseCase: PostCommerceOrderMessageUseCase,
     private readonly declineServiceQuoteUseCase: DeclineServiceQuoteUseCase,
+    private readonly deleteAbandonedCommerceOrderUseCase: DeleteAbandonedCommerceOrderUseCase,
   ) {}
 
   @Post('quote')
@@ -156,6 +159,21 @@ export class TenantCommerceController {
     }
 
     const data = await this.getTenantOrderDetailUseCase.execute(userUuid, uuid)
+    return { data }
+  }
+
+  @Delete(':uuid')
+  @HttpCode(HttpStatus.OK)
+  async deleteAbandonedOrder(@Req() req: any, @Param('uuid') uuid: string) {
+    const userUuid = req.user?.id || req.user?.sub
+    if (!userUuid) {
+      throw new UnauthorizedException('Authentication required')
+    }
+
+    const data = await this.deleteAbandonedCommerceOrderUseCase.execute({
+      userUuid,
+      orderUuid: uuid,
+    })
     return { data }
   }
 

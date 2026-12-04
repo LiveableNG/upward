@@ -178,6 +178,7 @@ export class CheckoutMarketListUseCase {
         deliveryZones: offering.deliveryZones,
         leadTimeDays: offering.leadTimeDays,
         status: offering.status,
+        voucherEligible: Boolean(offering.voucherEligible),
         imageUrl: listItem.imageUrl ?? null,
         media: offering.media?.map((m) => ({ mediaUrl: m.mediaUrl!, isPrimary: m.isPrimary })),
         vendor: offering.vendor,
