@@ -81,7 +81,8 @@ export class SingleInviteUseCase {
       propertyId: p.id,
       bankCode: p.bankCode,
       accountNumber: p.accountNumber,
-      businessName: p.businessName
+      businessName: p.businessName,
+      skipSubaccountSync: p.skipSubaccountSync || false,
     }))
 
     this.eventBus.publish(new TenantSyncedEvent(
@@ -364,9 +365,39 @@ export class SingleInviteUseCase {
 
       // 3c. Find or Create Property record
       const existingProperties = await this.propertyRepository.findByUserId(user.id!)
-      let property = existingProperties.find((p: any) =>
-        p.companyId === company.id! && p.locationId === location!.id!
-      )
+      let property: any = undefined
+      let isExternalUnitUpdate = false
+      let isCompanyChanged = false
+
+      const hasExternalPlatformUnit =
+        platformId !== undefined &&
+        platformId !== null &&
+        propData.externalUnitId !== undefined &&
+        propData.externalUnitId !== null
+
+      let existingPlatformMapping: any = null
+      if (hasExternalPlatformUnit) {
+        existingPlatformMapping = await this.propertyRepository.findByPlatformUnit(
+          platformId!,
+          propData.externalUnitId!,
+        )
+        if (
+          existingPlatformMapping &&
+          existingPlatformMapping.userId === user.id! &&
+          !existingPlatformMapping.pmId &&
+          !existingPlatformMapping.pmUnitId
+        ) {
+          property = existingPlatformMapping
+          isExternalUnitUpdate = true
+          isCompanyChanged = existingPlatformMapping.companyId !== company.id!
+        }
+      }
+
+      if (!property) {
+        property = existingProperties.find((p: any) =>
+          p.companyId === company.id! && p.locationId === location!.id!
+        )
+      }
 
       const bankCode = propData.paymentAccount?.bank_code || propData.bankCode
       const accountNumber = propData.paymentAccount?.account_number || propData.accountNumber
@@ -379,7 +410,13 @@ export class SingleInviteUseCase {
       const targetExternalUnitId = propData.externalUnitId ?? property?.externalUnitId
 
       if (targetPlatformId !== undefined && targetPlatformId !== null && targetExternalUnitId !== undefined && targetExternalUnitId !== null) {
-        const existingMapping = await this.propertyRepository.findByPlatformUnit(targetPlatformId, targetExternalUnitId)
+        const existingMapping =
+          existingPlatformMapping &&
+          targetPlatformId === platformId &&
+          targetExternalUnitId === propData.externalUnitId
+            ? existingPlatformMapping
+            : await this.propertyRepository.findByPlatformUnit(targetPlatformId, targetExternalUnitId)
+
         if (existingMapping && (!property || existingMapping.id !== property.id)) {
           await this.propertyRepository.update(existingMapping.id!, {
             platformId: null as any,
@@ -421,13 +458,52 @@ export class SingleInviteUseCase {
         leaseYears,
       })
 
+      const previousSubaccountId = property?.subaccountId ?? null
+      const previousManualAccountId = property?.manualAccountId ?? null
+      let resolvedSubaccountId: number | null | undefined = property?.subaccountId
+      let resolvedManualAccountId: number | null | undefined = property?.manualAccountId
+      let skipSubaccountSync = false
+
+      if (isExternalUnitUpdate) {
+        if (bankCode && accountNumber) {
+          try {
+            const subaccount = await this.paymentGateway.findOrCreateSubaccount({
+              businessName: businessName || 'Property Owner',
+              bankCode,
+              accountNumber,
+            })
+            if (subaccount?.id) {
+              resolvedSubaccountId = subaccount.id
+              skipSubaccountSync = true
+            } else if (isCompanyChanged) {
+              resolvedSubaccountId = null
+            }
+          } catch (subErr: any) {
+            this.logger.warn(
+              `Synchronous subaccount resolution failed for external property ${property.id}: ${subErr?.message || subErr}`,
+            )
+            // Never leave Company A's subaccount attached when switching to Company B
+            if (isCompanyChanged) {
+              resolvedSubaccountId = null
+            }
+          }
+        } else if (isCompanyChanged) {
+          resolvedSubaccountId = null
+        }
+
+        // Clear stale manualAccountId if switching companies or if bank details were supplied without direct transfer
+        if (isCompanyChanged || (bankCode && accountNumber && !propData.allowDirectBankTransfer)) {
+          resolvedManualAccountId = null
+        }
+      }
+
       if (property) {
-        property = await this.propertyRepository.update(property.id!, {
+        const updatePayload: any = {
           rentAmount: rentData.rentAmount,
-          managerId: manager?.id || property.managerId, // Use existing if not provided
+          managerId: manager?.id ?? (isCompanyChanged ? null : property.managerId),
           rentEndDate: rentalState.rentEndDate,
           rentStartDate: rentalState.rentStartDate,
-          subaccountId: property.subaccountId,
+          subaccountId: resolvedSubaccountId,
           amountPaid: rentalState.amountPaid,
           amountRemaining: rentalState.amountRemaining,
           isFirstRent: rentalState.isFirstRent,
@@ -438,7 +514,18 @@ export class SingleInviteUseCase {
           platformId: platformId ?? property.platformId,
           externalUnitId: propData.externalUnitId ?? property.externalUnitId,
           externalPropertyId: propData.externalPropertyId ?? property.externalPropertyId,
-        })
+        }
+
+        if (isExternalUnitUpdate) {
+          updatePayload.companyId = company.id!
+          updatePayload.locationId = location.id!
+          updatePayload.isPastTenancy = false
+          if (resolvedManualAccountId !== property.manualAccountId) {
+            updatePayload.manualAccountId = resolvedManualAccountId
+          }
+        }
+
+        property = await this.propertyRepository.update(property.id!, updatePayload)
       } else {
         property = await this.propertyRepository.save({
           uuid: randomUUID(),
@@ -535,13 +622,37 @@ export class SingleInviteUseCase {
       }
 
       if (propData.allowDirectBankTransfer && bankCode && accountNumber) {
-        await this.addManualAccountUseCase.execute({
+        const manualAccount = await this.addManualAccountUseCase.execute({
           userPropertyId: property.id,
           accountNumber,
           accountName: businessName,
           bankName: propData.paymentAccount?.bank_name || '',
           bankCode,
         })
+        if (manualAccount?.id) {
+          resolvedManualAccountId = manualAccount.id
+          property = { ...property, manualAccountId: manualAccount.id }
+        }
+      }
+
+      if (isExternalUnitUpdate && property.id) {
+        const finalSubaccountId = resolvedSubaccountId ?? null
+        const finalManualAccountId = resolvedManualAccountId ?? null
+        const bankDetailsChanged =
+          finalSubaccountId !== previousSubaccountId ||
+          finalManualAccountId !== previousManualAccountId
+
+        if (isCompanyChanged || bankDetailsChanged) {
+          await this.reconcileActivePaymentRequestsOnExternalUpdate({
+            userPropertyId: property.id,
+            subaccountId: finalSubaccountId,
+            manualAccountId: finalManualAccountId,
+            isCompanyChanged,
+            rentStartDate: rentalState.rentStartDate,
+            rentEndDate: rentalState.rentEndDate,
+            rentType,
+          })
+        }
       }
 
       const finalManager = (manager || property.manager) as any
@@ -554,10 +665,120 @@ export class SingleInviteUseCase {
         managerUuid: finalManager?.uuid || (property.manager as any)?.uuid,
         bankCode,
         accountNumber,
-        businessName
+        businessName,
+        skipSubaccountSync,
       })
     }
 
     return createdProperties
+  }
+
+  /**
+   * Reconciles active payment requests when an external platform updates an existing
+   * tenant property (e.g. company reassignment or settlement account change):
+   * - PARTIAL PRs or PRs with unsettled transactions are CANCELLED & superseded without
+   *   mutating their settlement accounts, so any in-flight funds still settle to the
+   *   original company.
+   * - Unpaid PENDING/SCHEDULED PRs with zero unsettled transactions have their settlement
+   *   routing updated in place so subsequent DVA transfers route to the new company.
+   */
+  private async reconcileActivePaymentRequestsOnExternalUpdate(params: {
+    userPropertyId: number
+    subaccountId: number | null
+    manualAccountId: number | null
+    isCompanyChanged: boolean
+    rentStartDate?: Date
+    rentEndDate?: Date
+    rentType?: string
+  }): Promise<void> {
+    if (!this.prisma?.upward_payment_request?.findMany) {
+      return
+    }
+
+    const activePRs = await this.prisma.upward_payment_request.findMany({
+      where: {
+        userPropertyId: params.userPropertyId,
+        status: { in: ['PENDING', 'SCHEDULED', 'PARTIAL'] },
+      },
+      include: {
+        transactions: {
+          where: {
+            status: 'SUCCESS',
+            settlementStatus: { in: ['PENDING', 'VERIFIED', 'PROCESSING'] },
+          },
+          select: { id: true, settlementStatus: true },
+        },
+      },
+    })
+
+    if (!activePRs || activePRs.length === 0) {
+      return
+    }
+
+    let shouldClearDvaIntent = false
+
+    for (const pr of activePRs) {
+      const hasPaidAmount = Number(pr.amountPaid || 0) > 0
+      const hasUnsettledTx = Array.isArray(pr.transactions) && pr.transactions.length > 0
+
+      if (pr.status === 'PARTIAL' || hasPaidAmount || hasUnsettledTx) {
+        // Cancel & supersede without touching subaccountId / manualAccountId / settlementAccountId
+        // so any unsettled/verified transactions still settle to the original company.
+        await this.prisma.upward_payment_request.update({
+          where: { id: pr.id },
+          data: {
+            status: 'CANCELLED',
+            description: pr.description
+              ? `${pr.description} [Superseded by External Reassignment]`
+              : '[Superseded by External Reassignment]',
+          },
+        })
+        shouldClearDvaIntent = true
+        this.logger.log(
+          `Superseded active payment request ${pr.uuid} (status=${pr.status}, amountPaid=${pr.amountPaid}) on external unit update for property ${params.userPropertyId}`,
+        )
+      } else {
+        // Unpaid PENDING / SCHEDULED PR with no in-flight transactions: re-route settlement destination in place.
+        const prUpdateData: any = {
+          subaccountId: params.subaccountId,
+          manualAccountId: params.manualAccountId,
+          settlementAccountId: null,
+        }
+        if (params.isCompanyChanged) {
+          if (params.rentStartDate) prUpdateData.rentStartDate = params.rentStartDate
+          if (params.rentEndDate) prUpdateData.rentEndDate = params.rentEndDate
+          if (params.rentType) prUpdateData.rentType = params.rentType
+          shouldClearDvaIntent = true
+        }
+        await this.prisma.upward_payment_request.update({
+          where: { id: pr.id },
+          data: prUpdateData,
+        })
+        this.logger.log(
+          `Updated settlement routing on unpaid payment request ${pr.uuid} for property ${params.userPropertyId} (subaccountId=${params.subaccountId}, manualAccountId=${params.manualAccountId})`,
+        )
+      }
+    }
+
+    // Clear any cached DVA lastPaymentIntent so stale lineItem IDs from superseded PRs are not reused.
+    if (shouldClearDvaIntent && this.prisma?.upward_dedicated_virtual_account?.findMany) {
+      const dvas = await this.prisma.upward_dedicated_virtual_account.findMany({
+        where: { userPropertyId: params.userPropertyId },
+        select: { id: true, metadata: true },
+      })
+      for (const dva of dvas) {
+        if (dva.metadata && typeof dva.metadata === 'object' && 'lastPaymentIntent' in (dva.metadata as any)) {
+          await this.prisma.upward_dedicated_virtual_account.update({
+            where: { id: dva.id },
+            data: {
+              metadata: {
+                ...(dva.metadata as any),
+                lastPaymentIntent: null,
+              },
+            },
+          })
+        }
+      }
+    }
   }
 }

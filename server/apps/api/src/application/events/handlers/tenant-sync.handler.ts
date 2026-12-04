@@ -41,8 +41,8 @@ export class TenantSyncHandler implements OnModuleInit, OnModuleDestroy {
       try {
         let subaccountId = null
 
-        // 1. Provision Subaccount if bank details are present
-        if (propData.bankCode && propData.accountNumber) {
+        // 1. Provision Subaccount if bank details are present and not already synced
+        if (!propData.skipSubaccountSync && propData.bankCode && propData.accountNumber) {
           this.logger.log(`Provisioning subaccount for property ${propData.propertyId}...`)
           const subaccount = await this.paymentGateway.findOrCreateSubaccount({
             businessName: propData.businessName || 'Property Owner',
@@ -55,6 +55,19 @@ export class TenantSyncHandler implements OnModuleInit, OnModuleDestroy {
               where: { id: propData.propertyId },
               data: { subaccountId },
             })
+            if (this.prisma?.upward_payment_request?.updateMany) {
+              await this.prisma.upward_payment_request.updateMany({
+                where: {
+                  userPropertyId: propData.propertyId,
+                  status: { in: ['PENDING', 'SCHEDULED'] },
+                  amountPaid: 0,
+                  subaccountId: null,
+                  manualAccountId: null,
+                  settlementAccountId: null,
+                },
+                data: { subaccountId },
+              })
+            }
             this.logger.log(`Subaccount successfully linked to property ${propData.propertyId}: ${subaccountId}`)
           }
         }

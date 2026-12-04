@@ -898,4 +898,392 @@ describe('SingleInviteUseCase', () => {
       )
     })
   })
+
+  // ── External Platform Unit Reassignment & PR Reconciliation ────────────────
+
+  describe('External platform unit reassignment & active PR reconciliation', () => {
+    const setupPrismaMocks = (activePRs: any[] = [], dvas: any[] = []) => {
+      ;(prisma as any).upward_payment_request = {
+        findMany: jest.fn().mockResolvedValue(activePRs),
+        update: jest.fn().mockResolvedValue({}),
+      }
+      ;(prisma as any).upward_dedicated_virtual_account = {
+        findMany: jest.fn().mockResolvedValue(dvas),
+        update: jest.fn().mockResolvedValue({}),
+      }
+    }
+
+    it('should update existing property in place when Company B invites same tenant with same (platformId, externalUnitId) and re-route unpaid PENDING PR', async () => {
+      const companyB = makeCompany({ id: 20, uuid: 'company-b-uuid', name: 'Beta Realty' })
+      const managerB = makeManager({ id: 25, uuid: 'manager-b-uuid', companyId: 20, firstName: 'Bob', lastName: 'Builder', email: 'bob@beta.com' })
+      const existingPropA = makeProperty({
+        id: 30,
+        uuid: 'property-uuid-001',
+        userId: 1,
+        companyId: 10,
+        managerId: 20,
+        locationId: 40,
+        platformId: 7,
+        externalUnitId: 'unit-101',
+        externalPropertyId: 'prop-A',
+        subaccountId: 111,
+        manualAccountId: 222,
+      })
+
+      setupPrismaMocks(
+        [
+          {
+            id: 500,
+            uuid: 'pr-pending-001',
+            status: 'PENDING',
+            amountPaid: 0,
+            description: 'Annual Rent',
+            subaccountId: 111,
+            manualAccountId: 222,
+            settlementAccountId: 333,
+            transactions: [],
+          },
+        ],
+        [
+          {
+            id: 800,
+            metadata: { lastPaymentIntent: { amount: 500000, lineItems: [{ id: 1 }] } },
+          },
+        ],
+      )
+
+      companyRepository.findByName.mockResolvedValue(companyB as any)
+      companyRepository.update.mockResolvedValue({ ...companyB, address: '456 Ikoyi' } as any)
+      managerRepository.findByEmail.mockResolvedValue(managerB as any)
+      userRepository.findByEmail.mockResolvedValue(makeUser() as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(null)
+      companyUserRepository.save.mockResolvedValue(makeCompanyUser({ companyId: 20 }) as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation({ id: 41 }) as any)
+      propertyRepository.findByUserId.mockResolvedValue([existingPropA] as any)
+      propertyRepository.findByPlatformUnit.mockResolvedValue(existingPropA as any)
+      paymentGateway.findOrCreateSubaccount.mockResolvedValue({ id: 999 } as any)
+      propertyRepository.update.mockImplementation(async (_id: number, data: any) => ({
+        ...existingPropA,
+        ...data,
+      }))
+
+      const payload = validInviteRequest()
+      payload.company = { name: 'Beta Realty', address: '456 Ikoyi' }
+      payload.invite.properties[0].externalUnitId = 'unit-101'
+      payload.invite.properties[0].externalPropertyId = 'prop-B'
+      payload.invite.properties[0].manager = {
+        firstName: 'Bob',
+        lastName: 'Builder',
+        email: 'bob@beta.com',
+      }
+      payload.invite.properties[0].paymentAccount = {
+        bank_name: 'Access Bank',
+        bank_code: '044',
+        account_name: 'Beta Realty Ltd',
+        account_number: '0987654321',
+      }
+      payload.invite.properties[0].allowDirectBankTransfer = false
+
+      const result = await useCase.setupInviteContext(payload, 7)
+
+      // Must NOT create a duplicate property
+      expect(propertyRepository.save).not.toHaveBeenCalled()
+
+      // Must update Property A in place with Company B's details and clear stale manualAccountId
+      expect(propertyRepository.update).toHaveBeenCalledWith(
+        30,
+        expect.objectContaining({
+          companyId: 20,
+          locationId: 41,
+          managerId: 25,
+          platformId: 7,
+          externalUnitId: 'unit-101',
+          externalPropertyId: 'prop-B',
+          subaccountId: 999,
+          manualAccountId: null,
+          isPastTenancy: false,
+        }),
+      )
+
+      // Must update unpaid PENDING PR routing in place to Company B
+      expect((prisma as any).upward_payment_request.update).toHaveBeenCalledWith({
+        where: { id: 500 },
+        data: expect.objectContaining({
+          subaccountId: 999,
+          manualAccountId: null,
+          settlementAccountId: null,
+        }),
+      })
+
+      // Must clear stale DVA payment intent
+      expect((prisma as any).upward_dedicated_virtual_account.update).toHaveBeenCalledWith({
+        where: { id: 800 },
+        data: {
+          metadata: { lastPaymentIntent: null },
+        },
+      })
+
+      expect(result.properties[0].skipSubaccountSync).toBe(true)
+    })
+
+    it('should cancel and supersede PARTIAL PR (or PR with unsettled transactions) without mutating its settlement accounts', async () => {
+      const companyB = makeCompany({ id: 20, uuid: 'company-b-uuid', name: 'Beta Realty' })
+      const existingPropA = makeProperty({
+        id: 30,
+        userId: 1,
+        companyId: 10,
+        platformId: 7,
+        externalUnitId: 'unit-101',
+        subaccountId: 111,
+        manualAccountId: 222,
+      })
+
+      setupPrismaMocks([
+        {
+          id: 501,
+          uuid: 'pr-partial-001',
+          status: 'PARTIAL',
+          amountPaid: 200000,
+          description: 'Annual Rent',
+          subaccountId: 111,
+          manualAccountId: 222,
+          transactions: [],
+        },
+        {
+          id: 502,
+          uuid: 'pr-unsettled-002',
+          status: 'PENDING',
+          amountPaid: 0,
+          description: 'Service Charge',
+          subaccountId: 111,
+          manualAccountId: 222,
+          transactions: [{ id: 901, settlementStatus: 'VERIFIED' }],
+        },
+      ])
+
+      companyRepository.findByName.mockResolvedValue(companyB as any)
+      managerRepository.findByEmail.mockResolvedValue(makeManager({ id: 25, companyId: 20 }) as any)
+      userRepository.findByEmail.mockResolvedValue(makeUser() as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(null)
+      companyUserRepository.save.mockResolvedValue(makeCompanyUser({ companyId: 20 }) as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation() as any)
+      propertyRepository.findByUserId.mockResolvedValue([existingPropA] as any)
+      propertyRepository.findByPlatformUnit.mockResolvedValue(existingPropA as any)
+      paymentGateway.findOrCreateSubaccount.mockResolvedValue({ id: 999 } as any)
+      propertyRepository.update.mockImplementation(async (_id: number, data: any) => ({
+        ...existingPropA,
+        ...data,
+      }))
+
+      const payload = validInviteRequest()
+      payload.company = { name: 'Beta Realty' }
+      payload.invite.properties[0].externalUnitId = 'unit-101'
+      payload.invite.properties[0].paymentAccount = {
+        bank_name: 'Access Bank',
+        bank_code: '044',
+        account_name: 'Beta Realty Ltd',
+        account_number: '0987654321',
+      }
+
+      await useCase.setupInviteContext(payload, 7)
+
+      // Both PRs must be CANCELLED & superseded WITHOUT touching subaccountId / manualAccountId
+      expect((prisma as any).upward_payment_request.update).toHaveBeenCalledWith({
+        where: { id: 501 },
+        data: {
+          status: 'CANCELLED',
+          description: 'Annual Rent [Superseded by External Reassignment]',
+        },
+      })
+      expect((prisma as any).upward_payment_request.update).toHaveBeenCalledWith({
+        where: { id: 502 },
+        data: {
+          status: 'CANCELLED',
+          description: 'Service Charge [Superseded by External Reassignment]',
+        },
+      })
+    })
+
+    it('should clear stale Company A subaccountId and manualAccountId when Company B invites without bank details', async () => {
+      const companyB = makeCompany({ id: 20, uuid: 'company-b-uuid', name: 'Beta Realty' })
+      const existingPropA = makeProperty({
+        id: 30,
+        userId: 1,
+        companyId: 10,
+        managerId: 20,
+        platformId: 7,
+        externalUnitId: 'unit-101',
+        subaccountId: 111,
+        manualAccountId: 222,
+      })
+
+      setupPrismaMocks([
+        {
+          id: 503,
+          uuid: 'pr-pending-003',
+          status: 'PENDING',
+          amountPaid: 0,
+          transactions: [],
+        },
+      ])
+
+      companyRepository.findByName.mockResolvedValue(companyB as any)
+      userRepository.findByEmail.mockResolvedValue(makeUser() as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(null)
+      companyUserRepository.save.mockResolvedValue(makeCompanyUser({ companyId: 20 }) as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation() as any)
+      propertyRepository.findByUserId.mockResolvedValue([existingPropA] as any)
+      propertyRepository.findByPlatformUnit.mockResolvedValue(existingPropA as any)
+      propertyRepository.update.mockImplementation(async (_id: number, data: any) => ({
+        ...existingPropA,
+        ...data,
+      }))
+
+      const payload = validInviteRequest()
+      payload.company = { name: 'Beta Realty' }
+      payload.invite.properties[0].externalUnitId = 'unit-101'
+      delete payload.invite.properties[0].manager
+
+      await useCase.setupInviteContext(payload, 7)
+
+      expect(propertyRepository.update).toHaveBeenCalledWith(
+        30,
+        expect.objectContaining({
+          companyId: 20,
+          managerId: null,
+          subaccountId: null,
+          manualAccountId: null,
+        }),
+      )
+      expect((prisma as any).upward_payment_request.update).toHaveBeenCalledWith({
+        where: { id: 503 },
+        data: expect.objectContaining({
+          subaccountId: null,
+          manualAccountId: null,
+          settlementAccountId: null,
+        }),
+      })
+    })
+
+    it('should NOT overwrite another tenant property when (platformId, externalUnitId) belongs to a different user', async () => {
+      const companyB = makeCompany({ id: 20, uuid: 'company-b-uuid', name: 'Beta Realty' })
+      const tenant2 = makeUser({ id: 2, uuid: 'user-uuid-002', email: 'jane@example.com' })
+      const tenant1Prop = makeProperty({
+        id: 30,
+        userId: 1, // Different tenant!
+        companyId: 10,
+        platformId: 7,
+        externalUnitId: 'unit-101',
+        externalPropertyId: 'prop-A',
+      })
+
+      setupPrismaMocks([])
+
+      companyRepository.findByName.mockResolvedValue(companyB as any)
+      managerRepository.findByEmail.mockResolvedValue(makeManager({ id: 25, companyId: 20 }) as any)
+      userRepository.findByEmail.mockResolvedValue(tenant2 as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(null)
+      companyUserRepository.save.mockResolvedValue(makeCompanyUser({ companyId: 20, userId: 2 }) as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation() as any)
+      propertyRepository.findByUserId.mockResolvedValue([])
+      propertyRepository.findByPlatformUnit.mockResolvedValue(tenant1Prop as any)
+      propertyRepository.update.mockResolvedValue({ ...tenant1Prop, platformId: null, externalUnitId: null } as any)
+      propertyRepository.save.mockResolvedValue(makeProperty({ id: 31, userId: 2, companyId: 20 }) as any)
+
+      const payload = validInviteRequest()
+      payload.company = { name: 'Beta Realty' }
+      payload.invite.user.email = 'jane@example.com'
+      payload.invite.properties[0].externalUnitId = 'unit-101'
+      payload.invite.properties[0].externalPropertyId = 'prop-A'
+
+      await useCase.setupInviteContext(payload, 7)
+
+      // Detaches external IDs from Tenant 1's property
+      expect(propertyRepository.update).toHaveBeenCalledWith(30, {
+        platformId: null,
+        externalUnitId: null,
+        externalPropertyId: null,
+      })
+      // Creates a brand-new property for Tenant 2
+      expect(propertyRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 2,
+          companyId: 20,
+          platformId: 7,
+          externalUnitId: 'unit-101',
+        }),
+      )
+      // Never touches PR reconciliation
+      expect((prisma as any).upward_payment_request.findMany).not.toHaveBeenCalled()
+    })
+
+    it('should NOT overwrite a PM-managed property in place even if (platformId, externalUnitId) matches', async () => {
+      const companyB = makeCompany({ id: 20, uuid: 'company-b-uuid', name: 'Beta Realty' })
+      const pmManagedProp = makeProperty({
+        id: 30,
+        userId: 1,
+        companyId: 10,
+        pmId: 5,
+        pmUnitId: 55,
+        platformId: 7,
+        externalUnitId: 'unit-101',
+      })
+
+      setupPrismaMocks([])
+
+      companyRepository.findByName.mockResolvedValue(companyB as any)
+      managerRepository.findByEmail.mockResolvedValue(makeManager({ id: 25, companyId: 20 }) as any)
+      userRepository.findByEmail.mockResolvedValue(makeUser() as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(null)
+      companyUserRepository.save.mockResolvedValue(makeCompanyUser({ companyId: 20 }) as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation() as any)
+      propertyRepository.findByUserId.mockResolvedValue([pmManagedProp] as any)
+      propertyRepository.findByPlatformUnit.mockResolvedValue(pmManagedProp as any)
+      propertyRepository.update.mockResolvedValue(pmManagedProp as any)
+      propertyRepository.save.mockResolvedValue(makeProperty({ id: 32, companyId: 20 }) as any)
+
+      const payload = validInviteRequest()
+      payload.company = { name: 'Beta Realty' }
+      payload.invite.properties[0].externalUnitId = 'unit-101'
+
+      await useCase.setupInviteContext(payload, 7)
+
+      expect(propertyRepository.save).toHaveBeenCalled()
+      expect((prisma as any).upward_payment_request.findMany).not.toHaveBeenCalled()
+    })
+
+    it('should not affect non-external properties without platformId / externalUnitId', async () => {
+      const existingNonExternalProp = makeProperty({
+        id: 30,
+        userId: 1,
+        companyId: 10,
+        locationId: 40,
+        platformId: null,
+        externalUnitId: null,
+        subaccountId: 111,
+        manualAccountId: 222,
+      })
+
+      setupPrismaMocks([])
+
+      companyRepository.findByName.mockResolvedValue(makeCompany({ id: 10 }) as any)
+      managerRepository.findByEmail.mockResolvedValue(makeManager() as any)
+      userRepository.findByEmail.mockResolvedValue(makeUser() as any)
+      companyUserRepository.findByCompanyAndUser.mockResolvedValue(makeCompanyUser() as any)
+      locationRepository.findByAddress.mockResolvedValue(makeLocation({ id: 40 }) as any)
+      propertyRepository.findByUserId.mockResolvedValue([existingNonExternalProp] as any)
+      propertyRepository.update.mockResolvedValue(existingNonExternalProp as any)
+
+      await useCase.setupInviteContext(validInviteRequest())
+
+      expect(propertyRepository.findByPlatformUnit).not.toHaveBeenCalled()
+      expect(propertyRepository.update).toHaveBeenCalledWith(
+        30,
+        expect.objectContaining({
+          subaccountId: 111,
+        }),
+      )
+      expect((prisma as any).upward_payment_request.findMany).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -5,6 +5,7 @@ export interface TenantSyncedPropertyInfo {
   bankCode?: string;
   accountNumber?: string;
   businessName?: string;
+  skipSubaccountSync?: boolean;
 }
 
 export class TenantSyncedEvent extends DomainEvent {
