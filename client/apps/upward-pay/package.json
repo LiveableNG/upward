@@ -3,11 +3,11 @@
   "version": "1.0.6",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbo -p 3001",
+  "dev": "next dev --turbo -p 3001",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "cap:sync": "NEXT_OUTPUT=export next build --webpack && npx cap sync",
+    "cap:sync": "NEXT_OUTPUT=export next build && npx cap sync",
     "cap:open:ios": "npx cap open ios",
     "cap:open:android": "npx cap open android",
     "type-check": "tsc --noEmit"
