@@ -305,7 +305,13 @@ export class SingleInviteUseCase {
         }
       }
 
-      if (!rentData.rentAmount || !rentData.rentEndDate) {
+      if (
+        rentData.rentAmount === undefined ||
+        rentData.rentAmount === null ||
+        Number.isNaN(Number(rentData.rentAmount)) ||
+        Number(rentData.rentAmount) < 0 ||
+        !rentData.rentEndDate
+      ) {
         throw new BadRequestException('Rent amount and rent end date are compulsory for all properties');
       }
 
@@ -609,7 +615,7 @@ export class SingleInviteUseCase {
       const diff = dueDate.getTime() - now.getTime()
       const daysUntilDue = Math.ceil(diff / (1000 * 60 * 60 * 24))
 
-      if (daysUntilDue <= 14) {
+      if (rentData.rentAmount > 0 && daysUntilDue <= 14) {
         const amountStr = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(rentData.rentAmount)
         const urgencyMsg = daysUntilDue < 0 ? 'is OVERDUE' : daysUntilDue === 0 ? 'is DUE TODAY' : `is due in ${daysUntilDue} days`
 

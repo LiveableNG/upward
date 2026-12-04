@@ -695,13 +695,37 @@ describe('SingleInviteUseCase', () => {
       expect(saved.rentStartDate).toBeInstanceOf(Date)
     })
 
-    it('should throw BadRequestException when rentAmount is missing', async () => {
+    it('should throw BadRequestException when rentAmount is missing or negative', async () => {
       setupPre()
 
       const payload = validInviteRequest()
-        ; (payload.invite.properties[0].rent as any).rentAmount = 0
+      ;(payload.invite.properties[0].rent as any).rentAmount = undefined
 
       await expect(useCase.setupInviteContext(payload)).rejects.toThrow(BadRequestException)
+
+      const negativePayload = validInviteRequest()
+      ;(negativePayload.invite.properties[0].rent as any).rentAmount = -500
+
+      await expect(useCase.setupInviteContext(negativePayload)).rejects.toThrow(BadRequestException)
+    })
+
+    it('should allow rentAmount of 0 (e.g. service-charge-only units) without sending a ₦0 overdue reminder', async () => {
+      setupPre()
+      locationRepository.save.mockResolvedValue(makeLocation() as any)
+      propertyRepository.save.mockResolvedValue(makeProperty({ rentAmount: 0 }) as any)
+
+      const payload = validInviteRequest()
+      payload.invite.properties[0].rent.rentAmount = 0
+      payload.invite.properties[0].rent.rentStartDate = '2024-11-01'
+      payload.invite.properties[0].rent.rentEndDate = '2025-10-31'
+
+      const result = await useCase.setupInviteContext(payload)
+
+      expect(result.properties[0].rentAmount).toBe(0)
+      expect(propertyRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ rentAmount: 0 }),
+      )
+      expect(notificationService.notifyUser).not.toHaveBeenCalled()
     })
 
     it('should throw BadRequestException when rentEndDate is missing', async () => {
