@@ -794,7 +794,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
                   <div className="cart-drawer__blocked-notice">
                     <AlertCircle size={15} style={{ flexShrink: 0 }} />
                     <span>
-                      Select Amity or Prindex above (or remove unavailable items) to pay
+                      Select Amity or Oakside Apartments above (or remove unavailable items) to pay
                     </span>
                   </div>
                 ) : (

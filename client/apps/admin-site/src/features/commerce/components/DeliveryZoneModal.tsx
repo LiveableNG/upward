@@ -561,7 +561,7 @@ export const DeliveryZoneModal: React.FC<DeliveryZoneModalProps> = ({
                 Estate / Apartment Scoped Drop-off
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                When enabled (e.g. Amity, Prindex), checkout asks tenants for their Apartment / Room Number.
+                When enabled (e.g. Amity, Oakside Apartments), checkout asks tenants for their Apartment / Room Number.
               </div>
             </div>
             <input

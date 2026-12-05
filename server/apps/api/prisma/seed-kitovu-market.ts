@@ -56,6 +56,7 @@ const PRODUCT_IMAGES: Record<string, string> = {
   tomatoes_basket: `${ASSET_BASE}/fresh-tomatoes-basket.jpg`,
   salmon: `${ASSET_BASE}/salmon-fillet.jpg`,
   pork: `${ASSET_BASE}/pork.jpg`,
+  devon_kings_oil: `${ASSET_BASE}/devon-kings-oil-5l.png`,
 
   // Curated fallbacks for items whose images were not in drive-download part 1 (A–P)
   turkey: 'https://api.openverse.org/v1/images/77d6c2f5-db66-436e-a098-7ac513d8ab5c/thumb/',
@@ -78,67 +79,70 @@ interface KitovuItemSeed {
 const KITOVU_ITEMS: KitovuItemSeed[] = [
   // Poultry & meat
   { subcategory: 'Poultry & meat', product: '2kg of frozen chicken laps', packSize: '2kg', price: 11600, imageKey: 'frozen_chicken_laps' },
-  { subcategory: 'Poultry & meat', product: '2kg of chicken laps, Orobo (hard)', packSize: '2kg', price: 11200, imageKey: 'chicken_orobo' },
-  { subcategory: 'Poultry & meat', product: '2kg of chicken wings', packSize: '2kg', price: 12200, imageKey: 'chicken_wings' },
+  { subcategory: 'Poultry & meat', product: '2kg of chicken laps, Orobo (hard)', packSize: '2kg', price: 12200, imageKey: 'chicken_orobo' },
+  { subcategory: 'Poultry & meat', product: '2kg of chicken wings', packSize: '2kg', price: 13700, imageKey: 'chicken_wings' },
   { subcategory: 'Poultry & meat', product: '2kg of chicken drumsticks', packSize: '2kg', price: 12100, imageKey: 'chicken_drumsticks' },
   { subcategory: 'Poultry & meat', product: '2kg of turkey, frozen', packSize: '2kg', price: 19200, imageKey: 'turkey' },
-  { subcategory: 'Poultry & meat', product: '1kg of beef', packSize: '1kg', price: 9100, imageKey: 'beef' },
-  { subcategory: 'Poultry & meat', product: '1kg of goat meat', packSize: '1kg', price: 10000, imageKey: 'goat_meat' },
-  { subcategory: 'Poultry & meat', product: '1kg of ram meat', packSize: '1kg', price: 11000, imageKey: 'ram_meat' },
+  { subcategory: 'Poultry & meat', product: '1kg of beef', packSize: '1kg', price: 8600, imageKey: 'beef' },
+  { subcategory: 'Poultry & meat', product: '1kg of goat meat', packSize: '1kg', price: 9500, imageKey: 'goat_meat' },
+  { subcategory: 'Poultry & meat', product: '1kg of ram meat', packSize: '1kg', price: 10500, imageKey: 'ram_meat' },
   { subcategory: 'Poultry & meat', product: '1kg of pork', packSize: '1kg', price: 6200, imageKey: 'pork' },
   { subcategory: 'Poultry & meat', product: '1 big snail', packSize: '1 piece', price: 3500, imageKey: 'snails' },
 
   // Fish & seafood
-  { subcategory: 'Fish & seafood', product: '2kg of titus (mackerel)', packSize: '2kg', price: 18200, imageKey: 'mackerel' },
-  { subcategory: 'Fish & seafood', product: '2kg of croaker fish', packSize: '2kg', price: 11100, imageKey: 'croaker' },
+  { subcategory: 'Fish & seafood', product: '2kg of titus (mackerel)', packSize: '2kg', price: 17700, imageKey: 'mackerel' },
+  { subcategory: 'Fish & seafood', product: '2kg of croaker fish', packSize: '2kg', price: 10600, imageKey: 'croaker' },
   { subcategory: 'Fish & seafood', product: '2.5kg of Hake (panla)', packSize: '2.5kg', price: 10800, imageKey: 'hake' },
   { subcategory: 'Fish & seafood', product: '10 packs of Titus sardines', packSize: '10 packs', price: 16500, imageKey: 'sardines' },
   { subcategory: 'Fish & seafood', product: '2kg of Crayfish (half paint bucket)', packSize: '2kg (half paint bucket)', price: 7400, imageKey: 'crayfish' },
   { subcategory: 'Fish & seafood', product: '1kg of shrimps/prawns', packSize: '1kg', price: 10100, imageKey: 'prawns' },
   { subcategory: 'Fish & seafood', product: '1kg of salmon fillet', packSize: '1kg', price: 39100, imageKey: 'salmon' },
-  { subcategory: 'Fish & seafood', product: '3 packs of tuna chunks in sunflower oil, Princes', packSize: '3 packs', price: 10900, imageKey: 'tuna' },
+  { subcategory: 'Fish & seafood', product: '3 packs of tuna chunks in sunflower oil, Princes', packSize: '3 packs', price: 9900, imageKey: 'tuna' },
 
   // Eggs, dairy & spreads
   { subcategory: 'Eggs, dairy & spreads', product: '1 crate of eggs (medium)', packSize: '1 crate', price: 6400, imageKey: 'eggs_medium' },
-  { subcategory: 'Eggs, dairy & spreads', product: '2 crate of eggs (big)', packSize: '2 crates', price: 6900, imageKey: 'eggs_big' },
+  { subcategory: 'Eggs, dairy & spreads', product: '1 crate of eggs (big)', packSize: '1 crate', price: 6900, imageKey: 'eggs_big' },
   { subcategory: 'Eggs, dairy & spreads', product: '200g block of cheddar cheese, Emborg', packSize: '200g block', price: 12000, imageKey: 'cheddar' },
   { subcategory: 'Eggs, dairy & spreads', product: '900g tub of blue band margarine', packSize: '900g tub', price: 8500, imageKey: 'margarine' },
 
   // Fresh produce
   { subcategory: 'Fresh produce', product: 'Quarter basket (big) of Fresh tomatoes', packSize: 'Quarter basket (big)', price: 12600, imageKey: 'tomatoes_basket' },
+
+  // Oils
+  { subcategory: 'Oils', product: "5L of Devon King's vegetable oil", packSize: '5L', price: 9900, imageKey: 'devon_kings_oil' },
 ]
 
 export async function seedKitovuMarket(client: PrismaClient = prisma) {
-  console.log('🛒 Seeding Kitovu Market (23 curated smaller-package items)...')
+  console.log('🛒 Seeding Kitovu Market (24 curated smaller-package items)...')
 
-  // 1. Ensure Estate Delivery Zones (AMITY: 17 & 30, PRINDEX: 12 & 24, 72h cutoff)
+  // 1. Ensure Estate Delivery Zones (AMITY: 13 & 19, PRINDEX / Oakside: 13 & 19, 72h cutoff)
   await client.upward_commerce_delivery_zone.upsert({
     where: { tag: 'AMITY' },
     update: {
-      name: 'Amity Estate',
+      name: 'Amity Estate (2 Funsho St Link, Iwaya, Yaba)',
       state: 'Lagos',
       region: '2 Funsho Street Link, Iwaya, Yaba',
       areasCovered: '2 Funsho Street Link, Iwaya, Yaba — Delivered to estate drop-off point (provide Apartment / Room No.)',
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
+      estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
       sortOrder: 0,
     },
     create: {
       tag: 'AMITY',
-      name: 'Amity Estate',
+      name: 'Amity Estate (2 Funsho St Link, Iwaya, Yaba)',
       state: 'Lagos',
       region: '2 Funsho Street Link, Iwaya, Yaba',
       areasCovered: '2 Funsho Street Link, Iwaya, Yaba — Delivered to estate drop-off point (provide Apartment / Room No.)',
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
+      estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
       sortOrder: 0,
     },
   })
@@ -146,34 +150,34 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
   await client.upward_commerce_delivery_zone.upsert({
     where: { tag: 'PRINDEX' },
     update: {
-      name: 'Prindex Estate',
+      name: 'Oakside Apartments (51 Club Rd, Yabatech GRA)',
       state: 'Lagos',
       region: '51 Club Road, Yabatech GRA',
       areasCovered: '51 Club Road, Yabatech GRA — Delivered to estate drop-off point (provide Apartment / Room No.)',
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
+      estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
       sortOrder: 1,
     },
     create: {
       tag: 'PRINDEX',
-      name: 'Prindex Estate',
+      name: 'Oakside Apartments (51 Club Rd, Yabatech GRA)',
       state: 'Lagos',
       region: '51 Club Road, Yabatech GRA',
       areasCovered: '51 Club Road, Yabatech GRA — Delivered to estate drop-off point (provide Apartment / Room No.)',
       isDelivering: true,
       isEstateScoped: true,
       deliveryFeeKobo: 0n,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
-      estimatedDeliveryDays: '17th & 30th of every month (72h cutoff)',
+      estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
       sortOrder: 1,
     },
   })
-  console.log('  📍 Upserted estate delivery zones: AMITY ([17, 30]) & PRINDEX ([17, 30])')
+  console.log('  📍 Upserted estate delivery zones: AMITY ([13, 19]) & PRINDEX/Oakside ([13, 19])')
 
   // 2. Kitovu Vendor
   const kitovuVendor = await client.upward_commerce_vendor.upsert({
@@ -189,7 +193,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
       defaultDeliveryZones: ['AMITY', 'PRINDEX'],
       fulfillmentMode: OfferingFulfillmentMode.SCHEDULED_CYCLE,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
       deliveryScheduleNote:
         'Delivered to your estate drop-off point on your estate’s scheduled drop days. Pay at least 72 hours before delivery to keep your locked prices.',
@@ -206,7 +210,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
       defaultDeliveryZones: ['AMITY', 'PRINDEX'],
       fulfillmentMode: OfferingFulfillmentMode.SCHEDULED_CYCLE,
-      deliveryDaysOfMonth: [17, 30],
+      deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
       deliveryScheduleNote:
         'Delivered to your estate drop-off point on your estate’s scheduled drop days. Pay at least 72 hours before delivery to keep your locked prices.',
@@ -256,7 +260,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
   })
   console.log(`  📁 Upserted category "${marketCategory.title}" & goal "${marketGoal.title}"`)
 
-  // 4. Upsert ONLY the 23 curated Kitovu Foodstuff Offerings
+  // 4. Upsert ONLY the 24 curated Kitovu Foodstuff Offerings
   let createdCount = 0
   let updatedCount = 0
   const activeOfferingIds: number[] = []
@@ -378,7 +382,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
     }
   }
 
-  // 5. Remove or archive any previous Kitovu offerings NOT in this exact 23-item list
+  // 5. Remove or archive any previous Kitovu offerings NOT in this exact 24-item list
   const obsoleteOfferings = await client.upward_offering.findMany({
     where: {
       vendorId: kitovuVendor.id,
