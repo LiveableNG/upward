@@ -2008,7 +2008,9 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                       <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text, #1a1714)' }}>
                         {zone.name}
                       </div>
-                      {zone.region && zone.region.toLowerCase() !== zone.name.toLowerCase() && (
+                      {zone.region &&
+                        zone.region.toLowerCase() !== zone.name.toLowerCase() &&
+                        !zone.name.includes('(') && (
                         <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary, #4a4238)', marginTop: 2 }}>
                           {zone.region}
                         </div>
