@@ -1181,7 +1181,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 8,
-            marginBottom: 10,
+            marginBottom: selectedCategorySlug === 'ALL' ? 10 : 0,
           }}
         >
           <button
