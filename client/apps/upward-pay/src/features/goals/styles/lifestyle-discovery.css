@@ -100,18 +100,47 @@
   flex-shrink: 0;
 }
 
-/* Sticky Translucent Category Catalog Bar (active when browsing a category e.g. Market & Foodstuff) */
+/* Category Catalog Bar (inline at top of catalog; fixed portal copy glides in on scroll) */
 .lifestyle-discovery__catalog-bar {
-  position: sticky;
+  margin: 0 0 14px;
+  padding: 4px 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lifestyle-discovery__catalog-bar--fixed {
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 95;
-  margin: 0 calc(var(--shell-px, 16px) * -1) 14px;
+  margin: 0;
   padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) var(--shell-px, 16px) 10px;
-  background: color-mix(in srgb, var(--shell-page-bg, #faf9f5) 88%, transparent);
+  background: color-mix(in srgb, var(--shell-page-bg, #faf9f5) 90%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--shell-border, #ebe4da);
-  box-shadow: 0 4px 18px rgba(26, 23, 20, 0.05);
+  box-shadow: 0 6px 24px rgba(26, 23, 20, 0.08);
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms ease-out;
+}
+
+.lifestyle-discovery__catalog-bar--fixed.lifestyle-discovery__catalog-bar--visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lifestyle-discovery__catalog-bar-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;

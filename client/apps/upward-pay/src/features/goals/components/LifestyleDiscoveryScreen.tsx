@@ -898,6 +898,98 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   return (
     <div className="lifestyle-discovery">
+      {/* Fixed Floating Category Catalog Bar (portaled to body so ancestor overflow:hidden never breaks pinning on scroll) */}
+      {mounted &&
+        selectedCategorySlug !== 'ALL' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className={`lifestyle-discovery__catalog-bar lifestyle-discovery__catalog-bar--fixed ${
+              showFloatingActions ? 'lifestyle-discovery__catalog-bar--visible' : ''
+            }`}
+            role="region"
+            aria-label="Pinned category navigation and search"
+            aria-hidden={!showFloatingActions}
+          >
+            <div className="lifestyle-discovery__catalog-bar-inner">
+              <div className="lifestyle-discovery__catalog-bar-row">
+                <button
+                  type="button"
+                  tabIndex={showFloatingActions ? 0 : -1}
+                  className="lifestyle-discovery__back-btn"
+                  onClick={handleResetToMarketplace}
+                  aria-label="Back to Marketplace"
+                >
+                  <ArrowLeft size={18} />
+                </button>
+
+                <div className="lifestyle-discovery__catalog-search">
+                  <Search size={15} className="lifestyle-discovery__search-icon" />
+                  <input
+                    type="text"
+                    tabIndex={showFloatingActions ? 0 : -1}
+                    placeholder={`Search ${activeCategory?.title || activeCategory?.name || 'items'}...`}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="lifestyle-discovery__catalog-search-input"
+                    aria-label="Search items in category"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      tabIndex={showFloatingActions ? 0 : -1}
+                      className="lifestyle-discovery__search-clear"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {selectedCategorySlug === 'market' && marketSubcategories.length > 0 && (
+                <div className="lifestyle-discovery__catalog-chips" role="tablist" aria-label="Market aisles">
+                  <button
+                    type="button"
+                    role="tab"
+                    tabIndex={showFloatingActions ? 0 : -1}
+                    aria-selected={selectedSubcategory === 'ALL'}
+                    className={`lifestyle-discovery__type-chip ${
+                      selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
+                    }`}
+                    onClick={() => {
+                      setSelectedSubcategory('ALL')
+                      catalogGridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  >
+                    All Market
+                  </button>
+                  {marketSubcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      role="tab"
+                      tabIndex={showFloatingActions ? 0 : -1}
+                      aria-selected={selectedSubcategory === sub}
+                      className={`lifestyle-discovery__type-chip ${
+                        selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
+                      }`}
+                      onClick={() => {
+                        setSelectedSubcategory(sub)
+                        catalogGridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+
       {/* Subtle Floating Back-to-Top button when deep inside a category catalog */}
       {mounted &&
         selectedCategorySlug !== 'ALL' &&
