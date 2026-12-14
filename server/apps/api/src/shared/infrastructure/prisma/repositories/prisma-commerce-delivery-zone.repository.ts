@@ -18,6 +18,17 @@ function normalizeDeliveryDays(days?: number[] | null): number[] {
   ).sort((a, b) => a - b)
 }
 
+function normalizeScheduledDates(dates?: string[] | null): string[] {
+  if (!Array.isArray(dates)) return []
+  return Array.from(
+    new Set(
+      dates
+        .map((d) => String(d || '').trim())
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+    ),
+  ).sort()
+}
+
 @Injectable()
 export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZoneRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -35,6 +46,7 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
       deliveryFeeKobo: BigInt(record.deliveryFeeKobo ?? 0),
       estimatedDeliveryDays: record.estimatedDeliveryDays,
       deliveryDaysOfMonth: normalizeDeliveryDays(record.deliveryDaysOfMonth),
+      scheduledDeliveryDates: normalizeScheduledDates(record.scheduledDeliveryDates),
       cutoffHoursBeforeDelivery: record.cutoffHoursBeforeDelivery ?? 72,
       isEstateScoped: Boolean(record.isEstateScoped),
       pauseReason: record.pauseReason,
@@ -91,6 +103,7 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
         deliveryFeeKobo: input.deliveryFeeKobo ?? 0n,
         estimatedDeliveryDays: input.estimatedDeliveryDays?.trim() || null,
         deliveryDaysOfMonth: normalizeDeliveryDays(input.deliveryDaysOfMonth),
+        scheduledDeliveryDates: normalizeScheduledDates(input.scheduledDeliveryDates),
         cutoffHoursBeforeDelivery: input.cutoffHoursBeforeDelivery ?? 72,
         isEstateScoped: input.isEstateScoped ?? false,
         pauseReason: input.pauseReason?.trim() || null,
@@ -118,6 +131,9 @@ export class PrismaCommerceDeliveryZoneRepository implements CommerceDeliveryZon
     if (input.estimatedDeliveryDays !== undefined) data.estimatedDeliveryDays = input.estimatedDeliveryDays?.trim() || null
     if (input.deliveryDaysOfMonth !== undefined) {
       data.deliveryDaysOfMonth = normalizeDeliveryDays(input.deliveryDaysOfMonth)
+    }
+    if (input.scheduledDeliveryDates !== undefined) {
+      data.scheduledDeliveryDates = normalizeScheduledDates(input.scheduledDeliveryDates)
     }
     if (input.cutoffHoursBeforeDelivery !== undefined) {
       data.cutoffHoursBeforeDelivery = input.cutoffHoursBeforeDelivery

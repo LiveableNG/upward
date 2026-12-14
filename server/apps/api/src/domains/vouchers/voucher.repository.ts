@@ -155,7 +155,8 @@ export interface VoucherRepository {
     reason: string
   }): Promise<CreditVoucherResult>
 
-  // Discrete single-order voucher tickets (e.g. 3 × ₦5,000 pack)
+  // Discrete single-order voucher tickets (universal 4 × ₦5,000 = ₦20,000 pack)
+  ensureDefaultOrderVoucherPack(userId: number): Promise<void>
   listUserOrderVouchers(userId: number): Promise<UserOrderVoucher[]>
   findNextEligibleOrderVoucher(
     userId: number,
@@ -188,5 +189,11 @@ export interface VoucherRepository {
     orderId: number,
   ): Promise<{ refundedKobo: bigint; alreadyRefunded: boolean }>
 }
+
+export const UNIVERSAL_ORDER_VOUCHER_PACK_CODE = 'UNIVERSAL_4X5K'
+export const LEGACY_FIRST_TOPUP_PACK_CODE = 'FIRST_TOPUP_3X5K'
+export const UNIVERSAL_ORDER_VOUCHER_COUNT = 4
+export const UNIVERSAL_ORDER_VOUCHER_AMOUNT_KOBO = 500_000n // ₦5,000
+export const UNIVERSAL_ORDER_VOUCHER_MIN_ORDER_KOBO = 1_000_000n // ₦10,000
 
 export const VOUCHER_REPOSITORY = Symbol('VOUCHER_REPOSITORY')

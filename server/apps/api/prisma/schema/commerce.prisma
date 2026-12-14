@@ -418,6 +418,7 @@ model upward_commerce_delivery_zone {
   deliveryFeeKobo           BigInt                   @default(0)
   estimatedDeliveryDays     String?                  @db.VarChar(100)
   deliveryDaysOfMonth       Int[]                    @default([])
+  scheduledDeliveryDates    String[]                 @default([])
   cutoffHoursBeforeDelivery Int                      @default(72)
   isEstateScoped            Boolean                  @default(false)
   pauseReason           String?                  @db.VarChar(255)

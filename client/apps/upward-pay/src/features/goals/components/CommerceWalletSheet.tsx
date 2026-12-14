@@ -93,19 +93,13 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
   const numericAmount = Number(amountInput.replace(/[^0-9]/g, '')) || 0
   const availableKobo = wallet?.availableBalanceKobo || '0'
   const escrowKobo = wallet?.escrowBalanceKobo || '0'
-  const lifetimeFundedKobo = wallet?.lifetimeFundedKobo || '0'
   const activeOrdersCount = wallet?.activeEscrowOrdersCount || 0
-  const isFirstTopUp = !isLoading && Number(lifetimeFundedKobo) <= 0 && Number(availableKobo) <= 0
-  const minFundingNaira = isFirstTopUp ? 10000 : 100
+  const minFundingNaira = 100
   const isBelowMinimum = numericAmount > 0 && numericAmount < minFundingNaira
 
   const handleFundWallet = async () => {
     if (numericAmount < minFundingNaira) {
-      toast.error(
-        isFirstTopUp
-          ? 'Minimum first wallet top-up is ₦10,000. Top up at least ₦10,000 to unlock 3 × ₦5,000 vouchers.'
-          : 'Minimum funding amount is ₦100',
-      )
+      toast.error('Minimum funding amount is ₦100')
       return
     }
 
@@ -117,14 +111,8 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
 
       if (init.accessCode) {
         const paidRef = await openPaystackInline(init.accessCode, numericAmount)
-        const verifyRes = await verifyFunding.mutateAsync({ reference: paidRef || init.reference })
-        if (verifyRes?.voucherPackAwarded) {
-          toast.success(
-            `₦${numericAmount.toLocaleString('en-NG')} added & 3 × ₦5,000 vouchers unlocked!`,
-          )
-        } else {
-          toast.success(`₦${numericAmount.toLocaleString('en-NG')} added to your Shopping Wallet`)
-        }
+        await verifyFunding.mutateAsync({ reference: paidRef || init.reference })
+        toast.success(`₦${numericAmount.toLocaleString('en-NG')} added to your Shopping Wallet`)
       } else if (init.authorizationUrl) {
         window.location.href = init.authorizationUrl
       }
@@ -235,7 +223,7 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                   {orderVoucherItems.map((ticket) => {
                     const isAvail = ticket.status === 'AVAILABLE'
                     const isReserved = ticket.status === 'RESERVED'
@@ -275,25 +263,6 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
             <span className="commerce-wallet__provider-note">Bank transfer via Paystack</span>
           </div>
 
-          {isFirstTopUp && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: 'rgba(182, 91, 55, 0.08)',
-                border: '1px solid rgba(182, 91, 55, 0.22)',
-                fontSize: 12.5,
-                lineHeight: 1.45,
-                color: '#7c2d12',
-                marginBottom: 10,
-              }}
-            >
-              <strong>First top-up bonus:</strong> Fund at least <strong>₦10,000</strong> on your
-              first deposit to unlock <strong>3 &times; ₦5,000 vouchers</strong> for 3 separate
-              eligible orders. Subsequent top-ups can be any amount.
-            </div>
-          )}
-
           <div className="commerce-wallet__chips" role="group" aria-label="Preset funding amounts">
             {PRESET_AMOUNTS.filter((preset) => preset >= minFundingNaira).map((preset) => (
               <button
@@ -320,7 +289,7 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
               className="commerce-wallet__input"
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value.replace(/[^0-9]/g, ''))}
-              placeholder={isFirstTopUp ? 'Minimum ₦10,000 for first top-up' : 'Enter custom amount'}
+              placeholder="Enter custom amount"
               aria-label="Wallet funding amount in Naira"
             />
           </div>
@@ -335,9 +304,7 @@ export function CommerceWalletSheet({ isOpen, onClose }: CommerceWalletSheetProp
                 color: '#dc2626',
               }}
             >
-              {isFirstTopUp
-                ? 'Minimum first wallet top-up is ₦10,000 to unlock your 3 × ₦5,000 vouchers.'
-                : 'Minimum funding amount is ₦100.'}
+              Minimum funding amount is ₦100.
             </p>
           )}
 

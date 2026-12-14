@@ -218,22 +218,6 @@ export class ConfirmCommercePaymentUseCase {
       }
     }
 
-    // Award 3 × ₦5,000 order voucher pack if direct checkout / cumulative paid orders reach ≥ ₦10,000
-    if (this.awardVoucherPackUseCase && order.userId) {
-      try {
-        await this.awardVoucherPackUseCase.execute({
-          userId: order.userId,
-          triggerSource: 'DIRECT_CHECKOUT',
-          reference,
-        })
-      } catch (packErr) {
-        this.logger.error(
-          `Failed to evaluate 3×₦5k voucher pack award after direct checkout order #${order.id}`,
-          packErr,
-        )
-      }
-    }
-
     // Clear user's Market List after confirmed payment for scheduled-cycle orders
     if (this.marketListRepo && order.deliveryCycleKey && order.userId) {
       try {

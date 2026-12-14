@@ -3,7 +3,12 @@ import { PrismaService } from '../prisma.service'
 import {
   CreditVoucherParams,
   CreditVoucherResult,
+  LEGACY_FIRST_TOPUP_PACK_CODE,
   ReserveVoucherResult,
+  UNIVERSAL_ORDER_VOUCHER_AMOUNT_KOBO,
+  UNIVERSAL_ORDER_VOUCHER_COUNT,
+  UNIVERSAL_ORDER_VOUCHER_MIN_ORDER_KOBO,
+  UNIVERSAL_ORDER_VOUCHER_PACK_CODE,
   UserOrderVoucher,
   VoucherCampaign,
   VoucherLedgerEntry,
@@ -554,7 +559,66 @@ export class PrismaVoucherRepository implements VoucherRepository {
     })
   }
 
+  async ensureDefaultOrderVoucherPack(userId: number): Promise<void> {
+    if (!userId || userId <= 0) return
+
+    const existing = await this.prisma.upward_user_voucher.findMany({
+      where: {
+        userId,
+        packCode: {
+          in: [LEGACY_FIRST_TOPUP_PACK_CODE, UNIVERSAL_ORDER_VOUCHER_PACK_CODE],
+        },
+      },
+      select: { slotNumber: true },
+    })
+
+    if (existing.length >= UNIVERSAL_ORDER_VOUCHER_COUNT) {
+      return
+    }
+
+    const usedSlots = new Set(existing.map((e) => e.slotNumber))
+    const toCreate: Array<{
+      userId: number
+      packCode: string
+      slotNumber: number
+      amountKobo: bigint
+      minOrderKobo: bigint
+      status: 'AVAILABLE'
+      idempotencyKey: string
+      metadata: Record<string, any>
+    }> = []
+
+    const needed = UNIVERSAL_ORDER_VOUCHER_COUNT - existing.length
+    let slot = 1
+    while (toCreate.length < needed) {
+      if (!usedSlots.has(slot)) {
+        toCreate.push({
+          userId,
+          packCode: UNIVERSAL_ORDER_VOUCHER_PACK_CODE,
+          slotNumber: slot,
+          amountKobo: UNIVERSAL_ORDER_VOUCHER_AMOUNT_KOBO,
+          minOrderKobo: UNIVERSAL_ORDER_VOUCHER_MIN_ORDER_KOBO,
+          status: 'AVAILABLE',
+          idempotencyKey: `ORDER_VOUCHER_PACK:${UNIVERSAL_ORDER_VOUCHER_PACK_CODE}:USER:${userId}:SLOT:${slot}`,
+          metadata: {
+            source: existing.length > 0 ? 'UNIVERSAL_4X5K_TOPUP_UPGRADE' : 'UNIVERSAL_4X5K',
+          },
+        })
+      }
+      slot++
+    }
+
+    if (toCreate.length > 0) {
+      await this.prisma.upward_user_voucher.createMany({
+        data: toCreate,
+        skipDuplicates: true,
+      })
+    }
+  }
+
   async listUserOrderVouchers(userId: number): Promise<UserOrderVoucher[]> {
+    await this.ensureDefaultOrderVoucherPack(userId)
+
     const rows = await this.prisma.upward_user_voucher.findMany({
       where: { userId },
       orderBy: [{ status: 'asc' }, { slotNumber: 'asc' }, { createdAt: 'desc' }],
@@ -572,6 +636,8 @@ export class PrismaVoucherRepository implements VoucherRepository {
     eligibleSubtotalKobo: bigint,
   ): Promise<UserOrderVoucher | null> {
     if (eligibleSubtotalKobo <= 0n) return null
+    await this.ensureDefaultOrderVoucherPack(userId)
+
     const now = new Date()
     const row = await this.prisma.upward_user_voucher.findFirst({
       where: {
@@ -646,6 +712,8 @@ export class PrismaVoucherRepository implements VoucherRepository {
     if (params.eligibleSubtotalKobo <= 0n) {
       return { reservedKobo: 0n, voucher: null, alreadyReserved: false }
     }
+
+    await this.ensureDefaultOrderVoucherPack(params.userId)
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.upward_user_voucher.findFirst({
