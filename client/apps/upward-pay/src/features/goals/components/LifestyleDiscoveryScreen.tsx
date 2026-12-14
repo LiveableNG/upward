@@ -312,6 +312,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
               zoneName: matched.name,
               deliveryFeeKobo: matched.deliveryFeeKobo,
               deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+              scheduledDeliveryDates: matched.scheduledDeliveryDates,
               cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
@@ -346,6 +347,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
       pauseReason: zone.pauseReason,
       deliveryFeeKobo: zone.deliveryFeeKobo,
       deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      scheduledDeliveryDates: zone.scheduledDeliveryDates,
       cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery,
     }
     setDeliveryLocation(updated)
@@ -355,6 +357,7 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
     const nextSlots = resolveUpcomingEstateSlots({
       deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+      scheduledDeliveryDates: zone.scheduledDeliveryDates,
       cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
     })
     const firstSlot = nextSlots[0]
@@ -386,7 +389,9 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
         prev.zoneTag === next.zoneTag &&
         prev.zoneName === next.zoneName &&
         JSON.stringify(prev.deliveryDaysOfMonth || []) ===
-          JSON.stringify(next.deliveryDaysOfMonth || [])
+          JSON.stringify(next.deliveryDaysOfMonth || []) &&
+        JSON.stringify(prev.scheduledDeliveryDates || []) ===
+          JSON.stringify(next.scheduledDeliveryDates || [])
           ? prev
           : next,
       )
@@ -400,9 +405,14 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     () =>
       resolveUpcomingEstateSlots({
         deliveryDaysOfMonth: deliveryLocation.deliveryDaysOfMonth,
+        scheduledDeliveryDates: deliveryLocation.scheduledDeliveryDates,
         cutoffHoursBeforeDelivery: deliveryLocation.cutoffHoursBeforeDelivery ?? 72,
       }),
-    [deliveryLocation.deliveryDaysOfMonth, deliveryLocation.cutoffHoursBeforeDelivery],
+    [
+      deliveryLocation.deliveryDaysOfMonth,
+      deliveryLocation.scheduledDeliveryDates,
+      deliveryLocation.cutoffHoursBeforeDelivery,
+    ],
   )
 
   const [preferredCycleKey, setPreferredCycleKey] = useState<string | null>(null)

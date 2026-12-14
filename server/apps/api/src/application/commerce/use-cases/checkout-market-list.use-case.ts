@@ -133,9 +133,13 @@ export class CheckoutMarketListUseCase {
           )
         }
         zoneDeliveryFeeKobo = zone.deliveryFeeKobo
-        if (zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0) {
+        if (
+          (zone.scheduledDeliveryDates && zone.scheduledDeliveryDates.length > 0) ||
+          (zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0)
+        ) {
           const slots = MarketCycleResolver.resolveUpcomingSlots({
             deliveryDaysOfMonth: zone.deliveryDaysOfMonth,
+            scheduledDeliveryDates: zone.scheduledDeliveryDates,
             cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
           })
           const preferred = dto.preferredCycleKey?.trim()

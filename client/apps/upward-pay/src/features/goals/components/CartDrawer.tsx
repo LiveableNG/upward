@@ -135,6 +135,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
               pauseReason: matched.pauseReason,
               deliveryFeeKobo: matched.deliveryFeeKobo,
               deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+              scheduledDeliveryDates: matched.scheduledDeliveryDates,
               cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
@@ -155,6 +156,7 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
               pauseReason: preferred.pauseReason,
               deliveryFeeKobo: preferred.deliveryFeeKobo,
               deliveryDaysOfMonth: preferred.deliveryDaysOfMonth,
+              scheduledDeliveryDates: preferred.scheduledDeliveryDates,
               cutoffHoursBeforeDelivery: preferred.cutoffHoursBeforeDelivery,
             }
             saveStoredDeliveryLocation(updated)
@@ -179,7 +181,9 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
         prev.zoneTag === next.zoneTag &&
         prev.zoneName === next.zoneName &&
         JSON.stringify(prev.deliveryDaysOfMonth || []) ===
-          JSON.stringify(next.deliveryDaysOfMonth || [])
+          JSON.stringify(next.deliveryDaysOfMonth || []) &&
+        JSON.stringify(prev.scheduledDeliveryDates || []) ===
+          JSON.stringify(next.scheduledDeliveryDates || [])
           ? prev
           : next,
       )
@@ -209,12 +213,14 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
         pauseReason: matched.pauseReason,
         deliveryFeeKobo: matched.deliveryFeeKobo,
         deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+        scheduledDeliveryDates: matched.scheduledDeliveryDates,
         cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery,
       }
       setCurrentLocation(updated)
       saveStoredDeliveryLocation(updated)
       const nextZoneSlots = resolveUpcomingEstateSlots({
         deliveryDaysOfMonth: matched.deliveryDaysOfMonth,
+        scheduledDeliveryDates: matched.scheduledDeliveryDates,
         cutoffHoursBeforeDelivery: matched.cutoffHoursBeforeDelivery ?? 72,
       })
       const savedForZone = getStoredPreferredCycleKey(matched.tag)
@@ -250,9 +256,14 @@ const CartDrawerInner: React.FC<CartDrawerProps> = ({
     () =>
       resolveUpcomingEstateSlots({
         deliveryDaysOfMonth: activeLocation.deliveryDaysOfMonth,
+        scheduledDeliveryDates: activeLocation.scheduledDeliveryDates,
         cutoffHoursBeforeDelivery: activeLocation.cutoffHoursBeforeDelivery ?? 72,
       }),
-    [activeLocation.deliveryDaysOfMonth, activeLocation.cutoffHoursBeforeDelivery],
+    [
+      activeLocation.deliveryDaysOfMonth,
+      activeLocation.scheduledDeliveryDates,
+      activeLocation.cutoffHoursBeforeDelivery,
+    ],
   )
 
   const [preferredCycleKey, setPreferredCycleKey] = useState<string | null>(null)

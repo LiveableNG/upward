@@ -30,6 +30,7 @@ export class GetDeliveryZonesUseCase {
       deliveryFeeKobo: zone.deliveryFeeKobo.toString(),
       estimatedDeliveryDays: zone.estimatedDeliveryDays,
       deliveryDaysOfMonth: zone.deliveryDaysOfMonth || [],
+      scheduledDeliveryDates: zone.scheduledDeliveryDates || [],
       cutoffHoursBeforeDelivery: zone.cutoffHoursBeforeDelivery ?? 72,
       isEstateScoped: Boolean(zone.isEstateScoped),
       pauseReason: zone.pauseReason,

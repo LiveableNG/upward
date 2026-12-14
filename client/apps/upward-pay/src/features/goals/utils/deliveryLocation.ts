@@ -19,6 +19,7 @@ export interface DeliveryZoneItem {
   deliveryFeeKobo?: string
   estimatedDeliveryDays?: string | null
   deliveryDaysOfMonth?: number[]
+  scheduledDeliveryDates?: string[]
   cutoffHoursBeforeDelivery?: number
   isEstateScoped?: boolean
   pauseReason?: string | null
@@ -37,6 +38,7 @@ export interface UserDeliveryLocation {
   pauseReason?: string | null
   deliveryFeeKobo?: string | null
   deliveryDaysOfMonth?: number[]
+  scheduledDeliveryDates?: string[]
   cutoffHoursBeforeDelivery?: number
   specificAddress?: string
   landmark?: string
@@ -432,6 +434,7 @@ export const OTHER_DELIVERY_LOCATION: UserDeliveryLocation = {
   pauseReason: 'Delivery is not supported in your area at the moment.',
   deliveryFeeKobo: '0',
   deliveryDaysOfMonth: [],
+  scheduledDeliveryDates: [],
   cutoffHoursBeforeDelivery: 72,
 }
 

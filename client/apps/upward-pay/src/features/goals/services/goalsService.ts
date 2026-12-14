@@ -185,6 +185,7 @@ export interface DeliveryZoneConfig {
   deliveryFeeKobo: string
   estimatedDeliveryDays?: string | null
   deliveryDaysOfMonth?: number[]
+  scheduledDeliveryDates?: string[]
   cutoffHoursBeforeDelivery?: number
   pauseReason?: string | null
   sortOrder: number

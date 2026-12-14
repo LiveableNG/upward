@@ -46,17 +46,23 @@ export class UpdateMarketListScheduleUseCase {
     }
 
     let deliveryDaysOfMonth: number[] | undefined
+    let scheduledDeliveryDates: string[] | undefined
     let cutoffHoursBeforeDelivery: number | undefined
 
     if (dto.deliveryZoneTag && this.zoneRepo) {
       const zone = await this.zoneRepo.findByTag(dto.deliveryZoneTag.trim().toUpperCase())
-      if (zone && zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0) {
+      if (
+        zone &&
+        ((zone.scheduledDeliveryDates && zone.scheduledDeliveryDates.length > 0) ||
+          (zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0))
+      ) {
         deliveryDaysOfMonth = zone.deliveryDaysOfMonth
+        scheduledDeliveryDates = zone.scheduledDeliveryDates
         cutoffHoursBeforeDelivery = zone.cutoffHoursBeforeDelivery ?? 72
       }
     }
 
-    if (!deliveryDaysOfMonth) {
+    if (!deliveryDaysOfMonth && !scheduledDeliveryDates) {
       const firstVendor = items[0]?.vendor || items[0]?.offering?.vendor
       deliveryDaysOfMonth = firstVendor?.deliveryDaysOfMonth
       cutoffHoursBeforeDelivery = firstVendor?.cutoffHoursBeforeDelivery ?? 72
@@ -64,6 +70,7 @@ export class UpdateMarketListScheduleUseCase {
 
     const slots = MarketCycleResolver.resolveUpcomingSlots({
       deliveryDaysOfMonth,
+      scheduledDeliveryDates,
       cutoffHoursBeforeDelivery,
     })
 
