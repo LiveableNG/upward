@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft,
+  ArrowUp,
   Search,
   Building,
   Target,
@@ -843,7 +844,10 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
     )
   }, [categories, selectedCategorySlug])
 
+  const catalogGridTopRef = useRef<HTMLDivElement | null>(null)
+
   const handleCategoryChange = (slug: string) => {
+    const prevSlug = selectedCategorySlug
     setSelectedCategorySlug(slug)
     if (selectedActiveGoalId !== 'ALL') {
       setSelectedActiveGoalId('ALL')
@@ -852,10 +856,40 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
       if (searchParams?.get('category') || searchParams?.get('cat') || searchParams?.get('goal')) {
         router.replace('/dashboard/lifestyle', { scroll: false })
       }
+    } else if (prevSlug === 'ALL') {
+      // Push so iOS swipe-back / Android back button returns naturally to Marketplace overview
+      router.push(`/dashboard/lifestyle?category=${encodeURIComponent(slug)}`, { scroll: false })
     } else {
       router.replace(`/dashboard/lifestyle?category=${encodeURIComponent(slug)}`, { scroll: false })
     }
   }
+
+  const handleResetToMarketplace = () => {
+    setSelectedSubcategory('ALL')
+    setSearchQuery('')
+    setSelectedType('ALL')
+    setSelectedActiveGoalId('ALL')
+    setSelectedCategorySlug('ALL')
+    if (
+      searchParams?.get('category') ||
+      searchParams?.get('cat') ||
+      searchParams?.get('goal') ||
+      searchParams?.get('goalId')
+    ) {
+      router.replace('/dashboard/lifestyle', { scroll: false })
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Reset Marketplace view when user taps "Explore" in BottomNav while already on Lifestyle
+  useEffect(() => {
+    const onExploreReset = () => {
+      handleResetToMarketplace()
+    }
+    window.addEventListener('upward-explore-reset', onExploreReset)
+    return () => window.removeEventListener('upward-explore-reset', onExploreReset)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
   const handleOfferingClick = (offering: GoalOffering) => {
     const identifier = offering.uuid || offering.slug || String(offering.id)
@@ -864,9 +898,27 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
 
   return (
     <div className="lifestyle-discovery">
-      {/* Fixed Floating Action Bar — only shown on scroll when the user has at least 1 active order */}
+      {/* Subtle Floating Back-to-Top button when deep inside a category catalog */}
+      {mounted &&
+        selectedCategorySlug !== 'ALL' &&
+        showFloatingActions &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <button
+            type="button"
+            className="lifestyle-discovery__scroll-top"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Scroll back to top"
+          >
+            <ArrowUp size={18} />
+          </button>,
+          document.body,
+        )}
+
+      {/* Fixed Floating Action Bar — only shown on scroll in overview when user has active orders (hidden inside category view to avoid colliding with sticky catalog bar) */}
       {mounted &&
         activeOrdersCount > 0 &&
+        selectedCategorySlug === 'ALL' &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -1084,7 +1136,8 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
           </button>
         </div>
 
-        {/* Search & Type Filter Row */}
+        {/* Search & Type Filter Row (shown on Marketplace overview; inside a category the sticky catalog bar provides Back + Search + Aisles) */}
+        {selectedCategorySlug === 'ALL' && (
         <div className="lifestyle-discovery__controls">
           <div className="lifestyle-discovery__search-wrap">
             <Search size={16} className="lifestyle-discovery__search-icon" />
@@ -1138,42 +1191,106 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
       </header>
 
       {/* Main Content */}
       <main className="lifestyle-discovery__container">
-        {/* Category Filter Dropdown */}
-        <div className="lifestyle-discovery__category-bar">
-          <div className="lifestyle-discovery__category-dropdown-box">
-            <Layers size={14} className="lifestyle-discovery__category-dropdown-icon" />
-            <select
-              className="lifestyle-discovery__category-select"
-              value={selectedCategorySlug}
-              onChange={(e) => handleCategoryChange(e.target.value)}
-              aria-label="Filter by category"
-            >
-              <option value="ALL">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.id || cat.slug} value={cat.slug}>
-                  {cat.title || cat.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} className="lifestyle-discovery__category-dropdown-chevron" />
+        {/* Sticky Translucent Category Catalog Bar (replaces confusing Reset button when browsing a category) */}
+        {selectedCategorySlug !== 'ALL' ? (
+          <div className="lifestyle-discovery__catalog-bar" role="region" aria-label="Category navigation and search">
+            <div className="lifestyle-discovery__catalog-bar-row">
+              <button
+                type="button"
+                className="lifestyle-discovery__back-btn"
+                onClick={handleResetToMarketplace}
+                aria-label="Back to Marketplace"
+              >
+                <ArrowLeft size={18} />
+              </button>
+
+              <div className="lifestyle-discovery__catalog-search">
+                <Search size={15} className="lifestyle-discovery__search-icon" />
+                <input
+                  type="text"
+                  placeholder={`Search ${activeCategory?.title || activeCategory?.name || 'items'}...`}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="lifestyle-discovery__catalog-search-input"
+                  aria-label="Search items in category"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="lifestyle-discovery__search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {selectedCategorySlug === 'market' && marketSubcategories.length > 0 && (
+              <div className="lifestyle-discovery__catalog-chips" role="tablist" aria-label="Market aisles">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedSubcategory === 'ALL'}
+                  className={`lifestyle-discovery__type-chip ${
+                    selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
+                  }`}
+                  onClick={() => {
+                    setSelectedSubcategory('ALL')
+                    catalogGridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
+                >
+                  All Market
+                </button>
+                {marketSubcategories.map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedSubcategory === sub}
+                    className={`lifestyle-discovery__type-chip ${
+                      selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
+                    }`}
+                    onClick={() => {
+                      setSelectedSubcategory(sub)
+                      catalogGridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {selectedCategorySlug !== 'ALL' && (
-            <button
-              type="button"
-              className="lifestyle-discovery__category-reset"
-              onClick={() => {
-                setSelectedSubcategory('ALL')
-                handleCategoryChange('ALL')
-              }}
-            >
-              Reset
-            </button>
-          )}
-        </div>
+        ) : (
+          /* Category Filter Dropdown (shown on Marketplace overview) */
+          <div className="lifestyle-discovery__category-bar">
+            <div className="lifestyle-discovery__category-dropdown-box">
+              <Layers size={14} className="lifestyle-discovery__category-dropdown-icon" />
+              <select
+                className="lifestyle-discovery__category-select"
+                value={selectedCategorySlug}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+                aria-label="Filter by category"
+              >
+                <option value="ALL">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id || cat.slug} value={cat.slug}>
+                    {cat.title || cat.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="lifestyle-discovery__category-dropdown-chevron" />
+            </div>
+          </div>
+        )}
+        <div ref={catalogGridTopRef} style={{ scrollMarginTop: 120 }} />
 
         {/* Market & Foodstuff Per-Estate Delivery Date Selector + Subcategory Chips */}
         {selectedCategorySlug === 'market' && (
@@ -1268,24 +1385,6 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                {marketList.totalCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={marketList.openMarketList}
-                    style={{
-                      padding: '7px 12px',
-                      borderRadius: 999,
-                      border: 'none',
-                      background: 'var(--clay, #d97757)',
-                      color: '#fff',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Open Market List ({marketList.totalCount})
-                  </button>
-                )}
               </div>
 
               {estateDeliverySlots.length > 0 && (
@@ -1332,34 +1431,6 @@ export const LifestyleDiscoveryScreen: React.FC = () => {
                 </div>
               )}
             </div>
-            )}
-
-            {marketSubcategories.length > 0 && (
-              <div className="lifestyle-discovery__type-scroll-wrap">
-                <div className="lifestyle-discovery__type-chips">
-                  <button
-                    type="button"
-                    className={`lifestyle-discovery__type-chip ${
-                      selectedSubcategory === 'ALL' ? 'lifestyle-discovery__type-chip--active' : ''
-                    }`}
-                    onClick={() => setSelectedSubcategory('ALL')}
-                  >
-                    All Market
-                  </button>
-                  {marketSubcategories.map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      className={`lifestyle-discovery__type-chip ${
-                        selectedSubcategory === sub ? 'lifestyle-discovery__type-chip--active' : ''
-                      }`}
-                      onClick={() => setSelectedSubcategory(sub)}
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                </div>
-              </div>
             )}
           </div>
         )}
