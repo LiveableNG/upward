@@ -53,6 +53,9 @@ describe('RecordTransactionUseCase', () => {
       upward_refund_log: {
         create: jest.fn(),
       },
+      upward_transaction: {
+        update: jest.fn(),
+      },
     } as any;
 
     verifyTransaction = {
