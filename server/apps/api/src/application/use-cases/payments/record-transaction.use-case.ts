@@ -18,7 +18,6 @@ import { ActivateBenefitsSubscriptionUseCase } from './benefits-subscription.use
 import { SyncPmPaymentStatusUseCase } from './sync-pm-status.use-case'
 import { SettlePropertyBalanceUseCase } from './settle-property.use-case'
 import { HandlePaymentOverpaymentUseCase } from './handle-overpayment.use-case'
-
 export interface LineItemPayment {
   id: number
   amountPaid: number
