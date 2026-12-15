@@ -87,7 +87,13 @@ export class ConfirmExternalPaymentUseCase {
                               matchesRentPlusTxFee
       const activeBenefitsFee = (rates.benefitsPaid || excludeBenefits) ? 0 : rates.benefitsFee
       const expectedTotal = paymentRequest.amount + rates.transactionFee + activeBenefitsFee
-      const isUnderpayment = !paymentRequest.allowPartial && actualAmount < expectedTotal
+      const autoAcceptExternalUnderpayment =
+        Boolean(paymentRequest.reference?.startsWith('EXT_')) &&
+        process.env.AUTO_ACCEPT_EXTERNAL_UNDERPAYMENTS !== 'false'
+      const isUnderpayment =
+        !autoAcceptExternalUnderpayment &&
+        !paymentRequest.allowPartial &&
+        actualAmount < expectedTotal
 
       return {
         success: true,
