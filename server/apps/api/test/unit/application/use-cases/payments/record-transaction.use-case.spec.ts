@@ -198,5 +198,51 @@ describe('RecordTransactionUseCase', () => {
         })
       );
     });
+
+    it('should auto-accept external payment request underpayments as partial instead of PENDING_REFUND', async () => {
+      verifyTransaction.execute.mockResolvedValue({
+        isVerified: true,
+        isNew: true,
+        user: { id: 1 } as any,
+      });
+
+      paymentRequestRepo.findById.mockResolvedValue({
+        id: 11,
+        userId: 1,
+        userPropertyId: 2,
+        amount: 100000,
+        allowPartial: false,
+        reference: 'EXT_uuid_123456',
+      } as any);
+
+      paymentConfig.getDynamicProcessingRates.mockResolvedValue({
+        transactionFee: 450,
+        benefitsFee: 0,
+        rentValue: 100000,
+      } as any);
+
+      txRepo.create.mockImplementation(async (data: any) => ({
+        id: 100,
+        ...data,
+      }));
+
+      distributeAllocations.execute.mockResolvedValue({
+        rentPortion: 89550,
+        allocatedItems: [],
+      } as any);
+
+      const result = await useCase.execute({
+        userId: 'user-uuid',
+        reference: 'tx-ref-ext-partial',
+        amount: 90000, // Underpaid on external request
+        currency: 'NGN',
+        paymentRequestId: 11,
+        status: 'SUCCESS',
+        type: 'PAYMENT',
+      });
+
+      expect(result.settlementStatus).not.toBe('PENDING_REFUND');
+      expect(prisma.upward_refund_log.create).not.toHaveBeenCalled();
+    });
   });
 });

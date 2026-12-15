@@ -631,14 +631,24 @@ export class ProcessPaymentWebhookUseCase {
     const dynamicFee = rates.transactionFee + activeBenefitsFee
     const expectedTotal = pr.amount + dynamicFee
 
+    const isExternalRequest = Boolean(pr.reference?.startsWith('EXT_'))
+    const autoAcceptExternalUnderpayment =
+      isExternalRequest && process.env.AUTO_ACCEPT_EXTERNAL_UNDERPAYMENTS !== 'false'
+
     let settlementStatus = 'VERIFIED'
     if (!pr.allowPartial && amountPaid < expectedTotal) {
-      this.logger.warn(`Full-Payment Violation: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal}. Marking for refund.`)
-      settlementStatus = 'PENDING_REFUND'
+      if (autoAcceptExternalUnderpayment) {
+        this.logger.warn(
+          `External Underpayment Auto-Accepted: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal} for ${pr.reference}. Accepting as PARTIAL payment (no refund).`,
+        )
+      } else {
+        this.logger.warn(`Full-Payment Violation: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal}. Marking for refund.`)
+        settlementStatus = 'PENDING_REFUND'
+      }
     }
 
     const hasNoIntent = !lineItemPayments
-    const sequentialFill = hasNoIntent && pr.allowPartial && !!pr.id
+    const sequentialFill = hasNoIntent && (pr.allowPartial || autoAcceptExternalUnderpayment) && !!pr.id
 
     const result = await this.recordTransaction.execute({
       userId: pr.user.uuid,
