@@ -592,6 +592,7 @@ import { ApplyRentDepositToPaymentRequestUseCase } from './use-cases/payments/ap
 import { CreditRentDepositUseCase, RecordRentDepositUseCase } from './use-cases/payments/credit-rent-deposit.use-case'
 import { GenerateRentDepositReceiptPdfUseCase } from './use-cases/payments/generate-rent-deposit-receipt-pdf.use-case'
 import { ProcessHourlySettlementsUseCase } from './use-cases/payments/settlement-cron.use-case'
+import { ApprovePaystackTransferUseCase } from './use-cases/payments/approve-paystack-transfer.use-case'
 import {
   AddManualAccountUseCase,
   UploadProofOfPaymentUseCase,
@@ -1144,6 +1145,7 @@ const UseCases: any[] = [
   RecordRentDepositUseCase,
   GenerateRentDepositReceiptPdfUseCase,
   ProcessHourlySettlementsUseCase,
+  ApprovePaystackTransferUseCase,
   AddManualAccountUseCase,
   UploadProofOfPaymentUseCase,
   ReviewManualPaymentUseCase,
