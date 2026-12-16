@@ -11,6 +11,11 @@ export interface PaystackTransferApprovalResult {
   type: 'SETTLEMENT_BATCH' | 'REFUND'
 }
 
+interface ExtractedTransferItem {
+  reference: string
+  amountKobo: number
+}
+
 @Injectable()
 export class ApprovePaystackTransferUseCase {
   private readonly logger = new Logger(ApprovePaystackTransferUseCase.name)
@@ -28,27 +33,78 @@ export class ApprovePaystackTransferUseCase {
   ): Promise<PaystackTransferApprovalResult> {
     this.verifySignature(payload, signature, rawBody)
 
-    const transfer = payload?.data && typeof payload.data === 'object' ? payload.data : payload
-    const reference = typeof transfer?.reference === 'string' ? transfer.reference.trim() : ''
-    const amountKobo = Number(transfer?.amount)
-
-    if (!reference || !Number.isFinite(amountKobo) || amountKobo <= 0) {
+    const transfers = this.extractTransfers(payload)
+    if (transfers.length === 0) {
       this.logger.warn(
-        `Rejected Paystack transfer approval: missing/invalid reference or amount (ref=${reference}, amount=${transfer?.amount})`,
+        `Rejected Paystack transfer approval: missing/invalid reference or amount. Payload: ${this.safeStringify(payload)}`,
       )
       throw new BadRequestException('Invalid transfer approval payload')
     }
 
-    if (reference.startsWith('BATCH-SETTLE-')) {
-      return this.approveSettlementBatch(reference, amountKobo)
+    let lastResult: PaystackTransferApprovalResult | null = null
+    for (const item of transfers) {
+      if (item.reference.startsWith('BATCH-SETTLE-')) {
+        lastResult = await this.approveSettlementBatch(item.reference, item.amountKobo)
+      } else if (item.reference.startsWith('REFUND-')) {
+        lastResult = await this.approveRefundTransfer(item.reference, item.amountKobo)
+      } else {
+        this.logger.warn(
+          `Rejected Paystack transfer approval: unrecognized reference ${item.reference}`,
+        )
+        throw new BadRequestException('Unrecognized transfer reference')
+      }
     }
 
-    if (reference.startsWith('REFUND-')) {
-      return this.approveRefundTransfer(reference, amountKobo)
+    return lastResult!
+  }
+
+  private extractTransfers(payload: any): ExtractedTransferItem[] {
+    let rawItems: any[] = []
+
+    if (Array.isArray(payload)) {
+      rawItems = payload
+    } else if (Array.isArray(payload?.transfers)) {
+      rawItems = payload.transfers
+    } else if (Array.isArray(payload?.data)) {
+      rawItems = payload.data
+    } else if (Array.isArray(payload?.data?.transfers)) {
+      rawItems = payload.data.transfers
+    } else if (payload?.data?.transfer && typeof payload.data.transfer === 'object') {
+      rawItems = [payload.data.transfer]
+    } else if (payload?.transfer && typeof payload.transfer === 'object') {
+      rawItems = [payload.transfer]
+    } else if (payload?.data && typeof payload.data === 'object') {
+      rawItems = [payload.data]
+    } else if (payload && typeof payload === 'object') {
+      rawItems = [payload]
     }
 
-    this.logger.warn(`Rejected Paystack transfer approval: unrecognized reference ${reference}`)
-    throw new BadRequestException('Unrecognized transfer reference')
+    const extracted: ExtractedTransferItem[] = []
+    for (const item of rawItems) {
+      if (!item || typeof item !== 'object') continue
+      const reference =
+        typeof item.reference === 'string'
+          ? item.reference.trim()
+          : typeof item.transfer_reference === 'string'
+            ? item.transfer_reference.trim()
+            : ''
+      const amountKobo = Number(item.amount)
+      if (!reference || !Number.isFinite(amountKobo) || amountKobo <= 0) {
+        return []
+      }
+      extracted.push({ reference, amountKobo })
+    }
+
+    return extracted
+  }
+
+  private safeStringify(value: unknown): string {
+    try {
+      const str = JSON.stringify(value)
+      return str.length > 500 ? `${str.slice(0, 500)}...` : str
+    } catch {
+      return '[unserializable]'
+    }
   }
 
   private verifySignature(payload: any, signature?: string, rawBody?: Buffer | string): void {

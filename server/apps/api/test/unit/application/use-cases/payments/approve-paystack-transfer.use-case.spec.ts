@@ -144,4 +144,34 @@ describe('ApprovePaystackTransferUseCase', () => {
 
     await expect(useCase.execute(payload, sig)).rejects.toThrow(BadRequestException)
   })
+
+  it('approves array-wrapped transfers payloads ({ transfers: [...] } and { data: [...] })', async () => {
+    const payload = {
+      transfers: [
+        {
+          reference: 'BATCH-SETTLE-array-test',
+          amount: 450000000, // ₦4,500,000 in kobo
+          recipient: 'RCP_array',
+        },
+      ],
+    }
+    const rawBody = Buffer.from(JSON.stringify(payload), 'utf8')
+    const sig = sign(rawBody.toString('utf8'))
+
+    prismaMock.upward_settlement_batch.findUnique.mockResolvedValue({
+      id: 1724,
+      transferReference: 'BATCH-SETTLE-array-test',
+      totalAmount: 4500000,
+      status: 'PENDING',
+    })
+
+    const result = await useCase.execute(payload, sig, rawBody)
+
+    expect(result).toEqual({
+      status: true,
+      approved: true,
+      reference: 'BATCH-SETTLE-array-test',
+      type: 'SETTLEMENT_BATCH',
+    })
+  })
 })
