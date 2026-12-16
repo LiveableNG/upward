@@ -21,6 +21,10 @@ import {
 } from '../../../domains/alliance/alliance.entity';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
+import {
+  attachReferralShareUrl,
+  buildAllianceReferralPath,
+} from '../utils/alliance-url.util';
 
 @Injectable()
 export class UpdateAllianceLeadStageUseCase {
@@ -52,8 +56,10 @@ export class UpdateAllianceLeadStageUseCase {
       throw new NotFoundException('Alliance referral not found');
     }
 
-    // 3. Verify ownership: Only the referring PM can update lead stage
-    if (referral.referringPmId !== pmId) {
+    // 3. Verify ownership: Referring PM or Listing Owner PM can update lead stage
+    const isReferringPm = referral.referringPmId === pmId;
+    const isListingOwnerPm = referral.listing?.pmId === pmId;
+    if (!isReferringPm && !isListingOwnerPm) {
       throw new ForbiddenException('You do not have permission to update this referral');
     }
 
@@ -63,7 +69,7 @@ export class UpdateAllianceLeadStageUseCase {
 
     // 4. Idempotency Check: If stage and notes are unchanged, return without creating duplicate logs
     if (referral.stage === dto.stage && (dto.notes === undefined || referral.notes === dto.notes)) {
-      return referral;
+      return attachReferralShareUrl(referral);
     }
 
     const previousStage = referral.stage;
@@ -127,7 +133,7 @@ export class UpdateAllianceLeadStageUseCase {
           title: 'Referral Status Updated',
           message: `Your property inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
           type: 'SYSTEM',
-          url: `/shared/listings/${referral.shareToken}`,
+          url: buildAllianceReferralPath(referral.shareToken),
           data: {
             referralUuid: referral.uuid,
             stage: newStage,
@@ -138,6 +144,6 @@ export class UpdateAllianceLeadStageUseCase {
       }
     }
 
-    return updatedReferral;
+    return attachReferralShareUrl(updatedReferral);
   }
 }

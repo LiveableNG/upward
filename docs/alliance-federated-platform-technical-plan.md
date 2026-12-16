@@ -95,18 +95,18 @@ flowchart LR
 > - Frontend: Next.js App Router (15+), TanStack Query (`useMutation` + `useQueryClient`), `react-hook-form` + `zod`, Vanilla CSS + BEM + `variables.css` tokens, `lucide-react` icons only (no emojis), `await searchParams` / `await cookies()`.
 
 ### Phase 1: Fix Broken Cross-App Communication & Data Integrity (`server/apps/api`)
-- [ ] **1.1 Env-driven tenant referral URLs**
-  - Add `UPWARD_PAY_URL` env config (fallback `https://app.upward.ng`).
+- [x] **1.1 Env-driven tenant referral URLs**
+  - Add `UPWARD_PAY_URL` env config (fallback `https://upward.goodtenants.io`).
   - Update `create-alliance-referral.use-case.ts` and `update-alliance-lead-stage.use-case.ts` to build `${UPWARD_PAY_URL}/alliance/ref/${shareToken}` (and return `shareUrl` in referral API responses so frontends never guess URLs).
-- [ ] **1.2 Real PM Inquiry Notifications**
+- [x] **1.2 Real PM Inquiry Notifications**
   - Update `submit-alliance-inquiry.use-case.ts` to send both an email (via `EmailService`) and an in-app notification to the listing owner PM and (if different) the referring PM whenever an inquiry is submitted.
-- [ ] **1.3 Listing Owner Visibility into Partner-Referred Leads**
+- [x] **1.3 Listing Owner Visibility into Partner-Referred Leads**
   - Update `IAllianceReferralRepository.findPmReferrals` and `PrismaAllianceReferralRepository` to support filtering by `role: 'ALL' | 'REFERRING' | 'LISTING_OWNER'` (default `ALL`: `referringPmId === actorId OR listing.pmId === actorId`).
   - Update `GetAllianceReferralDetailUseCase` and `UpdateAllianceLeadStageUseCase` authorization checks to permit both the referring PM and the listing owner PM.
-- [ ] **1.4 Fix `visibility` persistence**
+- [x] **1.4 Fix `visibility` persistence**
   - Add optional `visibility` (`ALLIANCE | PRIVATE`) to `CreateAllianceListingDto`, `CreateAllianceListingUseCase`, and `UpdateAllianceListingUseCase`.
-- [ ] **1.5 Fix `isSourceDeleted` lifecycle**
-  - In property/unit deletion use cases, mark any linked `upward_alliance_listing` records with `isSourceDeleted: true`, `sourceDeletedAt: new Date()`, and `status: 'UNPUBLISHED'`.
+- [x] **1.5 Fix `isSourceDeleted` lifecycle**
+  - In property/unit deletion repositories (`PrismaPmPropertyRepository.delete` & `PrismaPmUnitRepository.delete`), atomically mark any linked `upward_alliance_listing` records with `isSourceDeleted: true`, `sourceDeletedAt: new Date()`, and `status: 'UNPUBLISHED'`.
 
 **Phase 1 Exit Criteria:** Inquiries notify the right PM(s); referral links open directly on `upward-pay/alliance/ref/[token]`; listing owners can view & advance partner-referred leads; `visibility` saves and updates properly.
 

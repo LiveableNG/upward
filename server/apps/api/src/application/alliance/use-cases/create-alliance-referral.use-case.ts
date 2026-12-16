@@ -22,6 +22,11 @@ import { CreateAllianceReferralDto } from '../dtos/alliance-referral.dto';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import {
+  attachReferralShareUrl,
+  buildAllianceReferralPath,
+  buildAllianceReferralUrl,
+} from '../utils/alliance-url.util';
 
 @Injectable()
 export class CreateAllianceReferralUseCase {
@@ -174,6 +179,9 @@ export class CreateAllianceReferralUseCase {
     }
 
     // 9. Dispatch notifications
+    const referralPath = buildAllianceReferralPath(shareToken);
+    const referralUrl = buildAllianceReferralUrl(shareToken);
+
     if (typeof matchedUser?.id === 'number' && this.notificationService) {
       const targetUserId = matchedUser.id;
       try {
@@ -181,7 +189,7 @@ export class CreateAllianceReferralUseCase {
           title: 'New Property Shared With You',
           message: `A property manager shared an Alliance opportunity with you: "${listing.title}"`,
           type: 'SYSTEM',
-          url: `/shared/listings/${shareToken}`,
+          url: referralPath,
           data: {
             referralUuid: createdReferral.uuid,
             listingUuid: listing.uuid,
@@ -213,7 +221,7 @@ export class CreateAllianceReferralUseCase {
               </div>
               <p>You can view the full details using your secure referral link below:</p>
               <p style="margin: 20px 0;">
-                <a href="https://app.upward.ng/shared/listings/${shareToken}" style="background: #15803d; color: #ffffff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
+                <a href="${referralUrl}" style="background: #15803d; color: #ffffff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
                   View Property Details
                 </a>
               </p>
@@ -222,7 +230,7 @@ export class CreateAllianceReferralUseCase {
               </p>
             </div>
           `,
-          text: `Hello ${dto.clientName.trim()},\n\nA property manager has shared an Alliance listing with you: "${listing.title}".\n\nView details: https://app.upward.ng/shared/listings/${shareToken}`,
+          text: `Hello ${dto.clientName.trim()},\n\nA property manager has shared an Alliance listing with you: "${listing.title}".\n\nView details: ${referralUrl}`,
           type: 'SYSTEM_ALERT',
         });
       } catch (err) {
@@ -230,6 +238,6 @@ export class CreateAllianceReferralUseCase {
       }
     }
 
-    return createdReferral;
+    return attachReferralShareUrl(createdReferral);
   }
 }

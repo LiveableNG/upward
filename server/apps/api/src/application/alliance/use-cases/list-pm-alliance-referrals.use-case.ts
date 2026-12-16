@@ -11,6 +11,7 @@ import {
 } from '../../../domains/alliance/alliance.repository.interface';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ListAllianceReferralsQueryDto } from '../dtos/alliance-referral.dto';
+import { attachReferralShareUrl } from '../utils/alliance-url.util';
 
 @Injectable()
 export class ListPmAllianceReferralsUseCase {
@@ -35,6 +36,7 @@ export class ListPmAllianceReferralsUseCase {
     const skip = (page - 1) * limit;
 
     const { items, total } = await this.referralRepo.findPmReferrals(pmId, {
+      role: query.role,
       stage: query.stage,
       status: query.status,
       listingUuid: query.listingUuid,
@@ -44,7 +46,7 @@ export class ListPmAllianceReferralsUseCase {
     });
 
     return {
-      items,
+      items: items.map((item) => attachReferralShareUrl(item)),
       meta: {
         page,
         limit,

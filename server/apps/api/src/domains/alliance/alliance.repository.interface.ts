@@ -204,6 +204,7 @@ export interface IAllianceReferralRepository {
   findPmReferrals(
     pmId: number,
     options?: {
+      role?: 'ALL' | 'REFERRING' | 'LISTING_OWNER';
       stage?: import('./alliance.entity').AllianceLeadStage;
       status?: import('./alliance.entity').AllianceReferralStatus;
       listingUuid?: string;

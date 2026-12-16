@@ -211,6 +211,7 @@ export interface AllianceReferralEntity {
   clientNormalizedEmail: string | null;
   clientNormalizedPhone: string | null;
   shareToken: string;
+  shareUrl?: string;
   status: AllianceReferralStatus;
   stage: AllianceLeadStage;
   notes: string | null;

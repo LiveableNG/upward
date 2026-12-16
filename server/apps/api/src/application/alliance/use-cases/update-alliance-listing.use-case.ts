@@ -36,6 +36,7 @@ export class UpdateAllianceListingUseCase {
     if (dto.currency !== undefined) updatePayload.currency = dto.currency;
     if (dto.price !== undefined) updatePayload.price = dto.price;
     if (dto.intent !== undefined) updatePayload.intent = dto.intent;
+    if (dto.visibility !== undefined) updatePayload.visibility = dto.visibility;
     if (dto.address !== undefined) updatePayload.address = dto.address?.trim() || null;
     if (dto.city !== undefined) updatePayload.city = dto.city?.trim() || null;
     if (dto.state !== undefined) updatePayload.state = dto.state?.trim() || null;

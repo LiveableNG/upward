@@ -11,6 +11,7 @@ import {
   IAllianceReferralRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { attachReferralShareUrl } from '../utils/alliance-url.util';
 
 @Injectable()
 export class GetAllianceReferralDetailUseCase {
@@ -35,11 +36,13 @@ export class GetAllianceReferralDetailUseCase {
       throw new NotFoundException('Alliance referral not found');
     }
 
-    // Ownership check: Only referring PM (and their authorized employees) can view the referral details
-    if (referral.referringPmId !== pmId) {
+    // Ownership check: Referring PM or Listing Owner PM (and their authorized employees) can view referral details
+    const isReferringPm = referral.referringPmId === pmId;
+    const isListingOwnerPm = referral.listing?.pmId === pmId;
+    if (!isReferringPm && !isListingOwnerPm) {
       throw new ForbiddenException('You do not have permission to access this referral');
     }
 
-    return referral;
+    return attachReferralShareUrl(referral);
   }
 }

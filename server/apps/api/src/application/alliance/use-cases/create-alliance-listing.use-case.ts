@@ -116,6 +116,7 @@ export class CreateAllianceListingUseCase {
       sourceType: dto.sourceType,
       targetType: dto.targetType,
       intent: dto.intent || 'RENT',
+      visibility: dto.visibility || 'ALLIANCE',
       targetPropertyId,
       targetUnitId,
       title: dto.title.trim(),

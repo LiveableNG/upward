@@ -15,6 +15,9 @@ import {
 } from '../../../domains/alliance/alliance.repository.interface';
 import { SubmitAllianceInquiryDto } from '../dtos/alliance-public-marketplace.dto';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
+import { EmailService } from '../../../shared/infrastructure/email/email.service';
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 
 @Injectable()
@@ -30,7 +33,119 @@ export class SubmitAllianceInquiryUseCase {
     private readonly notificationService?: NotificationService,
     @Optional()
     private readonly activityLogService?: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly emailService?: EmailService,
+    @Optional()
+    private readonly encryption?: EncryptionService,
   ) {}
+
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private safeDecrypt(value?: string | null): string | null {
+    if (!value) return null;
+    if (!this.encryption) return value;
+    try {
+      return this.encryption.decrypt(value);
+    } catch {
+      return value;
+    }
+  }
+
+  private async notifyPmOfInquiry(params: {
+    pmId: number;
+    role: 'LISTING_OWNER' | 'REFERRING_PM';
+    listingTitle: string;
+    clientName: string;
+    clientEmail?: string | null;
+    clientPhone?: string | null;
+    message?: string | null;
+    referralUuid?: string;
+  }): Promise<void> {
+    const title =
+      params.role === 'REFERRING_PM'
+        ? 'New Inquiry on Your Referral'
+        : 'New Alliance Listing Inquiry';
+
+    const notificationMessage =
+      params.role === 'REFERRING_PM'
+        ? `${params.clientName} sent an inquiry on your referred listing "${params.listingTitle}".`
+        : `${params.clientName} expressed interest in your listing "${params.listingTitle}".`;
+
+    // 1. In-app PM notification
+    if (this.prisma) {
+      try {
+        await (this.prisma as any).upward_pm_notification.create({
+          data: {
+            pmId: params.pmId,
+            title,
+            message: notificationMessage,
+            type: 'ALLIANCE_INQUIRY',
+            isPopup: false,
+            url: '/alliance/referrals',
+          },
+        });
+      } catch (err) {
+        this.logger.warn(`Failed to create PM in-app notification for PM ${params.pmId}`, err);
+      }
+    }
+
+    // 2. Email notification to PM
+    if (this.prisma && this.emailService) {
+      try {
+        const pm = await this.prisma.upward_property_manager.findUnique({
+          where: { id: params.pmId },
+          select: { email: true, firstName: true, lastName: true, businessName: true },
+        });
+        const pmEmail = this.safeDecrypt(pm?.email);
+        if (pmEmail && pmEmail.includes('@')) {
+          const pmName =
+            this.safeDecrypt(pm?.businessName) ||
+            `${this.safeDecrypt(pm?.firstName) ?? ''} ${this.safeDecrypt(pm?.lastName) ?? ''}`.trim() ||
+            'Property Manager';
+
+          const safePmName = this.escapeHtml(pmName);
+          const safeClientName = this.escapeHtml(params.clientName);
+          const safeListingTitle = this.escapeHtml(params.listingTitle);
+          const safeMessage = params.message ? this.escapeHtml(params.message) : null;
+          const contactParts = [params.clientEmail, params.clientPhone].filter(Boolean);
+          const safeContact = this.escapeHtml(contactParts.join(' • ') || 'Not provided');
+
+          await this.emailService.sendEmailWithRetry({
+            email: pmEmail,
+            subject: `${title}: ${params.listingTitle}`,
+            html: `
+              <div style="font-family: Arial, sans-serif; color: #1e293b; padding: 20px; max-width: 600px;">
+                <h2 style="color: #0f172a; margin-bottom: 8px;">Hello ${safePmName},</h2>
+                <p>${this.escapeHtml(notificationMessage)}</p>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 16px 0;">
+                  <p style="margin: 4px 0;"><strong>Listing:</strong> ${safeListingTitle}</p>
+                  <p style="margin: 4px 0;"><strong>Prospect:</strong> ${safeClientName}</p>
+                  <p style="margin: 4px 0;"><strong>Contact:</strong> ${safeContact}</p>
+                  ${safeMessage ? `<p style="margin: 12px 0 4px;"><strong>Message:</strong><br/>${safeMessage}</p>` : ''}
+                </div>
+                <p style="font-size: 13px; color: #64748b;">
+                  Log in to your Upward Alliance dashboard to follow up and update the lead stage.
+                </p>
+              </div>
+            `,
+            text: `Hello ${pmName},\n\n${notificationMessage}\n\nListing: ${params.listingTitle}\nProspect: ${params.clientName}\nContact: ${contactParts.join(' / ') || 'Not provided'}${params.message ? `\nMessage: ${params.message}` : ''}`,
+            type: 'SYSTEM_ALERT',
+          });
+        }
+      } catch (err) {
+        this.logger.warn(`Failed to send Alliance inquiry email to PM ${params.pmId}`, err);
+      }
+    }
+  }
 
   private normalizeEmail(email?: string): string | null {
     if (!email) return null;
@@ -84,6 +199,7 @@ export class SubmitAllianceInquiryUseCase {
     }
 
     let referralUuid: string | undefined;
+    let notifiedReferringPmId: number | undefined;
 
     // Handle referral context if token is provided
     if (dto.referralToken && dto.referralToken.trim().length > 0) {
@@ -125,9 +241,19 @@ export class SubmitAllianceInquiryUseCase {
           }).catch((err: any) => this.logger.warn('Failed to log referral inquiry activity', err));
         }
 
-        // Notify referring PM
-        if (this.notificationService && referral.referringPmId) {
-          this.logger.log(`Notified referring PM ${referral.referringPmId} of inquiry on referral ${referral.uuid}`);
+        // Notify referring PM (if distinct from listing owner, owner is notified below; if same, notified once here)
+        if (referral.referringPmId) {
+          notifiedReferringPmId = referral.referringPmId;
+          await this.notifyPmOfInquiry({
+            pmId: referral.referringPmId,
+            role: referral.referringPmId === listing.pmId ? 'LISTING_OWNER' : 'REFERRING_PM',
+            listingTitle: listing.title,
+            clientName: dto.clientName.trim(),
+            clientEmail: dto.clientEmail?.trim() ?? null,
+            clientPhone: dto.clientPhone?.trim() ?? null,
+            message: dto.message?.trim() ?? null,
+            referralUuid: referral.uuid,
+          });
         }
       }
     }
@@ -172,9 +298,20 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
-    // Notify listing owner PM
+    // Notify listing owner PM (avoid duplicate if already notified as referring PM)
     if (listing.pmId) {
-      this.logger.log(`Inquiry received for listing ${listing.uuid} owned by PM ${listing.pmId}`);
+      if (notifiedReferringPmId !== listing.pmId) {
+        await this.notifyPmOfInquiry({
+          pmId: listing.pmId,
+          role: 'LISTING_OWNER',
+          listingTitle: listing.title,
+          clientName: dto.clientName.trim(),
+          clientEmail: dto.clientEmail?.trim() ?? null,
+          clientPhone: dto.clientPhone?.trim() ?? null,
+          message: dto.message?.trim() ?? null,
+          referralUuid,
+        });
+      }
       if (this.activityLogService) {
         await this.activityLogService.log({
           pmId: listing.pmId,

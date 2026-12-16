@@ -34,6 +34,12 @@ export class CreateAllianceListingDto {
   @IsOptional()
   intent?: AllianceListingIntent;
 
+  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
+    message: 'visibility must be ALLIANCE or PRIVATE',
+  })
+  @IsOptional()
+  visibility?: 'ALLIANCE' | 'PRIVATE';
+
   @IsString()
   @IsOptional()
   targetPropertyUuid?: string;
@@ -118,6 +124,12 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   intent?: AllianceListingIntent;
 
+  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
+    message: 'visibility must be ALLIANCE or PRIVATE',
+  })
+  @IsOptional()
+  visibility?: 'ALLIANCE' | 'PRIVATE';
+
   @IsString()
   @IsOptional()
   address?: string;
@@ -137,12 +149,6 @@ export class UpdateAllianceListingDto {
   @IsString()
   @IsOptional()
   propertyType?: string;
-
-  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
-    message: 'visibility must be ALLIANCE or PRIVATE',
-  })
-  @IsOptional()
-  visibility?: 'ALLIANCE' | 'PRIVATE';
 
   @IsInt()
   @Min(0)
