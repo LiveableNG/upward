@@ -20,6 +20,10 @@ export const AllianceFilterBar: React.FC<AllianceFilterBarProps> = ({
 }) => {
   const [searchInput, setSearchInput] = React.useState(query.search || '');
 
+  React.useEffect(() => {
+    setSearchInput(query.search || '');
+  }, [query.search]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onChange({ search: searchInput.trim() || undefined, page: 1 });

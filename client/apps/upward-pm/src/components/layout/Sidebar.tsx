@@ -34,19 +34,12 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useSubscription } from '@/features/pm/hooks/useSubscription'
 import { usePricingModal } from '@/features/pm/hooks/usePricingModal'
-import { useAllianceProfile } from '@/features/alliance/hooks/useAlliance'
-
-const allianceSubNav = [
-  { icon: Compass, label: 'Discover Network', href: '/alliance/discover' },
-  { icon: List, label: 'My Listings', href: '/alliance/listings' },
-  { icon: Users, label: 'Referrals & Leads', href: '/alliance/referrals' },
-  { icon: DollarSign, label: 'Commissions', href: '/alliance/commissions' },
-]
+import { useToast } from '@upward/ui'
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
   { icon: Building2, label: 'Properties', href: '/properties' },
-  { icon: ShieldCheck, label: 'Alliance', href: '/alliance/discover', isExclusive: true },
+  { icon: ShieldCheck, label: 'Alliance', href: '#alliance-sso', isExclusive: true, isAllianceLauncher: true },
   { icon: Contact, label: 'Landlords', href: '/landlords' },
   { icon: Users, label: 'Tenants', href: '/tenants' },
   { icon: Search, label: 'Home Requests', href: '/home-requests' },
@@ -93,7 +86,38 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
     queryFn: listHomeRequests,
   })
 
-  const { data: allianceProfile } = useAllianceProfile()
+  const toast = useToast()
+  const [isLaunchingAlliance, setIsLaunchingAlliance] = useState(false)
+
+  const { data: allianceProfile } = useQuery({
+    queryKey: ['pm-alliance-profile-check'],
+    queryFn: async () => {
+      try {
+        return await api.get('/pm/alliance/profile')
+      } catch {
+        return null
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  })
+
+  const handleLaunchAlliance = async () => {
+    if (isLaunchingAlliance) return
+    setIsLaunchingAlliance(true)
+    try {
+      const res: any = await api.post('/pm/alliance/profile/sso-token', {})
+      const launchUrl = res?.data?.launchUrl || res?.launchUrl
+      if (!launchUrl) {
+        throw new Error('Unable to generate Alliance launch URL')
+      }
+      onClose?.()
+      window.location.href = launchUrl
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to launch Upward Alliance right now')
+      setIsLaunchingAlliance(false)
+    }
+  }
 
   const totalRequests = (credibilityRequests?.length || 0) + (joinRequests?.length || 0)
   const newHomeRequests = homeRequests.filter((request) => request.status === 'submitted').length
@@ -229,60 +253,53 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
 
                 return (
                   <li key={item.href} className="sidebar__item" style={item.label === 'Settings' ? { position: 'relative' } : undefined}>
-                    <Link
-                      href={item.href}
-                      prefetch={item.href === '/dashboard' ? undefined : false}
-                      className={cn(
-                        'sidebar__link',
-                        isActive && 'sidebar__link--active'
-                      )}
-                      onClick={onClose}
-                    >
-                      <div className="sidebar__link-icon-wrap">
-                        <Icon size={20} strokeWidth={1.5} />
-                        {hasBadge && isCollapsed && (
-                          <span className="sidebar__badge sidebar__badge--dot" />
-                        )}
-                      </div>
-                      {(!isCollapsed || isOpen) && (
-                        <>
-                          <span style={{ flex: 1 }}>{item.label}</span>
-                          {(item as any).isExclusive && (
+                    {(item as any).isAllianceLauncher ? (
+                      <button
+                        type="button"
+                        disabled={isLaunchingAlliance}
+                        className="sidebar__link"
+                        style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer' }}
+                        onClick={handleLaunchAlliance}
+                      >
+                        <div className="sidebar__link-icon-wrap">
+                          <Icon size={20} strokeWidth={1.5} />
+                        </div>
+                        {(!isCollapsed || isOpen) && (
+                          <>
+                            <span style={{ flex: 1 }}>
+                              {isLaunchingAlliance ? 'Opening Alliance...' : item.label}
+                            </span>
                             <span className="sidebar__badge--exclusive">EXCLUSIVE</span>
+                          </>
+                        )}
+                        <div className="sidebar__tooltip">Alliance Network (Exclusive)</div>
+                      </button>
+                    ) : (
+                      <Link
+                        href={item.href}
+                        prefetch={item.href === '/dashboard' ? undefined : false}
+                        className={cn(
+                          'sidebar__link',
+                          isActive && 'sidebar__link--active'
+                        )}
+                        onClick={onClose}
+                      >
+                        <div className="sidebar__link-icon-wrap">
+                          <Icon size={20} strokeWidth={1.5} />
+                          {hasBadge && isCollapsed && (
+                            <span className="sidebar__badge sidebar__badge--dot" />
                           )}
-                          {hasBadge && (
-                            <span className="sidebar__badge">{badgeCount}</span>
-                          )}
-                        </>
-                      )}
-                      <div className="sidebar__tooltip">
-                        {(item as any).isExclusive ? 'Alliance Network (Exclusive)' : item.label}
-                      </div>
-                    </Link>
-
-                    {/* Nested Alliance Sub-Navigation when on Alliance routes */}
-                    {item.label === 'Alliance' && pathname?.startsWith('/alliance') && (!isCollapsed || isOpen) && (
-                      <ul className="sidebar__sub-nav">
-                        {allianceSubNav.map((sub) => {
-                          const SubIcon = sub.icon
-                          const isSubActive = pathname === sub.href || pathname?.startsWith(`${sub.href}/`)
-                          return (
-                            <li key={sub.href}>
-                              <Link
-                                href={sub.href}
-                                className={cn(
-                                  'sidebar__sub-link',
-                                  isSubActive && 'sidebar__sub-link--active'
-                                )}
-                                onClick={onClose}
-                              >
-                                <SubIcon size={13} />
-                                <span>{sub.label}</span>
-                              </Link>
-                            </li>
-                          )
-                        })}
-                      </ul>
+                        </div>
+                        {(!isCollapsed || isOpen) && (
+                          <>
+                            <span style={{ flex: 1 }}>{item.label}</span>
+                            {hasBadge && (
+                              <span className="sidebar__badge">{badgeCount}</span>
+                            )}
+                          </>
+                        )}
+                        <div className="sidebar__tooltip">{item.label}</div>
+                      </Link>
                     )}
                     {item.label === 'Settings' && (!isCollapsed || isOpen) && (
                       <div ref={menuRef}>

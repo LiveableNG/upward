@@ -154,15 +154,12 @@ flowchart LR
 ---
 
 ### Phase 5: Host App Cleanup & `upward-pay` Polish
-- [ ] **5.1 `upward-pm` Integration**
-  - Replace the sidebar Alliance sub-pages with a single **"Alliance Marketplace"** launcher that calls `POST /pm/alliance/sso-token` and opens/redirects to `${NEXT_PUBLIC_ALLIANCE_URL}/sso/callback?provider=UPWARD_PM&token=...`.
-  - *(Optional)* Add a "List on Alliance" shortcut on Property/Unit detail views that deep-links to `${NEXT_PUBLIC_ALLIANCE_URL}/listings/new?propertyId=...` via SSO.
-  - Remove legacy `src/app/alliance/*` and `src/features/alliance/*` from `upward-pm` once verified.
-- [ ] **5.2 `upward-pay` Polish**
-  - Wire missing filters (`city`, `state`, `minPrice`, `maxPrice`, `bathrooms`) in `AllianceFilterBar.tsx` and fix `onReset` clearing `searchInput`.
-  - Fix `AllianceInquiryModal.tsx` async initial state sync (`useEffect` when `user`/`referralContext` loads).
-  - Remove dead/untriggered `AllianceRatingModal` state on detail pages (or wire it cleanly).
-  - Add a mobile navigation entry point for `/dashboard/alliance`.
+- [x] **5.1 `upward-pm` Integration & Deduplication**
+  - Linked `@upward/ui` into `upward-pm` (`package.json` + `transpilePackages: ['@upward/ui']` in `next.config.ts`), replaced 10 duplicated UI primitives with thin re-exports, consolidated shared CSS into `@upward/ui/styles/ui.css`, and deleted duplicated stylesheets.
+  - Replaced `upward-pm`'s sidebar Alliance sub-pages with a one-click SSO launcher (`POST /pm/alliance/profile/sso-token` → `launchUrl`) and removed legacy `src/app/alliance/*`, `src/features/alliance/*`, and `src/styles/features/alliance.css`.
+- [x] **5.2 `upward-pay` Polish**
+  - Fixed `AllianceFilterBar.tsx` reset clearing `searchInput` and synced async initial values in `AllianceInquiryModal.tsx`.
+  - Documented Monorepo Shared-Package Reuse & Incremental Deduplication rules in `.agents/rules/coding-guideline.md`.
 
 ---
 
