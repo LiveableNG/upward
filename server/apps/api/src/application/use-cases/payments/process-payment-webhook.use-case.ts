@@ -284,7 +284,15 @@ export class ProcessPaymentWebhookUseCase {
       return this.handleDvaPayment(payload.data)
     }
 
-    if (['transfer.success', 'transfer.failed', 'transfer.reversed'].includes(payload.event)) {
+    if (
+      [
+        'transfer.success',
+        'transfer.failed',
+        'transfer.reversed',
+        'transfer.rejected',
+        'transfer.blocked',
+      ].includes(payload.event)
+    ) {
       const { reference } = payload.data
       const isSuccess = payload.event === 'transfer.success'
       const status = isSuccess ? 'COMPLETED' : 'FAILED'
@@ -303,7 +311,31 @@ export class ProcessPaymentWebhookUseCase {
             where: { id: batch.id },
             data: { status }
           })
-          if (!isSuccess) {
+          if (isSuccess) {
+            await this.prisma.upward_transaction_settlement_split.updateMany({
+              where: { batchId: batch.id },
+              data: { settlementStatus: 'SETTLED' }
+            })
+            const batchTxs = await this.prisma.upward_transaction.findMany({
+              where: { settlementBatchId: batch.id },
+              select: { id: true }
+            })
+            for (const bt of batchTxs) {
+              const remainingPending = await this.prisma.upward_transaction_settlement_split.count({
+                where: { transactionId: bt.id, settlementStatus: { not: 'SETTLED' } }
+              })
+              if (remainingPending === 0) {
+                await this.prisma.upward_transaction.update({
+                  where: { id: bt.id },
+                  data: { settlementStatus: 'SETTLED' }
+                })
+              }
+            }
+          } else {
+            await this.prisma.upward_transaction_settlement_split.updateMany({
+              where: { batchId: batch.id },
+              data: { settlementStatus: 'PENDING', batchId: null, transferReference: null }
+            })
             await this.prisma.upward_transaction.updateMany({
               where: { settlementBatchId: batch.id },
               data: { settlementStatus: 'VERIFIED', settlementBatchId: null }
