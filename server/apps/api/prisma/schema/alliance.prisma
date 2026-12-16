@@ -1,33 +1,121 @@
 enum UpwardAllianceIdentitySource {
   UPWARD_PM
   GOOD_TENANTS
+  ALLIANCE_DIRECT
+}
+
+enum UpwardAllianceVerificationStatus {
+  UNVERIFIED
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum UpwardAllianceVerificationMethod {
+  NIESV
+  COMPANY_DIRECTORY
+  PRINCIPAL_SUPERVISION
+  ADMIN_OVERRIDE
+}
+
+enum UpwardAllianceCompanyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum UpwardAllianceSubAgentStatus {
+  PENDING
+  APPROVED
+  REVOKED
+}
+
+enum UpwardAllianceShareAudience {
+  PM
+  TENANT
+}
+
+enum UpwardAllianceShareEventType {
+  LINK_OPENED
+  LISTING_VIEWED
+  SAVED
+  REFERRED
+  INQUIRY_SUBMITTED
+}
+
+model upward_alliance_company {
+  id             Int                           @id @default(autoincrement())
+  uuid           String                        @unique @default(uuid())
+  name           String                        @db.VarChar(200)
+  slug           String                        @unique @db.VarChar(200)
+  rcNumber       String?                       @db.VarChar(100)
+  website        String?                       @db.VarChar(255)
+  address        String?                       @db.VarChar(255)
+  isPreVetted    Boolean                       @default(false)
+  status         UpwardAllianceCompanyStatus   @default(PENDING)
+  adminProfileId Int?
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+
+  members        upward_alliance_pm_profile[]
+
+  @@index([status])
+  @@index([isPreVetted])
+  @@index([name])
 }
 
 model upward_alliance_pm_profile {
-  id           Int                            @id @default(autoincrement())
-  uuid         String                         @unique @default(uuid())
-  pmId         Int                            @unique
-  source       UpwardAllianceIdentitySource   @default(UPWARD_PM)
-  externalPmId String?
-  displayName  String?
-  email        String?
-  phone        String?
-  companyName  String?
-  avatarUrl    String?
-  isEnabled    Boolean                        @default(false)
-  enabledAt    DateTime?
-  disabledAt   DateTime?
-  pmTitle      String?
-  bio          String?
-  createdAt    DateTime                       @default(now())
-  updatedAt    DateTime                       @updatedAt
+  id                      Int                               @id @default(autoincrement())
+  uuid                    String                            @unique @default(uuid())
+  pmId                    Int                               @unique
+  source                  UpwardAllianceIdentitySource      @default(UPWARD_PM)
+  externalPmId            String?
+  displayName             String?
+  email                   String?
+  phone                   String?
+  companyName             String?
+  avatarUrl               String?
+  isEnabled               Boolean                           @default(false)
+  enabledAt               DateTime?
+  disabledAt              DateTime?
+  pmTitle                 String?
+  bio                     String?
 
-  pm           upward_property_manager        @relation(fields: [pmId], references: [id], onDelete: Cascade)
+  // Verification & Company Directory
+  verificationStatus      UpwardAllianceVerificationStatus  @default(UNVERIFIED)
+  verificationMethod      UpwardAllianceVerificationMethod?
+  verifiedAt              DateTime?
+  niesvNumber             String?                           @db.VarChar(100)
+  verificationDocUrl      String?                           @db.Text
+  companyId               Int?
+  companyMembershipStatus UpwardAllianceCompanyStatus?
+
+  // 1-Level Principal <-> Sub-Agent Supervision Hierarchy
+  parentProfileId         Int?
+  subAgentStatus          UpwardAllianceSubAgentStatus?
+  principalSlug           String?                           @unique @db.VarChar(120)
+
+  // Direct Web OTP Auth (for external agents viewing/joining without app download)
+  otpCodeHash             String?
+  otpExpiresAt            DateTime?
+
+  createdAt               DateTime                          @default(now())
+  updatedAt               DateTime                          @updatedAt
+
+  pm                      upward_property_manager           @relation(fields: [pmId], references: [id], onDelete: Cascade)
+  company                 upward_alliance_company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  parentProfile           upward_alliance_pm_profile?       @relation("AllianceSubAgentHierarchy", fields: [parentProfileId], references: [id], onDelete: SetNull)
+  subAgents               upward_alliance_pm_profile[]      @relation("AllianceSubAgentHierarchy")
+  shareCollections        upward_alliance_share_collection[]
+  shareEvents             upward_alliance_share_event[]
 
   @@unique([source, externalPmId])
   @@index([pmId])
   @@index([isEnabled])
   @@index([source])
+  @@index([verificationStatus])
+  @@index([companyId])
+  @@index([parentProfileId])
 }
 
 model upward_alliance_qualification {
@@ -139,26 +227,37 @@ model upward_alliance_listing {
   country          String                           @default("Nigeria") @db.VarChar(100)
 
   // Specifications
-  propertyType     String?                          @db.VarChar(100)
-  bedrooms         Int?
-  bathrooms        Int?
+  propertyType           String?                          @db.VarChar(100)
+  bedrooms               Int?
+  bathrooms              Int?
+
+  // Flexible Rent Plans (Tenants pay Quarterly/Biannual; PMs receive 100% upfront via banking partner)
+  allowFlexibleRent      Boolean                          @default(false)
+  allowedPaymentPlans    String[]                         @default(["ANNUAL"])
+
+  // Per-Listing Revenue Sharing / Commission Rules
+  coBrokerCommissionType UpwardAllianceCommissionType?
+  coBrokerCommissionRate Float?
+  subAgentCommissionRate Float?
+  shareWithParent        Boolean                          @default(true)
 
   // Timestamps
-  createdAt        DateTime                         @default(now())
-  updatedAt        DateTime                         @updatedAt
-  publishedAt      DateTime?
-  unpublishedAt    DateTime?
-  archivedAt       DateTime?
+  createdAt              DateTime                         @default(now())
+  updatedAt              DateTime                         @updatedAt
+  publishedAt            DateTime?
+  unpublishedAt          DateTime?
+  archivedAt             DateTime?
 
   // Relations
-  pm               upward_property_manager          @relation(fields: [pmId], references: [id], onDelete: Cascade)
-  targetProperty   upward_pm_property?              @relation(fields: [targetPropertyId], references: [id], onDelete: SetNull)
-  targetUnit       upward_pm_unit?                  @relation(fields: [targetUnitId], references: [id], onDelete: SetNull)
-  media            upward_alliance_listing_media[]
-  trackers         upward_alliance_listing_tracker[]
-  referrals        upward_alliance_referral[]
-  commissions      upward_alliance_commission[]
-  ratings          upward_alliance_rating[]
+  pm                     upward_property_manager          @relation(fields: [pmId], references: [id], onDelete: Cascade)
+  targetProperty         upward_pm_property?              @relation(fields: [targetPropertyId], references: [id], onDelete: SetNull)
+  targetUnit             upward_pm_unit?                  @relation(fields: [targetUnitId], references: [id], onDelete: SetNull)
+  media                  upward_alliance_listing_media[]
+  trackers               upward_alliance_listing_tracker[]
+  referrals              upward_alliance_referral[]
+  commissions            upward_alliance_commission[]
+  ratings                upward_alliance_rating[]
+  shareItems             upward_alliance_share_collection_item[]
 
   @@index([pmId])
   @@index([status])
@@ -350,6 +449,69 @@ model upward_alliance_rating {
   @@index([subjectUserId])
   @@index([subjectListingId])
   @@index([score])
+  @@index([createdAt])
+}
+
+model upward_alliance_share_collection {
+  id               Int                                     @id @default(autoincrement())
+  uuid             String                                  @unique @default(uuid())
+  token            String                                  @unique @default(uuid())
+  creatorProfileId Int
+  audience         UpwardAllianceShareAudience             @default(TENANT)
+  title            String?                                 @db.VarChar(255)
+  note             String?                                 @db.Text
+  recipientName    String?                                 @db.VarChar(150)
+  recipientEmail   String?                                 @db.VarChar(255)
+  recipientPhone   String?                                 @db.VarChar(50)
+  allowOtherAgents Boolean                                 @default(true)
+  isActive         Boolean                                 @default(true)
+  expiresAt        DateTime?
+  createdAt        DateTime                                @default(now())
+  updatedAt        DateTime                                @updatedAt
+
+  creatorProfile   upward_alliance_pm_profile              @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  items            upward_alliance_share_collection_item[]
+  events           upward_alliance_share_event[]
+
+  @@index([creatorProfileId])
+  @@index([audience])
+  @@index([createdAt])
+}
+
+model upward_alliance_share_collection_item {
+  id           Int                              @id @default(autoincrement())
+  collectionId Int
+  listingId    Int
+  sortOrder    Int                              @default(0)
+  createdAt    DateTime                         @default(now())
+
+  collection   upward_alliance_share_collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  listing      upward_alliance_listing          @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, listingId])
+  @@index([collectionId])
+  @@index([listingId])
+}
+
+model upward_alliance_share_event {
+  id              Int                              @id @default(autoincrement())
+  uuid            String                           @unique @default(uuid())
+  collectionId    Int
+  listingId       Int?
+  eventType       UpwardAllianceShareEventType
+  viewerProfileId Int?
+  viewerName      String?                          @db.VarChar(150)
+  viewerEmail     String?                          @db.VarChar(255)
+  metadata        Json?
+  createdAt       DateTime                         @default(now())
+
+  collection      upward_alliance_share_collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  viewerProfile   upward_alliance_pm_profile?      @relation(fields: [viewerProfileId], references: [id], onDelete: SetNull)
+
+  @@index([collectionId])
+  @@index([listingId])
+  @@index([eventType])
+  @@index([viewerProfileId])
   @@index([createdAt])
 }
 

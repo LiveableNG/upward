@@ -711,6 +711,17 @@ import { SubmitAllianceInquiryUseCase } from './alliance/use-cases/submit-allian
 import { GetUserAllianceJourneysUseCase } from './alliance/use-cases/get-user-alliance-journeys.use-case'
 import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
 import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
+import { RequestAllianceOtpUseCase } from './alliance/use-cases/request-alliance-otp.use-case'
+import { VerifyAllianceOtpUseCase } from './alliance/use-cases/verify-alliance-otp.use-case'
+import { SubmitAllianceVerificationUseCase } from './alliance/use-cases/submit-alliance-verification.use-case'
+import { ListAllianceCompaniesUseCase } from './alliance/use-cases/list-alliance-companies.use-case'
+import { ReviewAllianceCompanyMemberUseCase } from './alliance/use-cases/review-alliance-company-member.use-case'
+import { PresignTempAllianceMediaUseCase } from './alliance/use-cases/presign-temp-alliance-media.use-case'
+import { BulkCreateAllianceListingsUseCase } from './alliance/use-cases/bulk-create-alliance-listings.use-case'
+import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/create-alliance-share-collection.use-case'
+import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
+import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
+import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -780,6 +791,17 @@ const UseCases: any[] = [
   GetUserAllianceJourneysUseCase,
   IssueUpwardPmAllianceSsoTokenUseCase,
   ExchangeAllianceSsoTokenUseCase,
+  RequestAllianceOtpUseCase,
+  VerifyAllianceOtpUseCase,
+  SubmitAllianceVerificationUseCase,
+  ListAllianceCompaniesUseCase,
+  ReviewAllianceCompanyMemberUseCase,
+  PresignTempAllianceMediaUseCase,
+  BulkCreateAllianceListingsUseCase,
+  CreateAllianceShareCollectionUseCase,
+  ListAllianceShareCollectionsUseCase,
+  ResolveAllianceShareCollectionUseCase,
+  TrackAllianceShareEventUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

@@ -6,6 +6,8 @@ import {
   IsNumber,
   Min,
   IsInt,
+  IsBoolean,
+  IsArray,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -97,6 +99,35 @@ export class CreateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   bathrooms?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  allowFlexibleRent?: boolean;
+
+  @IsArray()
+  @IsEnum(['ANNUAL', 'BIANNUAL', 'QUARTERLY'] as const, { each: true })
+  @IsOptional()
+  allowedPaymentPlans?: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[];
+
+  @IsEnum(['PERCENTAGE', 'FIXED'] as const)
+  @IsOptional()
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED';
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  coBrokerCommissionRate?: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  subAgentCommissionRate?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  shareWithParent?: boolean;
 }
 
 export class UpdateAllianceListingDto {
@@ -161,6 +192,35 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   bathrooms?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  allowFlexibleRent?: boolean;
+
+  @IsArray()
+  @IsEnum(['ANNUAL', 'BIANNUAL', 'QUARTERLY'] as const, { each: true })
+  @IsOptional()
+  allowedPaymentPlans?: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[];
+
+  @IsEnum(['PERCENTAGE', 'FIXED'] as const)
+  @IsOptional()
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED';
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  coBrokerCommissionRate?: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  subAgentCommissionRate?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  shareWithParent?: boolean;
 }
 
 export class ListAllianceListingsQueryDto {

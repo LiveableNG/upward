@@ -10,7 +10,13 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ExchangeAllianceSsoDto } from '../../../application/alliance/dtos/alliance-sso.dto';
+import {
+  RequestAllianceOtpDto,
+  VerifyAllianceOtpDto,
+} from '../../../application/alliance/dtos/alliance-onboarding.dto';
 import { ExchangeAllianceSsoTokenUseCase } from '../../../application/alliance/use-cases/exchange-alliance-sso-token.use-case';
+import { RequestAllianceOtpUseCase } from '../../../application/alliance/use-cases/request-alliance-otp.use-case';
+import { VerifyAllianceOtpUseCase } from '../../../application/alliance/use-cases/verify-alliance-otp.use-case';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
@@ -20,8 +26,44 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 export class AllianceAuthController {
   constructor(
     private readonly exchangeSsoUc: ExchangeAllianceSsoTokenUseCase,
+    private readonly requestOtpUc: RequestAllianceOtpUseCase,
+    private readonly verifyOtpUc: VerifyAllianceOtpUseCase,
     private readonly getProfileUc: GetPmAllianceProfileUseCase,
   ) {}
+
+  @Post('request-otp')
+  @HttpCode(HttpStatus.OK)
+  async requestOtp(@Body() dto: RequestAllianceOtpDto) {
+    const data = await this.requestOtpUc.execute(dto);
+    return { data };
+  }
+
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  async verifyOtp(
+    @Body() dto: VerifyAllianceOtpDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, profile, identitySource, canLinkInventory } =
+      await this.verifyOtpUc.execute(dto);
+
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie('alliance_access_token', accessToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      maxAge: 12 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    return {
+      data: {
+        profile,
+        identitySource,
+        canLinkInventory,
+      },
+    };
+  }
 
   @Post('sso-exchange')
   @HttpCode(HttpStatus.OK)

@@ -47,6 +47,14 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       propertyType: item.propertyType,
       bedrooms: item.bedrooms,
       bathrooms: item.bathrooms,
+      allowFlexibleRent: Boolean(item.allowFlexibleRent),
+      allowedPaymentPlans: Array.isArray(item.allowedPaymentPlans)
+        ? item.allowedPaymentPlans
+        : ['ANNUAL'],
+      coBrokerCommissionType: item.coBrokerCommissionType ?? null,
+      coBrokerCommissionRate: item.coBrokerCommissionRate ?? null,
+      subAgentCommissionRate: item.subAgentCommissionRate ?? null,
+      shareWithParent: item.shareWithParent !== false,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       publishedAt: item.publishedAt,
@@ -149,6 +157,14 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         propertyType: data.propertyType ?? null,
         bedrooms: data.bedrooms ?? null,
         bathrooms: data.bathrooms ?? null,
+        allowFlexibleRent: data.allowFlexibleRent ?? false,
+        allowedPaymentPlans: data.allowedPaymentPlans?.length
+          ? data.allowedPaymentPlans
+          : ['ANNUAL'],
+        coBrokerCommissionType: data.coBrokerCommissionType ?? null,
+        coBrokerCommissionRate: data.coBrokerCommissionRate ?? null,
+        subAgentCommissionRate: data.subAgentCommissionRate ?? null,
+        shareWithParent: data.shareWithParent ?? true,
       },
       include: {
         targetProperty: { select: { id: true, uuid: true, name: true, address: true } },

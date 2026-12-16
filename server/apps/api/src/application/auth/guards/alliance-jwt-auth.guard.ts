@@ -9,7 +9,7 @@ export interface AllianceSessionJwtPayload {
   aud: 'upward-alliance';
   ownerPmId: number;
   ownerPmUuid: string;
-  identitySource: 'UPWARD_PM' | 'GOOD_TENANTS';
+  identitySource: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
   isEmployee?: boolean;
   employeeId?: number;
   employeeUuid?: string;

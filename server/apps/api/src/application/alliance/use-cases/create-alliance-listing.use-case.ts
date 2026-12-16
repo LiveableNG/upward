@@ -135,6 +135,12 @@ export class CreateAllianceListingUseCase {
       propertyType: dto.propertyType?.trim() || null,
       bedrooms: dto.bedrooms ?? null,
       bathrooms: dto.bathrooms ?? null,
+      allowFlexibleRent: dto.allowFlexibleRent ?? false,
+      allowedPaymentPlans: dto.allowedPaymentPlans?.length ? dto.allowedPaymentPlans : ['ANNUAL'],
+      coBrokerCommissionType: dto.coBrokerCommissionType ?? null,
+      coBrokerCommissionRate: dto.coBrokerCommissionRate ?? null,
+      subAgentCommissionRate: dto.subAgentCommissionRate ?? null,
+      shareWithParent: dto.shareWithParent ?? true,
     });
 
     // 4. Activity Log

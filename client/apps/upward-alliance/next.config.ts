@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@upward/ui'],
+  transpilePackages: ['@upward/ui', '@upward/client-shared'],
   images: {
     unoptimized: true,
   },

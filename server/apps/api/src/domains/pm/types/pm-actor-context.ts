@@ -5,5 +5,5 @@ export interface PmActorContext {
   employeeId?: number;
   employeeUuid?: string;
   accessLevel?: 'ALL' | 'CUSTOM' | string;
-  identitySource?: 'UPWARD_PM' | 'GOOD_TENANTS';
+  identitySource?: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
 }

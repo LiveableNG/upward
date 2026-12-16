@@ -44,6 +44,12 @@ export class UpdateAllianceListingUseCase {
     if (dto.propertyType !== undefined) updatePayload.propertyType = dto.propertyType?.trim() || null;
     if (dto.bedrooms !== undefined) updatePayload.bedrooms = dto.bedrooms;
     if (dto.bathrooms !== undefined) updatePayload.bathrooms = dto.bathrooms;
+    if (dto.allowFlexibleRent !== undefined) updatePayload.allowFlexibleRent = dto.allowFlexibleRent;
+    if (dto.allowedPaymentPlans !== undefined) updatePayload.allowedPaymentPlans = dto.allowedPaymentPlans;
+    if (dto.coBrokerCommissionType !== undefined) updatePayload.coBrokerCommissionType = dto.coBrokerCommissionType;
+    if (dto.coBrokerCommissionRate !== undefined) updatePayload.coBrokerCommissionRate = dto.coBrokerCommissionRate;
+    if (dto.subAgentCommissionRate !== undefined) updatePayload.subAgentCommissionRate = dto.subAgentCommissionRate;
+    if (dto.shareWithParent !== undefined) updatePayload.shareWithParent = dto.shareWithParent;
 
     const updated = await this.listingRepo.update(listing.id, updatePayload);
 

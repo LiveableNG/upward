@@ -14,6 +14,9 @@ import {
   Menu,
   X,
   Plus,
+  Layers,
+  Link2,
+  ShieldCheck,
 } from 'lucide-react';
 import { UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -21,8 +24,11 @@ import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 const NAV_ITEMS = [
   { href: '/discover', label: 'Discover Network', icon: Compass },
   { href: '/listings', label: 'My Listings', icon: Building2 },
+  { href: '/listings/bulk', label: 'Bulk Upload (5-10)', icon: Layers },
+  { href: '/shares', label: 'Shared Links', icon: Link2 },
   { href: '/referrals', label: 'Referrals & Leads', icon: Share2 },
   { href: '/commissions', label: 'Commissions', icon: Coins },
+  { href: '/verify', label: 'Verification', icon: ShieldCheck },
   { href: '/settings', label: 'Alliance Profile', icon: UserCog },
 ];
 
@@ -32,7 +38,11 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   const { profile, identitySource, returnUrl, isLoading, isAuthenticated, logout } = useAllianceAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isPublicRoute = pathname === '/' || pathname.startsWith('/sso');
+  const isPublicRoute =
+    pathname === '/' ||
+    pathname.startsWith('/sso') ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/shared');
   if (isPublicRoute) {
     return <>{children}</>;
   }
@@ -63,7 +73,10 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             no separate password required.
           </p>
           <div className="alliance-shell__unauth-actions">
-            <a href={upwardPmUrl} className="btn btn-primary">
+            <Link href="/login" className="btn btn-primary">
+              Quick Web Sign-In (OTP)
+            </Link>
+            <a href={upwardPmUrl} className="btn btn-secondary">
               Open Upward PM
             </a>
             <a href={gtUrl} className="btn btn-secondary">
@@ -78,7 +91,11 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   const hostLabel =
     identitySource === 'GOOD_TENANTS' ? 'Back to Good Tenants' : 'Back to Upward PM';
   const sourcePill =
-    identitySource === 'GOOD_TENANTS' ? 'Good Tenants Partner' : 'Upward PM';
+    identitySource === 'GOOD_TENANTS'
+      ? 'Good Tenants Partner'
+      : identitySource === 'ALLIANCE_DIRECT'
+        ? `Web Agent • ${profile?.verificationStatus || 'UNVERIFIED'}`
+        : 'Upward PM';
 
   const handleLogout = async () => {
     await logout();

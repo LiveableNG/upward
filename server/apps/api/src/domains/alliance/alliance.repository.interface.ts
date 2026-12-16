@@ -61,6 +61,12 @@ export interface CreateAllianceListingData {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  shareWithParent?: boolean;
 }
 
 export interface UpdateAllianceListingData {
@@ -77,6 +83,12 @@ export interface UpdateAllianceListingData {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  shareWithParent?: boolean;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;

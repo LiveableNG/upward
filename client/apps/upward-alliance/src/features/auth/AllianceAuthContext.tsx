@@ -3,7 +3,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { request } from '@/lib/api-client';
 
-export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS';
+export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
+export type AllianceVerificationStatus = 'UNVERIFIED' | 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
 
 export interface AllianceAuthProfile {
   id: number;
@@ -17,6 +18,9 @@ export interface AllianceAuthProfile {
   phone?: string | null;
   companyName?: string | null;
   avatarUrl?: string | null;
+  verificationStatus?: AllianceVerificationStatus;
+  verificationMethod?: string | null;
+  niesvNumber?: string | null;
   isEnabled: boolean;
   pmTitle: string | null;
   bio: string | null;

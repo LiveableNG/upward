@@ -40,6 +40,8 @@ export interface PublicAllianceListingCard {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
   address?: string | null;
   city?: string | null;
   state?: string | null;
