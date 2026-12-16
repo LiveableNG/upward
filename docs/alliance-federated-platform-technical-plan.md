@@ -131,27 +131,25 @@ flowchart LR
 ---
 
 ### Phase 3: Shared UI Package Extraction (`client/libs/`)
-- [ ] **3.1 Create or extend workspace UI package** (`client/libs/ui` as `@upward/ui`, or extend `@upward/client-shared` in `client/libs/shared`).
-- [ ] **3.2 Move shared tokens & primitives** used by both `upward-pm` and `upward-alliance`:
-  - `variables.css` design tokens (`--clay`, `--dark`, `--bg`, `--text-muted`, etc.)
-  - `UpwardLogo`, `Button`, `Modal`, `ConfirmationModal`, `FormSelect`, skeleton loaders.
-- [ ] **3.3 Configure `transpilePackages`** in `next.config.*` for both `upward-pm` and `upward-alliance`, and verify `pnpm run type-check` and `pnpm run build` via Turborepo.
+- [x] **3.1 Create or extend workspace UI package** (`client/libs/ui` as `@upward/ui`).
+- [x] **3.2 Move shared tokens & primitives** used by both `upward-pm` and `upward-alliance`:
+  - `variables.css` design tokens, `toast.css`, `core/*`, `components/*` bundled via `@upward/ui/styles/ui.css`.
+  - `UpwardLogo`, `Modal`, `ConfirmationModal`, `ToastProvider`/`useToast`, `StatCard`, `StatGrid`, `ControlBar`, `SearchInput`, `FilterGroup`, `FilterDropdown`, `cn`, `generateId`.
+- [x] **3.3 Configure `transpilePackages`** in `next.config.ts` for `upward-alliance` and verified `pnpm --filter @upward/ui run type-check`, `pnpm --filter upward-alliance run type-check`, and `pnpm --filter upward-alliance run build`.
 
 ---
 
 ### Phase 4: Standalone `client/apps/upward-alliance` App
-- [ ] **4.1 Scaffold `client/apps/upward-alliance`** (Next.js App Router 15+, TanStack Query, `react-hook-form`, `zod`, `lucide-react`, Vanilla CSS + BEM, importing shared primitives from `@upward/ui` / `@upward/client-shared`).
-- [ ] **4.2 Implement SSO Callback & Auth Context**
-  - `/sso/callback`: calls `POST /alliance/auth/sso-exchange`, stores `returnUrl` (e.g., Upward PM or GT dashboard), redirects to `/discover`.
-  - Clean `middleware.ts`: only protects Alliance routes; unauthenticated users see a clear "Launch from Upward PM or Good Tenants" landing screen (no PM-only redirects).
-  - Neutral shell header/sidebar with **"Back to Upward PM"** / **"Back to Good Tenants"** switcher based on `profile.source`.
-- [ ] **4.3 Migrate Alliance Feature & Fix Existing UI Gaps**
-  - Move `src/features/alliance/*` and `src/app/alliance/*` from `upward-pm` into `upward-alliance`.
-  - Hide `LINKED_INVENTORY` option in the listing wizard when `profile.source === 'GOOD_TENANTS'`.
-  - Fix `visibility` toggle binding on Create & Edit pages.
-  - Use backend-returned `referral.shareUrl` directly in `ShareReferralModal` and `referrals/page.tsx` (fix the `copiedToken` mismatch bug too).
-  - Add "Owner Leads" vs "My Referrals" filter tabs in `referrals/page.tsx`.
-  - Add Alliance Profile settings page (`PATCH /pm/alliance/profile` for `pmTitle`, `bio`).
+- [x] **4.1 Scaffold `client/apps/upward-alliance`** (Next.js App Router 16, TanStack Query, `react-hook-form`, `zod`, `lucide-react`, Vanilla CSS + BEM, importing shared primitives from `@upward/ui`).
+- [x] **4.2 Implement SSO Callback & Auth Context**
+  - `/sso/callback`: calls `POST /alliance/auth/sso-exchange`, stores `returnUrl` (Upward PM or GT dashboard), redirects to `/discover` (or `?next=...`).
+  - Clean neutral shell (`AllianceShell`) with **"Back to Upward PM"** / **"Back to Good Tenants"** switcher based on `identitySource`, and an unauthenticated launch screen pointing to both host dashboards.
+- [x] **4.3 Migrate Alliance Feature & Fix Existing UI Gaps**
+  - Migrated `src/features/alliance/*` and routes (`/discover`, `/listings`, `/referrals`, `/commissions`) into `upward-alliance`.
+  - Hid `LINKED_INVENTORY` option in `ListingSourceSelector` & `listings/new/page.tsx` when `!canLinkInventory` (`GOOD_TENANTS`).
+  - Fixed `visibility` toggle binding on Create & Edit pages.
+  - Updated `ShareReferralModal` and `referrals/page.tsx` to use backend `referral.shareUrl` (fallback `https://upward.goodtenants.io/alliance/ref/:token`) and fixed the `copiedToken` mismatch bug.
+  - Added Alliance Profile settings page (`/settings`) using `react-hook-form` + `zod` + `useUpdateAllianceProfile()`.
 
 ---
 

@@ -1,0 +1,109 @@
+'use client';
+
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { UpwardLogo } from '@upward/ui';
+import { request } from '@/lib/api-client';
+import { useAllianceAuth, AllianceIdentitySource } from '@/features/auth/AllianceAuthContext';
+
+function SsoCallbackInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { refreshAuth, setReturnUrl } = useAllianceAuth();
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = searchParams.get('token');
+    const provider = searchParams.get('provider') as AllianceIdentitySource | null;
+    const returnUrl = searchParams.get('returnUrl') || undefined;
+    const nextPath = searchParams.get('next');
+
+    if (!token || (provider !== 'UPWARD_PM' && provider !== 'GOOD_TENANTS')) {
+      setError('Missing or invalid SSO launch parameters. Please relaunch from your dashboard.');
+      return;
+    }
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await request<{
+          data: {
+            returnUrl: string | null;
+          };
+        }>('/alliance/auth/sso-exchange', {
+          method: 'POST',
+          body: JSON.stringify({ token, provider, returnUrl }),
+        });
+
+        if (cancelled) return;
+        if (res.data?.returnUrl) {
+          setReturnUrl(res.data.returnUrl);
+        }
+        await refreshAuth();
+
+        const safeNext = nextPath && nextPath.startsWith('/') ? nextPath : '/discover';
+        router.replace(safeNext);
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || 'Unable to verify SSO session. Please try launching again.');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, router, refreshAuth, setReturnUrl]);
+
+  if (error) {
+    return (
+      <div className="alliance-shell__unauth">
+        <div className="alliance-shell__unauth-card">
+          <div className="alliance-shell__brand alliance-shell__brand--centered">
+            <UpwardLogo />
+            <span className="alliance-shell__badge">Alliance</span>
+          </div>
+          <h1>SSO Sign-In Failed</h1>
+          <p>{error}</p>
+          <div className="alliance-shell__unauth-actions">
+            <a
+              href={process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002'}
+              className="btn btn-primary"
+            >
+              Return to Upward PM
+            </a>
+            <a
+              href={process.env.NEXT_PUBLIC_GT_DASHBOARD_URL || 'https://dashboard.goodtenants.io'}
+              className="btn btn-secondary"
+            >
+              Return to Good Tenants
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="alliance-shell__loading">
+      <div className="alliance-shell__spinner" />
+      <p>Signing you into Upward Alliance...</p>
+    </div>
+  );
+}
+
+export default function SsoCallbackPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="alliance-shell__loading">
+          <div className="alliance-shell__spinner" />
+          <p>Signing you into Upward Alliance...</p>
+        </div>
+      }
+    >
+      <SsoCallbackInner />
+    </Suspense>
+  );
+}

@@ -1,0 +1,135 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { request } from '@/lib/api-client';
+
+export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS';
+
+export interface AllianceAuthProfile {
+  id: number;
+  uuid: string;
+  pmId: number;
+  pmUuid?: string;
+  source?: AllianceIdentitySource;
+  externalPmId?: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  companyName?: string | null;
+  avatarUrl?: string | null;
+  isEnabled: boolean;
+  pmTitle: string | null;
+  bio: string | null;
+}
+
+interface AllianceAuthContextValue {
+  profile: AllianceAuthProfile | null;
+  identitySource: AllianceIdentitySource | null;
+  canLinkInventory: boolean;
+  returnUrl: string | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  refreshAuth: () => Promise<void>;
+  setReturnUrl: (url: string | null) => void;
+  logout: () => Promise<void>;
+}
+
+const AllianceAuthContext = createContext<AllianceAuthContextValue | null>(null);
+const RETURN_URL_STORAGE_KEY = 'upward_alliance_return_url';
+
+export function AllianceAuthProvider({ children }: { children: React.ReactNode }) {
+  const [profile, setProfile] = useState<AllianceAuthProfile | null>(null);
+  const [identitySource, setIdentitySource] = useState<AllianceIdentitySource | null>(null);
+  const [canLinkInventory, setCanLinkInventory] = useState(false);
+  const [returnUrl, setReturnUrlState] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const setReturnUrl = useCallback((url: string | null) => {
+    setReturnUrlState(url);
+    if (typeof window !== 'undefined') {
+      if (url) {
+        sessionStorage.setItem(RETURN_URL_STORAGE_KEY, url);
+      } else {
+        sessionStorage.removeItem(RETURN_URL_STORAGE_KEY);
+      }
+    }
+  }, []);
+
+  const refreshAuth = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await request<{
+        data: {
+          profile: AllianceAuthProfile;
+          identitySource: AllianceIdentitySource;
+          canLinkInventory: boolean;
+        };
+      }>('/alliance/auth/me');
+
+      setProfile(res.data.profile);
+      setIdentitySource(res.data.identitySource);
+      setCanLinkInventory(res.data.canLinkInventory);
+
+      if (typeof window !== 'undefined') {
+        const storedReturn = sessionStorage.getItem(RETURN_URL_STORAGE_KEY);
+        if (storedReturn) {
+          setReturnUrlState(storedReturn);
+        } else {
+          setReturnUrlState(
+            res.data.identitySource === 'GOOD_TENANTS'
+              ? process.env.NEXT_PUBLIC_GT_DASHBOARD_URL || 'https://dashboard.goodtenants.io'
+              : process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002',
+          );
+        }
+      }
+    } catch {
+      setProfile(null);
+      setIdentitySource(null);
+      setCanLinkInventory(false);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAuth();
+  }, [refreshAuth]);
+
+  const logout = useCallback(async () => {
+    try {
+      await request('/alliance/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore logout transport errors
+    }
+    setProfile(null);
+    setIdentitySource(null);
+    setCanLinkInventory(false);
+    setReturnUrl(null);
+  }, [setReturnUrl]);
+
+  return (
+    <AllianceAuthContext.Provider
+      value={{
+        profile,
+        identitySource,
+        canLinkInventory,
+        returnUrl,
+        isLoading,
+        isAuthenticated: Boolean(profile && profile.isEnabled),
+        refreshAuth,
+        setReturnUrl,
+        logout,
+      }}
+    >
+      {children}
+    </AllianceAuthContext.Provider>
+  );
+}
+
+export function useAllianceAuth() {
+  const ctx = useContext(AllianceAuthContext);
+  if (!ctx) {
+    throw new Error('useAllianceAuth must be used within AllianceAuthProvider');
+  }
+  return ctx;
+}
