@@ -7,7 +7,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
+import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
@@ -19,7 +19,7 @@ import { ListPmAllianceCommissionsUseCase } from '../../../application/alliance/
 import { GetAllianceCommissionDetailUseCase } from '../../../application/alliance/use-cases/get-alliance-commission-detail.use-case';
 
 @Controller('pm/alliance')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AllianceJwtAuthGuard)
 export class PmAllianceCommissionController {
   constructor(
     private readonly listCommissionsUseCase: ListPmAllianceCommissionsUseCase,

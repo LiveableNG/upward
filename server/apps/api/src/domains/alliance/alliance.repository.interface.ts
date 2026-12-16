@@ -19,6 +19,10 @@ export const ALLIANCE_LISTING_REPOSITORY = Symbol('ALLIANCE_LISTING_REPOSITORY')
 export interface IAllianceProfileRepository {
   findByPmId(pmId: number): Promise<AlliancePmProfileEntity | null>;
   findByPmUuid(pmUuid: string): Promise<AlliancePmProfileEntity | null>;
+  findByExternalIdentity?(
+    source: import('./alliance.entity').AllianceIdentitySource,
+    externalPmId: string,
+  ): Promise<AlliancePmProfileEntity | null>;
   ensureProfile(pmId: number): Promise<AlliancePmProfileEntity>;
   update(pmId: number, data: Partial<Omit<AlliancePmProfileEntity, 'id' | 'uuid' | 'pmId' | 'createdAt' | 'updatedAt'>>): Promise<AlliancePmProfileEntity>;
 }

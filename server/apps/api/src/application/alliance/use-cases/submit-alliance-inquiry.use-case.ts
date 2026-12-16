@@ -98,16 +98,24 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
-    // 2. Email notification to PM
+    // 2. Email notification to PM (prefer Alliance profile email for federated GT accounts)
     if (this.prisma && this.emailService) {
       try {
-        const pm = await this.prisma.upward_property_manager.findUnique({
-          where: { id: params.pmId },
-          select: { email: true, firstName: true, lastName: true, businessName: true },
-        });
-        const pmEmail = this.safeDecrypt(pm?.email);
+        const [allianceProfile, pm] = await Promise.all([
+          (this.prisma as any).upward_alliance_pm_profile.findUnique({
+            where: { pmId: params.pmId },
+            select: { email: true, displayName: true, companyName: true },
+          }),
+          this.prisma.upward_property_manager.findUnique({
+            where: { id: params.pmId },
+            select: { email: true, firstName: true, lastName: true, businessName: true },
+          }),
+        ]);
+        const pmEmail = allianceProfile?.email || this.safeDecrypt(pm?.email);
         if (pmEmail && pmEmail.includes('@')) {
           const pmName =
+            allianceProfile?.companyName ||
+            allianceProfile?.displayName ||
             this.safeDecrypt(pm?.businessName) ||
             `${this.safeDecrypt(pm?.firstName) ?? ''} ${this.safeDecrypt(pm?.lastName) ?? ''}`.trim() ||
             'Property Manager';

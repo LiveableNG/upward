@@ -113,42 +113,18 @@ flowchart LR
 ---
 
 ### Phase 2: Backend Federated Identity & Unified SSO (`server/apps/api`)
-- [ ] **2.1 Decouple Alliance Actor from `upward_pm` in Prisma**
-  - Add enum `UpwardAllianceIdentitySource { UPWARD_PM, GOOD_TENANTS }` to `alliance.prisma`.
-  - Update `upward_alliance_pm_profile`:
-    - Add `source UpwardAllianceIdentitySource @default(UPWARD_PM)`
-    - Add `externalPmId String?` (unique per `source`: `@@unique([source, externalPmId])`)
-    - Add display fields for federated PMs (`displayName`, `email`, `phone`, `companyName`, `avatarUrl`) so listings/referrals don't require joining `upward_pm` tables.
-    - Make `pmId` nullable (`Int?`) for GT PMs, or introduce `allianceProfileId` as the canonical owner/referring foreign key across `upward_alliance_listing`, `upward_alliance_referral`, `upward_alliance_listing_tracker`, `upward_alliance_commission`, `upward_alliance_rating` (with a clean backfill migration for existing rows).
-  - Run Prisma migration and verify backward compatibility for existing Upward PM data.
-- [ ] **2.2 Alliance-Scoped Auth Guard & Cookie**
-  - Create `AllianceJwtAuthGuard` reading an HTTP-only `alliance_access_token` cookie (with fallback to Upward PM `access_token` only if desired during transition).
-  - Payload contains `{ allianceProfileId, source, pmId?, externalPmId?, email, name }`.
-  - Attach `AllianceJwtAuthGuard` to all `/pm/alliance/*` (or `/alliance/*`) endpoints; gate `LINKED_INVENTORY` creation/listing queries to `source === 'UPWARD_PM' && pmId != null`.
-- [ ] **2.3 Unified SSO Exchange Endpoints**
-  - `POST /api/v1/pm/alliance/sso-token` (guarded by `JwtAuthGuard` for `upward-pm`): signs a 60-second single-use/short-lived JWT (`aud: 'upward-alliance'`, `iss: 'upward-pm'`).
-  - `POST /api/v1/alliance/auth/sso-exchange` (public):
-    - Accepts `{ token, provider: 'UPWARD_PM' | 'GOOD_TENANTS' }`.
-    - Verifies JWT signature (`ALLIANCE_SSO_UPWARD_SECRET` or `ALLIANCE_SSO_GT_SECRET` / JWKS), `exp` (<= 120s), and `aud`.
-    - Upserts `upward_alliance_pm_profile` (auto-enabling or respecting admin enablement policy).
-    - Sets HTTP-only `alliance_access_token` cookie and returns `{ profile, returnUrl }`.
-  - `POST /api/v1/alliance/auth/logout`: clears `alliance_access_token`.
-- [ ] **2.4 Good Tenants Integration Contract (Hand-off Spec for GT Dev)**
-  - Document the exact JWT claims GT's Laravel backend must sign:
-    ```json
-    {
-      "iss": "good-tenants",
-      "aud": "upward-alliance",
-      "sub": "<gt_pm_id>",
-      "email": "pm@agency.com",
-      "name": "Jane Doe",
-      "companyName": "Prime Homes Ltd",
-      "phone": "+2348012345678",
-      "iat": 1734290000,
-      "exp": 1734290060
-    }
-    ```
-  - GT redirects browser to `${ALLIANCE_APP_URL}/sso/callback?provider=GOOD_TENANTS&token=<jwt>&returnUrl=<gt_dashboard_url>`.
+- [x] **2.1 Decouple Alliance Actor from `upward_pm` in Prisma**
+  - Added enum `UpwardAllianceIdentitySource { UPWARD_PM, GOOD_TENANTS }` to `alliance.prisma`.
+  - Updated `upward_alliance_pm_profile` with `source`, `externalPmId` (`@@unique([source, externalPmId])`), `displayName`, `email`, `phone`, `companyName`, `avatarUrl`.
+  - Federated Good Tenants PMs provision a password-locked shadow identity row (`passwordHash: 'FEDERATED_GT_SSO'`, `pmType: 'ALLIANCE_FEDERATED_GT'`) so all existing Alliance FKs/use cases work with zero breaking changes. *(Run `prisma migrate dev` / `prisma db push` when applying to DB.)*
+- [x] **2.2 Alliance-Scoped Auth Guard & Cookie**
+  - Created `AllianceJwtAuthGuard` reading HTTP-only `alliance_access_token` (signed with `ALLIANCE_JWT_SECRET`, `aud: 'upward-alliance'`, isolated from `JwtStrategy`), with fallback to standard `JwtAuthGuard` during transition.
+  - Switched all 6 `PmAlliance*Controller`s to `AllianceJwtAuthGuard` and blocked `LINKED_INVENTORY` for `GOOD_TENANTS` actors in `CreateAllianceListingUseCase`.
+- [x] **2.3 Unified SSO Exchange Endpoints**
+  - `POST /api/v1/pm/alliance/profile/sso-token` (guarded by `JwtAuthGuard`) for `upward-pm` handoff.
+  - `POST /api/v1/alliance/auth/sso-exchange`, `GET /api/v1/alliance/auth/me`, and `POST /api/v1/alliance/auth/logout` in `AllianceAuthController`.
+- [x] **2.4 Good Tenants Integration Contract (Hand-off Spec for GT Dev)**
+  - Created standalone developer guide at `docs/good-tenants-alliance-sso-integration.md` with Laravel PHP signing code, JWT claims, env vars, error responses, and `curl` verification steps.
 
 **Phase 2 Exit Criteria:** Both an Upward PM and a simulated GT JWT can exchange into an Alliance session cookie, create/publish `INDEPENDENT` listings, discover network listings, create referrals, and manage leads.
 

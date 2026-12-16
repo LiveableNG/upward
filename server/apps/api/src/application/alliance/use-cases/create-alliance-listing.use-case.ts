@@ -41,6 +41,11 @@ export class CreateAllianceListingUseCase {
 
     // 2. Validate source/target combinations
     if (dto.sourceType === 'LINKED_INVENTORY') {
+      if (actor.identitySource === 'GOOD_TENANTS' || profile.source === 'GOOD_TENANTS') {
+        throw new ForbiddenException(
+          'Good Tenants accounts can only create independent Alliance listings',
+        );
+      }
       if (dto.targetType === 'PROPERTY') {
         if (!dto.targetPropertyUuid) {
           throw new BadRequestException('targetPropertyUuid is required for linked property listings');

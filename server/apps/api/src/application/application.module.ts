@@ -709,6 +709,8 @@ import { GetPublicAllianceListingDetailUseCase } from './alliance/use-cases/get-
 import { ResolvePublicAllianceReferralUseCase } from './alliance/use-cases/resolve-public-alliance-referral.use-case'
 import { SubmitAllianceInquiryUseCase } from './alliance/use-cases/submit-alliance-inquiry.use-case'
 import { GetUserAllianceJourneysUseCase } from './alliance/use-cases/get-user-alliance-journeys.use-case'
+import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
+import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -776,6 +778,8 @@ const UseCases: any[] = [
   ResolvePublicAllianceReferralUseCase,
   SubmitAllianceInquiryUseCase,
   GetUserAllianceJourneysUseCase,
+  IssueUpwardPmAllianceSsoTokenUseCase,
+  ExchangeAllianceSsoTokenUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

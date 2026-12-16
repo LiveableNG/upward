@@ -1,19 +1,33 @@
+enum UpwardAllianceIdentitySource {
+  UPWARD_PM
+  GOOD_TENANTS
+}
+
 model upward_alliance_pm_profile {
-  id         Int                     @id @default(autoincrement())
-  uuid       String                  @unique @default(uuid())
-  pmId       Int                     @unique
-  isEnabled  Boolean                 @default(false)
-  enabledAt  DateTime?
-  disabledAt DateTime?
-  pmTitle    String?
-  bio        String?
-  createdAt  DateTime                @default(now())
-  updatedAt  DateTime                @updatedAt
+  id           Int                            @id @default(autoincrement())
+  uuid         String                         @unique @default(uuid())
+  pmId         Int                            @unique
+  source       UpwardAllianceIdentitySource   @default(UPWARD_PM)
+  externalPmId String?
+  displayName  String?
+  email        String?
+  phone        String?
+  companyName  String?
+  avatarUrl    String?
+  isEnabled    Boolean                        @default(false)
+  enabledAt    DateTime?
+  disabledAt   DateTime?
+  pmTitle      String?
+  bio          String?
+  createdAt    DateTime                       @default(now())
+  updatedAt    DateTime                       @updatedAt
 
-  pm         upward_property_manager @relation(fields: [pmId], references: [id], onDelete: Cascade)
+  pm           upward_property_manager        @relation(fields: [pmId], references: [id], onDelete: Cascade)
 
+  @@unique([source, externalPmId])
   @@index([pmId])
   @@index([isEnabled])
+  @@index([source])
 }
 
 model upward_alliance_qualification {

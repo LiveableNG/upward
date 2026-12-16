@@ -1,7 +1,16 @@
+export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS';
+
 export interface AlliancePmProfileEntity {
   id: number;
   uuid: string;
   pmId: number;
+  source?: AllianceIdentitySource;
+  externalPmId?: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  companyName?: string | null;
+  avatarUrl?: string | null;
   isEnabled: boolean;
   enabledAt: Date | null;
   disabledAt: Date | null;
