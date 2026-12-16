@@ -122,34 +122,36 @@ export function SharedTenantCollectionClient() {
         </p>
       </div>
 
-      {/* Rent Support App Download Notice */}
-      <div
-        style={{
-          padding: '14px 18px',
-          borderRadius: 12,
-          background: '#fff7ed',
-          border: '1px solid #fed7aa',
-          marginBottom: 24,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          fontSize: 13,
-          color: '#9a3412',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Smartphone size={18} />
-          <span>
-            <strong>Flexible Quarterly & Biannual Rent:</strong> Download the Upward Pay app and
-            complete your profile to apply for Rent Support loans on eligible units.
-          </span>
+      {/* Rent Support App Download Notice (On hold pending Imperial Banking terms) */}
+      {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' && (
+        <div
+          style={{
+            padding: '14px 18px',
+            borderRadius: 12,
+            background: '#fff7ed',
+            border: '1px solid #fed7aa',
+            marginBottom: 24,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            fontSize: 13,
+            color: '#9a3412',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Smartphone size={18} />
+            <span>
+              <strong>Flexible Quarterly & Biannual Rent:</strong> Download the Upward Pay app and
+              complete your profile to apply for Rent Support loans on eligible units.
+            </span>
+          </div>
+          <Link href="/signup" style={{ fontWeight: 700, color: '#9a3412', textDecoration: 'underline' }}>
+            Get Started on Upward Pay
+          </Link>
         </div>
-        <Link href="/signup" style={{ fontWeight: 700, color: '#9a3412', textDecoration: 'underline' }}>
-          Get Started on Upward Pay
-        </Link>
-      </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 20 }}>
         {(data.listings || []).map((listing) => {
@@ -197,7 +199,7 @@ export function SharedTenantCollectionClient() {
                   <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}> / yr</span>
                 </div>
 
-                {breakdown.allowFlexibleRent && (
+                {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' && breakdown.allowFlexibleRent && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {breakdown.options

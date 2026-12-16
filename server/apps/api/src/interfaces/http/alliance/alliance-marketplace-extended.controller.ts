@@ -34,6 +34,7 @@ import {
 } from '../../../application/alliance/dtos/alliance-share.dto';
 import { ListAllianceCompaniesUseCase } from '../../../application/alliance/use-cases/list-alliance-companies.use-case';
 import { SubmitAllianceVerificationUseCase } from '../../../application/alliance/use-cases/submit-alliance-verification.use-case';
+import { PresignAllianceVerificationDocUseCase } from '../../../application/alliance/use-cases/presign-alliance-verification-doc.use-case';
 import { ReviewAllianceCompanyMemberUseCase } from '../../../application/alliance/use-cases/review-alliance-company-member.use-case';
 import { PresignTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/presign-temp-alliance-media.use-case';
 import { BulkCreateAllianceListingsUseCase } from '../../../application/alliance/use-cases/bulk-create-alliance-listings.use-case';
@@ -49,6 +50,7 @@ export class AllianceMarketplaceExtendedController {
   constructor(
     private readonly listCompaniesUc: ListAllianceCompaniesUseCase,
     private readonly submitVerificationUc: SubmitAllianceVerificationUseCase,
+    private readonly presignVerificationDocUc: PresignAllianceVerificationDocUseCase,
     private readonly reviewCompanyMemberUc: ReviewAllianceCompanyMemberUseCase,
     private readonly presignTempMediaUc: PresignTempAllianceMediaUseCase,
     private readonly bulkCreateListingsUc: BulkCreateAllianceListingsUseCase,
@@ -77,6 +79,17 @@ export class AllianceMarketplaceExtendedController {
   @Get('alliance/companies')
   async listCompanies(@Query('search') search?: string) {
     const data = await this.listCompaniesUc.execute(search);
+    return { data };
+  }
+
+  @Post('alliance/verification/document/presign')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async presignVerificationDoc(
+    @Body() dto: PresignTempAllianceMediaDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.presignVerificationDocUc.execute(dto, actor);
     return { data };
   }
 

@@ -94,8 +94,9 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
           </div>
         </div>
 
-        {/* Flexible Rent Plan Pills (Quarterly / Biannual) */}
-        {listing.intent === 'RENT' &&
+        {/* Flexible Rent Plan Pills (On hold pending Imperial Banking terms) */}
+        {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' &&
+          listing.intent === 'RENT' &&
           listing.allowFlexibleRent &&
           listing.price &&
           listing.price > 0 && (() => {

@@ -185,7 +185,7 @@ export default function SharedCollectionViewerPage() {
                   {formatAllianceCurrency(listing.price, listing.currency)}/yr
                 </div>
 
-                {breakdown.allowFlexibleRent && (
+                {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' && breakdown.allowFlexibleRent && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {breakdown.options
                       .filter((o) => o.plan !== 'ANNUAL')

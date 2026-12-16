@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Building2, Award, CheckCircle2, Clock, Search } from 'lucide-react';
+import { ShieldCheck, Building2, Award, CheckCircle2, Clock, Search, Upload, FileText, Loader2 } from 'lucide-react';
 import { useToast } from '@upward/ui';
 import { request } from '@/lib/api-client';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -21,6 +21,8 @@ export default function AllianceVerificationPage() {
   const [method, setMethod] = useState<'NIESV' | 'COMPANY_DIRECTORY'>('NIESV');
   const [niesvNumber, setNiesvNumber] = useState(profile?.niesvNumber || '');
   const [verificationDocUrl, setVerificationDocUrl] = useState('');
+  const [uploadedDocName, setUploadedDocName] = useState<string | null>(null);
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
   const [companies, setCompanies] = useState<AllianceCompany[]>([]);
   const [selectedCompanyUuid, setSelectedCompanyUuid] = useState<string>('');
@@ -44,6 +46,39 @@ export default function AllianceVerificationPage() {
       active = false;
     };
   }, [companySearch]);
+
+  const handleCertificateFile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setIsUploadingDoc(true);
+    try {
+      const presign = await request<{
+        data: { uploadUrl: string; publicUrl: string };
+      }>('/alliance/verification/document/presign', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: file.name,
+          mimeType: file.type || 'application/pdf',
+          fileSize: file.size,
+        }),
+      });
+
+      const putRes = await fetch(presign.data.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/pdf' },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error('Certificate upload failed');
+
+      setVerificationDocUrl(presign.data.publicUrl);
+      setUploadedDocName(file.name);
+      toast.success('NIESV certificate uploaded');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to upload certificate');
+    } finally {
+      setIsUploadingDoc(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,15 +210,47 @@ export default function AllianceVerificationPage() {
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                Certificate Link (optional)
+                Upload NIESV Certificate (PDF, JPG, PNG — max 10MB)
               </label>
-              <input
-                type="url"
-                value={verificationDocUrl}
-                onChange={(e) => setVerificationDocUrl(e.target.value)}
-                placeholder="https://..."
-                className="form-input"
-              />
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  padding: 16,
+                  borderRadius: 10,
+                  border: '2px dashed var(--border)',
+                  background: 'var(--bg)',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                {isUploadingDoc ? (
+                  <>
+                    <Loader2 size={18} />
+                    <span>Uploading certificate...</span>
+                  </>
+                ) : uploadedDocName ? (
+                  <>
+                    <FileText size={18} color="#16a34a" />
+                    <span style={{ color: '#065f46', fontWeight: 600 }}>
+                      Uploaded: {uploadedDocName} (click to replace)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={18} color="var(--clay)" />
+                    <span>Click to upload NIESV certificate PDF or photo</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleCertificateFile(e.target.files)}
+                />
+              </label>
             </div>
           </>
         ) : (

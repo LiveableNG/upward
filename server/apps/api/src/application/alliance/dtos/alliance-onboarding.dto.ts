@@ -91,3 +91,9 @@ export class ReviewCompanyMemberDto {
   @IsNotEmpty()
   decision!: 'APPROVED' | 'REJECTED';
 }
+
+export class ReviewAdminAllianceVerificationDto {
+  @IsEnum(['VERIFIED', 'REJECTED'] as const)
+  @IsNotEmpty()
+  decision!: 'VERIFIED' | 'REJECTED';
+}

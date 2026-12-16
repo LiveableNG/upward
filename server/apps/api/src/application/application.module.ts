@@ -722,6 +722,9 @@ import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/creat
 import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
 import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
 import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
+import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
+import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
+import { ReviewAdminAllianceVerificationUseCase } from './alliance/use-cases/review-admin-alliance-verification.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -802,6 +805,9 @@ const UseCases: any[] = [
   ListAllianceShareCollectionsUseCase,
   ResolveAllianceShareCollectionUseCase,
   TrackAllianceShareEventUseCase,
+  PresignAllianceVerificationDocUseCase,
+  ListAdminAllianceVerificationsUseCase,
+  ReviewAdminAllianceVerificationUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

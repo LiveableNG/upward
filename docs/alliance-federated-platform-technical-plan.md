@@ -178,7 +178,7 @@ flowchart LR
 Built directly on top of the Phase 1–5 standalone `upward-alliance` + `@upward/ui` + federated identity foundation.
 
 ### Locked Product Decisions
-1. **Flexible Rent Calculation (Industry Standard):** Base installment division (`annual / 4` for Quarterly, `annual / 2` for Biannual) with optional configurable banking-partner markup (`0%` default estimate) + explicit disclosure (*"Estimated installment — final terms confirmed with banking partner on Upward Pay"*) and PM upfront-payout assurance (*"Property Managers receive 100% annual rent upfront via Upward's banking partner"*).
+1. **Flexible Rent Plans — Imperial Banking (ON HOLD / Feature-Flagged OFF):** Schema and shared calculator (`@upward/client-shared`) are in place, but all UI surfaces are gated behind `NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=true` (default `false`) while Imperial Banking loan interest rates and KYC requirements are being finalized.
 2. **Sub-Agent Hierarchy Depth:** Strictly **1 level deep** (Verified Principal Agent → Sub-Agents; sub-agents cannot recruit sub-agents).
 3. **Commission Split Definition:** **Per listing** (`coBrokerCommissionType`, `coBrokerCommissionRate`, `subAgentCommissionRate` configured on each listing).
 4. **Shared Link Action Tracking (Industry Standard):** DocSend/Zillow-style event log tracking `LINK_OPENED`, `LISTING_VIEWED`, `SAVED`, `REFERRED`, and `INQUIRY_SUBMITTED` with actor metadata and timestamps.

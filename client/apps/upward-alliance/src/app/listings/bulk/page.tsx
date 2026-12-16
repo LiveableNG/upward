@@ -48,6 +48,8 @@ interface BulkUnitDraft {
   media: UploadedMediaItem[];
 }
 
+const FLEXIBLE_RENT_ENABLED = process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true';
+
 function createEmptyUnit(index: number): BulkUnitDraft {
   return {
     id: `unit-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
@@ -61,9 +63,9 @@ function createEmptyUnit(index: number): BulkUnitDraft {
     state: 'Lagos',
     address: '',
     visibility: 'ALLIANCE',
-    allowFlexibleRent: true,
-    allowQuarterly: true,
-    allowBiannual: true,
+    allowFlexibleRent: FLEXIBLE_RENT_ENABLED,
+    allowQuarterly: FLEXIBLE_RENT_ENABLED,
+    allowBiannual: FLEXIBLE_RENT_ENABLED,
     coBrokerCommissionRate: '5',
     subAgentCommissionRate: '',
     media: [],
@@ -311,29 +313,30 @@ export default function BulkUploadListingsPage() {
         </div>
       </div>
 
-      {/* PM Upfront Payout Assurance Banner */}
-      <div
-        className="alliance-card"
-        style={{
-          padding: '14px 18px',
-          marginBottom: 20,
-          background: '#ecfdf5',
-          border: '1px solid #a7f3d0',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          color: '#065f46',
-          fontSize: 13,
-        }}
-      >
-        <Info size={18} style={{ flexShrink: 0 }} />
-        <span>
-          <strong>Flexible Rent Assurance:</strong> When you enable Quarterly or Biannual rent plans,
-          interested tenants see flexible installment options —{' '}
-          <strong>you still receive 100% of the annual rent upfront</strong> through Upward’s banking
-          partner.
-        </span>
-      </div>
+      {/* PM Upfront Payout Assurance Banner (On hold pending Imperial Banking terms) */}
+      {FLEXIBLE_RENT_ENABLED && (
+        <div
+          className="alliance-card"
+          style={{
+            padding: '14px 18px',
+            marginBottom: 20,
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            color: '#065f46',
+            fontSize: 13,
+          }}
+        >
+          <Info size={18} style={{ flexShrink: 0 }} />
+          <span>
+            <strong>Flexible Rent Assurance:</strong> When you enable Quarterly or Biannual rent plans,
+            interested tenants see flexible installment options —{' '}
+            <strong>you still receive 100% of the annual rent upfront</strong> through Imperial Banking.
+          </span>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {units.map((unit, idx) => {
@@ -510,58 +513,62 @@ export default function BulkUploadListingsPage() {
                       gap: 10,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={unit.allowFlexibleRent}
-                          onChange={(e) => updateUnit(unit.id, { allowFlexibleRent: e.target.checked })}
-                        />
-                        <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
-                      </label>
+                    {FLEXIBLE_RENT_ENABLED && (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={unit.allowFlexibleRent}
+                              onChange={(e) => updateUnit(unit.id, { allowFlexibleRent: e.target.checked })}
+                            />
+                            <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
+                          </label>
 
-                      {unit.allowFlexibleRent && (
-                        <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <input
-                              type="checkbox"
-                              checked={unit.allowQuarterly}
-                              onChange={(e) => updateUnit(unit.id, { allowQuarterly: e.target.checked })}
-                            />
-                            Quarterly
-                          </label>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <input
-                              type="checkbox"
-                              checked={unit.allowBiannual}
-                              onChange={(e) => updateUnit(unit.id, { allowBiannual: e.target.checked })}
-                            />
-                            Biannual
-                          </label>
+                          {unit.allowFlexibleRent && (
+                            <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={unit.allowQuarterly}
+                                  onChange={(e) => updateUnit(unit.id, { allowQuarterly: e.target.checked })}
+                                />
+                                Quarterly
+                              </label>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={unit.allowBiannual}
+                                  onChange={(e) => updateUnit(unit.id, { allowBiannual: e.target.checked })}
+                                />
+                                Biannual
+                              </label>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
 
-                    {unit.allowFlexibleRent && Number(unit.price) > 0 && (
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
-                        {breakdown.options
-                          .filter((o) => o.plan !== 'ANNUAL')
-                          .map((opt) => (
-                            <span
-                              key={opt.plan}
-                              style={{
-                                padding: '4px 10px',
-                                borderRadius: 999,
-                                background: '#fff7ed',
-                                color: '#9a3412',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {opt.label}: {opt.formattedInstallment}
-                              {opt.periodSuffix}
-                            </span>
-                          ))}
-                      </div>
+                        {unit.allowFlexibleRent && Number(unit.price) > 0 && (
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                            {breakdown.options
+                              .filter((o) => o.plan !== 'ANNUAL')
+                              .map((opt) => (
+                                <span
+                                  key={opt.plan}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    background: '#fff7ed',
+                                    color: '#9a3412',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {opt.label}: {opt.formattedInstallment}
+                                  {opt.periodSuffix}
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </>
                     )}
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
