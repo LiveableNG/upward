@@ -54,7 +54,26 @@ Once a property manager marks a lead as **Converted**, the actual tenant onboard
 
 ---
 
-## 5. Quick FAQ for Support & Marketing
+## 5. Upcoming Marketplace Capabilities (Closed Multi-Listing Roadmap)
+
+Building directly on this shared Alliance foundation, we are rolling out the full **Upward Letting & Brokerage** marketplace in three clear releases:
+
+1. **Release 1 — Fast Web Sign-In, Verification, Bulk Upload & Flexible Rent**
+   - **No App Download Needed to View:** Agents receiving a shared property link can sign in on the web in seconds with minimal info to view it. Deeper actions (publishing, co-broking) require quick verification via **NIESV certification** or selecting an approved real estate company (with the option to add a new company for review).
+   - **Bulk Multi-Unit Upload:** Upload **5–10 units on a single screen**—unit details on the left, images on the right—with photos uploading automatically as soon as they are selected.
+   - **Flexible Rent Plans (Quarterly / Biannual):** Property managers can enable quarterly or biannual rent options. Tenants clearly see estimated quarterly/biannual amounts wherever they view the listing, while **property managers still receive 100% of their annual rent upfront** through our banking partner. (Tenants must download Upward Pay and complete their profile to apply for Rent Support.)
+   - **Smart Dual Sharing & Activity Tracking:** Share single or multiple properties directly with **tenants** (viewable inside or outside Upward Pay) or with **other agents**, control whether other agents can see a property, and track every action taken on shared links (opens, views, saves, referrals, inquiries).
+
+2. **Release 2 — Sub-Agent Network & Per-Listing Commission Splits**
+   - Unverified agents can register under a **Verified Principal Agent** (1 level deep). Once approved by the Principal, they are automatically verified under the Principal's supervision, immediately see all of the Principal's listings, and can upload their own units (optionally visible to the Principal).
+   - Property managers define **revenue-sharing commission splits per listing**, with automatic tracking for both co-broking agents and Principal overrides.
+
+3. **Release 3 — In-App Contracts & Verified Deal Closing**
+   - Generate tenancy/brokerage agreements directly inside Alliance to reduce mistakes and automatically confirm when transactions close.
+
+---
+
+## 6. Quick FAQ for Support & Marketing
 
 **Q: Do Good Tenants property managers have to create a new Upward account?**
 No. They launch Alliance straight from their existing Good Tenants dashboard with one click.

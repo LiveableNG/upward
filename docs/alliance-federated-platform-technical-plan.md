@@ -163,10 +163,46 @@ flowchart LR
 
 ---
 
-## 6. Verification & QA Checklist (Before Merging)
+## 6. Verification & QA Checklist (Foundation Phases 1–5)
 
 1. **Upward PM E2E:** Login to `upward-pm` → click Alliance launcher → lands authenticated in `upward-alliance` → create `LINKED_INVENTORY` listing → publish → appears in `upward-pay/alliance`.
 2. **Good Tenants PM E2E:** Sign test GT JWT → open `/sso/callback?provider=GOOD_TENANTS&token=...` → lands authenticated in `upward-alliance` with "Back to Good Tenants" switcher → create `INDEPENDENT` listing (no `LINKED_INVENTORY` option shown) → publish → appears in `upward-pay/alliance`.
 3. **Cross-PM Referral E2E:** GT PM discovers Upward PM's listing → creates referral → client receives link to `upward-pay/alliance/ref/:token` → submits inquiry → **both** GT PM (referrer) and Upward PM (owner) receive notification and see the lead → advance stage to `VIEWING` / `CONVERTED` → tenant sees updated stepper in `upward-pay` **My Deals** and can submit rating.
 4. **Isolation Check:** GT PM session cookie cannot access any `/pm/properties`, `/pm/payments`, or `/pm/tenants` endpoint (returns `401`/`403`).
 5. **Monorepo Checks:** `pnpm run type-check`, `pnpm run lint`, and `pnpm run build` pass across all workspaces.
+
+---
+
+## 7. Full Product PRD Roadmap — Upward Letting & Brokerage (Closed Multi-Listing Marketplace)
+
+Built directly on top of the Phase 1–5 standalone `upward-alliance` + `@upward/ui` + federated identity foundation.
+
+### Locked Product Decisions
+1. **Flexible Rent Calculation (Industry Standard):** Base installment division (`annual / 4` for Quarterly, `annual / 2` for Biannual) with optional configurable banking-partner markup (`0%` default estimate) + explicit disclosure (*"Estimated installment — final terms confirmed with banking partner on Upward Pay"*) and PM upfront-payout assurance (*"Property Managers receive 100% annual rent upfront via Upward's banking partner"*).
+2. **Sub-Agent Hierarchy Depth:** Strictly **1 level deep** (Verified Principal Agent → Sub-Agents; sub-agents cannot recruit sub-agents).
+3. **Commission Split Definition:** **Per listing** (`coBrokerCommissionType`, `coBrokerCommissionRate`, `subAgentCommissionRate` configured on each listing).
+4. **Shared Link Action Tracking (Industry Standard):** DocSend/Zillow-style event log tracking `LINK_OPENED`, `LISTING_VIEWED`, `SAVED`, `REFERRED`, and `INQUIRY_SUBMITTED` with actor metadata and timestamps.
+
+### Release 1: MVP — Web Onboarding, Verification, Bulk Multi-Unit Upload, Flexible Rent & Dual Sharing
+- [ ] **R1.1 Prisma Schema & Shared Calculator (`server/apps/api`, `client/libs/shared`)**
+  - Extend `upward_alliance_pm_profile` with `ALLIANCE_DIRECT` source, `verificationStatus` (`UNVERIFIED | PENDING_VERIFICATION | VERIFIED | REJECTED`), `verificationMethod` (`NIESV | COMPANY_DIRECTORY | PRINCIPAL_SUPERVISION | ADMIN_OVERRIDE`), `niesvNumber`, `verificationDocUrl`, `companyId`, `companyMembershipStatus`, `parentProfileId` (1-level self-relation), `subAgentStatus`, `principalSlug`, `otpCodeHash`, `otpExpiresAt`.
+  - Add `upward_alliance_company` (pre-vetted company directory + user-submitted firms + company-admin approval).
+  - Extend `upward_alliance_listing` with `allowFlexibleRent`, `allowedPaymentPlans` (`ANNUAL`, `BIANNUAL`, `QUARTERLY`), `coBrokerCommissionType`, `coBrokerCommissionRate`, `subAgentCommissionRate`, `shareWithParent`.
+  - Add `upward_alliance_share_collection`, `upward_alliance_share_collection_item`, and `upward_alliance_share_event` for multi-property PM/Tenant sharing & activity tracking.
+  - Add `calculateFlexibleRentPlans()` in `@upward/client-shared`.
+- [ ] **R1.2 Backend APIs (`server/apps/api`)**
+  - Lightweight Web Auth: `POST /alliance/auth/request-otp`, `POST /alliance/auth/verify-otp` (minimal signup, no app download; `UNVERIFIED` can view shared links; `VERIFIED` required for publishing/co-broking).
+  - Company Directory & Verification: `GET /alliance/companies`, `POST /alliance/companies`, `POST /alliance/verification/submit`, `POST /alliance/companies/:uuid/members/:profileUuid/review`.
+  - Eager Pre-Listing Media Presign + Bulk Multi-Unit Upload: `POST /pm/alliance/listings/media/presign-temp` (uploads immediately on file select) + `POST /pm/alliance/listings/bulk` (1–10 units + pre-uploaded media keys in one atomic call).
+  - Dual Multi-Property Share Links & Action Tracking: `POST /pm/alliance/shares`, `GET /pm/alliance/shares`, `GET /pm/alliance/shares/:uuid/activity`, `GET /public/alliance/shares/:token`, `POST /public/alliance/shares/:token/events`.
+- [ ] **R1.3 Frontend UI (`client/apps/upward-alliance`, `client/apps/upward-pay`)**
+  - `upward-alliance`: `/login` (email OTP web sign-in), `/verify` (NIESV upload or Company Directory selection/creation), `/listings/bulk` (split-pane 5–10 unit uploader with eager parallel image uploads + quarterly/biannual flexible rent toggle + per-listing commission split), `/shared/[token]` (PM-gated multi-property share view with automatic action logging), and Share Activity log view.
+  - `upward-pay`: Display Quarterly / Biannual installment breakdowns on listing cards & detail pages + *"Download Upward Pay / Complete Profile for Rent Support"* CTA.
+
+### Release 2: Sub-Agent Network (1 Level Deep) & Per-Listing Revenue Sharing
+- [ ] **R2.1 Principal ↔ Sub-Agent Flow:** Verified Principal invite link (`/join/[principalSlug]`), Principal approval queue (auto-verifies sub-agent under Principal's supervision), automatic visibility of Principal's listings to sub-agents, optional `shareWithParent` toggle on sub-agent listings.
+- [ ] **R2.2 Multi-Tier Commission Ledger:** Automatic commission calculation using per-listing `coBrokerCommissionRate` and `subAgentCommissionRate` (recording both sub-agent payout and Principal override).
+
+### Release 3: Transaction Completion & In-App Contracts
+- [ ] **R3.1 In-App Agreement Generation & Verified Closing:** Reuse Upward's existing `PmDocumentController` / digital signature vault and payment/banking-partner webhooks inside Alliance so completed transactions automatically close listings and trigger commission settlement.
+
