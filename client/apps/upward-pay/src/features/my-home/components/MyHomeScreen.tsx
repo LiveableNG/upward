@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -13,6 +14,9 @@ import {
 } from 'lucide-react'
 import { PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
 import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
+import { usePendingPayments } from '@/features/dashboard/hooks/useDashboard'
+import { useSavingsInterest } from '@/features/savings/context/SavingsInterestContext'
+import { useRentVault } from '@/features/savings/hooks/useRentSavings'
 import { useCompanyConnectionStatus } from '@/features/company-connection/hooks/useCompanyConnection'
 import { ConnectionStatusCard } from '@/features/company-connection/components/ConnectionStatusCard'
 import { useSelectedProperty } from '../context/MyHomePropertyContext'
@@ -22,6 +26,8 @@ import {
   useDocuments,
   usePendingBills,
 } from '../hooks/useMyHome'
+import { getRentInfo } from '../utils/rentInfo'
+import { resolveTenancyAction } from '../utils/tenancyAction'
 import { TenancyCard } from './TenancyCard'
 
 function SummaryRow({
@@ -92,6 +98,24 @@ export function MyHomeScreen() {
   const visitors = useActiveVisitors(activeQueryUuid)
   const pendingBills = usePendingBills(activeQueryUuid)
   const documents = useDocuments(activeQueryUuid)
+
+  const { isSavingsDisabled } = useSavingsInterest()
+  const { data: vault } = useRentVault(
+    !isSavingsDisabled && !isPropertyLocked && Boolean(selectedUuid),
+  )
+  const { data: pendingPayments } = usePendingPayments()
+
+  const tenancyAction = useMemo(() => {
+    if (!selected || isPropertyLocked) return null
+    return resolveTenancyAction({
+      propertyUuid: selected.uuid,
+      rentInfo: getRentInfo(selected.rentStartDate, selected.rentEndDate),
+      rentAmount: selected.rentAmount,
+      vault,
+      isSavingsDisabled,
+      pendingPayments: pendingPayments ?? [],
+    })
+  }, [selected, isPropertyLocked, vault, isSavingsDisabled, pendingPayments])
 
   const latestComplaint = complaints.data?.data[0]
   const latestVisitor = visitors.data?.data[0]
@@ -176,6 +200,7 @@ export function MyHomeScreen() {
         properties={properties}
         selectedUuid={selectedUuid}
         onSelectProperty={setSelectedUuid}
+        action={tenancyAction}
       />
 
       <div className="my-home__actions">

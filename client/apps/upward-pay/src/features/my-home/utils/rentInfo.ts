@@ -3,6 +3,7 @@ export type RentInfo = {
   timeLeft: string
   percentageTimeLeft: number
   expired: boolean
+  daysLeft: number | null
 }
 
 function formatRentDate(date: Date): string {
@@ -41,6 +42,8 @@ export function getRentInfo(rentStartDate?: string, rentEndDate?: string): RentI
 
   const now = new Date()
   const expiresOn = formatRentDate(end)
+  const dayMs = 24 * 60 * 60 * 1000
+  const daysLeft = Math.floor((end.getTime() - now.getTime()) / dayMs)
 
   if (now > end) {
     return {
@@ -48,12 +51,13 @@ export function getRentInfo(rentStartDate?: string, rentEndDate?: string): RentI
       timeLeft: 'Expired',
       percentageTimeLeft: 0,
       expired: true,
+      daysLeft: -Math.max(1, Math.ceil((now.getTime() - end.getTime()) / dayMs)),
     }
   }
 
   const start = rentStartDate ? new Date(rentStartDate) : new Date(end)
   if (rentStartDate && Number.isNaN(start.getTime())) {
-    return { expiresOn, timeLeft: '—', percentageTimeLeft: 0, expired: false }
+    return { expiresOn, timeLeft: '—', percentageTimeLeft: 0, expired: false, daysLeft }
   }
 
   if (!rentStartDate) {
@@ -61,9 +65,7 @@ export function getRentInfo(rentStartDate?: string, rentEndDate?: string): RentI
   }
 
   const { months, weeks } = diffMonthsAndWeeks(now, end)
-  const dayMs = 24 * 60 * 60 * 1000
   const totalDays = Math.max(Math.floor((end.getTime() - start.getTime()) / dayMs), 1)
-  const daysLeft = Math.floor((end.getTime() - now.getTime()) / dayMs)
   const percentageTimeLeft = Math.min(100, Math.max(0, Math.round((daysLeft / totalDays) * 10000) / 100))
 
   const parts: string[] = []
@@ -75,5 +77,6 @@ export function getRentInfo(rentStartDate?: string, rentEndDate?: string): RentI
     timeLeft: parts.length > 0 ? `${parts.join(', ')} left` : 'Less than a week left',
     percentageTimeLeft,
     expired: false,
+    daysLeft,
   }
 }

@@ -1,17 +1,52 @@
 'use client'
 
-import { Building2, ChevronDown, Home, MapPin } from 'lucide-react'
+import Link from 'next/link'
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Home,
+  MapPin,
+  PiggyBank,
+} from 'lucide-react'
 import type { MyHomeProperty } from '../hooks/useMyHome'
 import { getRentInfo } from '../utils/rentInfo'
+import type { TenancyAction, TenancyActionIcon } from '../utils/tenancyAction'
 
 type Props = {
   property: MyHomeProperty
   properties: MyHomeProperty[]
   selectedUuid: string
   onSelectProperty: (uuid: string) => void
+  action?: TenancyAction | null
 }
 
-export function TenancyCard({ property, properties, selectedUuid, onSelectProperty }: Props) {
+function renderActionIcon(icon: TenancyActionIcon) {
+  switch (icon) {
+    case 'piggy-bank':
+      return <PiggyBank size={16} aria-hidden />
+    case 'credit-card':
+      return <CreditCard size={16} aria-hidden />
+    case 'check-circle':
+      return <CheckCircle2 size={16} aria-hidden />
+    case 'clock':
+      return <Clock size={16} aria-hidden />
+    case 'alert-circle':
+      return <AlertCircle size={16} aria-hidden />
+  }
+}
+
+export function TenancyCard({
+  property,
+  properties,
+  selectedUuid,
+  onSelectProperty,
+  action,
+}: Props) {
   const rentInfo = getRentInfo(property.rentStartDate, property.rentEndDate)
   const managerName = property.managerDisplayName
 
@@ -82,6 +117,39 @@ export function TenancyCard({ property, properties, selectedUuid, onSelectProper
             />
           </div>
         </>
+      ) : null}
+
+      {action ? (
+        <Link
+          href={action.href}
+          className={`my-home-tenancy__action my-home-tenancy__action--${action.tone}`}
+        >
+          <span className="my-home-tenancy__action-icon">
+            {renderActionIcon(action.icon)}
+          </span>
+          <span className="my-home-tenancy__action-body">
+            <span className="my-home-tenancy__action-title">{action.title}</span>
+            {action.subtitle ? (
+              <span className="my-home-tenancy__action-subtitle">{action.subtitle}</span>
+            ) : null}
+            {typeof action.progressPct === 'number' ? (
+              <span className="my-home-tenancy__action-bar" aria-hidden>
+                <span
+                  className="my-home-tenancy__action-bar-fill"
+                  style={{ width: `${Math.min(100, Math.max(0, action.progressPct))}%` }}
+                />
+              </span>
+            ) : null}
+          </span>
+          {action.ctaStyle === 'pill' ? (
+            <span className="my-home-tenancy__action-pill">{action.ctaLabel}</span>
+          ) : (
+            <span className="my-home-tenancy__action-link">
+              <span>{action.ctaLabel}</span>
+              <ChevronRight size={14} aria-hidden />
+            </span>
+          )}
+        </Link>
       ) : null}
     </section>
   )

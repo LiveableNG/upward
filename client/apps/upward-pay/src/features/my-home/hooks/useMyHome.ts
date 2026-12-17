@@ -19,6 +19,7 @@ export type MyHomeProperty = {
   isApproved?: boolean
   rentStartDate?: string
   rentEndDate?: string
+  rentAmount?: number
   managerDisplayName?: string
   managerEmail?: string
 }
@@ -65,6 +66,7 @@ export function useMyHomeProperties() {
           isApproved,
           rentStartDate: property.rentStartDate,
           rentEndDate: property.rentEndDate,
+          rentAmount: property.rentAmount ? Number(property.rentAmount) : undefined,
           managerDisplayName: managerDisplayNameFromProperty(property),
           managerEmail: managerEmailFromProperty(property),
         }
