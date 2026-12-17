@@ -5,6 +5,14 @@ import {
   IAllianceProfileRepository,
   IAlliancePmQualificationRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
+import {
+  PROPERTY_MANAGER_REPOSITORY,
+  PropertyManagerRepository,
+} from '../../../domains/pm/property-manager.repository';
+import {
+  SETTLEMENT_ACCOUNT_REPOSITORY,
+  ISettlementAccountRepository,
+} from '../../../domains/pm/ISettlementAccountRepository';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 
 @Injectable()
@@ -14,6 +22,10 @@ export class GetPmAllianceProfileUseCase {
     private readonly profileRepo: IAllianceProfileRepository,
     @Inject(ALLIANCE_PM_QUALIFICATION_REPOSITORY)
     private readonly pmQualRepo: IAlliancePmQualificationRepository,
+    @Inject(PROPERTY_MANAGER_REPOSITORY)
+    private readonly pmRepo: PropertyManagerRepository,
+    @Inject(SETTLEMENT_ACCOUNT_REPOSITORY)
+    private readonly settlementAccountRepo: ISettlementAccountRepository,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -43,14 +55,67 @@ export class GetPmAllianceProfileUseCase {
       pmId = pm.id;
     }
 
-    const [profile, qualifications, subscription] = await Promise.all([
+    const [profile, qualifications, subscription, pmDomain, settlementAccounts] = await Promise.all([
       this.profileRepo.ensureProfile(pmId),
       this.pmQualRepo.findByPmId(pmId),
       this.prisma.upward_subscription.findUnique({
         where: { pmId },
         select: { tier: true },
       }),
+      this.pmRepo.findById(pmId),
+      this.settlementAccountRepo.findByPmId(pmId),
     ]);
+
+    let parentProfile: {
+      id: number;
+      uuid: string;
+      displayName: string | null;
+      companyName: string | null;
+    } | null = null;
+
+    if (profile.parentProfileId) {
+      const parent = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { id: profile.parentProfileId },
+        select: {
+          id: true,
+          uuid: true,
+          displayName: true,
+          companyName: true,
+        },
+      });
+      if (parent) {
+        parentProfile = {
+          id: parent.id,
+          uuid: parent.uuid,
+          displayName: parent.displayName ?? null,
+          companyName: parent.companyName ?? null,
+        };
+      }
+    }
+
+    const primarySettlement =
+      settlementAccounts.find((a) => a.isPrimary) ?? settlementAccounts[0] ?? null;
+
+    const payoutAccount = primarySettlement
+      ? {
+          bankName: primarySettlement.bankName,
+          bankCode: primarySettlement.bankCode ?? null,
+          accountNumber: primarySettlement.accountNumber,
+          accountName: primarySettlement.accountName,
+          managedBy: 'UPWARD_PM_SETTLEMENT' as const,
+        }
+      : pmDomain?.bankName && pmDomain?.accountNumber
+        ? {
+            bankName: pmDomain.bankName,
+            bankCode: pmDomain.bankCode ?? null,
+            accountNumber: pmDomain.accountNumber,
+            accountName: pmDomain.accountName ?? '',
+            managedBy:
+              (profile.source || 'UPWARD_PM') === 'UPWARD_PM'
+                ? ('UPWARD_PM_SETTLEMENT' as const)
+                : ('ALLIANCE_DIRECT' as const),
+          }
+        : null;
 
     return {
       id: profile.id,
@@ -72,9 +137,11 @@ export class GetPmAllianceProfileUseCase {
       companyId: profile.companyId ?? null,
       companyMembershipStatus: profile.companyMembershipStatus ?? null,
       parentProfileId: profile.parentProfileId ?? null,
+      parentProfile,
       subAgentStatus: profile.subAgentStatus ?? null,
       principalSlug: profile.principalSlug ?? null,
       subscriptionTier: subscription?.tier ?? null,
+      payoutAccount,
       isEnabled: profile.isEnabled,
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,

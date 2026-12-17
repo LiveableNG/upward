@@ -13,17 +13,58 @@ export interface AllianceQualification {
   assignedAt: string
 }
 
+export interface AlliancePayoutAccount {
+  bankName: string
+  bankCode?: string | null
+  accountNumber: string
+  accountName: string
+  managedBy: 'UPWARD_PM_SETTLEMENT' | 'ALLIANCE_DIRECT'
+}
+
+export interface AllianceParentProfileSummary {
+  id: number
+  uuid: string
+  displayName?: string | null
+  companyName?: string | null
+}
+
 export interface AlliancePmProfile {
   id: number
   uuid: string
   pmId: number
   pmUuid?: string
+  source?: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT'
+  externalPmId?: string | null
+  displayName?: string | null
+  email?: string | null
+  phone?: string | null
+  companyName?: string | null
+  avatarUrl?: string | null
+  verificationStatus?: 'UNVERIFIED' | 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED'
+  verificationMethod?: string | null
+  verifiedAt?: string | null
+  niesvNumber?: string | null
+  parentProfileId?: number | null
+  parentProfile?: AllianceParentProfileSummary | null
+  subAgentStatus?: 'PENDING' | 'APPROVED' | 'REVOKED' | null
+  principalSlug?: string | null
+  subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null
+  payoutAccount?: AlliancePayoutAccount | null
   isEnabled: boolean
   enabledAt?: string | null
   disabledAt?: string | null
   pmTitle?: string | null
   bio?: string | null
   qualifications: AllianceQualification[]
+}
+
+export interface UpdateAllianceProfilePayload {
+  pmTitle?: string
+  bio?: string
+  bankName?: string
+  bankCode?: string
+  accountNumber?: string
+  accountName?: string
 }
 
 export interface AllianceListing {

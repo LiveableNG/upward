@@ -1,6 +1,7 @@
 import { request } from '@/lib/api-client'
 import {
   AlliancePmProfile,
+  UpdateAllianceProfilePayload,
   AllianceListing,
   AllianceListingMedia,
   CreateAllianceListingPayload,
@@ -14,7 +15,7 @@ export async function getAllianceProfile(): Promise<AlliancePmProfile> {
   return (res?.data ?? res) as AlliancePmProfile
 }
 
-export async function updateAllianceProfile(data: { pmTitle?: string; bio?: string }): Promise<AlliancePmProfile> {
+export async function updateAllianceProfile(data: UpdateAllianceProfilePayload): Promise<AlliancePmProfile> {
   const res = await request<any>('/pm/alliance/profile', {
     method: 'PATCH',
     body: JSON.stringify(data),

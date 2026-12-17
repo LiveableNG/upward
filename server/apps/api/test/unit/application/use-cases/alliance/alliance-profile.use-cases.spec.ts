@@ -12,6 +12,8 @@ import { AlliancePmProfileEntity } from '@domains/alliance/alliance.entity';
 describe('Alliance Profile Use Cases (Stage 1A)', () => {
   let mockProfileRepo: jest.Mocked<IAllianceProfileRepository>;
   let mockPmQualRepo: jest.Mocked<IAlliancePmQualificationRepository>;
+  let mockPmRepo: any;
+  let mockSettlementAccountRepo: any;
   let mockPrisma: any;
   let mockActivityLogService: jest.Mocked<ActivityLogService>;
 
@@ -28,9 +30,22 @@ describe('Alliance Profile Use Cases (Stage 1A)', () => {
       findByPmId: jest.fn(),
       findByPmAndQualification: jest.fn(),
     };
+    mockPmRepo = {
+      findById: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue(null),
+    };
+    mockSettlementAccountRepo = {
+      findByPmId: jest.fn().mockResolvedValue([]),
+    };
     mockPrisma = {
       upward_property_manager: {
         findUnique: jest.fn(),
+      },
+      upward_subscription: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      upward_alliance_pm_profile: {
+        findUnique: jest.fn().mockResolvedValue(null),
       },
     };
     mockActivityLogService = {
@@ -173,6 +188,8 @@ describe('Alliance Profile Use Cases (Stage 1A)', () => {
       useCase = new GetPmAllianceProfileUseCase(
         mockProfileRepo,
         mockPmQualRepo,
+        mockPmRepo,
+        mockSettlementAccountRepo,
         mockPrisma,
       );
     });
@@ -253,6 +270,7 @@ describe('Alliance Profile Use Cases (Stage 1A)', () => {
     beforeEach(() => {
       useCase = new UpdatePmAllianceProfileUseCase(
         mockProfileRepo,
+        mockPmRepo,
         mockPrisma,
       );
     });

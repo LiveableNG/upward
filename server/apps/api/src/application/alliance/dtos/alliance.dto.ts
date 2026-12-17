@@ -68,4 +68,26 @@ export class UpdatePmAllianceProfileDto {
   @IsOptional()
   @MaxLength(1000)
   bio?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  bankName?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(20)
+  bankCode?: string;
+
+  @IsString()
+  @IsOptional()
+  @Matches(/^\d{10}$/, {
+    message: 'accountNumber must be a 10-digit NUBAN account number',
+  })
+  accountNumber?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(160)
+  accountName?: string;
 }
