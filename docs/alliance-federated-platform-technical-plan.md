@@ -206,3 +206,76 @@ Built directly on top of the Phase 1–5 standalone `upward-alliance` + `@upward
 ### Release 3: Transaction Completion & In-App Contracts
 - [ ] **R3.1 In-App Agreement Generation & Verified Closing:** Reuse Upward's existing `PmDocumentController` / digital signature vault and payment/banking-partner webhooks inside Alliance so completed transactions automatically close listings and trigger commission settlement.
 
+---
+
+## 8. Local Testing & E2E Verification Playbook
+
+### 8.1 Environment Setup
+
+**`server/apps/api/.env`:**
+```env
+ALLIANCE_APP_URL=http://localhost:3004
+UPWARD_PAY_URL=http://localhost:3001
+ALLIANCE_JWT_SECRET=dev-alliance-jwt-secret
+ALLIANCE_SSO_UPWARD_SECRET=dev-upward-sso-secret
+ALLIANCE_SSO_GT_SECRET=dev-gt-sso-secret
+```
+
+**`client/apps/upward-alliance/.env.local`:**
+```env
+NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
+NEXT_PUBLIC_UPWARD_PM_URL=http://localhost:3002
+NEXT_PUBLIC_GT_DASHBOARD_URL=https://dashboard.goodtenants.io
+NEXT_PUBLIC_UPWARD_PAY_URL=http://localhost:3001
+# Keep false while Imperial Banking Flexible Rent terms are on hold:
+NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false
+```
+
+### 8.2 Apply Prisma Migration & Start Apps
+
+```bash
+# 1. Apply additive migration & regenerate Prisma client
+cd server/apps/api
+pnpm exec prisma migrate deploy --schema=./prisma/schema
+pnpm exec prisma generate --schema=./prisma/schema
+
+# 2. Start services (separate terminals from repo root)
+pnpm --filter api run start:dev          # NestJS API (:4000)
+pnpm --filter upward-alliance run dev    # Upward Alliance (:3004)
+pnpm --filter upward-pm run dev          # Upward PM (:3002)
+pnpm --filter upward-pay run dev         # Upward Pay (:3001)
+```
+
+### 8.3 Five-Flow E2E Test Checklist
+
+- [ ] **Flow 1 — Upward PM → Alliance SSO:**
+  1. Enable Alliance for your test PM in `admin-site`.
+  2. Log into `http://localhost:3002` and click **Alliance** in the sidebar.
+  3. Confirm redirect through `http://localhost:3004/sso/callback` → lands on `/discover` with **"Back to Upward PM"** button and `LINKED_INVENTORY` available on `/listings/new`.
+  4. Revisit `http://localhost:3004/sso/callback` without query params while logged in → confirm automatic redirect to `/discover`.
+
+- [ ] **Flow 2 — Good Tenants → Alliance SSO (Simulated):**
+  1. Generate a 60s test GT JWT using `ALLIANCE_SSO_GT_SECRET`:
+     ```bash
+     node -e "const crypto=require('crypto'); const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url'); const h=b64({alg:'HS256',typ:'JWT'}); const now=Math.floor(Date.now()/1000); const p=b64({iss:'good-tenants',aud:'upward-alliance',sub:'gt-pm-101',email:'gtpm@agency.com',name:'Tunde Adeyemi',companyName:'GT Prime Realty',iat:now,exp:now+60}); const sig=crypto.createHmac('sha256','dev-gt-sso-secret').update(h+'.'+p).digest('base64url'); console.log('http://localhost:3004/sso/callback?provider=GOOD_TENANTS&token='+h+'.'+p+'.'+sig);"
+     ```
+  2. Open the printed URL in an incognito window → confirm **"Good Tenants Partner"** badge, **"Back to Good Tenants"** link, and only **Independent Listing** shown on `/listings/new`.
+
+- [ ] **Flow 3 — External Agent Web OTP + NIESV / Company Verification:**
+  1. Open `http://localhost:3004/login` in incognito → enter any email + name → use the **Dev mode OTP** shown on screen to sign in.
+  2. Go to `/verify` → test uploading a PDF/JPG NIESV certificate (direct S3 presigned upload) or selecting/adding a company.
+  3. Confirm submission appears in `GET /api/v1/admin/alliance/verifications` and can be approved via `PATCH /api/v1/admin/alliance/verifications/:profileUuid/review`.
+
+- [ ] **Flow 4 — Bulk Multi-Unit Upload (5–10 Units) + Dual Share Links + Action Tracking:**
+  1. Go to `http://localhost:3004/listings/bulk` → fill 2–3 units on the left, select multiple images on the right (confirm immediate background S3 upload with **Ready** badges) → click **Publish All Units**.
+  2. Go to `/shares` → select multiple listings → generate one **For Agents / PMs** link and one **For Tenants** link:
+     - Open the **PM** link in incognito → confirm it gates behind quick OTP sign-in before showing full details; refresh `/shares` as creator to verify `LINK_OPENED`, `LISTING_VIEWED`, and `SAVED` counters + viewer log update.
+     - Open the **Tenant** link (`http://localhost:3001/alliance/shared/[token]`) → confirm it loads publicly without login and links to `/alliance/[uuid]`.
+
+- [ ] **Flow 5 — 1-Level Principal ↔ Sub-Agent Supervision & Multi-Tier Commissions:**
+  1. As a Verified Principal on `http://localhost:3004/team`, copy the **Sub-Agent Invite Link** (`/join/[slug]`).
+  2. Open it in incognito as the OTP agent → click **Request to Join as Sub-Agent**.
+  3. Back in the Principal's `/team` page, click **Approve** → refresh the sub-agent's `/team` page and confirm they are auto-verified (`PRINCIPAL_SUPERVISION`) and immediately see all of the Principal's published listings.
+  4. Convert a referral created by that sub-agent → verify both the sub-agent's commission and the Principal's supervision override commission are recorded.
+
+
