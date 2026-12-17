@@ -1,8 +1,19 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Building2, Award, CheckCircle2, Clock, Search, Upload, FileText, Loader2 } from 'lucide-react';
-import { useToast } from '@upward/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  ShieldCheck,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Upload,
+  FileText,
+  Loader2,
+  ArrowRight,
+  AlertCircle,
+} from 'lucide-react';
+import { FormSelect, type SelectOption, useToast } from '@upward/ui';
 import { request } from '@/lib/api-client';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 
@@ -16,14 +27,13 @@ interface AllianceCompany {
 
 export default function AllianceVerificationPage() {
   const toast = useToast();
-  const { profile, refreshAuth } = useAllianceAuth();
+  const { profile, identitySource, refreshAuth } = useAllianceAuth();
 
   const [method, setMethod] = useState<'NIESV' | 'COMPANY_DIRECTORY'>('NIESV');
   const [niesvNumber, setNiesvNumber] = useState(profile?.niesvNumber || '');
   const [verificationDocUrl, setVerificationDocUrl] = useState('');
   const [uploadedDocName, setUploadedDocName] = useState<string | null>(null);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
-  const [companySearch, setCompanySearch] = useState('');
   const [companies, setCompanies] = useState<AllianceCompany[]>([]);
   const [selectedCompanyUuid, setSelectedCompanyUuid] = useState<string>('');
   const [addingNewCompany, setAddingNewCompany] = useState(false);
@@ -31,21 +41,37 @@ export default function AllianceVerificationPage() {
   const [newCompanyRcNumber, setNewCompanyRcNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const status = profile?.verificationStatus || 'UNVERIFIED';
+  const isSubAgent = Boolean(profile?.parentProfileId);
+  const isVerifiedPartner =
+    (identitySource === 'UPWARD_PM' || identitySource === 'GOOD_TENANTS') &&
+    Boolean(profile?.isEnabled);
+  const isAlreadyVerified = status === 'VERIFIED' || isVerifiedPartner;
+
   useEffect(() => {
+    if (isAlreadyVerified || isSubAgent) return;
     let active = true;
     (async () => {
       try {
-        const qs = companySearch.trim() ? `?search=${encodeURIComponent(companySearch.trim())}` : '';
-        const res = await request<{ data: AllianceCompany[] }>(`/alliance/companies${qs}`);
+        const res = await request<{ data: AllianceCompany[] }>('/alliance/companies');
         if (active) setCompanies(res.data || []);
       } catch {
-        // ignore search errors
+        // ignore company fetch errors
       }
     })();
     return () => {
       active = false;
     };
-  }, [companySearch]);
+  }, [isAlreadyVerified, isSubAgent]);
+
+  const companyOptions = useMemo<SelectOption[]>(
+    () =>
+      companies.map((c) => ({
+        value: c.uuid,
+        label: c.isPreVetted ? `${c.name} (Pre-vetted)` : c.name,
+      })),
+    [companies],
+  );
 
   const handleCertificateFile = async (files: FileList | null) => {
     const file = files?.[0];
@@ -72,7 +98,7 @@ export default function AllianceVerificationPage() {
 
       setVerificationDocUrl(presign.data.publicUrl);
       setUploadedDocName(file.name);
-      toast.success('NIESV certificate uploaded');
+      toast.success('Certificate uploaded');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to upload certificate');
     } finally {
@@ -82,6 +108,11 @@ export default function AllianceVerificationPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (method === 'COMPANY_DIRECTORY' && !addingNewCompany && !selectedCompanyUuid) {
+      toast.error('Please select your company');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await request('/alliance/verification/submit', {
@@ -102,7 +133,7 @@ export default function AllianceVerificationPage() {
         ),
       });
       await refreshAuth();
-      toast.success('Verification details submitted for approval!');
+      toast.success('Verification details submitted for review');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to submit verification');
     } finally {
@@ -110,96 +141,111 @@ export default function AllianceVerificationPage() {
     }
   };
 
-  const status = profile?.verificationStatus || 'UNVERIFIED';
+  // Admin-approved PMs, already-verified agents, and supervised sub-agents don't need the submission form
+  if (isAlreadyVerified || isSubAgent) {
+    const isPendingSubAgent = isSubAgent && profile?.subAgentStatus !== 'APPROVED';
+    return (
+      <div className="alliance-settings" style={{ maxWidth: 760 }}>
+        <header className="alliance-settings__header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="alliance-settings__title" style={{ margin: 0 }}>
+              Verification
+            </h1>
+            {isPendingSubAgent ? (
+              <span className="alliance-settings__pill alliance-settings__pill--amber">
+                <Clock size={12} />
+                Pending Principal Approval
+              </span>
+            ) : (
+              <span className="alliance-settings__pill alliance-settings__pill--forest">
+                <CheckCircle2 size={12} />
+                Verified
+              </span>
+            )}
+          </div>
+          <p className="alliance-settings__subtitle" style={{ marginTop: 8 }}>
+            {isPendingSubAgent
+              ? 'Your verification is handled through your supervising Principal. Once they approve your request, your account is automatically verified.'
+              : isSubAgent
+                ? 'Your account is verified under your supervising Principal agency.'
+                : 'Your account is verified with full access to publish listings and co-broke on Upward Alliance.'}
+          </p>
+        </header>
 
-  return (
-    <div className="alliance-page" style={{ maxWidth: 760 }}>
-      <div className="page-header" style={{ marginBottom: 24 }}>
-        <h1 className="page-title">Agent & PM Verification</h1>
-        <p className="page-subtitle">
-          Viewing shared links works right away. Complete verification via NIESV certification or an
-          approved real estate firm to publish listings and co-broke across the closed network.
-        </p>
-      </div>
-
-      <div
-        className="alliance-card"
-        style={{
-          padding: 20,
-          marginBottom: 24,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          borderLeft: `4px solid ${status === 'VERIFIED' ? '#16a34a' : status === 'PENDING_VERIFICATION' ? '#d97706' : 'var(--forest)'}`,
-        }}
-      >
-        {status === 'VERIFIED' ? (
-          <CheckCircle2 size={24} color="#16a34a" />
-        ) : status === 'PENDING_VERIFICATION' ? (
-          <Clock size={24} color="#d97706" />
-        ) : (
-          <ShieldCheck size={24} color="var(--forest)" />
-        )}
-        <div>
-          <strong style={{ display: 'block', fontSize: 15 }}>
-            Current Status: {status.replace('_', ' ')}
-          </strong>
-          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-            {status === 'VERIFIED'
-              ? 'You have full access to publish listings, co-broke, and manage referrals.'
-              : status === 'PENDING_VERIFICATION'
-                ? 'Your submission is under review by your company admin or the Upward verification team.'
-                : 'Verify your credentials below to unlock full marketplace publishing and brokerage tools.'}
-          </span>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Link
+            href="/discover"
+            className="btn btn--primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+          >
+            <span>Explore Listings</span>
+            <ArrowRight size={15} />
+          </Link>
+          <Link
+            href="/settings"
+            className="btn btn--secondary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}
+          >
+            <span>View Profile</span>
+          </Link>
         </div>
       </div>
+    );
+  }
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+  return (
+    <div className="alliance-settings" style={{ maxWidth: 760 }}>
+      <header className="alliance-settings__header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h1 className="alliance-settings__title" style={{ margin: 0 }}>
+            Verification
+          </h1>
+          {status === 'PENDING_VERIFICATION' && (
+            <span className="alliance-settings__pill alliance-settings__pill--amber">
+              <Clock size={12} />
+              Under Review
+            </span>
+          )}
+          {status === 'REJECTED' && (
+            <span className="alliance-settings__pill alliance-settings__pill--danger">
+              <AlertCircle size={12} />
+              Action Needed
+            </span>
+          )}
+        </div>
+        <p className="alliance-settings__subtitle" style={{ marginTop: 8 }}>
+          {status === 'PENDING_VERIFICATION'
+            ? 'Your submission is being reviewed. You can update your details below if needed.'
+            : 'Submit your NIESV certification or verify through an approved real estate firm to publish listings.'}
+        </p>
+      </header>
+
+      <nav className="alliance-settings__nav" aria-label="Verification method">
         <button
           type="button"
+          className={`alliance-settings__nav-item${method === 'NIESV' ? ' alliance-settings__nav-item--active' : ''}`}
           onClick={() => setMethod('NIESV')}
-          className="alliance-card"
-          style={{
-            padding: 16,
-            textAlign: 'left',
-            cursor: 'pointer',
-            border: method === 'NIESV' ? '2px solid var(--forest)' : '1px solid var(--border)',
-          }}
         >
-          <Award size={20} color="var(--forest)" style={{ marginBottom: 8 }} />
-          <strong style={{ display: 'block', marginBottom: 4 }}>NIESV Certification</strong>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Verify with your NIESV membership number and certification document.
-          </span>
+          NIESV Certification
         </button>
-
         <button
           type="button"
+          className={`alliance-settings__nav-item${method === 'COMPANY_DIRECTORY' ? ' alliance-settings__nav-item--active' : ''}`}
           onClick={() => setMethod('COMPANY_DIRECTORY')}
-          className="alliance-card"
-          style={{
-            padding: 16,
-            textAlign: 'left',
-            cursor: 'pointer',
-            border: method === 'COMPANY_DIRECTORY' ? '2px solid var(--forest)' : '1px solid var(--border)',
-          }}
         >
-          <Building2 size={20} color="var(--forest)" style={{ marginBottom: 8 }} />
-          <strong style={{ display: 'block', marginBottom: 4 }}>Approved Company</strong>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Select a recognized real estate firm or submit your company for review.
-          </span>
+          Approved Company
         </button>
-      </div>
+      </nav>
 
-      <form onSubmit={handleSubmit} className="alliance-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <form onSubmit={handleSubmit} className="alliance-settings__section alliance-settings__form">
         {method === 'NIESV' ? (
           <>
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+              <label htmlFor="niesvNumber" className="alliance-settings__field-label">
                 NIESV Membership / Certification Number *
               </label>
               <input
+                id="niesvNumber"
                 type="text"
                 required
                 value={niesvNumber}
@@ -208,9 +254,10 @@ export default function AllianceVerificationPage() {
                 className="form-input"
               />
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                Upload NIESV Certificate (PDF, JPG, PNG — max 10MB)
+              <label className="alliance-settings__field-label">
+                NIESV Certificate (PDF, JPG, PNG — max 10MB)
               </label>
               <label
                 style={{
@@ -218,30 +265,31 @@ export default function AllianceVerificationPage() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 10,
-                  padding: 16,
-                  borderRadius: 10,
-                  border: '2px dashed var(--border)',
+                  padding: '20px 16px',
+                  borderRadius: 12,
+                  border: '1.5px dashed var(--border-strong)',
                   background: 'var(--bg)',
                   cursor: 'pointer',
-                  fontSize: 13,
+                  fontSize: 13.5,
+                  color: 'var(--text-secondary)',
                 }}
               >
                 {isUploadingDoc ? (
                   <>
-                    <Loader2 size={18} />
+                    <Loader2 size={17} className="alliance-settings__spin" />
                     <span>Uploading certificate...</span>
                   </>
                 ) : uploadedDocName ? (
                   <>
-                    <FileText size={18} color="#16a34a" />
-                    <span style={{ color: '#065f46', fontWeight: 600 }}>
-                      Uploaded: {uploadedDocName} (click to replace)
+                    <FileText size={17} color="var(--forest)" />
+                    <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                      {uploadedDocName} — click to replace
                     </span>
                   </>
                 ) : (
                   <>
-                    <Upload size={18} color="var(--forest)" />
-                    <span>Click to upload NIESV certificate PDF or photo</span>
+                    <Upload size={17} color="var(--forest)" />
+                    <span>Click to upload certificate PDF or photo</span>
                   </>
                 )}
                 <input
@@ -255,14 +303,13 @@ export default function AllianceVerificationPage() {
           </>
         ) : (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ fontSize: 13, fontWeight: 600 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <label className="alliance-settings__field-label" style={{ marginBottom: 0 }}>
                 {addingNewCompany ? 'Add Your Real Estate Company' : 'Select Your Company'}
               </label>
               <button
                 type="button"
-                className="btn btn--secondary"
-                style={{ fontSize: 12, padding: '6px 10px' }}
+                className="btn btn--secondary btn--sm"
                 onClick={() => setAddingNewCompany((prev) => !prev)}
               >
                 {addingNewCompany ? 'Choose from directory' : "My company isn't listed"}
@@ -270,39 +317,23 @@ export default function AllianceVerificationPage() {
             </div>
 
             {!addingNewCompany ? (
-              <>
-                <div style={{ position: 'relative' }}>
-                  <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    value={companySearch}
-                    onChange={(e) => setCompanySearch(e.target.value)}
-                    placeholder="Search recognized companies..."
-                    className="form-input"
-                    style={{ paddingLeft: 36 }}
-                  />
-                </div>
-                <select
-                  value={selectedCompanyUuid}
-                  onChange={(e) => setSelectedCompanyUuid(e.target.value)}
-                  required
-                  className="form-input"
-                >
-                  <option value="">-- Select a company --</option>
-                  {companies.map((c) => (
-                    <option key={c.uuid} value={c.uuid}>
-                      {c.name} {c.isPreVetted ? '(Pre-vetted)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </>
+              <FormSelect
+                value={selectedCompanyUuid}
+                options={companyOptions}
+                onChange={setSelectedCompanyUuid}
+                searchable
+                searchPlaceholder="Search companies..."
+                placeholder="Choose a real estate firm"
+                icon={<Building2 size={15} />}
+              />
             ) : (
-              <>
+              <div className="alliance-settings__form-row">
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                  <label htmlFor="newCompanyName" className="alliance-settings__field-label">
                     Company Name *
                   </label>
                   <input
+                    id="newCompanyName"
                     type="text"
                     required
                     value={newCompanyName}
@@ -312,10 +343,11 @@ export default function AllianceVerificationPage() {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                  <label htmlFor="newCompanyRcNumber" className="alliance-settings__field-label">
                     CAC / RC Number (optional)
                   </label>
                   <input
+                    id="newCompanyRcNumber"
                     type="text"
                     value={newCompanyRcNumber}
                     onChange={(e) => setNewCompanyRcNumber(e.target.value)}
@@ -323,14 +355,20 @@ export default function AllianceVerificationPage() {
                     className="form-input"
                   />
                 </div>
-              </>
+              </div>
             )}
           </>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-          <button type="submit" className="btn btn--primary" disabled={isSubmitting}>
-            {isSubmitting ? 'Submitting...' : 'Submit Verification'}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={isSubmitting || isUploadingDoc}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+          >
+            <ShieldCheck size={15} />
+            <span>{isSubmitting ? 'Submitting...' : 'Submit Verification'}</span>
           </button>
         </div>
       </form>

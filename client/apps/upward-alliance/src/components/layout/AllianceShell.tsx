@@ -283,7 +283,18 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               {openMenu === 'workspace' && (
                 <div className="alliance-shell__popover">
                   <div className="alliance-shell__popover-head">
-                    <span className="alliance-shell__popover-title">{displayName}</span>
+                    <span
+                      className="alliance-shell__popover-title"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    >
+                      <span>{displayName}</span>
+                      {(profile?.verificationStatus === 'VERIFIED' ||
+                        ((identitySource === 'UPWARD_PM' || identitySource === 'GOOD_TENANTS') &&
+                          profile?.isEnabled) ||
+                        (profile?.parentProfileId && profile?.subAgentStatus === 'APPROVED')) && (
+                        <ShieldCheck size={14} color="var(--forest)" aria-label="Verified" />
+                      )}
+                    </span>
                     <span className="alliance-shell__popover-sub">{sourceLabel}</span>
                   </div>
 
@@ -297,17 +308,23 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                       <span>Manage Alliance profile</span>
                     </Link>
 
-                    <Link
-                      href="/verify"
-                      className="alliance-shell__popover-item"
-                      onClick={() => setOpenMenu(null)}
-                    >
-                      <ShieldCheck size={16} />
-                      <span>
-                        Verification
-                        {profile?.verificationStatus ? ` (${profile.verificationStatus.replace('_', ' ')})` : ''}
-                      </span>
-                    </Link>
+                    {!profile?.parentProfileId &&
+                      profile?.verificationStatus !== 'VERIFIED' &&
+                      !((identitySource === 'UPWARD_PM' || identitySource === 'GOOD_TENANTS') &&
+                        profile?.isEnabled) && (
+                        <Link
+                          href="/verify"
+                          className="alliance-shell__popover-item"
+                          onClick={() => setOpenMenu(null)}
+                        >
+                          <ShieldCheck size={16} />
+                          <span>
+                            {profile?.verificationStatus === 'PENDING_VERIFICATION'
+                              ? 'Verification (Under Review)'
+                              : 'Verify Account'}
+                          </span>
+                        </Link>
+                      )}
 
                     {identitySource === 'ALLIANCE_DIRECT' ? (
                       <Link
