@@ -498,11 +498,15 @@ import { SubmitUnitRequestUseCase } from './use-cases/tenant-pm-connection/submi
 import { DiscoverLinkedPropertiesUseCase } from './use-cases/tenant-pm-connection/discover-linked-properties.use-case'
 import { SearchPmUseCase } from './use-cases/tenant-pm-connection/search-pm.use-case'
 import { CodeAttemptRateLimiterService } from './use-cases/company-connection/code-attempt-rate-limiter.service'
+import { CompanyConnectionCacheService } from './use-cases/company-connection/company-connection-cache.service'
 import { ValidateCompanyCodeUseCase } from './use-cases/company-connection/validate-company-code.use-case'
 import { ResolveCompanyLinkUseCase } from './use-cases/company-connection/resolve-company-link.use-case'
 import { SearchConnectableCompaniesUseCase } from './use-cases/company-connection/search-connectable-companies.use-case'
 import { CreateCompanyConnectionRequestUseCase } from './use-cases/company-connection/create-company-connection-request.use-case'
 import { GetCompanyConnectionStatusUseCase } from './use-cases/company-connection/get-company-connection-status.use-case'
+import { HandleGtCompanyEnabledUseCase } from './use-cases/company-connection/handle-gt-company-enabled.use-case'
+import { HandleGtUnitApprovedUseCase } from './use-cases/company-connection/handle-gt-unit-approved.use-case'
+import { HandleGtUnitRejectedUseCase } from './use-cases/company-connection/handle-gt-unit-rejected.use-case'
 import { RejectExternalPropertyUseCase } from './use-cases/external/reject-external-property.use-case'
 import { InitializeUserSequenceUseCase } from './use-cases/whatsapp-sequence/initialize-user-sequence.use-case'
 import { SyncUserSequenceChannelUseCase } from './use-cases/sequence/sync-user-sequence-channel.use-case'
@@ -1180,11 +1184,15 @@ const UseCases: any[] = [
   DiscoverLinkedPropertiesUseCase,
   SearchPmUseCase,
   CodeAttemptRateLimiterService,
+  CompanyConnectionCacheService,
   ValidateCompanyCodeUseCase,
   ResolveCompanyLinkUseCase,
   SearchConnectableCompaniesUseCase,
   CreateCompanyConnectionRequestUseCase,
   GetCompanyConnectionStatusUseCase,
+  HandleGtCompanyEnabledUseCase,
+  HandleGtUnitApprovedUseCase,
+  HandleGtUnitRejectedUseCase,
   RejectExternalPropertyUseCase,
   GetPmNotificationsUseCase,
   MarkPmNotificationReadUseCase,

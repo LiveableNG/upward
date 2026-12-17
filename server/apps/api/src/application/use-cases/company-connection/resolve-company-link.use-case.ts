@@ -16,7 +16,7 @@ export class ResolveCompanyLinkUseCase {
     rawToken: string,
     rateLimitKey: string,
   ): Promise<ResolvedCompanyConnectionDto> {
-    this.rateLimiter.assertNotBlocked(rateLimitKey)
+    await this.rateLimiter.assertNotBlocked(rateLimitKey)
 
     const trimmed = (rawToken || '').trim()
     if (!trimmed) {
@@ -37,7 +37,7 @@ export class ResolveCompanyLinkUseCase {
     })
 
     if (!record || !record.company || !record.company.platformId) {
-      this.rateLimiter.recordFailure(rateLimitKey)
+      await this.rateLimiter.recordFailure(rateLimitKey)
       throw new BadRequestException({
         code: 'LINK_INVALID',
         message:
@@ -50,7 +50,7 @@ export class ResolveCompanyLinkUseCase {
       (record.expiresAt !== null && record.expiresAt.getTime() <= Date.now())
 
     if (isExpired) {
-      this.rateLimiter.recordFailure(rateLimitKey)
+      await this.rateLimiter.recordFailure(rateLimitKey)
       throw new BadRequestException({
         code: 'LINK_EXPIRED',
         message:
@@ -58,7 +58,7 @@ export class ResolveCompanyLinkUseCase {
       })
     }
 
-    this.rateLimiter.reset(rateLimitKey)
+    await this.rateLimiter.reset(rateLimitKey)
 
     return {
       connectCodeUuid: record.uuid,

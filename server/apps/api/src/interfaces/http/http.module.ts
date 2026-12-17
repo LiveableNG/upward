@@ -82,6 +82,7 @@ import { CronController } from './public/cron.controller'
 import { TenantPmConnectionController } from './user/tenant-pm-connection.controller'
 import { TenantCompanyConnectionController } from './user/tenant-company-connection.controller'
 import { PublicCompanyConnectionController } from './public/public-company-connection.controller'
+import { GoodTenantWebhookController } from './external/good-tenant-webhook.controller'
 import { TenantAppController } from './user/tenant-app.controller'
 import { PublicTrackingController } from './public/public-tracking.controller'
 import { EmailTrackingController } from './public/email-tracking.controller'
@@ -213,6 +214,7 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     TenantPmConnectionController,
     TenantCompanyConnectionController,
     PublicCompanyConnectionController,
+    GoodTenantWebhookController,
     TenantAppController,
     PublicTrackingController,
     EmailTrackingController,

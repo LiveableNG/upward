@@ -1,5 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import * as crypto from 'crypto'
 import { PrismaClient } from '@prisma/client'
 import { EncryptionService } from '../src/shared/infrastructure/common/encryption.service'
 
@@ -31,6 +32,7 @@ const encryption = new EncryptionService()
 
 async function upsertCompany(params: {
   platformId: number
+  externalCompanyId: string
   name: string
   address: string
   email: string
@@ -46,6 +48,8 @@ async function upsertCompany(params: {
       email: encryption.encrypt(params.email),
       nameHash,
       platformId: params.platformId,
+      externalCompanyId: params.externalCompanyId,
+      collectRentEnabled: true,
     },
     create: {
       name: encryption.encrypt(params.name),
@@ -54,6 +58,8 @@ async function upsertCompany(params: {
       emailHash,
       nameHash,
       platformId: params.platformId,
+      externalCompanyId: params.externalCompanyId,
+      collectRentEnabled: true,
     },
   })
 }
@@ -117,15 +123,31 @@ async function upsertConnectCode(params: {
 }
 
 async function main() {
-  const platformApiKey = 'gt-dev-api-key'
+  const rawPlatformApiKey = 'gt-dev-api-key'
+  const hashedPlatformApiKey = crypto
+    .createHash('sha256')
+    .update(rawPlatformApiKey)
+    .digest('hex')
+
+  // Migrate legacy unhashed seed key if present so we don't duplicate the platform row
+  const legacyPlatform = await prisma.upward_platform.findUnique({
+    where: { apiKey: rawPlatformApiKey },
+  })
+  if (legacyPlatform) {
+    await prisma.upward_platform.update({
+      where: { id: legacyPlatform.id },
+      data: { apiKey: hashedPlatformApiKey },
+    })
+  }
+
   const platform = await prisma.upward_platform.upsert({
-    where: { apiKey: platformApiKey },
+    where: { apiKey: hashedPlatformApiKey },
     update: {
       name: 'Good Tenant',
       webhookUrl: 'http://localhost:8000/webhooks/upward',
     },
     create: {
-      apiKey: platformApiKey,
+      apiKey: hashedPlatformApiKey,
       name: 'Good Tenant',
       webhookUrl: 'http://localhost:8000/webhooks/upward',
     },
@@ -133,6 +155,7 @@ async function main() {
 
   const lsdpc = await upsertCompany({
     platformId: platform.id,
+    externalCompanyId: '75',
     name: 'LSDPC',
     address: 'Ilupeju, Lagos',
     email: 'estates@lsdpc.test',
@@ -140,6 +163,7 @@ async function main() {
 
   const megaman = await upsertCompany({
     platformId: platform.id,
+    externalCompanyId: '76',
     name: 'Mega Man Estates',
     address: 'Lekki Phase 1, Lagos',
     email: 'estates@megaman.test',
@@ -187,7 +211,7 @@ async function main() {
   })
 
   console.log('Seeded test companies & estate connect codes:')
-  console.log(`- Platform: ${platform.name} (id=${platform.id}, apiKey=${platformApiKey})`)
+  console.log(`- Platform: ${platform.name} (id=${platform.id}, x-api-key=${rawPlatformApiKey})`)
   console.log(`- LSDPC (${lsdpc.uuid}):`)
   console.log(`    Active code:  ${lsdpcActive.code} | Link token: ${lsdpcActive.linkToken}`)
   console.log(`    Expired code: ${lsdpcExpired.code} | Link token: ${lsdpcExpired.linkToken}`)
