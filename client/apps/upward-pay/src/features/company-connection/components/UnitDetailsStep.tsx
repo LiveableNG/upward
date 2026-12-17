@@ -11,7 +11,7 @@ const unitDetailsSchema = z.object({
     .string()
     .transform((v) => v.trim())
     .refine((v) => v.length > 0, {
-      message: 'Please enter your block or building.',
+      message: 'Please enter your property.',
     }),
   unitName: z
     .string()
@@ -102,7 +102,7 @@ export function UnitDetailsStep({
       >
         <div className="company-connect__field">
           <label htmlFor="unit-block-input" className="company-connect__label">
-            <span>Block / Building</span>
+            <span>Property</span>
           </label>
           <input
             id="unit-block-input"
@@ -110,7 +110,7 @@ export function UnitDetailsStep({
             className={`company-connect__input${
               errors.blockName ? ' company-connect__input--error' : ''
             }`}
-            placeholder="e.g. Block C or Building 2"
+            placeholder="e.g. Bode Thomas Court or Block C"
             {...register('blockName')}
           />
           {errors.blockName ? (

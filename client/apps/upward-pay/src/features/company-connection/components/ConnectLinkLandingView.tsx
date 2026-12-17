@@ -93,9 +93,9 @@ export function ConnectLinkLandingView({ token }: ConnectLinkLandingViewProps) {
                     'This connection link is not valid or is no longer active.'}
                 </span>
               </div>
-              <h1 className="connect-landing__title">Connect to your property</h1>
+              <h1 className="connect-landing__title">Connect to your community</h1>
               <p className="connect-landing__subtitle">
-                Sign up or sign in to enter your property code directly in Upward Pay.
+                Sign up or sign in to enter your community code directly in Upward Pay.
               </p>
             </div>
 
@@ -140,14 +140,14 @@ export function ConnectLinkLandingView({ token }: ConnectLinkLandingViewProps) {
                 Connect to {linkQuery.data.company.name}
               </h1>
               <p className="connect-landing__subtitle">
-                Create your Upward Pay account to link your block and unit with{' '}
+                Create your Upward Pay account to link your property and unit with{' '}
                 {linkQuery.data.company.name}.
               </p>
             </div>
 
             <div className="connect-landing__code-box">
               <div className="connect-landing__code-meta">
-                <span className="connect-landing__code-label">Property code</span>
+                <span className="connect-landing__code-label">Community code</span>
                 <span className="connect-landing__code-value">{linkQuery.data.code}</span>
               </div>
               <button

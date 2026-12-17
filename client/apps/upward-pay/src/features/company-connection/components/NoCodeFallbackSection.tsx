@@ -29,9 +29,11 @@ export function NoCodeFallbackSection({
     return () => clearTimeout(timer)
   }, [query])
 
+  const hasSearchTerm = debouncedQuery.length >= 2
+
   const { data: companies = [], isLoading } = useSearchConnectableCompanies(
     debouncedQuery,
-    showSearch,
+    showSearch && hasSearchTerm,
   )
 
   return (
@@ -47,13 +49,13 @@ export function NoCodeFallbackSection({
           onClick={() => setShowSearch(true)}
         >
           <Search size={16} aria-hidden />
-          <span>Don&apos;t have a code? Search for your property or manager</span>
+          <span>Don&apos;t have a code? Search for your community or manager</span>
         </button>
       ) : (
         <div className="company-connect__card">
           <div className="company-connect__field">
             <label htmlFor="estate-search-input" className="company-connect__label">
-              <span>Search for your property or manager</span>
+              <span>Search for your community or manager</span>
             </label>
             <div className="company-connect__input-wrap">
               <span className="company-connect__input-icon" aria-hidden>
@@ -63,16 +65,20 @@ export function NoCodeFallbackSection({
                 id="estate-search-input"
                 type="text"
                 className="company-connect__input company-connect__input--with-icon"
-                placeholder="Type property name, company, or manager email"
+                placeholder="Type community, company, or manager"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 autoComplete="organization"
+                autoFocus
               />
               {query ? (
                 <button
                   type="button"
                   aria-label="Clear search"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('')
+                    setDebouncedQuery('')
+                  }}
                   style={{
                     position: 'absolute',
                     right: 12,
@@ -90,49 +96,49 @@ export function NoCodeFallbackSection({
             </div>
           </div>
 
-          {isLoading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="company-connect__skeleton animate-pulse" />
-              <div className="company-connect__skeleton animate-pulse" />
-            </div>
-          ) : companies.length > 0 ? (
-            <div className="company-connect__results" role="listbox" aria-label="Matching properties">
-              {companies.map((company) => (
-                <button
-                  key={company.uuid}
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  className="company-connect__result-item"
-                  onClick={() => onSelectCompany(company)}
-                >
-                  <div className="company-connect__selected-main">
-                    <span className="company-connect__selected-icon" aria-hidden>
-                      <Building2 size={18} />
-                    </span>
-                    <span className="company-connect__selected-text">
-                      <span className="company-connect__selected-name">{company.name}</span>
-                      {company.address ? (
-                        <span className="company-connect__selected-addr">{company.address}</span>
-                      ) : null}
-                      {company.manager ? (
-                        <span className="company-connect__selected-manager">
-                          Manager: {[company.manager.name, company.manager.email].filter(Boolean).join(' · ')}
-                        </span>
-                      ) : null}
-                    </span>
-                  </div>
-                  <ChevronRight size={16} color="var(--text-muted)" aria-hidden />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="company-connect__empty">
-              {debouncedQuery
-                ? `No property or manager found matching "${debouncedQuery}".`
-                : 'No properties available right now.'}
-            </div>
-          )}
+          {hasSearchTerm ? (
+            isLoading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="company-connect__skeleton animate-pulse" />
+                <div className="company-connect__skeleton animate-pulse" />
+              </div>
+            ) : companies.length > 0 ? (
+              <div className="company-connect__results" role="listbox" aria-label="Matching communities">
+                {companies.map((company) => (
+                  <button
+                    key={company.uuid}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    className="company-connect__result-item"
+                    onClick={() => onSelectCompany(company)}
+                  >
+                    <div className="company-connect__selected-main">
+                      <span className="company-connect__selected-icon" aria-hidden>
+                        <Building2 size={18} />
+                      </span>
+                      <span className="company-connect__selected-text">
+                        <span className="company-connect__selected-name">{company.name}</span>
+                        {company.address ? (
+                          <span className="company-connect__selected-addr">{company.address}</span>
+                        ) : null}
+                        {company.manager ? (
+                          <span className="company-connect__selected-manager">
+                            Manager: {[company.manager.name, company.manager.email].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <ChevronRight size={16} color="var(--text-muted)" aria-hidden />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="company-connect__empty">
+                No community or manager found matching &ldquo;{debouncedQuery}&rdquo;.
+              </div>
+            )
+          ) : null}
         </div>
       )}
 

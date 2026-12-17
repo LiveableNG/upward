@@ -51,12 +51,12 @@ export function ConnectionReviewStep({
       <div className="company-connect__card">
         <div className="company-connect__summary">
           <div className="company-connect__summary-row">
-            <span className="company-connect__summary-label">Property</span>
+            <span className="company-connect__summary-label">Community</span>
             <span className="company-connect__summary-value">{company.name}</span>
           </div>
 
           <div className="company-connect__summary-row">
-            <span className="company-connect__summary-label">Block / Building</span>
+            <span className="company-connect__summary-label">Property</span>
             <span className="company-connect__summary-value">{blockName}</span>
           </div>
 
@@ -77,7 +77,7 @@ export function ConnectionReviewStep({
       <div className="company-connect__banner company-connect__banner--info">
         <ShieldCheck size={17} className="company-connect__banner-icon" aria-hidden />
         <span>
-          Your request will be sent to {company.name} to confirm your unit. You can continue using Upward while your property manager reviews it.
+          Your request will be sent to {company.name} to confirm your unit. You can continue using Upward while your community manager reviews it.
         </span>
       </div>
 

@@ -32,32 +32,50 @@ export class GetCompanyConnectionStatusUseCase {
     const properties = await this.prisma.upward_user_property.findMany({
       where: {
         userId: user.id,
-        companyId: { not: null },
         isPastTenancy: false,
+        OR: [{ companyId: { not: null } }, { pmId: { not: null } }],
       },
       include: {
         company: true,
+        pm: true,
         location: true,
       },
       orderBy: { updatedAt: 'desc' },
     })
 
     const connections: CompanyConnectionRecordDto[] = properties
-      .filter((p) => Boolean(p.company))
+      .filter((p) => Boolean(p.company || p.pm))
       .map((p) => {
-        const company = p.company!
         const status = this.normalizeStatus(p.isVerified, p.verificationStatus)
         const entryMethod = this.normalizeEntryMethod(p.connectionEntryMethod)
+
+        let companySummary: CompanyConnectionRecordDto['company']
+        if (p.company) {
+          companySummary = {
+            uuid: p.company.uuid,
+            name: this.safeDecrypt(p.company.name) || 'Property',
+            address: p.company.address ? this.safeDecrypt(p.company.address) : null,
+            logoUrl: p.company.logoUrl ?? null,
+          }
+        } else {
+          const pm = p.pm!
+          const businessName = this.safeDecrypt(pm.businessName)
+          const fullName = [this.safeDecrypt(pm.firstName), this.safeDecrypt(pm.lastName)]
+            .filter(Boolean)
+            .join(' ')
+            .trim()
+          companySummary = {
+            uuid: pm.uuid,
+            name: businessName || fullName || 'Property Manager',
+            address: pm.pmType || null,
+            logoUrl: pm.profilePic ?? null,
+          }
+        }
 
         return {
           propertyUuid: p.uuid,
           status,
-          company: {
-            uuid: company.uuid,
-            name: this.safeDecrypt(company.name) || 'Estate',
-            address: company.address ? this.safeDecrypt(company.address) : null,
-            logoUrl: company.logoUrl ?? null,
-          },
+          company: companySummary,
           blockName: p.blockName ?? p.location?.subarea ?? null,
           unitName: p.unitName ?? null,
           entryMethod,

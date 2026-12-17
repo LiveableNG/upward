@@ -38,10 +38,26 @@ describe('SearchConnectableCompaniesUseCase', () => {
     },
   ]
 
+  const internalPms = [
+    {
+      uuid: 'pm-internal-1',
+      businessName: 'Sunrise Homes Ltd',
+      firstName: 'Kola',
+      lastName: 'Adeyemi',
+      email: 'kola@sunrise.test',
+      phone: '+2348099887766',
+      pmType: 'Property Manager',
+      profilePic: null,
+    },
+  ]
+
   const makePrisma = () =>
     ({
       upward_company: {
         findMany: jest.fn().mockResolvedValue(companies),
+      },
+      upward_property_manager: {
+        findMany: jest.fn().mockResolvedValue(internalPms),
       },
     }) as any
 
@@ -72,5 +88,29 @@ describe('SearchConnectableCompaniesUseCase', () => {
     const byEmail = await useCase.execute('tunde.bakare@lsdpc.test')
     expect(byEmail).toHaveLength(1)
     expect(byEmail[0]?.uuid).toBe('comp-lsdpc')
+  })
+
+  it('hides results until query is at least 2 characters and includes internal PMs when searching', async () => {
+    const useCase = new SearchConnectableCompaniesUseCase(makePrisma(), encryption)
+
+    expect(await useCase.execute('')).toEqual([])
+    expect(await useCase.execute('a')).toEqual([])
+
+    const byPmName = await useCase.execute('Sunrise')
+    expect(byPmName).toHaveLength(1)
+    expect(byPmName[0]).toMatchObject({
+      uuid: 'pm-internal-1',
+      name: 'Sunrise Homes Ltd',
+      address: 'Property Manager',
+      manager: {
+        uuid: 'pm-internal-1',
+        name: 'Kola Adeyemi',
+        email: 'kola@sunrise.test',
+      },
+    })
+
+    const byPmEmail = await useCase.execute('kola@sunrise.test')
+    expect(byPmEmail).toHaveLength(1)
+    expect(byPmEmail[0]?.uuid).toBe('pm-internal-1')
   })
 })

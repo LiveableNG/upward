@@ -130,16 +130,16 @@ export function MyHomeScreen() {
           <div className="my-home__empty-icon">
             <Building size={24} />
           </div>
-          <h3>Connect to your property</h3>
+          <h3>Connect to your community</h3>
           <p>
-            Enter your property code to link your block and unit and access your property features here.
+            Enter your community code to link your property and unit and access your home features here.
           </p>
           <button
             type="button"
             className="my-home__empty-btn"
             onClick={() => router.push(SETUP_PATHS.connect)}
           >
-            Connect to your property
+            Connect to your community
           </button>
         </div>
       </PayPageShell>

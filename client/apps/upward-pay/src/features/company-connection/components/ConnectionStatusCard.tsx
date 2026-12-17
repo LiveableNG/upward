@@ -42,15 +42,15 @@ export function ConnectionStatusCard({
           type="button"
           className="connection-status connection-status--banner"
           onClick={() => router.push(SETUP_PATHS.connect)}
-          aria-label="Connect to your property"
+          aria-label="Connect to your community"
         >
           <span className="connection-status__banner-left">
             <span className="connection-status__icon connection-status__icon--sm connection-status__icon--prompt" aria-hidden>
               <Building2 size={15} />
             </span>
             <span className="connection-status__banner-text">
-              <span className="connection-status__banner-title">Connect to your property</span>
-              <span className="connection-status__banner-sub">Link your block and unit</span>
+              <span className="connection-status__banner-title">Connect to your community</span>
+              <span className="connection-status__banner-sub">Link your property and unit</span>
             </span>
           </span>
           <span className="connection-status__banner-right">
@@ -74,7 +74,7 @@ export function ConnectionStatusCard({
           type="button"
           className="connection-status connection-status--banner connection-status--pending"
           onClick={() => router.push('/dashboard/my-home')}
-          aria-label="Property connection pending"
+          aria-label="Community connection pending"
         >
           <span className="connection-status__banner-left">
             <span className="connection-status__icon connection-status__icon--sm connection-status__icon--pending" aria-hidden>
@@ -127,7 +127,7 @@ export function ConnectionStatusCard({
         type="button"
         className="connection-status connection-status--banner connection-status--rejected"
         onClick={() => router.push(SETUP_PATHS.connect)}
-        aria-label="Estate connection not approved"
+        aria-label="Community connection not approved"
       >
         <span className="connection-status__banner-left">
           <span className="connection-status__icon connection-status__icon--sm connection-status__icon--rejected" aria-hidden>
@@ -153,16 +153,16 @@ export function ConnectionStatusCard({
     if (!showConnectPromptWhenEmpty) return null
 
     return (
-      <section className="connection-status" aria-label="Connect to your property">
+      <section className="connection-status" aria-label="Connect to your community">
         <div className="connection-status__top">
           <div className="connection-status__identity">
             <span className="connection-status__icon connection-status__icon--prompt" aria-hidden>
               <Building2 size={18} />
             </span>
             <div className="connection-status__titles">
-              <span className="connection-status__company">Connect to your property</span>
+              <span className="connection-status__company">Connect to your community</span>
               <span className="connection-status__unit">
-                Enter your property code to link your block and unit
+                Enter your community code to link your property and unit
               </span>
             </div>
           </div>
@@ -185,7 +185,7 @@ export function ConnectionStatusCard({
     return (
       <section
         className="connection-status connection-status--pending"
-        aria-label="Property connection pending"
+        aria-label="Community connection pending"
       >
         <div className="connection-status__top">
           <div className="connection-status__identity">
@@ -203,7 +203,7 @@ export function ConnectionStatusCard({
         </div>
 
         <p className="connection-status__message">
-          Your request is with {connection.company.name}. Property features unlock once your manager confirms your unit.
+          Your request is with {connection.company.name}. Home features unlock once your manager confirms your unit.
         </p>
       </section>
     )
@@ -213,7 +213,7 @@ export function ConnectionStatusCard({
     return (
       <section
         className="connection-status connection-status--approved"
-        aria-label="Property connected"
+        aria-label="Community connected"
       >
         <div className="connection-status__top">
           <div className="connection-status__identity">
@@ -247,7 +247,7 @@ export function ConnectionStatusCard({
   return (
     <section
       className="connection-status connection-status--rejected"
-      aria-label="Estate connection not approved"
+      aria-label="Community connection not approved"
     >
       <div className="connection-status__top">
         <div className="connection-status__identity">
@@ -267,7 +267,7 @@ export function ConnectionStatusCard({
       <p className="connection-status__message">
         {connection.rejectionReason
           ? connection.rejectionReason
-          : `We couldn't confirm your unit details with ${connection.company.name}. Check your block and unit number and try again.`}
+          : `We couldn't confirm your unit details with ${connection.company.name}. Check your property and unit number and try again.`}
       </p>
 
       <button

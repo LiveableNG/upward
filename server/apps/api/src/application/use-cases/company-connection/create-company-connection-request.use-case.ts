@@ -44,11 +44,36 @@ export class CreateCompanyConnectionRequestUseCase {
       throw new NotFoundException('Authenticated user profile not found.')
     }
 
+    const rentAmount =
+      typeof dto.rentAmount === 'number' && !Number.isNaN(dto.rentAmount)
+        ? Math.max(0, dto.rentAmount)
+        : 0
+
     const company = await this.prisma.upward_company.findUnique({
       where: { uuid: dto.companyUuid },
     })
+
     if (!company || !company.platformId) {
-      throw new NotFoundException('Selected property could not be found.')
+      const pm = this.prisma.upward_property_manager?.findFirst
+        ? await this.prisma.upward_property_manager.findFirst({
+            where: {
+              uuid: dto.companyUuid,
+              isBlocked: false,
+              isManuallyBlocked: false,
+            },
+          })
+        : null
+
+      if (!pm) {
+        throw new NotFoundException('Selected property could not be found.')
+      }
+
+      return this.executeForInternalPm(user, pm, {
+        blockName,
+        unitName,
+        entryMethod: dto.entryMethod,
+        rentAmount,
+      })
     }
 
     let connectCodeId: number | null = null
@@ -82,11 +107,6 @@ export class CreateCompanyConnectionRequestUseCase {
     const formattedAddress = [blockName, unitName, companyName]
       .filter(Boolean)
       .join(', ')
-
-    const rentAmount =
-      typeof dto.rentAmount === 'number' && !Number.isNaN(dto.rentAmount)
-        ? Math.max(0, dto.rentAmount)
-        : 0
 
     const firstName = this.safeDecrypt(user.firstName)
     const lastName = this.safeDecrypt(user.lastName)
@@ -260,6 +280,176 @@ export class CreateCompanyConnectionRequestUseCase {
       unitName: savedProperty.unitName ?? unitName,
       entryMethod: dto.entryMethod,
       rentAmount: savedProperty.rentAmount ?? rentAmount,
+      rejectionReason: null,
+      createdAt: savedProperty.createdAt.toISOString(),
+      updatedAt: savedProperty.updatedAt.toISOString(),
+    }
+  }
+
+  private async executeForInternalPm(
+    user: { id: number; uuid: string },
+    pm: {
+      id: number
+      uuid: string
+      businessName?: string | null
+      firstName?: string | null
+      lastName?: string | null
+      pmType?: string | null
+      profilePic?: string | null
+    },
+    input: {
+      blockName: string
+      unitName: string
+      entryMethod: CreateCompanyConnectionRequestDto['entryMethod']
+      rentAmount: number
+    },
+  ): Promise<CompanyConnectionRecordDto> {
+    const businessName = this.safeDecrypt(pm.businessName)
+    const fullName = [
+      this.safeDecrypt(pm.firstName),
+      this.safeDecrypt(pm.lastName),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+    const pmDisplayName = businessName || fullName || 'Property Manager'
+    const formattedAddress = [input.blockName, input.unitName, pmDisplayName]
+      .filter(Boolean)
+      .join(', ')
+
+    const now = new Date()
+    const oneYearLater = new Date(now)
+    oneYearLater.setFullYear(oneYearLater.getFullYear() + 1)
+
+    const savedProperty = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.upward_user_property.findFirst({
+        where: {
+          userId: user.id,
+          pmId: pm.id,
+          isPastTenancy: false,
+          isVerified: false,
+        },
+        orderBy: { updatedAt: 'desc' },
+      })
+
+      let locationId: number
+      if (existing?.locationId) {
+        await tx.upward_location.update({
+          where: { id: existing.locationId },
+          data: {
+            address: formattedAddress,
+            area: pmDisplayName,
+            subarea: input.blockName,
+            state: 'Lagos',
+            country: 'Nigeria',
+          },
+        })
+        locationId = existing.locationId
+      } else {
+        const location = await tx.upward_location.create({
+          data: {
+            address: formattedAddress,
+            area: pmDisplayName,
+            subarea: input.blockName,
+            state: 'Lagos',
+            country: 'Nigeria',
+          },
+        })
+        locationId = location.id
+      }
+
+      const property = existing
+        ? await tx.upward_user_property.update({
+            where: { id: existing.id },
+            data: {
+              locationId,
+              companyId: null,
+              platformId: null,
+              blockName: input.blockName,
+              unitName: input.unitName,
+              connectionEntryMethod: input.entryMethod,
+              rentAmount: input.rentAmount,
+              verificationStatus: 'PENDING',
+              isVerified: false,
+              rejectionReason: null,
+            },
+          })
+        : await tx.upward_user_property.create({
+            data: {
+              userId: user.id,
+              pmId: pm.id,
+              companyId: null,
+              platformId: null,
+              locationId,
+              blockName: input.blockName,
+              unitName: input.unitName,
+              connectionEntryMethod: input.entryMethod,
+              rentAmount: input.rentAmount,
+              verificationStatus: 'PENDING',
+              isVerified: false,
+              rejectionReason: null,
+            },
+          })
+
+      if (tx.upward_tenant_join_request) {
+        const existingJoin = await tx.upward_tenant_join_request.findFirst({
+          where: {
+            ownerPmId: pm.id,
+            userId: user.id,
+            userPropertyId: property.id,
+            status: 'PENDING',
+          },
+        })
+
+        if (existingJoin) {
+          await tx.upward_tenant_join_request.update({
+            where: { id: existingJoin.id },
+            data: {
+              address: formattedAddress,
+              area: pmDisplayName,
+              subarea: input.blockName,
+              rentAmount: input.rentAmount,
+            },
+          })
+        } else {
+          await tx.upward_tenant_join_request.create({
+            data: {
+              ownerPmId: pm.id,
+              userId: user.id,
+              userPropertyId: property.id,
+              status: 'PENDING',
+              address: formattedAddress,
+              area: pmDisplayName,
+              subarea: input.blockName,
+              state: 'Lagos',
+              country: 'Nigeria',
+              rentAmount: input.rentAmount,
+              rentType: 'Annually',
+              rentStartDate: now,
+              rentEndDate: oneYearLater,
+              tenancyStatus: 'NEW_CYCLE',
+              initialAmountPaid: 0,
+            },
+          })
+        }
+      }
+
+      return property
+    })
+
+    return {
+      propertyUuid: savedProperty.uuid,
+      status: 'PENDING',
+      company: {
+        uuid: pm.uuid,
+        name: pmDisplayName,
+        address: pm.pmType || null,
+        logoUrl: pm.profilePic ?? null,
+      },
+      blockName: savedProperty.blockName ?? input.blockName,
+      unitName: savedProperty.unitName ?? input.unitName,
+      entryMethod: input.entryMethod,
+      rentAmount: savedProperty.rentAmount ?? input.rentAmount,
       rejectionReason: null,
       createdAt: savedProperty.createdAt.toISOString(),
       updatedAt: savedProperty.updatedAt.toISOString(),

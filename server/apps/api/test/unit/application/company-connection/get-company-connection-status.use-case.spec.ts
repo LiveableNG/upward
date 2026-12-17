@@ -70,6 +70,28 @@ describe('GetCompanyConnectionStatusUseCase', () => {
               logoUrl: null,
             },
           },
+          {
+            uuid: 'prop-pm-pending',
+            isVerified: false,
+            verificationStatus: 'PENDING',
+            blockName: 'Block E',
+            unitName: 'Unit 5',
+            connectionEntryMethod: 'SEARCH',
+            rentAmount: 0,
+            rejectionReason: null,
+            createdAt: ts,
+            updatedAt: ts,
+            location: null,
+            company: null,
+            pm: {
+              uuid: 'pm-internal-1',
+              businessName: 'Sunrise Homes Ltd',
+              firstName: 'Kola',
+              lastName: 'Adeyemi',
+              pmType: 'Property Manager',
+              profilePic: null,
+            },
+          },
         ]),
       },
     } as any
@@ -82,7 +104,9 @@ describe('GetCompanyConnectionStatusUseCase', () => {
       'APPROVED',
       'REJECTED',
       'PENDING',
+      'PENDING',
     ])
+    expect(result.connections[3]?.company.name).toBe('Sunrise Homes Ltd')
     expect(result.connections[1]?.rejectionReason).toBe(
       'Unit number not found in Block B',
     )

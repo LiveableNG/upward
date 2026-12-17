@@ -10,6 +10,7 @@ import {
 interface CachedCompanySearchEntry {
   company: ConnectableCompanyDto
   companyEmail: string
+  phoneDigits: string
   managers: ConnectableManagerDto[]
 }
 
@@ -23,20 +24,14 @@ export class SearchConnectableCompaniesUseCase {
 
   async execute(query?: string): Promise<ConnectableCompanyDto[]> {
     const trimmed = (query || '').trim().toLowerCase()
-
-    // Use Redis cache when available (only when query is empty or cached full catalog)
-    const cachedList = await this.cache?.getConnectableCompanies()
-    if (cachedList && cachedList.length > 0 && trimmed.length === 0) {
-      return cachedList.slice(0, 20)
+    if (trimmed.length < 2) {
+      return []
     }
 
+    const queryDigits = trimmed.replace(/\D/g, '')
     const entries = await this.loadCatalog()
 
-    if (!cachedList && entries.length > 0) {
-      await this.cache?.setConnectableCompanies(
-        entries.map((e) => e.company),
-      )
-    }
+    await this.cache?.setConnectableCompanies(entries.map((e) => e.company))
 
     const mapped: ConnectableCompanyDto[] = []
 
@@ -44,22 +39,21 @@ export class SearchConnectableCompaniesUseCase {
       let matchedManager: ConnectableManagerDto | null =
         entry.company.manager ?? null
 
-      if (trimmed.length > 0) {
-        const matchesCompany =
-          entry.company.name.toLowerCase().includes(trimmed) ||
-          (entry.company.address || '').toLowerCase().includes(trimmed) ||
-          entry.companyEmail.toLowerCase().includes(trimmed)
+      const matchesCompany =
+        entry.company.name.toLowerCase().includes(trimmed) ||
+        (entry.company.address || '').toLowerCase().includes(trimmed) ||
+        entry.companyEmail.toLowerCase().includes(trimmed) ||
+        (queryDigits.length >= 3 && entry.phoneDigits.includes(queryDigits))
 
-        const matchingMgr = entry.managers.find(
-          (m) =>
-            m.name.toLowerCase().includes(trimmed) ||
-            (m.email || '').toLowerCase().includes(trimmed),
-        )
+      const matchingMgr = entry.managers.find(
+        (m) =>
+          m.name.toLowerCase().includes(trimmed) ||
+          (m.email || '').toLowerCase().includes(trimmed),
+      )
 
-        if (!matchesCompany && !matchingMgr) continue
-        if (matchingMgr) {
-          matchedManager = matchingMgr
-        }
+      if (!matchesCompany && !matchingMgr) continue
+      if (matchingMgr) {
+        matchedManager = matchingMgr
       }
 
       mapped.push({
@@ -72,25 +66,42 @@ export class SearchConnectableCompaniesUseCase {
   }
 
   private async loadCatalog(): Promise<CachedCompanySearchEntry[]> {
-    const companies = await this.prisma.upward_company.findMany({
-      where: {
-        platformId: { not: null },
-      },
-      include: {
-        managers: true,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    })
+    const [companies, internalPms] = await Promise.all([
+      this.prisma.upward_company.findMany({
+        where: {
+          platformId: { not: null },
+        },
+        include: {
+          managers: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.upward_property_manager?.findMany
+        ? this.prisma.upward_property_manager.findMany({
+            where: {
+              isBlocked: false,
+              isManuallyBlocked: false,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 200,
+          })
+        : Promise.resolve([]),
+    ])
 
     const entries: CachedCompanySearchEntry[] = []
+    const seenUuids = new Set<string>()
 
     for (const company of companies) {
+      if (seenUuids.has(company.uuid)) continue
       const name = this.safeDecrypt(company.name)
       if (!name) continue
 
       const address = company.address ? this.safeDecrypt(company.address) : null
       const companyEmail = company.email ? this.safeDecrypt(company.email) : ''
+      const phoneDigits = company.phone
+        ? this.safeDecrypt(company.phone).replace(/\D/g, '')
+        : ''
 
       const managers: ConnectableManagerDto[] = (company.managers || [])
         .map((mgr) => {
@@ -107,6 +118,7 @@ export class SearchConnectableCompaniesUseCase {
         })
         .filter((m): m is ConnectableManagerDto => Boolean(m))
 
+      seenUuids.add(company.uuid)
       entries.push({
         company: {
           uuid: company.uuid,
@@ -116,11 +128,46 @@ export class SearchConnectableCompaniesUseCase {
           manager: managers[0] ?? null,
         },
         companyEmail,
+        phoneDigits,
         managers,
       })
     }
 
-    entries.sort((a, b) => a.company.name.localeCompare(b.company.name))
+    for (const pm of internalPms || []) {
+      if (seenUuids.has(pm.uuid)) continue
+      const businessName = this.safeDecrypt(pm.businessName)
+      const firstName = this.safeDecrypt(pm.firstName)
+      const lastName = this.safeDecrypt(pm.lastName)
+      const fullName = [firstName, lastName].filter(Boolean).join(' ').trim()
+      const email = this.safeDecrypt(pm.email)
+      const phoneDigits = pm.phone
+        ? this.safeDecrypt(pm.phone).replace(/\D/g, '')
+        : ''
+
+      const displayName = businessName || fullName || email
+      if (!displayName) continue
+
+      const managerDto: ConnectableManagerDto = {
+        uuid: pm.uuid,
+        name: fullName || displayName,
+        email: email || null,
+      }
+
+      seenUuids.add(pm.uuid)
+      entries.push({
+        company: {
+          uuid: pm.uuid,
+          name: displayName,
+          address: pm.pmType || null,
+          logoUrl: pm.profilePic ?? null,
+          manager: managerDto,
+        },
+        companyEmail: email,
+        phoneDigits,
+        managers: [managerDto],
+      })
+    }
+
     return entries
   }
 

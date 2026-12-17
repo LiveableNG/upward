@@ -13,7 +13,7 @@ const codeSchema = z.object({
     .string()
     .transform((v) => v.trim())
     .refine((v) => v.length >= 2, {
-      message: 'Please enter your property code.',
+      message: 'Please enter your community code.',
     }),
 })
 
@@ -29,11 +29,11 @@ interface CompanyCodeEntryStepProps {
 }
 
 function extractErrorMessage(err: unknown): string {
-  if (!err) return "We couldn't find a property matching that code. Check the code and try again."
+  if (!err) return "We couldn't find a community matching that code. Check the code and try again."
   if (err instanceof Error && err.message) return err.message
   const data = (err as { data?: { message?: string } })?.data
   if (typeof data?.message === 'string') return data.message
-  return "We couldn't find a property matching that code. Check the code and try again."
+  return "We couldn't find a community matching that code. Check the code and try again."
 }
 
 export function CompanyCodeEntryStep({
@@ -87,7 +87,7 @@ export function CompanyCodeEntryStep({
       >
         <div className="company-connect__field">
           <label htmlFor="estate-code-input" className="company-connect__label">
-            <span>Property code</span>
+            <span>Community code</span>
           </label>
           <div className="company-connect__input-wrap">
             <span className="company-connect__input-icon" aria-hidden>
@@ -103,7 +103,7 @@ export function CompanyCodeEntryStep({
               className={`company-connect__input company-connect__input--with-icon company-connect__input--code${
                 errors.code || serverError ? ' company-connect__input--error' : ''
               }`}
-              placeholder="Enter code from your property manager"
+              placeholder="Enter community code"
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
@@ -115,7 +115,7 @@ export function CompanyCodeEntryStep({
             <span className="company-connect__error-text">{errors.code.message}</span>
           ) : (
             <span className="company-connect__hint">
-              Enter the code shared by your property manager. Spaces and letter case don&apos;t matter.
+              Enter the code shared by your community manager. Spaces and letter case don&apos;t matter.
             </span>
           )}
         </div>

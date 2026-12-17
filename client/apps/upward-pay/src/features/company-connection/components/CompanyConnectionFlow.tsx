@@ -25,7 +25,7 @@ import '@/styles/company-connection.css'
 
 type ConnectionStep = 'company' | 'unit' | 'review'
 
-const STEP_NAMES = ['Property', 'Unit', 'Review']
+const STEP_NAMES = ['Community', 'Unit', 'Review']
 
 export function CompanyConnectionFlow() {
   const router = useRouter()
@@ -40,58 +40,62 @@ export function CompanyConnectionFlow() {
     return readPendingConnectToken()
   })
 
-  const [step, setStep] = useState<ConnectionStep>('company')
-  const [selectedCompany, setSelectedCompany] = useState<ConnectableCompany | null>(null)
-  const [entryMethod, setEntryMethod] = useState<CompanyConnectionEntryMethod>('CODE')
-  const [connectCodeUuid, setConnectCodeUuid] = useState<string | undefined>(undefined)
+  const [stepOverride, setStepOverride] = useState<ConnectionStep | null>(null)
+  const [companyOverride, setCompanyOverride] = useState<ConnectableCompany | null>(null)
+  const [entryMethodOverride, setEntryMethodOverride] = useState<CompanyConnectionEntryMethod | null>(null)
+  const [connectCodeUuidOverride, setConnectCodeUuidOverride] = useState<string | undefined>(undefined)
   const [blockName, setBlockName] = useState('')
   const [unitName, setUnitName] = useState('')
-  const [linkErrorMessage, setLinkErrorMessage] = useState<string | null>(() => {
-    if (queryLinkError === 'expired') {
-      return 'This connection link is no longer active. Enter your property code to continue.'
-    }
-    if (queryLinkError === 'invalid') {
-      return 'This connection link is not valid. Enter your property code to continue.'
-    }
-    return null
-  })
+  const [linkErrorDismissed, setLinkErrorDismissed] = useState(false)
 
   const linkQuery = useResolveCompanyLink(pendingToken)
   const createMutation = useCreateCompanyConnectionRequest()
 
   useEffect(() => {
     if (!pendingToken) return
-
-    if (linkQuery.data) {
-      setSelectedCompany(linkQuery.data.company)
-      setConnectCodeUuid(linkQuery.data.connectCodeUuid)
-      setEntryMethod('LINK')
-      setLinkErrorMessage(null)
-      setStep('unit')
-      clearPendingConnectToken()
-    } else if (linkQuery.isError) {
-      const errMsg =
-        (linkQuery.error as { message?: string })?.message ||
-        'This connection link is not valid. Enter your property code to continue.'
-      setLinkErrorMessage(errMsg)
+    if (linkQuery.data || linkQuery.isError) {
       clearPendingConnectToken()
     }
-  }, [pendingToken, linkQuery.data, linkQuery.isError, linkQuery.error])
+  }, [pendingToken, linkQuery.data, linkQuery.isError])
+
+  const resolvedFromLink = pendingToken ? linkQuery.data : undefined
+  const selectedCompany = companyOverride ?? resolvedFromLink?.company ?? null
+  const connectCodeUuid = companyOverride ? connectCodeUuidOverride : resolvedFromLink?.connectCodeUuid
+  const entryMethod: CompanyConnectionEntryMethod =
+    entryMethodOverride ?? (resolvedFromLink ? 'LINK' : 'CODE')
+  const step: ConnectionStep = stepOverride ?? (resolvedFromLink ? 'unit' : 'company')
+
+  const linkErrorMessage = (() => {
+    if (linkErrorDismissed) return null
+    if (queryLinkError === 'expired') {
+      return 'This connection link is no longer active. Enter your community code to continue.'
+    }
+    if (queryLinkError === 'invalid') {
+      return 'This connection link is not valid. Enter your community code to continue.'
+    }
+    if (pendingToken && linkQuery.isError) {
+      return (
+        (linkQuery.error as { message?: string })?.message ||
+        'This connection link is not valid. Enter your community code to continue.'
+      )
+    }
+    return null
+  })()
 
   const handleCodeResolved = (resolved: ResolvedCompanyConnection) => {
-    setSelectedCompany(resolved.company)
-    setConnectCodeUuid(resolved.connectCodeUuid)
-    setEntryMethod('CODE')
-    setLinkErrorMessage(null)
-    setStep('unit')
+    setCompanyOverride(resolved.company)
+    setConnectCodeUuidOverride(resolved.connectCodeUuid)
+    setEntryMethodOverride('CODE')
+    setLinkErrorDismissed(true)
+    setStepOverride('unit')
   }
 
   const handleCompanySelectedFromSearch = (company: ConnectableCompany) => {
-    setSelectedCompany(company)
-    setConnectCodeUuid(undefined)
-    setEntryMethod('SEARCH')
-    setLinkErrorMessage(null)
-    setStep('unit')
+    setCompanyOverride(company)
+    setConnectCodeUuidOverride(undefined)
+    setEntryMethodOverride('SEARCH')
+    setLinkErrorDismissed(true)
+    setStepOverride('unit')
   }
 
   const handleUnitSubmitted = (values: {
@@ -100,7 +104,7 @@ export function CompanyConnectionFlow() {
   }) => {
     setBlockName(values.blockName)
     setUnitName(values.unitName)
-    setStep('review')
+    setStepOverride('review')
   }
 
   const handleSubmitRequest = async () => {
@@ -131,11 +135,11 @@ export function CompanyConnectionFlow() {
 
   const handleBack = () => {
     if (step === 'review') {
-      setStep('unit')
+      setStepOverride('unit')
       return
     }
     if (step === 'unit') {
-      setStep('company')
+      setStepOverride('company')
       return
     }
     router.push(SETUP_PATHS.dashboard)
@@ -144,15 +148,15 @@ export function CompanyConnectionFlow() {
   const stepNumber = step === 'company' ? 1 : step === 'unit' ? 2 : 3
   const title =
     step === 'company'
-      ? 'Connect to your property'
+      ? 'Connect to your community'
       : step === 'unit'
         ? 'Your unit details'
         : 'Review and submit'
   const subtitle =
     step === 'company'
-      ? 'Enter the code provided by your property manager to link your home.'
+      ? 'Enter the code provided by your community manager to link your home.'
       : step === 'unit'
-        ? 'Tell your manager which block and unit you live in.'
+        ? 'Tell your manager which property and unit you live in.'
         : undefined
 
   const isResolvingLink = Boolean(pendingToken) && linkQuery.isLoading
@@ -185,7 +189,7 @@ export function CompanyConnectionFlow() {
             blockName,
             unitName,
           }}
-          onChangeCompany={() => setStep('company')}
+          onChangeCompany={() => setStepOverride('company')}
           onSubmitValues={handleUnitSubmitted}
           formId="unit-details-form"
         />
@@ -201,7 +205,7 @@ export function CompanyConnectionFlow() {
                 'Could not submit your request. Please try again.'
               : null
           }
-          onEditUnit={() => setStep('unit')}
+          onEditUnit={() => setStepOverride('unit')}
           onSubmit={handleSubmitRequest}
         />
       ) : null}

@@ -140,4 +140,87 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
       }),
     ).rejects.toThrow(BadRequestException)
   })
+
+  it('creates PENDING property and join request for internal upward_property_manager without GT webhook', async () => {
+    const now = new Date('2026-12-17T12:00:00.000Z')
+    const tx = {
+      upward_user_property: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 701,
+          uuid: 'prop-uuid-701',
+          blockName: 'Block A',
+          unitName: 'Flat 2',
+          rentAmount: 0,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      },
+      upward_location: {
+        create: jest.fn().mockResolvedValue({ id: 401 }),
+      },
+      upward_tenant_join_request: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 801 }),
+      },
+    }
+
+    const prisma = {
+      upward_user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 42,
+          uuid: 'user-uuid-42',
+          firstName: 'Ada',
+          lastName: 'Okafor',
+          email: 'ada@example.com',
+        }),
+      },
+      upward_company: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      upward_property_manager: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 88,
+          uuid: 'pm-internal-1',
+          businessName: 'Sunrise Homes Ltd',
+          firstName: 'Kola',
+          lastName: 'Adeyemi',
+          pmType: 'Property Manager',
+          profilePic: null,
+        }),
+      },
+      $transaction: jest.fn(async (fn: any) => fn(tx)),
+    } as any
+
+    const gtQueueService = {
+      enqueueOutbound: jest.fn(),
+    } as any
+
+    const useCase = new CreateCompanyConnectionRequestUseCase(
+      prisma,
+      encryption,
+      gtQueueService,
+    )
+
+    const result = await useCase.execute('user-uuid-42', {
+      companyUuid: 'pm-internal-1',
+      blockName: 'Block A',
+      unitName: 'Flat 2',
+      entryMethod: 'SEARCH',
+    })
+
+    expect(result.status).toBe('PENDING')
+    expect(result.company.uuid).toBe('pm-internal-1')
+    expect(result.company.name).toBe('Sunrise Homes Ltd')
+    expect(tx.upward_tenant_join_request.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          ownerPmId: 88,
+          userPropertyId: 701,
+          status: 'PENDING',
+        }),
+      }),
+    )
+    expect(gtQueueService.enqueueOutbound).not.toHaveBeenCalled()
+  })
 })
