@@ -118,7 +118,7 @@ function LoginInner() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Biodun Odeleye"
+                placeholder="e.g., John Doe"
                 className="form-input"
               />
             </div>

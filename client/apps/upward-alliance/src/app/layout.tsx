@@ -23,6 +23,9 @@ export const metadata: Metadata = {
   },
   description:
     'Federated multi-listing, discovery, and client referral marketplace for Upward PM and Good Tenants property managers.',
+  icons: {
+    icon: '/favicon.svg',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

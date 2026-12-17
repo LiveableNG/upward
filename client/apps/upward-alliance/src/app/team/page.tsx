@@ -402,7 +402,7 @@ export default function AllianceTeamPage() {
               required
               value={joinSlug}
               onChange={(e) => setJoinSlug(e.target.value)}
-              placeholder="Principal invite code (e.g. biodun-odeleye-12)"
+              placeholder="Principal invite code (e.g. john-doe-12)"
               className="form-input"
               style={{ flex: 1 }}
             />

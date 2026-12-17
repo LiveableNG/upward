@@ -89,12 +89,20 @@ export default function JoinPrincipalInvitePage() {
   return (
     <div className="alliance-shell__unauth">
       <div className="alliance-shell__unauth-card">
-        <div className="alliance-shell__brand alliance-shell__brand--centered">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            marginBottom: 18,
+          }}
+        >
           <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance</span>
+          <ShieldCheck size={22} color="var(--forest)" strokeWidth={2} />
         </div>
 
-        <ShieldCheck size={32} color="#16a34a" style={{ margin: '0 auto 12px' }} />
         <h1>Join {principal.companyName || principal.displayName}</h1>
         <p>
           Register as a sub-agent under <strong>{principal.displayName}</strong>. Once approved,

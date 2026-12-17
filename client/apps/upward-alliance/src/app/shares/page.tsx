@@ -167,7 +167,7 @@ export default function AllianceSharesPage() {
               type="text"
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
-              placeholder="e.g., Biodun Odeleye"
+              placeholder="e.g., John Doe"
               className="form-input"
             />
           </div>
