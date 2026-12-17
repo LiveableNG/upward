@@ -79,7 +79,7 @@ export class RequestAllianceOtpUseCase {
         create: {
           pmId,
           source: existingPm ? 'UPWARD_PM' : 'ALLIANCE_DIRECT',
-          displayName: displayName || normalizedEmail.split('@')[0],
+          displayName: displayName || null,
           email: normalizedEmail,
           phone: phone || null,
           isEnabled: true,

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
+import { CompleteProfileGateModal } from '@/components/auth/CompleteProfileGateModal';
 
 const MARKETPLACE_NAV = [
   { href: '/discover', label: 'Discover', icon: Compass },
@@ -66,7 +67,12 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/shared') ||
     pathname.startsWith('/join');
   if (isPublicRoute) {
-    return <>{children}</>;
+    return (
+      <>
+        {children}
+        <CompleteProfileGateModal />
+      </>
+    );
   }
 
   if (isLoading) {
@@ -396,6 +402,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
 
         <main className="alliance-shell__content">{children}</main>
       </div>
+      <CompleteProfileGateModal />
     </div>
   );
 }

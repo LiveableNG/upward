@@ -110,3 +110,15 @@ export class UpgradeAllianceAgentToPmDto {
   @MaxLength(150)
   businessName?: string;
 }
+
+export class CompleteAllianceProfileDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Full name is required' })
+  @MaxLength(150)
+  fullName!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Phone number is required' })
+  @MaxLength(40)
+  phone!: string;
+}

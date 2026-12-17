@@ -11,6 +11,7 @@ import {
 import { Response } from 'express';
 import { ExchangeAllianceSsoDto } from '../../../application/alliance/dtos/alliance-sso.dto';
 import {
+  CompleteAllianceProfileDto,
   RequestAllianceOtpDto,
   UpgradeAllianceAgentToPmDto,
   VerifyAllianceOtpDto,
@@ -19,6 +20,7 @@ import { ExchangeAllianceSsoTokenUseCase } from '../../../application/alliance/u
 import { RequestAllianceOtpUseCase } from '../../../application/alliance/use-cases/request-alliance-otp.use-case';
 import { VerifyAllianceOtpUseCase } from '../../../application/alliance/use-cases/verify-alliance-otp.use-case';
 import { UpgradeAllianceAgentToPmUseCase } from '../../../application/alliance/use-cases/upgrade-alliance-agent-to-pm.use-case';
+import { CompleteAllianceProfileUseCase } from '../../../application/alliance/use-cases/complete-alliance-profile.use-case';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
@@ -31,8 +33,20 @@ export class AllianceAuthController {
     private readonly requestOtpUc: RequestAllianceOtpUseCase,
     private readonly verifyOtpUc: VerifyAllianceOtpUseCase,
     private readonly upgradeToPmUc: UpgradeAllianceAgentToPmUseCase,
+    private readonly completeProfileUc: CompleteAllianceProfileUseCase,
     private readonly getProfileUc: GetPmAllianceProfileUseCase,
   ) {}
+
+  @Post('complete-profile')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async completeProfile(
+    @Body() dto: CompleteAllianceProfileDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const profile = await this.completeProfileUc.execute(dto, actor);
+    return { data: { profile } };
+  }
 
   @Post('upgrade-to-pm')
   @UseGuards(AllianceJwtAuthGuard)

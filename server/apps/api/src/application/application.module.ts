@@ -731,6 +731,7 @@ import { ReviewSubAgentUseCase } from './alliance/use-cases/review-sub-agent.use
 import { ResolvePrincipalInviteUseCase } from './alliance/use-cases/resolve-principal-invite.use-case'
 import { UpgradeAllianceAgentToPmUseCase } from './alliance/use-cases/upgrade-alliance-agent-to-pm.use-case'
 import { PromoteAdminSubAgentUseCase } from './alliance/use-cases/promote-admin-sub-agent.use-case'
+import { CompleteAllianceProfileUseCase } from './alliance/use-cases/complete-alliance-profile.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -820,6 +821,7 @@ const UseCases: any[] = [
   ResolvePrincipalInviteUseCase,
   UpgradeAllianceAgentToPmUseCase,
   PromoteAdminSubAgentUseCase,
+  CompleteAllianceProfileUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

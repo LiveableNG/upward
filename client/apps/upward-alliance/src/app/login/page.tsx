@@ -17,8 +17,6 @@ function LoginInner() {
   const nextPath = searchParams.get('next');
   const [step, setStep] = useState<'email' | 'otp'>('email');
   const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -38,8 +36,6 @@ function LoginInner() {
           method: 'POST',
           body: JSON.stringify({
             email: email.trim(),
-            name: name.trim() || undefined,
-            phone: phone.trim() || undefined,
           }),
         },
       );
@@ -79,18 +75,18 @@ function LoginInner() {
 
   return (
     <div className="alliance-shell__unauth">
-      <div className="alliance-shell__unauth-card" style={{ textAlign: 'left', maxWidth: 440 }}>
+      <div className="alliance-shell__unauth-card" style={{ textAlign: 'left', maxWidth: 420 }}>
         <div className="alliance-shell__brand alliance-shell__brand--centered">
           <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance</span>
         </div>
 
         <h1 style={{ textAlign: 'center', marginBottom: 8 }}>
-          {step === 'email' ? 'Quick Web Sign-In' : 'Enter Verification Code'}
+          {step === 'email' ? 'Sign in to Upward Alliance' : 'Enter Verification Code'}
         </h1>
-        <p style={{ textAlign: 'center', marginBottom: 20 }}>
+        <p style={{ textAlign: 'center', marginBottom: 22 }}>
           {step === 'email'
-            ? 'Sign in with minimal info — no app download required to view shared listings.'
+            ? 'Enter your email address to receive a 6-digit sign-in code.'
             : `We sent a 6-digit code to ${email}`}
         </p>
 
@@ -98,40 +94,15 @@ function LoginInner() {
           <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                Work Email *
+                Email Address
               </label>
               <input
                 type="email"
                 required
+                autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="agent@agency.com"
-                className="form-input"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                Full Name (for first-time sign-in)
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., John Doe"
-                className="form-input"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                Phone Number (optional)
-              </label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+234 801 234 5678"
                 className="form-input"
               />
             </div>
@@ -179,6 +150,7 @@ function LoginInner() {
                 inputMode="numeric"
                 maxLength={6}
                 required
+                autoFocus
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="123456"
