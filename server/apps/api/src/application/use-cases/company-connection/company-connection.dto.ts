@@ -11,6 +11,8 @@ import {
 
 export type CompanyConnectionEntryMethod = 'CODE' | 'LINK' | 'SEARCH'
 
+export type ResidentType = 'TENANT' | 'LANDLORD'
+
 export class ValidateCompanyCodeDto {
   @IsString()
   @IsNotEmpty()
@@ -44,6 +46,10 @@ export class CreateCompanyConnectionRequestDto {
   @IsNumber()
   @Min(0)
   rentAmount?: number
+
+  @IsOptional()
+  @IsIn(['TENANT', 'LANDLORD'])
+  residentType?: ResidentType
 }
 
 export class RejectExternalPropertyDto {
@@ -81,6 +87,7 @@ export interface CompanyConnectionRecordDto {
   company: ConnectableCompanyDto
   blockName: string | null
   unitName: string | null
+  residentType: ResidentType
   entryMethod: CompanyConnectionEntryMethod | null
   rentAmount: number
   rejectionReason: string | null

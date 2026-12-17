@@ -8,13 +8,14 @@ export function hasRentalInfo(user: UserProfile | null | undefined): boolean {
 
   const hasProperties = user.properties && user.properties.length > 0
   const firstProp = hasProperties ? user.properties![0] : null
+  const isLandlord = firstProp?.residentType === 'LANDLORD'
 
   return !!(
     hasProperties &&
     firstProp?.location?.area &&
     firstProp?.location?.state &&
     firstProp?.location?.country &&
-    firstProp?.rentEndDate
+    (isLandlord || firstProp?.rentEndDate)
   )
 }
 

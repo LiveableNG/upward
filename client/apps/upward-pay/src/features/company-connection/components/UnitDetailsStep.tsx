@@ -4,7 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Building2 } from 'lucide-react'
-import type { ConnectableCompany } from '../types'
+import type { ConnectableCompany, ResidentType } from '../types'
 
 const unitDetailsSchema = z.object({
   blockName: z
@@ -19,6 +19,7 @@ const unitDetailsSchema = z.object({
     .refine((v) => v.length > 0, {
       message: 'Please enter your flat or unit number.',
     }),
+  isLandlord: z.boolean(),
 })
 
 export type UnitDetailsFormValues = z.infer<typeof unitDetailsSchema>
@@ -28,11 +29,13 @@ interface UnitDetailsStepProps {
   defaultValues: {
     blockName: string
     unitName: string
+    residentType: ResidentType
   }
   onChangeCompany: () => void
   onSubmitValues: (values: {
     blockName: string
     unitName: string
+    residentType: ResidentType
   }) => void
   formId: string
 }
@@ -51,7 +54,11 @@ export function UnitDetailsStep({
     formState: { errors },
   } = useForm<UnitDetailsFormValues>({
     resolver: zodResolver(unitDetailsSchema),
-    defaultValues,
+    defaultValues: {
+      blockName: defaultValues.blockName,
+      unitName: defaultValues.unitName,
+      isLandlord: defaultValues.residentType === 'LANDLORD',
+    },
     mode: 'onChange',
   })
 
@@ -63,6 +70,7 @@ export function UnitDetailsStep({
     onSubmitValues({
       blockName: values.blockName,
       unitName: values.unitName,
+      residentType: values.isLandlord ? 'LANDLORD' : 'TENANT',
     })
   }
 
@@ -135,6 +143,18 @@ export function UnitDetailsStep({
             <span className="company-connect__error-text">{errors.unitName.message}</span>
           ) : null}
         </div>
+
+        <label htmlFor="unit-landlord-checkbox" className="company-connect__checkbox-row">
+          <input
+            id="unit-landlord-checkbox"
+            type="checkbox"
+            className="company-connect__checkbox-input"
+            {...register('isLandlord')}
+          />
+          <span className="company-connect__checkbox-label">
+            I&apos;m a landlord living in this unit
+          </span>
+        </label>
 
         <button
           type="submit"

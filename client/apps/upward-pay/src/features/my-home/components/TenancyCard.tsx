@@ -48,13 +48,19 @@ export function TenancyCard({
   action,
 }: Props) {
   const rentInfo = getRentInfo(property.rentStartDate, property.rentEndDate)
+  const isLandlord = property.residentType === 'LANDLORD'
   const managerName = property.managerDisplayName
 
   return (
     <section className="my-home-tenancy" aria-label="Tenancy details">
-      <h2 className="my-home-tenancy__title">
-        {property.companyName || 'My home'}
-      </h2>
+      <div className="my-home-tenancy__title-row">
+        <h2 className="my-home-tenancy__title">
+          {property.companyName || 'My home'}
+        </h2>
+        {isLandlord ? (
+          <span className="my-home-tenancy__role-badge">Landlord</span>
+        ) : null}
+      </div>
 
       {properties.length > 1 ? (
         <label className="my-home-tenancy__picker">
@@ -96,7 +102,7 @@ export function TenancyCard({
         </div>
       ) : null}
 
-      {rentInfo ? (
+      {!isLandlord && rentInfo ? (
         <>
           <div className="my-home-tenancy__rent-divider" />
           <div className="my-home-tenancy__rent">

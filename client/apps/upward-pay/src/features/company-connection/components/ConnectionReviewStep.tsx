@@ -2,12 +2,13 @@
 
 import { AlertCircle, Loader2, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import type { ConnectableCompany } from '../types'
+import type { ConnectableCompany, ResidentType } from '../types'
 
 interface ConnectionReviewStepProps {
   company: ConnectableCompany
   blockName: string
   unitName: string
+  residentType: ResidentType
   isSubmitting: boolean
   errorMessage?: string | null
   onEditUnit: () => void
@@ -18,6 +19,7 @@ export function ConnectionReviewStep({
   company,
   blockName,
   unitName,
+  residentType,
   isSubmitting,
   errorMessage,
   onEditUnit,
@@ -25,6 +27,7 @@ export function ConnectionReviewStep({
 }: ConnectionReviewStepProps) {
   const { user } = useAuth()
   const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ')
+  const isLandlord = residentType === 'LANDLORD'
 
   return (
     <div className="company-connect">
@@ -65,6 +68,13 @@ export function ConnectionReviewStep({
             <span className="company-connect__summary-value">{unitName}</span>
           </div>
 
+          <div className="company-connect__summary-row">
+            <span className="company-connect__summary-label">Residency</span>
+            <span className="company-connect__summary-value">
+              {isLandlord ? 'Landlord' : 'Tenant'}
+            </span>
+          </div>
+
           {fullName ? (
             <div className="company-connect__summary-row">
               <span className="company-connect__summary-label">Resident</span>
@@ -77,7 +87,9 @@ export function ConnectionReviewStep({
       <div className="company-connect__banner company-connect__banner--info">
         <ShieldCheck size={17} className="company-connect__banner-icon" aria-hidden />
         <span>
-          Your request will be sent to {company.name} to confirm your unit. You can continue using Upward while your community manager reviews it.
+          {isLandlord
+            ? `Your request will be sent to ${company.name} to confirm your unit. Once verified, you can pay service charges, estate dues, and manage home features.`
+            : `Your request will be sent to ${company.name} to confirm your unit. You can continue using Upward while your community manager reviews it.`}
         </span>
       </div>
 

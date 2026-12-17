@@ -31,6 +31,7 @@ model upward_user_property {
   leaseYears             Int?                              @default(1)
   blockName              String?
   unitName               String?
+  residentType           String                            @default("TENANT")
   connectionEntryMethod  String?
   connectCodeId          Int?
   externalRegistrationId String?

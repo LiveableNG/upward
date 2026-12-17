@@ -78,6 +78,7 @@ export class GetCompanyConnectionStatusUseCase {
           company: companySummary,
           blockName: p.blockName ?? p.location?.subarea ?? null,
           unitName: p.unitName ?? null,
+          residentType: p.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
           entryMethod,
           rentAmount: p.rentAmount ?? 0,
           rejectionReason: status === 'REJECTED' ? (p.rejectionReason ?? null) : null,

@@ -137,15 +137,18 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                 )
               : undefined
 
+            const isLandlord = prop.residentType === 'LANDLORD'
             const isPartial = Boolean(
-              prop.amountRemaining &&
+              !isLandlord &&
+                prop.amountRemaining &&
                 prop.amountRemaining > 0 &&
                 prop.amountPaid &&
                 prop.amountPaid > 0,
             )
-            const totalRent =
-              prop.rentAmount ||
-              (prop.amountPaid ? prop.amountPaid + (prop.amountRemaining || 0) : 0)
+            const totalRent = isLandlord
+              ? 0
+              : prop.rentAmount ||
+                (prop.amountPaid ? prop.amountPaid + (prop.amountRemaining || 0) : 0)
             const amountPaid = prop.amountPaid || activeRequest?.amountPaid || 0
             const pctPaid =
               totalRent > 0 ? Math.min(100, Math.round((amountPaid / totalRent) * 100)) : 0
@@ -156,6 +159,7 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
               (totalRent > 0 ? Math.max(0, totalRent - amountPaid) : 0)
             const remainingAmount = Math.max(0, rawRemaining)
             const showRenewalCard =
+              !isLandlord &&
               remainingAmount > 0 &&
               pctPaid < 100 &&
               activeRequest?.status !== 'PAID' &&
@@ -182,12 +186,14 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                 : endLabel
                   ? `Due ${endLabel}`
                   : null
-            const leaseAndRent = [
-              leaseLabel,
-              prop.rentAmount ? `${formatCurrency(prop.rentAmount, 'NGN')}/yr` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')
+            const leaseAndRent = isLandlord
+              ? null
+              : [
+                  leaseLabel,
+                  prop.rentAmount ? `${formatCurrency(prop.rentAmount, 'NGN')}/yr` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
 
             const showSeparateManager = Boolean(
               manager && manager.toLowerCase() !== title.toLowerCase(),
@@ -275,6 +281,11 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                     {subtitle ? <div className="rental-prop-card__unit">{subtitle}</div> : null}
                   </div>
                   <div className="rental-prop-card__header-right">
+                    {isLandlord ? (
+                      <span className="rental-prop-card__badge rental-prop-card__badge--role">
+                        Landlord
+                      </span>
+                    ) : null}
                     {prop.isVerified ? (
                       <span className="rental-prop-card__badge rental-prop-card__badge--verified">
                         <CheckCircle2 size={12} aria-hidden />

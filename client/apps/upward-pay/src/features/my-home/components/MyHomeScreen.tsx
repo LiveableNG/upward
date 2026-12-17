@@ -92,6 +92,7 @@ export function MyHomeScreen() {
   const isPropertyLocked = Boolean(
     selected && !selected.isApproved && latestConnection && latestConnection.status !== 'APPROVED',
   )
+  const isSelectedLandlord = selected?.residentType === 'LANDLORD'
   const activeQueryUuid = isPropertyLocked ? null : selectedUuid
 
   const complaints = useComplaints(activeQueryUuid)
@@ -101,27 +102,29 @@ export function MyHomeScreen() {
 
   const { isSavingsDisabled } = useSavingsInterest()
   const { data: vault } = useRentVault(
-    !isSavingsDisabled && !isPropertyLocked && Boolean(selectedUuid),
+    !isSavingsDisabled && !isPropertyLocked && !isSelectedLandlord && Boolean(selectedUuid),
   )
   const { data: pendingPayments } = usePendingPayments()
-
-  const tenancyAction = useMemo(() => {
-    if (!selected || isPropertyLocked) return null
-    return resolveTenancyAction({
-      propertyUuid: selected.uuid,
-      rentInfo: getRentInfo(selected.rentStartDate, selected.rentEndDate),
-      rentAmount: selected.rentAmount,
-      vault,
-      isSavingsDisabled,
-      pendingPayments: pendingPayments ?? [],
-    })
-  }, [selected, isPropertyLocked, vault, isSavingsDisabled, pendingPayments])
 
   const latestComplaint = complaints.data?.data[0]
   const latestVisitor = visitors.data?.data[0]
   const latestDocument = documents.data?.data[0]
   const billCount = pendingBills.data?.data?.length ?? 0
   const documentCount = documents.data?.meta?.total ?? documents.data?.data?.length ?? 0
+
+  const tenancyAction = useMemo(() => {
+    if (!selected || isPropertyLocked) return null
+    return resolveTenancyAction({
+      propertyUuid: selected.uuid,
+      residentType: selected.residentType,
+      pendingBillsCount: billCount,
+      rentInfo: getRentInfo(selected.rentStartDate, selected.rentEndDate),
+      rentAmount: selected.rentAmount,
+      vault,
+      isSavingsDisabled,
+      pendingPayments: pendingPayments ?? [],
+    })
+  }, [selected, isPropertyLocked, billCount, vault, isSavingsDisabled, pendingPayments])
 
   if (properties.length === 0 && !latestConnection) {
     return (
@@ -228,7 +231,9 @@ export function MyHomeScreen() {
           preview={
             billCount > 0
               ? `${billCount} bill${billCount === 1 ? '' : 's'} due`
-              : 'View history & pay bills'
+              : isSelectedLandlord
+                ? 'Service charge & estate dues'
+                : 'View history & pay bills'
           }
           href="/dashboard/my-home/payments"
         />

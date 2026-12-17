@@ -780,3 +780,28 @@
   margin-left: auto;
   flex-shrink: 0;
 }
+
+/* Understated resident landlord opt-in checkbox */
+.company-connect__checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.company-connect__checkbox-input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--clay, #c2501f);
+  cursor: pointer;
+}
+
+.company-connect__checkbox-label {
+  font-size: var(--text-xs, 13px);
+  font-weight: 500;
+  color: var(--text-secondary, #4b453f);
+  line-height: 1.35;
+}

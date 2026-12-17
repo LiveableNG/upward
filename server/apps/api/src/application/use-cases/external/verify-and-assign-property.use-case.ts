@@ -73,31 +73,43 @@ export class VerifyAndAssignExternalPropertyUseCase {
       );
     }
 
+    const effectiveResidentType: 'TENANT' | 'LANDLORD' =
+      dto.residentType ??
+      (property.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT')
+    const isLandlord = effectiveResidentType === 'LANDLORD'
+
     // 1. Prepare updated property attributes
     const updateData: any = {
       platformId: platform.id,
       externalUnitId: dto.externalUnitId,
       externalPropertyId: dto.externalPropertyId || property.externalPropertyId,
+      residentType: effectiveResidentType,
       isVerified: true,
       verificationStatus: 'VERIFIED',
     };
 
-    if (dto.rentAmount !== undefined && dto.rentAmount > 0) {
-      updateData.rentAmount = dto.rentAmount;
-    }
-    if (dto.rentType) {
-      updateData.rentType = dto.rentType;
-    }
-    if (dto.leaseYears !== undefined && dto.leaseYears > 0) {
-      updateData.leaseYears = dto.leaseYears;
-    }
-    if (dto.rentStartDate) {
-      const parsedStart = this.rentalPeriodService.parseCalendarDate(dto.rentStartDate);
-      if (parsedStart) updateData.rentStartDate = parsedStart;
-    }
-    if (dto.rentEndDate) {
-      const parsedEnd = this.rentalPeriodService.parseCalendarDate(dto.rentEndDate);
-      if (parsedEnd) updateData.rentEndDate = parsedEnd;
+    if (isLandlord) {
+      updateData.rentAmount = 0;
+      updateData.rentStartDate = null;
+      updateData.rentEndDate = null;
+    } else {
+      if (dto.rentAmount !== undefined && dto.rentAmount > 0) {
+        updateData.rentAmount = dto.rentAmount;
+      }
+      if (dto.rentType) {
+        updateData.rentType = dto.rentType;
+      }
+      if (dto.leaseYears !== undefined && dto.leaseYears > 0) {
+        updateData.leaseYears = dto.leaseYears;
+      }
+      if (dto.rentStartDate) {
+        const parsedStart = this.rentalPeriodService.parseCalendarDate(dto.rentStartDate);
+        if (parsedStart) updateData.rentStartDate = parsedStart;
+      }
+      if (dto.rentEndDate) {
+        const parsedEnd = this.rentalPeriodService.parseCalendarDate(dto.rentEndDate);
+        if (parsedEnd) updateData.rentEndDate = parsedEnd;
+      }
     }
 
     // 2. Settlement Account Handling
@@ -161,20 +173,22 @@ export class VerifyAndAssignExternalPropertyUseCase {
       },
     });
 
-    // 4. Ingest Rent History if provided
+    // 4. Ingest Rent History if provided (skip rent cycles/reminders for resident landlords)
     let recordsIngested = 0;
-    if (dto.rentHistory && dto.rentHistory.length > 0) {
-      const historyResult = await this.ingestRentHistoryUseCase.execute(
-        updatedProperty.id,
-        dto.rentHistory,
-        platform.id,
-      );
-      recordsIngested = historyResult.recordsIngested;
-    } else {
-      await this.rentalPeriodService.syncPlatformPropertyState(updatedProperty.id);
+    if (!isLandlord) {
+      if (dto.rentHistory && dto.rentHistory.length > 0) {
+        const historyResult = await this.ingestRentHistoryUseCase.execute(
+          updatedProperty.id,
+          dto.rentHistory,
+          platform.id,
+        );
+        recordsIngested = historyResult.recordsIngested;
+      } else {
+        await this.rentalPeriodService.syncPlatformPropertyState(updatedProperty.id);
+      }
     }
 
-    // 5. Notify the tenant
+    // 5. Notify the resident
     const decryptedUserEmail = property.user?.email
       ? (this.encryption.decrypt(property.user.email).includes('@')
           ? this.encryption.decrypt(property.user.email)
@@ -183,15 +197,15 @@ export class VerifyAndAssignExternalPropertyUseCase {
     const decryptedUserFirst = property.user?.firstName
       ? this.encryption.decrypt(property.user.firstName)
       : 'Tenant';
-    const addressLabel = property.location?.address || property.location?.area || 'your rental property';
+    const addressLabel = property.location?.address || property.location?.area || 'your unit';
 
     await this.prisma.upward_notification.create({
       data: {
         userId: property.userId,
-        title: 'Property Verified',
-        message: `Your property at ${addressLabel} has been successfully verified by your management platform.`,
+        title: 'Unit Verified',
+        message: `Your unit at ${addressLabel} has been verified by your community manager.`,
         type: 'PROPERTY_VERIFIED',
-        url: '/dashboard/setup/rental',
+        url: '/dashboard/my-home',
       },
     }).catch((e: any) => this.logger.warn(`Failed to create tenant notification: ${e.message}`));
 
@@ -204,7 +218,7 @@ export class VerifyAndAssignExternalPropertyUseCase {
         context: {
           tenantName: decryptedUserFirst,
           propertyAddress: addressLabel,
-          rentAmount: updatedProperty.rentAmount,
+          rentAmount: isLandlord ? 0 : updatedProperty.rentAmount,
           verifiedAt: new Date().toLocaleDateString(),
         },
       }).catch((commErr: any) => this.logger.warn(`Failed to send verification notification email: ${commErr.message}`));

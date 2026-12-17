@@ -1,5 +1,6 @@
 import React from 'react'
-import { Home, ChevronRight, AlertCircle, Plus, Clock } from 'lucide-react'
+import { Home, ChevronRight, AlertCircle, Plus, Clock, Receipt } from 'lucide-react'
+import type { GtActivityBill } from '@/features/my-home/hooks/useMyHome'
 import {
   findProofUnderReviewForProperty,
   formatManagerLabel,
@@ -16,17 +17,80 @@ import {
 export function StepPropertySelect({
   properties,
   pending = [],
+  gtBills = [],
+  isLandlordOnly = false,
+  onPayEstateBills,
   onSelect,
   onAddProperty,
   onSelectPending,
 }: {
   properties: any[]
   pending?: any[]
+  gtBills?: GtActivityBill[]
+  isLandlordOnly?: boolean
+  onPayEstateBills?: () => void
   onSelect: (prop: any) => void
   onAddProperty: () => void
   onSelectPending?: (p: any) => void
 }) {
+  const actionablePending = pending.filter(p => !isProofUnderReview(p))
+
+  const estateBillsSection = gtBills.length > 0 ? (
+    <section className={`pay-flow__section${actionablePending.length > 0 ? ' pay-flow__section--spaced' : ''}`}>
+      <p className="pay-flow__section-label">Service Charge &amp; Estate Dues</p>
+      <div className="pay-flow__property-list">
+        {gtBills.map((bill) => (
+          <button
+            key={`${bill.propertyUuid}-${bill.id}`}
+            type="button"
+            className="pay-flow__card pay-flow__card--pending"
+            onClick={() => onPayEstateBills?.()}
+          >
+            <div className="pay-flow__card-icon pay-flow__card-icon--primary">
+              <Receipt size={18} />
+            </div>
+            <div className="pay-flow__card-body">
+              <div className="pay-flow__card-top-row">
+                <div className="pay-flow__card-title">{bill.reason || 'Estate Bill'}</div>
+                <span className="pay-flow__rent-pill pay-flow__rent-pill--soon">Due</span>
+              </div>
+              <div className="pay-flow__card-meta">
+                {[bill.unitName || bill.propertyLabel, `₦${bill.amount}`].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+            <ChevronRight size={18} className="pay-flow__card-trailing" />
+          </button>
+        ))}
+      </div>
+    </section>
+  ) : null
+
   if (properties.length === 0) {
+    if (isLandlordOnly) {
+      return (
+        <div>
+          {estateBillsSection}
+
+          {gtBills.length === 0 ? (
+            <div className="pay-flow__empty">
+              <div className="pay-flow__empty-icon">
+                <Receipt size={30} />
+              </div>
+              <h3 className="pay-flow__empty-title">No Service Charge or Estate Dues Due</h3>
+              <p className="pay-flow__empty-text">
+                You&apos;re all caught up. Pending service charges and estate dues from your community manager will appear here when issued.
+              </p>
+              {onPayEstateBills ? (
+                <button type="button" className="pay-flow__cta" onClick={onPayEstateBills}>
+                  View My Home Payments
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )
+    }
+
     return (
       <div className="pay-flow__empty">
         <div className="pay-flow__empty-icon">
@@ -45,12 +109,13 @@ export function StepPropertySelect({
   }
 
   const sortedProperties = sortPropertiesForDisplay(properties)
-  const actionablePending = pending.filter(p => !isProofUnderReview(p))
 
   return (
     <div>
+      {estateBillsSection}
+
       {actionablePending.length > 0 && (
-        <section className="pay-flow__section">
+        <section className={`pay-flow__section${gtBills.length > 0 ? ' pay-flow__section--spaced' : ''}`}>
           <p className="pay-flow__section-label">Pending Invoices</p>
           {actionablePending.map((p) => {
             const dueBadge = getPendingDueBadge(p)
@@ -94,7 +159,7 @@ export function StepPropertySelect({
         </section>
       )}
 
-      <section className={`pay-flow__section${actionablePending.length > 0 ? ' pay-flow__section--spaced' : ''}`}>
+      <section className={`pay-flow__section${actionablePending.length > 0 || gtBills.length > 0 ? ' pay-flow__section--spaced' : ''}`}>
         <p className="pay-flow__section-label">Your Properties</p>
         <div className="pay-flow__property-list">
           {sortedProperties.map((prop) => {

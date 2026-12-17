@@ -503,6 +503,11 @@
   color: #b45309;
 }
 
+.rental-prop-card__badge--role {
+  background: #f5efe6;
+  color: #6b5e50;
+}
+
 .rental-prop-card__chevron {
   color: #bfb5a8;
   flex-shrink: 0;

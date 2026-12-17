@@ -217,10 +217,119 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
         data: expect.objectContaining({
           ownerPmId: 88,
           userPropertyId: 701,
+          residentType: 'TENANT',
           status: 'PENDING',
         }),
       }),
     )
+    expect(result.residentType).toBe('TENANT')
     expect(gtQueueService.enqueueOutbound).not.toHaveBeenCalled()
+  })
+
+  it('persists LANDLORD residentType, forces rentAmount=0, and sends resident_type + is_landlord in tenant.created webhook', async () => {
+    const now = new Date('2026-12-17T12:00:00.000Z')
+    const tx = {
+      upward_user_property: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 502,
+          uuid: 'prop-uuid-502',
+          blockName: 'Block D',
+          unitName: 'House 8',
+          residentType: 'LANDLORD',
+          rentAmount: 0,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      },
+      upward_location: {
+        create: jest.fn().mockResolvedValue({ id: 302 }),
+      },
+      upward_platform: {
+        findUnique: jest.fn().mockResolvedValue({
+          webhookUrl: 'https://gt.example.com/webhooks/upward',
+        }),
+      },
+      upward_webhook_log: {
+        create: jest.fn().mockResolvedValue({
+          id: 'log-uuid-2',
+          idempotencyKey: 'tenant.created:prop-uuid-502:456',
+        }),
+      },
+    }
+
+    const prisma = {
+      upward_user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 42,
+          uuid: 'user-uuid-42',
+          firstName: 'Ada',
+          lastName: 'Okafor',
+          email: 'ada@example.com',
+          phone: '+2348012345678',
+        }),
+      },
+      upward_company: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 7,
+          uuid: 'company-uuid-7',
+          externalCompanyId: '75',
+          name: 'Acme Estates',
+          address: '12 Bode Thomas Street, Surulere, Lagos',
+          email: 'hello@acme.test',
+          logoUrl: null,
+          platformId: 3,
+        }),
+      },
+      $transaction: jest.fn(async (fn: any) => fn(tx)),
+    } as any
+
+    const gtQueueService = {
+      enqueueOutbound: jest.fn().mockResolvedValue(true),
+    } as any
+
+    const useCase = new CreateCompanyConnectionRequestUseCase(
+      prisma,
+      encryption,
+      gtQueueService,
+    )
+
+    const result = await useCase.execute('user-uuid-42', {
+      companyUuid: 'company-uuid-7',
+      blockName: 'Block D',
+      unitName: 'House 8',
+      residentType: 'LANDLORD',
+      entryMethod: 'SEARCH',
+      rentAmount: 1500000,
+    })
+
+    expect(result.residentType).toBe('LANDLORD')
+    expect(result.rentAmount).toBe(0)
+    expect(tx.upward_user_property.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          residentType: 'LANDLORD',
+          rentAmount: 0,
+        }),
+      }),
+    )
+    expect(tx.upward_webhook_log.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          event: 'tenant.created',
+          payload: expect.objectContaining({
+            event: 'tenant.created',
+            data: expect.objectContaining({
+              resident_type: 'LANDLORD',
+              is_landlord: true,
+              tenant: expect.objectContaining({
+                resident_type: 'LANDLORD',
+                is_landlord: true,
+              }),
+            }),
+          }),
+        }),
+      }),
+    )
   })
 })

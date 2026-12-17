@@ -32,6 +32,8 @@ export interface GtUnitApprovedData {
   property_uuid?: string
   upward_user_id?: string
   status?: string
+  resident_type?: string
+  is_landlord?: boolean
   goodtenant_unit_id?: number | string
   external_unit_id?: number | string
   unit_id?: number | string
@@ -58,6 +60,8 @@ export interface GtUnitRejectedData {
   property_uuid?: string
   upward_user_id?: string
   status?: string
+  resident_type?: string
+  is_landlord?: boolean
   goodtenant_unit_id?: number | string
   reason?: string
   rejection_reason?: string

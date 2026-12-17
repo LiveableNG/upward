@@ -90,6 +90,7 @@ export class PrismaUserRepository implements UserRepository {
         location: p.location,
         blockName: p.blockName || undefined,
         unitName: p.pmUnit?.unitName || p.unitName || undefined,
+        residentType: p.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
         connectionEntryMethod: p.connectionEntryMethod || undefined,
         isManaged: !!(p.pmId && p.isVerified) || !!((p.company?.platformId || p.platformId) && p.isVerified),
         isVerified: !!p.isVerified,

@@ -53,6 +53,14 @@ export class HandleGtUnitApprovedUseCase {
 
     const dto = new VerifyAndAssignPropertyDto()
     dto.externalUnitId = resolvedExternalUnitId
+    if (typeof data?.is_landlord === 'boolean') {
+      dto.residentType = data.is_landlord ? 'LANDLORD' : 'TENANT'
+    } else if (typeof data?.resident_type === 'string') {
+      const normalized = data.resident_type.trim().toUpperCase()
+      if (normalized === 'LANDLORD' || normalized === 'TENANT') {
+        dto.residentType = normalized
+      }
+    }
     if (data?.external_property_id ?? data?.property_id) {
       dto.externalPropertyId = String(
         data.external_property_id ?? data.property_id,

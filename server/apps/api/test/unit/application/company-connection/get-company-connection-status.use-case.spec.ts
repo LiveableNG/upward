@@ -57,6 +57,7 @@ describe('GetCompanyConnectionStatusUseCase', () => {
             verificationStatus: 'PENDING',
             blockName: 'Block D',
             unitName: 'Flat 1',
+            residentType: 'LANDLORD',
             connectionEntryMethod: 'SEARCH',
             rentAmount: 0,
             rejectionReason: null,
@@ -107,6 +108,8 @@ describe('GetCompanyConnectionStatusUseCase', () => {
       'PENDING',
     ])
     expect(result.connections[3]?.company.name).toBe('Sunrise Homes Ltd')
+    expect(result.connections[0]?.residentType).toBe('TENANT')
+    expect(result.connections[2]?.residentType).toBe('LANDLORD')
     expect(result.connections[1]?.rejectionReason).toBe(
       'Unit number not found in Block B',
     )

@@ -29,6 +29,7 @@ export interface TenancyAction {
     | 'vault_on_track'
     | 'vault_empty'
     | 'start_saving'
+    | 'estate_bills_due'
   tone: TenancyActionTone
   icon: TenancyActionIcon
   title: string
@@ -42,6 +43,8 @@ export interface TenancyAction {
 
 export interface ResolveTenancyActionInput {
   propertyUuid: string
+  residentType?: 'TENANT' | 'LANDLORD'
+  pendingBillsCount?: number
   rentInfo: RentInfo | null
   rentAmount?: number
   vault?: RentVaultData | null
@@ -93,6 +96,8 @@ function getDueSoonTitle(rentInfo: RentInfo | null): string {
  */
 export function resolveTenancyAction({
   propertyUuid,
+  residentType = 'TENANT',
+  pendingBillsCount = 0,
   rentInfo,
   rentAmount,
   vault,
@@ -100,6 +105,21 @@ export function resolveTenancyAction({
   pendingPayments = [],
   now = new Date(),
 }: ResolveTenancyActionInput): TenancyAction | null {
+  if (residentType === 'LANDLORD') {
+    if (pendingBillsCount > 0) {
+      return {
+        id: 'estate_bills_due',
+        tone: 'urgent',
+        icon: 'credit-card',
+        title: `${pendingBillsCount} ${pendingBillsCount === 1 ? 'estate bill' : 'estate bills'} due`,
+        ctaLabel: 'Pay bills',
+        ctaStyle: 'pill',
+        href: '/dashboard/my-home/payments',
+      }
+    }
+    return null
+  }
+
   const propertyPayments = pendingPayments.filter(
     (p) => p.type !== 'refund_alert' && p.userPropertyUuid === propertyUuid,
   )

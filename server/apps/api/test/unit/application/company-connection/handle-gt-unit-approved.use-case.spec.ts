@@ -138,4 +138,38 @@ describe('HandleGtUnitApprovedUseCase', () => {
     expect(res).toMatchObject({ alreadyApproved: true, propertyUuid: 'prop-uuid-601' })
     expect(verifyAndAssign.execute).not.toHaveBeenCalled()
   })
+
+  it('forwards is_landlord / resident_type override from GT unit.approved webhook', async () => {
+    const prisma = {
+      upward_user_property: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 701,
+          uuid: 'prop-uuid-701',
+          isVerified: false,
+          externalUnitId: null,
+          externalRegistrationId: null,
+        }),
+      },
+    } as any
+
+    const verifyAndAssign = {
+      execute: jest.fn().mockResolvedValue({ success: true }),
+    } as any
+
+    const useCase = new HandleGtUnitApprovedUseCase(prisma, verifyAndAssign)
+    await useCase.execute(3, {
+      upward_user_id: 'user-uuid-1',
+      goodtenant_unit_id: 2020,
+      is_landlord: true,
+    })
+
+    expect(verifyAndAssign.execute).toHaveBeenCalledWith(
+      'prop-uuid-701',
+      expect.objectContaining({
+        externalUnitId: '2020',
+        residentType: 'LANDLORD',
+      }),
+      { id: 3 },
+    )
+  })
 })

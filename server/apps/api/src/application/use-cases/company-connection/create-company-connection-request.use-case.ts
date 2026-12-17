@@ -12,6 +12,7 @@ import { GtWebhookQueueService } from '../../../infrastructure/queues/gt-webhook
 import {
   CompanyConnectionRecordDto,
   CreateCompanyConnectionRequestDto,
+  ResidentType,
 } from './company-connection.dto'
 
 @Injectable()
@@ -44,8 +45,14 @@ export class CreateCompanyConnectionRequestUseCase {
       throw new NotFoundException('Authenticated user profile not found.')
     }
 
+    const residentType: ResidentType =
+      dto.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT'
+    const isLandlord = residentType === 'LANDLORD'
+
     const rentAmount =
-      typeof dto.rentAmount === 'number' && !Number.isNaN(dto.rentAmount)
+      !isLandlord &&
+      typeof dto.rentAmount === 'number' &&
+      !Number.isNaN(dto.rentAmount)
         ? Math.max(0, dto.rentAmount)
         : 0
 
@@ -71,6 +78,7 @@ export class CreateCompanyConnectionRequestUseCase {
       return this.executeForInternalPm(user, pm, {
         blockName,
         unitName,
+        residentType,
         entryMethod: dto.entryMethod,
         rentAmount,
       })
@@ -160,6 +168,7 @@ export class CreateCompanyConnectionRequestUseCase {
                 locationId,
                 blockName,
                 unitName,
+                residentType,
                 connectionEntryMethod: dto.entryMethod,
                 connectCodeId,
                 rentAmount,
@@ -178,6 +187,7 @@ export class CreateCompanyConnectionRequestUseCase {
                 locationId,
                 blockName,
                 unitName,
+                residentType,
                 connectionEntryMethod: dto.entryMethod,
                 connectCodeId,
                 rentAmount,
@@ -213,11 +223,15 @@ export class CreateCompanyConnectionRequestUseCase {
               upward_user_id: user.uuid,
               property_uuid: property.uuid,
               entry_method: dto.entryMethod,
+              resident_type: residentType,
+              is_landlord: isLandlord,
               tenant: {
                 first_name: firstName,
                 last_name: lastName,
                 phone: userPhone,
                 email: userEmail || null,
+                resident_type: residentType,
+                is_landlord: isLandlord,
               },
               property: {
                 label: companyName,
@@ -278,6 +292,10 @@ export class CreateCompanyConnectionRequestUseCase {
       },
       blockName: savedProperty.blockName ?? blockName,
       unitName: savedProperty.unitName ?? unitName,
+      residentType:
+        (savedProperty as { residentType?: string }).residentType === 'LANDLORD'
+          ? 'LANDLORD'
+          : residentType,
       entryMethod: dto.entryMethod,
       rentAmount: savedProperty.rentAmount ?? rentAmount,
       rejectionReason: null,
@@ -300,6 +318,7 @@ export class CreateCompanyConnectionRequestUseCase {
     input: {
       blockName: string
       unitName: string
+      residentType: ResidentType
       entryMethod: CreateCompanyConnectionRequestDto['entryMethod']
       rentAmount: number
     },
@@ -367,6 +386,7 @@ export class CreateCompanyConnectionRequestUseCase {
               platformId: null,
               blockName: input.blockName,
               unitName: input.unitName,
+              residentType: input.residentType,
               connectionEntryMethod: input.entryMethod,
               rentAmount: input.rentAmount,
               verificationStatus: 'PENDING',
@@ -383,6 +403,7 @@ export class CreateCompanyConnectionRequestUseCase {
               locationId,
               blockName: input.blockName,
               unitName: input.unitName,
+              residentType: input.residentType,
               connectionEntryMethod: input.entryMethod,
               rentAmount: input.rentAmount,
               verificationStatus: 'PENDING',
@@ -408,6 +429,7 @@ export class CreateCompanyConnectionRequestUseCase {
               address: formattedAddress,
               area: pmDisplayName,
               subarea: input.blockName,
+              residentType: input.residentType,
               rentAmount: input.rentAmount,
             },
           })
@@ -417,6 +439,7 @@ export class CreateCompanyConnectionRequestUseCase {
               ownerPmId: pm.id,
               userId: user.id,
               userPropertyId: property.id,
+              residentType: input.residentType,
               status: 'PENDING',
               address: formattedAddress,
               area: pmDisplayName,
@@ -448,6 +471,10 @@ export class CreateCompanyConnectionRequestUseCase {
       },
       blockName: savedProperty.blockName ?? input.blockName,
       unitName: savedProperty.unitName ?? input.unitName,
+      residentType:
+        (savedProperty as { residentType?: string }).residentType === 'LANDLORD'
+          ? 'LANDLORD'
+          : input.residentType,
       entryMethod: input.entryMethod,
       rentAmount: savedProperty.rentAmount ?? input.rentAmount,
       rejectionReason: null,

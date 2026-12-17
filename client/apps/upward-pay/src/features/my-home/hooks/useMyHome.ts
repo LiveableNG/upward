@@ -16,6 +16,7 @@ export type MyHomeProperty = {
   companyName?: string
   blockName?: string
   unitName?: string
+  residentType: 'TENANT' | 'LANDLORD'
   isApproved?: boolean
   rentStartDate?: string
   rentEndDate?: string
@@ -63,6 +64,7 @@ export function useMyHomeProperties() {
           companyName,
           blockName,
           unitName: combinedUnit || property.unitName || 'Main Unit',
+          residentType: property.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
           isApproved,
           rentStartDate: property.rentStartDate,
           rentEndDate: property.rentEndDate,

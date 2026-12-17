@@ -395,10 +395,17 @@ export function HousingFirstHome({
     })
     .slice(0, 4)
   const pendingGtBillsCount = (gtBillsCount ?? 0) || gtBills.length
+  const activeProperties = (user?.properties || []).filter((p) => !p.isPastTenancy)
+  const isLandlordOnly =
+    activeProperties.length > 0 &&
+    activeProperties.every((p) => p.residentType === 'LANDLORD') &&
+    !hasStartedSaving &&
+    !incompleteRentPayment
 
   // Secondary housing rows. Pinned rows remain visible on the collapsed minimal card.
   const housingRows: HousingRow[] = [
-    ...(!incompleteRentPayment || pendingPaymentsCount > 1
+    ...((!isLandlordOnly || pendingPaymentsCount > 0) &&
+    (!incompleteRentPayment || pendingPaymentsCount > 1)
       ? [
           {
             key: 'pay-rent',
@@ -429,20 +436,26 @@ export function HousingFirstHome({
             desc:
               pendingGtBillsCount > 0
                 ? `${pendingGtBillsCount} pending bill${pendingGtBillsCount > 1 ? 's' : ''} to pay`
-                : 'Service charge, visitors & bills',
+                : isLandlordOnly
+                  ? 'Service charge, estate dues & visitors'
+                  : 'Service charge, visitors & bills',
             href: '/dashboard/my-home',
-            pinned: pendingGtBillsCount > 0,
+            pinned: pendingGtBillsCount > 0 || isLandlordOnly,
           },
         ]
       : []),
-    {
-      key: 'request-records',
-      icon: <FileCheck size={16} strokeWidth={2} />,
-      title: 'Request rental records',
-      desc: 'Add verified past tenancy history to your profile',
-      href: '/dashboard/request-records',
-      pinned: false,
-    },
+    ...(!isLandlordOnly
+      ? [
+          {
+            key: 'request-records',
+            icon: <FileCheck size={16} strokeWidth={2} />,
+            title: 'Request rental records',
+            desc: 'Add verified past tenancy history to your profile',
+            href: '/dashboard/request-records',
+            pinned: false,
+          },
+        ]
+      : []),
     {
       key: 'improve-my-home-feel',
       icon: <Sofa size={16} strokeWidth={2} />,
@@ -557,6 +570,35 @@ export function HousingFirstHome({
                 </div>
                 <p className="vault-card__meta">{homeStatusParts.join(' · ')}</p>
               </button>
+            ) : isLandlordOnly ? (
+              <button
+                type="button"
+                className="housing-goal-card housing-goal-card--hero"
+                onClick={() =>
+                  router.push(
+                    pendingGtBillsCount > 0 ? '/dashboard/my-home/payments' : '/dashboard/my-home',
+                  )
+                }
+              >
+                <div className="housing-goal-card__body">
+                  <span className="housing-goal-card__tag">
+                    {pendingGtBillsCount > 0
+                      ? `${pendingGtBillsCount} BILL${pendingGtBillsCount > 1 ? 'S' : ''} DUE`
+                      : 'ESTATE DUES & BILLS'}
+                  </span>
+                  <h3 className="housing-goal-card__title">
+                    {pendingGtBillsCount > 0
+                      ? 'Pay service charge & dues'
+                      : 'Manage service charge & dues'}
+                  </h3>
+                  <p className="housing-goal-card__desc">
+                    {pendingGtBillsCount > 0
+                      ? 'Settle your pending service charges and estate dues.'
+                      : 'Pay service charges, estate dues, and manage visitors.'}
+                  </p>
+                </div>
+                <ChevronRight size={18} color="#ffffff" style={{ flexShrink: 0 }} />
+              </button>
             ) : (
               <button
                 type="button"
@@ -607,28 +649,30 @@ export function HousingFirstHome({
               inert={!isHousingExpanded}
             >
               <div className="housing-acc__more-inner">
-                <button
-                  type="button"
-                  className="score-full"
-                  onClick={() => router.push('/dashboard/score-breakdown')}
-                >
-                  <div className="score-full__top">
-                    <div>
-                      <div className="score-full__eyebrow">UPWARD SCORE</div>
-                      <div className="score-full__value-row">
-                        <span className="score-full__value">{credScore || 500}</span>
-                        <span className="score-full__max">/ {maxScore || 900}</span>
+                {!isLandlordOnly ? (
+                  <button
+                    type="button"
+                    className="score-full"
+                    onClick={() => router.push('/dashboard/score-breakdown')}
+                  >
+                    <div className="score-full__top">
+                      <div>
+                        <div className="score-full__eyebrow">UPWARD SCORE</div>
+                        <div className="score-full__value-row">
+                          <span className="score-full__value">{credScore || 500}</span>
+                          <span className="score-full__max">/ {maxScore || 900}</span>
+                        </div>
+                        <div className="score-full__sub">Rent Payment Score</div>
+                        <span className="score-full__pill">View breakdown ›</span>
                       </div>
-                      <div className="score-full__sub">Rent Payment Score</div>
-                      <span className="score-full__pill">View breakdown ›</span>
-                    </div>
-                    <div className="score-full__ring">
-                      <div className="score-full__ring-inner">
-                        <span>{isScorable ? `${rank || 'Good'} standing` : 'Not scoreable yet'}</span>
+                      <div className="score-full__ring">
+                        <div className="score-full__ring-inner">
+                          <span>{isScorable ? `${rank || 'Good'} standing` : 'Not scoreable yet'}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                ) : null}
                 {extraHousingRows.map(renderHousingRow)}
               </div>
             </div>

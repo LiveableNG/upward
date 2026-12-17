@@ -16,6 +16,7 @@ import {
 import type {
   CompanyConnectionEntryMethod,
   ConnectableCompany,
+  ResidentType,
   ResolvedCompanyConnection,
 } from '../types'
 import { CompanyCodeEntryStep } from './CompanyCodeEntryStep'
@@ -46,6 +47,7 @@ export function CompanyConnectionFlow() {
   const [connectCodeUuidOverride, setConnectCodeUuidOverride] = useState<string | undefined>(undefined)
   const [blockName, setBlockName] = useState('')
   const [unitName, setUnitName] = useState('')
+  const [residentType, setResidentType] = useState<ResidentType>('TENANT')
   const [linkErrorDismissed, setLinkErrorDismissed] = useState(false)
 
   const linkQuery = useResolveCompanyLink(pendingToken)
@@ -101,9 +103,11 @@ export function CompanyConnectionFlow() {
   const handleUnitSubmitted = (values: {
     blockName: string
     unitName: string
+    residentType: ResidentType
   }) => {
     setBlockName(values.blockName)
     setUnitName(values.unitName)
+    setResidentType(values.residentType)
     setStepOverride('review')
   }
 
@@ -114,6 +118,7 @@ export function CompanyConnectionFlow() {
         companyUuid: selectedCompany.uuid,
         blockName,
         unitName,
+        residentType,
         entryMethod,
         connectCodeUuid,
       })
@@ -188,6 +193,7 @@ export function CompanyConnectionFlow() {
           defaultValues={{
             blockName,
             unitName,
+            residentType,
           }}
           onChangeCompany={() => setStepOverride('company')}
           onSubmitValues={handleUnitSubmitted}
@@ -198,6 +204,7 @@ export function CompanyConnectionFlow() {
           company={selectedCompany}
           blockName={blockName}
           unitName={unitName}
+          residentType={residentType}
           isSubmitting={createMutation.isPending}
           errorMessage={
             createMutation.isError
