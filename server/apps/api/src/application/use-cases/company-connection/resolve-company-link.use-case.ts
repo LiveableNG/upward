@@ -1,0 +1,85 @@
+import { BadRequestException, Injectable } from '@nestjs/common'
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { CodeAttemptRateLimiterService } from './code-attempt-rate-limiter.service'
+import { ResolvedCompanyConnectionDto } from './company-connection.dto'
+
+@Injectable()
+export class ResolveCompanyLinkUseCase {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly encryption: EncryptionService,
+    private readonly rateLimiter: CodeAttemptRateLimiterService,
+  ) {}
+
+  async execute(
+    rawToken: string,
+    rateLimitKey: string,
+  ): Promise<ResolvedCompanyConnectionDto> {
+    this.rateLimiter.assertNotBlocked(rateLimitKey)
+
+    const trimmed = (rawToken || '').trim()
+    if (!trimmed) {
+      throw new BadRequestException({
+        code: 'LINK_INVALID',
+        message:
+          'This connection link is not valid. Enter your property code to continue.',
+      })
+    }
+
+    const normalizedUpper = trimmed.replace(/\s+/g, '').toUpperCase()
+
+    const record = await this.prisma.upward_company_connect_code.findFirst({
+      where: {
+        OR: [{ linkToken: trimmed }, { code: normalizedUpper }],
+      },
+      include: { company: true },
+    })
+
+    if (!record || !record.company || !record.company.platformId) {
+      this.rateLimiter.recordFailure(rateLimitKey)
+      throw new BadRequestException({
+        code: 'LINK_INVALID',
+        message:
+          'This connection link is not valid. Enter your property code to continue.',
+      })
+    }
+
+    const isExpired =
+      !record.isActive ||
+      (record.expiresAt !== null && record.expiresAt.getTime() <= Date.now())
+
+    if (isExpired) {
+      this.rateLimiter.recordFailure(rateLimitKey)
+      throw new BadRequestException({
+        code: 'LINK_EXPIRED',
+        message:
+          'This connection link is no longer active. Enter a current property code or contact your property manager.',
+      })
+    }
+
+    this.rateLimiter.reset(rateLimitKey)
+
+    return {
+      connectCodeUuid: record.uuid,
+      code: record.code,
+      company: {
+        uuid: record.company.uuid,
+        name: this.safeDecrypt(record.company.name) || 'Property',
+        address: record.company.address
+          ? this.safeDecrypt(record.company.address)
+          : null,
+        logoUrl: record.company.logoUrl ?? null,
+      },
+    }
+  }
+
+  private safeDecrypt(value: string | null | undefined): string {
+    if (!value) return ''
+    try {
+      return this.encryption.decrypt(value)
+    } catch {
+      return value
+    }
+  }
+}

@@ -29,6 +29,11 @@ model upward_user_property {
   isFirstRent            Boolean                           @default(false)
   initialAmountPaid      Float                             @default(0)
   leaseYears             Int?                              @default(1)
+  blockName              String?
+  unitName               String?
+  connectionEntryMethod  String?
+  connectCodeId          Int?
+  connectCode            upward_company_connect_code?      @relation(fields: [connectCodeId], references: [id], onDelete: SetNull)
   benefitsSubscriptions  upward_benefits_subscription[]
   dedicatedAccounts      upward_dedicated_virtual_account[]
   manualAccountId        Int?
@@ -162,6 +167,27 @@ model upward_company {
   managers           upward_manager[]
   properties         upward_user_property[]
   settlementAccounts upward_settlement_account[]
+  connectCodes       upward_company_connect_code[]
+}
+
+model upward_company_connect_code {
+  id          Int                    @id @default(autoincrement())
+  uuid        String                 @unique @default(uuid())
+  companyId   Int
+  code        String                 @unique
+  linkToken   String                 @unique
+  label       String?
+  isActive    Boolean                @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  company     upward_company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  properties  upward_user_property[]
+
+  @@index([companyId])
+  @@index([code])
+  @@index([linkToken])
 }
 
 model upward_company_user {

@@ -17,7 +17,9 @@ export function TenancyCard({ property, properties, selectedUuid, onSelectProper
 
   return (
     <section className="my-home-tenancy" aria-label="Tenancy details">
-      <h2 className="my-home-tenancy__title">My home</h2>
+      <h2 className="my-home-tenancy__title">
+        {property.companyName || 'My home'}
+      </h2>
 
       {properties.length > 1 ? (
         <label className="my-home-tenancy__picker">

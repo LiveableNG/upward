@@ -9,6 +9,7 @@ export function setupPathForMode(pathname: string, mode: SetupMode): string {
 }
 
 export const SETUP_PATHS = {
+  connect: '/dashboard/setup/connect',
   rental: '/dashboard/setup/rental',
   confirm: '/dashboard/setup/confirm',
   phone: '/dashboard/setup/phone',

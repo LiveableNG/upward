@@ -25,6 +25,8 @@ import { useUserGoals } from '@/features/goals/hooks/useGoals'
 import { ActionCarousel } from './ActionCarousel'
 import { hasRentalInfo } from '../utils/profileCompletion'
 import { useHasMyHome, type GtActivityBill } from '@/features/my-home/hooks/useMyHome'
+import { useCompanyConnectionStatus } from '@/features/company-connection/hooks/useCompanyConnection'
+import { ConnectionStatusCard } from '@/features/company-connection/components/ConnectionStatusCard'
 import type { TenantOrderSummaryDto, UserGoal } from '@/features/goals'
 import { AppleIcon, PlayStoreIcon } from '@/components/StoreIcons'
 import { isProofUnderReview } from './payment/propertyPayDisplay'
@@ -77,9 +79,9 @@ function subscribeHousingExpanded(callback: () => void) {
 
 function getHousingExpandedSnapshot(storageKey: string) {
   try {
-    return window.localStorage.getItem(storageKey) === '1'
+    return window.localStorage.getItem(storageKey) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -196,6 +198,7 @@ export function HousingFirstHome({
 }: HousingFirstHomeProps) {
   const router = useRouter()
   const hasMyHome = useHasMyHome()
+  const { data: connectionStatus } = useCompanyConnectionStatus()
   const { rates: platformRates, isLoading: ratesLoading } = usePlatformRates()
   const {
     isSavingsDisabled,
@@ -312,7 +315,7 @@ export function HousingFirstHome({
   const isHousingExpanded = useSyncExternalStore(
     subscribeHousingExpanded,
     getScopedHousingExpandedSnapshot,
-    () => false,
+    () => true,
   )
 
   const targetRent = vault?.target_amount_kobo
@@ -489,6 +492,13 @@ export function HousingFirstHome({
           </div>
 
           <div className="housing-acc__body">
+            {/* Estate connection status (Pending / Approved / Rejected / Connect prompt) */}
+            <ConnectionStatusCard
+              connection={connectionStatus?.latest}
+              showConnectPromptWhenEmpty={!hasRental && !connectionStatus?.latest}
+              variant="banner"
+            />
+
             {/* Primary: Incomplete rent balance takes #1 priority over starting a new savings plan */}
             {incompleteRentPayment ? (
               <button

@@ -103,6 +103,14 @@ export default function Providers({ children }: { children: React.ReactNode }) {
               router.push(dest)
               return
             }
+          } else if (targetPath.startsWith('/connect/')) {
+            const t = targetPath.split('/connect/')[1]?.split(/[?#]/)[0]
+            if (t) {
+              const dest = `/connect?token=${encodeURIComponent(t)}`
+              console.log('[DeepLink] Native routing to:', dest)
+              router.push(dest)
+              return
+            }
           }
         }
 

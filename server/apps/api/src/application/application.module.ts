@@ -497,6 +497,13 @@ import { InvitePmUseCase } from './use-cases/tenant-pm-connection/invite-pm.use-
 import { SubmitUnitRequestUseCase } from './use-cases/tenant-pm-connection/submit-unit-request.use-case'
 import { DiscoverLinkedPropertiesUseCase } from './use-cases/tenant-pm-connection/discover-linked-properties.use-case'
 import { SearchPmUseCase } from './use-cases/tenant-pm-connection/search-pm.use-case'
+import { CodeAttemptRateLimiterService } from './use-cases/company-connection/code-attempt-rate-limiter.service'
+import { ValidateCompanyCodeUseCase } from './use-cases/company-connection/validate-company-code.use-case'
+import { ResolveCompanyLinkUseCase } from './use-cases/company-connection/resolve-company-link.use-case'
+import { SearchConnectableCompaniesUseCase } from './use-cases/company-connection/search-connectable-companies.use-case'
+import { CreateCompanyConnectionRequestUseCase } from './use-cases/company-connection/create-company-connection-request.use-case'
+import { GetCompanyConnectionStatusUseCase } from './use-cases/company-connection/get-company-connection-status.use-case'
+import { RejectExternalPropertyUseCase } from './use-cases/external/reject-external-property.use-case'
 import { InitializeUserSequenceUseCase } from './use-cases/whatsapp-sequence/initialize-user-sequence.use-case'
 import { SyncUserSequenceChannelUseCase } from './use-cases/sequence/sync-user-sequence-channel.use-case'
 import { ProcessPendingSequencesUseCase } from './use-cases/whatsapp-sequence/process-pending-sequences.use-case'
@@ -1172,6 +1179,13 @@ const UseCases: any[] = [
   SubmitUnitRequestUseCase,
   DiscoverLinkedPropertiesUseCase,
   SearchPmUseCase,
+  CodeAttemptRateLimiterService,
+  ValidateCompanyCodeUseCase,
+  ResolveCompanyLinkUseCase,
+  SearchConnectableCompaniesUseCase,
+  CreateCompanyConnectionRequestUseCase,
+  GetCompanyConnectionStatusUseCase,
+  RejectExternalPropertyUseCase,
   GetPmNotificationsUseCase,
   MarkPmNotificationReadUseCase,
   MarkAllPmNotificationsReadUseCase,

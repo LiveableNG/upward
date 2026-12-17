@@ -14,6 +14,8 @@ import { setAccessToken, setRefreshToken } from '@/lib/auth-token'
 import { setCookie } from '@/lib/cookie-utils'
 import { useToast } from '@/components/common/Toast'
 import { sessionTracker } from '@/lib/sessionTracker'
+import { readPendingConnectToken } from '@/features/company-connection/utils/connectContext'
+import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
 
 interface GoogleSignInButtonProps {
   onSuccess?: () => void
@@ -99,6 +101,12 @@ export function GoogleSignInButton({ onSuccess, disabled }: GoogleSignInButtonPr
 
       if (onSuccess) {
         onSuccess()
+      } else if (result.isNewUser && !result.user?.isFromInvite) {
+        const pendingToken = readPendingConnectToken()
+        const dest = pendingToken
+          ? `${SETUP_PATHS.connect}?token=${encodeURIComponent(pendingToken)}`
+          : SETUP_PATHS.connect
+        router.replace(dest)
       } else {
         router.replace('/dashboard')
       }

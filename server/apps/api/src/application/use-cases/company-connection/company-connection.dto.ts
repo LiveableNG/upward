@@ -1,0 +1,89 @@
+import {
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+} from 'class-validator'
+
+export type CompanyConnectionEntryMethod = 'CODE' | 'LINK' | 'SEARCH'
+
+export class ValidateCompanyCodeDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  code!: string
+}
+
+export class CreateCompanyConnectionRequestDto {
+  @IsUUID()
+  @IsNotEmpty()
+  companyUuid!: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  blockName!: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  unitName!: string
+
+  @IsIn(['CODE', 'LINK', 'SEARCH'])
+  entryMethod!: CompanyConnectionEntryMethod
+
+  @IsOptional()
+  @IsUUID()
+  connectCodeUuid?: string
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  rentAmount?: number
+}
+
+export class RejectExternalPropertyDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string
+}
+
+export interface ConnectableManagerDto {
+  uuid: string
+  name: string
+  email: string | null
+}
+
+export interface ConnectableCompanyDto {
+  uuid: string
+  name: string
+  address: string | null
+  logoUrl: string | null
+  manager?: ConnectableManagerDto | null
+}
+
+export interface ResolvedCompanyConnectionDto {
+  connectCodeUuid: string
+  code: string
+  company: ConnectableCompanyDto
+}
+
+export type NormalizedConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface CompanyConnectionRecordDto {
+  propertyUuid: string
+  status: NormalizedConnectionStatus
+  company: ConnectableCompanyDto
+  blockName: string | null
+  unitName: string | null
+  entryMethod: CompanyConnectionEntryMethod | null
+  rentAmount: number
+  rejectionReason: string | null
+  createdAt: string
+  updatedAt: string
+}

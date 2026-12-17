@@ -1,0 +1,50 @@
+export type CompanyConnectionEntryMethod = 'CODE' | 'LINK' | 'SEARCH'
+
+export type CompanyConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface ConnectableManager {
+  uuid: string
+  name: string
+  email: string | null
+}
+
+export interface ConnectableCompany {
+  uuid: string
+  name: string
+  address: string | null
+  logoUrl: string | null
+  manager?: ConnectableManager | null
+}
+
+export interface ResolvedCompanyConnection {
+  connectCodeUuid: string
+  code: string
+  company: ConnectableCompany
+}
+
+export interface CompanyConnectionRecord {
+  propertyUuid: string
+  status: CompanyConnectionStatus
+  company: ConnectableCompany
+  blockName: string | null
+  unitName: string | null
+  entryMethod: CompanyConnectionEntryMethod | null
+  rentAmount: number
+  rejectionReason: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CompanyConnectionStatusResponse {
+  latest: CompanyConnectionRecord | null
+  connections: CompanyConnectionRecord[]
+}
+
+export interface CreateCompanyConnectionPayload {
+  companyUuid: string
+  blockName: string
+  unitName: string
+  entryMethod: CompanyConnectionEntryMethod
+  connectCodeUuid?: string
+  rentAmount?: number
+}
