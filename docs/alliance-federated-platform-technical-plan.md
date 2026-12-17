@@ -200,8 +200,8 @@ Built directly on top of the Phase 1–5 standalone `upward-alliance` + `@upward
   - `upward-pay`: Display Quarterly / Biannual installment breakdowns on `AllianceListingCard` & public `/alliance/shared/[token]` collection page + *"Download Upward Pay / Complete Profile for Rent Support"* CTA.
 
 ### Release 2: Sub-Agent Network (1 Level Deep) & Per-Listing Revenue Sharing
-- [ ] **R2.1 Principal ↔ Sub-Agent Flow:** Verified Principal invite link (`/join/[principalSlug]`), Principal approval queue (auto-verifies sub-agent under Principal's supervision), automatic visibility of Principal's listings to sub-agents, optional `shareWithParent` toggle on sub-agent listings.
-- [ ] **R2.2 Multi-Tier Commission Ledger:** Automatic commission calculation using per-listing `coBrokerCommissionRate` and `subAgentCommissionRate` (recording both sub-agent payout and Principal override).
+- [x] **R2.1 Principal ↔ Sub-Agent Flow:** Verified Principal invite link (`/join/[slug]`), `GET /pm/alliance/team`, `POST /pm/alliance/team/join` (enforcing 1-level depth), `PATCH /pm/alliance/team/sub-agents/:profileUuid/review` (auto-verifies sub-agent under Principal's supervision on approval), `GET /public/alliance/principals/:slug`, automatic visibility of Principal's published listings to approved sub-agents, sub-agent shared listings (`shareWithParent`), and `/team` + `/join/[slug]` UI in `upward-alliance`.
+- [x] **R2.2 Multi-Tier Commission Ledger:** Updated `ConvertAllianceReferralUseCase` to apply per-listing `coBrokerCommissionType`/`coBrokerCommissionRate` and automatically record an immutable Principal supervision override commission (`subAgentCommissionRate` or 20% of sub-agent commission) when an approved sub-agent converts a referral.
 
 ### Release 3: Transaction Completion & In-App Contracts
 - [ ] **R3.1 In-App Agreement Generation & Verified Closing:** Reuse Upward's existing `PmDocumentController` / digital signature vault and payment/banking-partner webhooks inside Alliance so completed transactions automatically close listings and trigger commission settlement.

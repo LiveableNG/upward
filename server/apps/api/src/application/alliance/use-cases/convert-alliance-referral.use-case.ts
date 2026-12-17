@@ -19,6 +19,7 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ConvertAllianceReferralDto } from '../dtos/alliance-commission.dto';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 
 @Injectable()
 export class ConvertAllianceReferralUseCase {
@@ -35,6 +36,8 @@ export class ConvertAllianceReferralUseCase {
     private readonly activityLogService?: ActivityLogService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(referralUuid: string, dto: ConvertAllianceReferralDto, actor?: PmActorContext) {
@@ -75,9 +78,10 @@ export class ConvertAllianceReferralUseCase {
       };
     }
 
-    // 4. Calculate deterministic commission amount
-    const commissionType = dto.commissionType || 'PERCENTAGE';
-    const rate = dto.commissionRate ?? 5.0; // Default 5% referral commission
+    // 4. Calculate deterministic commission amount (respecting per-listing commission rules)
+    const commissionType =
+      dto.commissionType || referral.listing?.coBrokerCommissionType || 'PERCENTAGE';
+    const rate = dto.commissionRate ?? referral.listing?.coBrokerCommissionRate ?? 5.0;
     let commissionAmount = 0;
 
     if (commissionType === 'PERCENTAGE') {
@@ -111,6 +115,62 @@ export class ConvertAllianceReferralUseCase {
       notes: dto.notes?.trim() ?? null,
       earnedAt: now,
     });
+
+    // 6b. Multi-Tier Supervision Override: If referring PM is an APPROVED sub-agent,
+    // record Principal override commission using per-listing subAgentCommissionRate (or 20% of sub-agent commission).
+    let principalOverrideCommission = null;
+    if (this.prisma) {
+      try {
+        const referringProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+          where: { pmId: referral.referringPmId },
+          include: {
+            parentProfile: { select: { id: true, pmId: true, displayName: true } },
+          },
+        });
+
+        if (
+          referringProfile?.parentProfileId &&
+          referringProfile?.subAgentStatus === 'APPROVED' &&
+          referringProfile?.parentProfile?.pmId &&
+          referringProfile.parentProfile.pmId !== referral.referringPmId
+        ) {
+          const overrideTxRef = `${txRef}_principal_override`;
+          const existingOverride = await this.commissionRepo.findByReferralAndTxRef(
+            referral.id,
+            overrideTxRef,
+          );
+          if (!existingOverride) {
+            const listingSubAgentRate = referral.listing?.subAgentCommissionRate;
+            const overrideRate =
+              listingSubAgentRate && listingSubAgentRate > 0 ? listingSubAgentRate : Math.round(rate * 0.2 * 100) / 100;
+            const overrideAmount =
+              listingSubAgentRate && listingSubAgentRate > 0
+                ? Math.round(dto.sourceAmount * (listingSubAgentRate / 100) * 100) / 100
+                : Math.round(commissionAmount * 0.2 * 100) / 100;
+
+            if (overrideAmount > 0) {
+              principalOverrideCommission = await this.commissionRepo.create({
+                referralId: referral.id,
+                referringPmId: referringProfile.parentProfile.pmId,
+                listingId: referral.listingId,
+                sourceTransactionId: dto.sourceTransactionId ?? null,
+                transactionReference: overrideTxRef,
+                commissionType: 'PERCENTAGE',
+                sourceAmount: dto.sourceAmount,
+                commissionRate: overrideRate,
+                commissionAmount: overrideAmount,
+                currency: referral.listing?.currency || 'NGN',
+                status: 'EARNED',
+                notes: `Principal supervision override for sub-agent ${referringProfile.displayName || `#${referral.referringPmId}`}`,
+                earnedAt: now,
+              });
+            }
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed to compute Principal override commission: ${err.message}`);
+      }
+    }
 
     // 7. Log Activity
     if (this.activityLogService) {
@@ -156,6 +216,7 @@ export class ConvertAllianceReferralUseCase {
     return {
       referral: updatedReferral,
       commission,
+      principalOverrideCommission,
       isNew: true,
     };
   }

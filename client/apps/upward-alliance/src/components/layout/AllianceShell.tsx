@@ -17,6 +17,7 @@ import {
   Layers,
   Link2,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { href: '/listings/bulk', label: 'Bulk Upload (5-10)', icon: Layers },
   { href: '/shares', label: 'Shared Links', icon: Link2 },
   { href: '/referrals', label: 'Referrals & Leads', icon: Share2 },
+  { href: '/team', label: 'Team & Sub-Agents', icon: Users },
   { href: '/commissions', label: 'Commissions', icon: Coins },
   { href: '/verify', label: 'Verification', icon: ShieldCheck },
   { href: '/settings', label: 'Alliance Profile', icon: UserCog },
@@ -42,7 +44,8 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
     pathname === '/' ||
     pathname.startsWith('/sso') ||
     pathname.startsWith('/login') ||
-    pathname.startsWith('/shared');
+    pathname.startsWith('/shared') ||
+    pathname.startsWith('/join');
   if (isPublicRoute) {
     return <>{children}</>;
   }

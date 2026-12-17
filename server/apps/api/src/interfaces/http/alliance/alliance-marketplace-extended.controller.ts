@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -32,6 +33,10 @@ import {
   CreateAllianceShareDto,
   TrackAllianceShareEventDto,
 } from '../../../application/alliance/dtos/alliance-share.dto';
+import {
+  RequestJoinPrincipalDto,
+  ReviewSubAgentDto,
+} from '../../../application/alliance/dtos/alliance-sub-agent.dto';
 import { ListAllianceCompaniesUseCase } from '../../../application/alliance/use-cases/list-alliance-companies.use-case';
 import { SubmitAllianceVerificationUseCase } from '../../../application/alliance/use-cases/submit-alliance-verification.use-case';
 import { PresignAllianceVerificationDocUseCase } from '../../../application/alliance/use-cases/presign-alliance-verification-doc.use-case';
@@ -42,6 +47,10 @@ import { CreateAllianceShareCollectionUseCase } from '../../../application/allia
 import { ListAllianceShareCollectionsUseCase } from '../../../application/alliance/use-cases/list-alliance-share-collections.use-case';
 import { ResolveAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/resolve-alliance-share-collection.use-case';
 import { TrackAllianceShareEventUseCase } from '../../../application/alliance/use-cases/track-alliance-share-event.use-case';
+import { GetPrincipalTeamOverviewUseCase } from '../../../application/alliance/use-cases/get-principal-team-overview.use-case';
+import { RequestJoinPrincipalUseCase } from '../../../application/alliance/use-cases/request-join-principal.use-case';
+import { ReviewSubAgentUseCase } from '../../../application/alliance/use-cases/review-sub-agent.use-case';
+import { ResolvePrincipalInviteUseCase } from '../../../application/alliance/use-cases/resolve-principal-invite.use-case';
 
 @Controller()
 export class AllianceMarketplaceExtendedController {
@@ -58,6 +67,10 @@ export class AllianceMarketplaceExtendedController {
     private readonly listSharesUc: ListAllianceShareCollectionsUseCase,
     private readonly resolveShareUc: ResolveAllianceShareCollectionUseCase,
     private readonly trackShareEventUc: TrackAllianceShareEventUseCase,
+    private readonly getTeamOverviewUc: GetPrincipalTeamOverviewUseCase,
+    private readonly requestJoinPrincipalUc: RequestJoinPrincipalUseCase,
+    private readonly reviewSubAgentUc: ReviewSubAgentUseCase,
+    private readonly resolvePrincipalInviteUc: ResolvePrincipalInviteUseCase,
   ) {}
 
   private extractOptionalAlliancePmId(req: Request): number | undefined {
@@ -182,6 +195,44 @@ export class AllianceMarketplaceExtendedController {
   ) {
     const viewerPmId = this.extractOptionalAlliancePmId(req);
     const data = await this.trackShareEventUc.execute(token, dto, viewerPmId);
+    return { data };
+  }
+
+  // --- 1-Level Principal <-> Sub-Agent Supervision Hierarchy ---
+
+  @Get('pm/alliance/team')
+  @UseGuards(AllianceJwtAuthGuard)
+  async getTeamOverview(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.getTeamOverviewUc.execute(actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/team/join')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async requestJoinPrincipal(
+    @Body() dto: RequestJoinPrincipalDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.requestJoinPrincipalUc.execute(dto, actor);
+    return { data };
+  }
+
+  @Patch('pm/alliance/team/sub-agents/:profileUuid/review')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async reviewSubAgent(
+    @Param('profileUuid') profileUuid: string,
+    @Body() dto: ReviewSubAgentDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.reviewSubAgentUc.execute(profileUuid, dto, actor);
+    return { data };
+  }
+
+  @Get('public/alliance/principals/:slug')
+  async resolvePrincipalInvite(@Param('slug') slug: string) {
+    const data = await this.resolvePrincipalInviteUc.execute(slug);
     return { data };
   }
 }

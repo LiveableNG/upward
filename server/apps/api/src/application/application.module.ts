@@ -725,6 +725,10 @@ import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-allia
 import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
 import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
 import { ReviewAdminAllianceVerificationUseCase } from './alliance/use-cases/review-admin-alliance-verification.use-case'
+import { GetPrincipalTeamOverviewUseCase } from './alliance/use-cases/get-principal-team-overview.use-case'
+import { RequestJoinPrincipalUseCase } from './alliance/use-cases/request-join-principal.use-case'
+import { ReviewSubAgentUseCase } from './alliance/use-cases/review-sub-agent.use-case'
+import { ResolvePrincipalInviteUseCase } from './alliance/use-cases/resolve-principal-invite.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -808,6 +812,10 @@ const UseCases: any[] = [
   PresignAllianceVerificationDocUseCase,
   ListAdminAllianceVerificationsUseCase,
   ReviewAdminAllianceVerificationUseCase,
+  GetPrincipalTeamOverviewUseCase,
+  RequestJoinPrincipalUseCase,
+  ReviewSubAgentUseCase,
+  ResolvePrincipalInviteUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,
