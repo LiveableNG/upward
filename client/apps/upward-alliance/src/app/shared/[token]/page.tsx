@@ -111,10 +111,10 @@ export default function SharedCollectionViewerPage() {
       <div className="alliance-shell__unauth">
         <div className="alliance-shell__unauth-card">
           <div className="alliance-shell__brand alliance-shell__brand--centered">
-            <UpwardLogo />
+            <UpwardLogo size={30} color="var(--forest)" />
             <span className="alliance-shell__badge">Alliance</span>
           </div>
-          <Lock size={28} color="var(--clay)" style={{ margin: '0 auto 12px' }} />
+          <Lock size={28} color="var(--forest)" style={{ margin: '0 auto 12px' }} />
           <h1>{data.preview.title}</h1>
           <p>
             Shared by <strong>{data.preview.sharedBy}</strong> ({data.preview.listingCount} propert
@@ -122,7 +122,7 @@ export default function SharedCollectionViewerPage() {
             download needed — to view full details.
           </p>
           <div className="alliance-shell__unauth-actions">
-            <Link href={`/login?next=${encodeURIComponent(`/shared/${token}`)}`} className="btn btn-primary">
+            <Link href={`/login?next=${encodeURIComponent(`/shared/${token}`)}`} className="btn btn--primary">
               Sign in with Email Code
             </Link>
           </div>
@@ -135,11 +135,11 @@ export default function SharedCollectionViewerPage() {
     <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <UpwardLogo />
+          <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance Shared Portfolio</span>
         </div>
         {data.viewerVerificationStatus === 'UNVERIFIED' && (
-          <Link href="/verify" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <Link href="/verify" className="btn btn--primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <ShieldCheck size={15} />
             <span>Verify Account to Co-Broke & Publish</span>
           </Link>
@@ -181,7 +181,7 @@ export default function SharedCollectionViewerPage() {
 
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                 <strong style={{ fontSize: 16 }}>{listing.title}</strong>
-                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--clay)' }}>
+                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--forest)' }}>
                   {formatAllianceCurrency(listing.price, listing.currency)}/yr
                 </div>
 
@@ -223,14 +223,14 @@ export default function SharedCollectionViewerPage() {
                   <Link
                     href={`/discover/${listing.uuid}`}
                     onClick={() => void trackAction('LISTING_VIEWED', listing.uuid)}
-                    className="btn btn-primary"
+                    className="btn btn--primary"
                     style={{ flex: 1, textAlign: 'center', textDecoration: 'none', fontSize: 13 }}
                   >
                     Inspect Listing
                   </Link>
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn--secondary"
                     onClick={() => void trackAction('SAVED', listing.uuid)}
                     title="Save listing"
                     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '8px 12px' }}

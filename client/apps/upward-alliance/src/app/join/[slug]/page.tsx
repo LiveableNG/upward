@@ -90,7 +90,7 @@ export default function JoinPrincipalInvitePage() {
     <div className="alliance-shell__unauth">
       <div className="alliance-shell__unauth-card">
         <div className="alliance-shell__brand alliance-shell__brand--centered">
-          <UpwardLogo />
+          <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance</span>
         </div>
 
@@ -122,7 +122,7 @@ export default function JoinPrincipalInvitePage() {
           {isAuthenticated ? (
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn--primary"
               disabled={isRequesting}
               onClick={handleJoin}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
@@ -133,7 +133,7 @@ export default function JoinPrincipalInvitePage() {
           ) : (
             <Link
               href={`/login?next=${encodeURIComponent(`/join/${slug}`)}`}
-              className="btn btn-primary"
+              className="btn btn--primary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
             >
               <Building2 size={16} />

@@ -81,7 +81,7 @@ function LoginInner() {
     <div className="alliance-shell__unauth">
       <div className="alliance-shell__unauth-card" style={{ textAlign: 'left', maxWidth: 440 }}>
         <div className="alliance-shell__brand alliance-shell__brand--centered">
-          <UpwardLogo />
+          <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance</span>
         </div>
 
@@ -138,7 +138,7 @@ function LoginInner() {
 
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn--primary"
               disabled={isSubmitting}
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 }}
             >
@@ -189,7 +189,7 @@ function LoginInner() {
 
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn--primary"
               disabled={isSubmitting}
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
             >
@@ -199,7 +199,7 @@ function LoginInner() {
 
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn--secondary"
               onClick={() => setStep('email')}
               style={{ fontSize: 13 }}
             >
@@ -210,7 +210,7 @@ function LoginInner() {
 
         <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
           Already using Upward PM or Good Tenants?{' '}
-          <Link href="/" style={{ color: 'var(--clay)', fontWeight: 600 }}>
+          <Link href="/" style={{ color: 'var(--forest)', fontWeight: 600 }}>
             Launch via SSO
           </Link>
         </div>

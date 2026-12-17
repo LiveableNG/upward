@@ -130,7 +130,7 @@ export default function AllianceVerificationPage() {
           display: 'flex',
           alignItems: 'center',
           gap: 14,
-          borderLeft: `4px solid ${status === 'VERIFIED' ? '#16a34a' : status === 'PENDING_VERIFICATION' ? '#d97706' : 'var(--clay)'}`,
+          borderLeft: `4px solid ${status === 'VERIFIED' ? '#16a34a' : status === 'PENDING_VERIFICATION' ? '#d97706' : 'var(--forest)'}`,
         }}
       >
         {status === 'VERIFIED' ? (
@@ -138,7 +138,7 @@ export default function AllianceVerificationPage() {
         ) : status === 'PENDING_VERIFICATION' ? (
           <Clock size={24} color="#d97706" />
         ) : (
-          <ShieldCheck size={24} color="var(--clay)" />
+          <ShieldCheck size={24} color="var(--forest)" />
         )}
         <div>
           <strong style={{ display: 'block', fontSize: 15 }}>
@@ -163,10 +163,10 @@ export default function AllianceVerificationPage() {
             padding: 16,
             textAlign: 'left',
             cursor: 'pointer',
-            border: method === 'NIESV' ? '2px solid var(--clay)' : '1px solid var(--border)',
+            border: method === 'NIESV' ? '2px solid var(--forest)' : '1px solid var(--border)',
           }}
         >
-          <Award size={20} color="var(--clay)" style={{ marginBottom: 8 }} />
+          <Award size={20} color="var(--forest)" style={{ marginBottom: 8 }} />
           <strong style={{ display: 'block', marginBottom: 4 }}>NIESV Certification</strong>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Verify with your NIESV membership number and certification document.
@@ -181,10 +181,10 @@ export default function AllianceVerificationPage() {
             padding: 16,
             textAlign: 'left',
             cursor: 'pointer',
-            border: method === 'COMPANY_DIRECTORY' ? '2px solid var(--clay)' : '1px solid var(--border)',
+            border: method === 'COMPANY_DIRECTORY' ? '2px solid var(--forest)' : '1px solid var(--border)',
           }}
         >
-          <Building2 size={20} color="var(--clay)" style={{ marginBottom: 8 }} />
+          <Building2 size={20} color="var(--forest)" style={{ marginBottom: 8 }} />
           <strong style={{ display: 'block', marginBottom: 4 }}>Approved Company</strong>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Select a recognized real estate firm or submit your company for review.
@@ -240,7 +240,7 @@ export default function AllianceVerificationPage() {
                   </>
                 ) : (
                   <>
-                    <Upload size={18} color="var(--clay)" />
+                    <Upload size={18} color="var(--forest)" />
                     <span>Click to upload NIESV certificate PDF or photo</span>
                   </>
                 )}
@@ -261,7 +261,7 @@ export default function AllianceVerificationPage() {
               </label>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn--secondary"
                 style={{ fontSize: 12, padding: '6px 10px' }}
                 onClick={() => setAddingNewCompany((prev) => !prev)}
               >
@@ -329,7 +329,7 @@ export default function AllianceVerificationPage() {
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-          <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+          <button type="submit" className="btn btn--primary" disabled={isSubmitting}>
             {isSubmitting ? 'Submitting...' : 'Submit Verification'}
           </button>
         </div>

@@ -286,7 +286,7 @@ export default function BulkUploadListingsPage() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn--secondary"
             onClick={addUnit}
             disabled={units.length >= 10}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
@@ -296,7 +296,7 @@ export default function BulkUploadListingsPage() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn--secondary"
             disabled={isSubmitting || anyUploading}
             onClick={() => handleSubmit(false)}
           >
@@ -304,7 +304,7 @@ export default function BulkUploadListingsPage() {
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn--primary"
             disabled={isSubmitting || anyUploading}
             onClick={() => handleSubmit(true)}
           >
@@ -623,7 +623,7 @@ export default function BulkUploadListingsPage() {
                       textAlign: 'center',
                     }}
                   >
-                    <Upload size={22} color="var(--clay)" />
+                    <Upload size={22} color="var(--forest)" />
                     <span style={{ fontSize: 13, fontWeight: 600 }}>
                       Select multiple photos (uploads immediately)
                     </span>

@@ -191,9 +191,9 @@ export default function AllianceSharesPage() {
                     fontSize: 12,
                     fontWeight: 500,
                     cursor: 'pointer',
-                    border: selected ? '1px solid var(--clay)' : '1px solid var(--border)',
-                    background: selected ? 'rgba(180, 83, 9, 0.1)' : 'var(--surface)',
-                    color: selected ? 'var(--clay)' : 'var(--text)',
+                    border: selected ? '1px solid var(--forest)' : '1px solid var(--border)',
+                    background: selected ? 'var(--forest-faint)' : 'var(--surface)',
+                    color: selected ? 'var(--forest)' : 'var(--text)',
                   }}
                 >
                   {l.title}
@@ -218,7 +218,7 @@ export default function AllianceSharesPage() {
             <span>Allow other verified agents to see & co-broke these properties</span>
           </label>
 
-          <button type="submit" className="btn btn-primary" disabled={isCreating || selectedUuids.length === 0}>
+          <button type="submit" className="btn btn--primary" disabled={isCreating || selectedUuids.length === 0}>
             {isCreating ? 'Creating Link...' : 'Generate & Copy Share Link'}
           </button>
         </div>
@@ -262,7 +262,7 @@ export default function AllianceSharesPage() {
 
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn btn--secondary"
                   onClick={() => handleCopy(share)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
                 >

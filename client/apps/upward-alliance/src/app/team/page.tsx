@@ -164,7 +164,7 @@ export default function AllianceTeamPage() {
         <>
           <div className="alliance-card" style={{ padding: 20, marginBottom: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <UserPlus size={18} color="var(--clay)" />
+              <UserPlus size={18} color="var(--forest)" />
               <strong style={{ fontSize: 15 }}>Your Sub-Agent Invite Link</strong>
             </div>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
@@ -181,7 +181,7 @@ export default function AllianceTeamPage() {
               />
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn--primary"
                 onClick={handleCopyInvite}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
@@ -252,7 +252,7 @@ export default function AllianceTeamPage() {
                       {sa.subAgentStatus !== 'APPROVED' && (
                         <button
                           type="button"
-                          className="btn btn-primary"
+                          className="btn btn--primary"
                           disabled={reviewingUuid === sa.uuid}
                           onClick={() => handleReviewSubAgent(sa.uuid, 'APPROVED')}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
@@ -264,7 +264,7 @@ export default function AllianceTeamPage() {
                       {sa.subAgentStatus !== 'REVOKED' && (
                         <button
                           type="button"
-                          className="btn btn-secondary"
+                          className="btn btn--secondary"
                           disabled={reviewingUuid === sa.uuid}
                           onClick={() => handleReviewSubAgent(sa.uuid, 'REVOKED')}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#dc2626' }}
@@ -302,7 +302,7 @@ export default function AllianceTeamPage() {
                     }}
                   >
                     <strong style={{ fontSize: 14 }}>{l.title}</strong>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--clay)' }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--forest)' }}>
                       {formatAllianceCurrency(l.price, l.currency)}/yr
                     </span>
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -367,7 +367,7 @@ export default function AllianceTeamPage() {
                       }}
                     >
                       <strong style={{ fontSize: 14 }}>{l.title}</strong>
-                      <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--clay)' }}>
+                      <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--forest)' }}>
                         {formatAllianceCurrency(l.price, l.currency)}/yr
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -391,7 +391,7 @@ export default function AllianceTeamPage() {
           <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
             If you don’t have NIESV certification or a listed firm yet, enter a Verified Principal’s
             invite code to join under their supervision — or{' '}
-            <Link href="/verify" style={{ color: 'var(--clay)', fontWeight: 600 }}>
+            <Link href="/verify" style={{ color: 'var(--forest)', fontWeight: 600 }}>
               verify your own account
             </Link>
             .
@@ -406,7 +406,7 @@ export default function AllianceTeamPage() {
               className="form-input"
               style={{ flex: 1 }}
             />
-            <button type="submit" className="btn btn-primary" disabled={isJoining}>
+            <button type="submit" className="btn btn--primary" disabled={isJoining}>
               {isJoining ? 'Requesting...' : 'Request Approval'}
             </button>
           </form>

@@ -61,7 +61,7 @@ function SsoCallbackInner() {
       <div className="alliance-shell__unauth">
         <div className="alliance-shell__unauth-card">
           <div className="alliance-shell__brand alliance-shell__brand--centered">
-            <UpwardLogo />
+            <UpwardLogo size={30} color="var(--forest)" />
             <span className="alliance-shell__badge">Alliance</span>
           </div>
           <h1>SSO Sign-In Failed</h1>
@@ -69,13 +69,13 @@ function SsoCallbackInner() {
           <div className="alliance-shell__unauth-actions">
             <a
               href={process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002'}
-              className="btn btn-primary"
+              className="btn btn--primary"
             >
               Return to Upward PM
             </a>
             <a
               href={process.env.NEXT_PUBLIC_GT_DASHBOARD_URL || 'https://dashboard.goodtenants.io'}
-              className="btn btn-secondary"
+              className="btn btn--secondary"
             >
               Return to Good Tenants
             </a>

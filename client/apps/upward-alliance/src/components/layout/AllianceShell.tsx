@@ -67,8 +67,9 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
       <div className="alliance-shell__unauth">
         <div className="alliance-shell__unauth-card">
           <div className="alliance-shell__brand alliance-shell__brand--centered">
-            <UpwardLogo />
-            <span className="alliance-shell__badge">Alliance</span>
+            <UpwardLogo size={30} color="var(--forest)" />
+            <span className="alliance-shell__brand-title">Alliance</span>
+            <span className="alliance-shell__badge">EXCLUSIVE</span>
           </div>
           <h1>Launch from your Property Manager Dashboard</h1>
           <p>
@@ -76,13 +77,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             no separate password required.
           </p>
           <div className="alliance-shell__unauth-actions">
-            <Link href="/login" className="btn btn-primary">
+            <Link href="/login" className="btn btn--primary">
               Quick Web Sign-In (OTP)
             </Link>
-            <a href={upwardPmUrl} className="btn btn-secondary">
+            <a href={upwardPmUrl} className="btn btn--secondary">
               Open Upward PM
             </a>
-            <a href={gtUrl} className="btn btn-secondary">
+            <a href={gtUrl} className="btn btn--secondary">
               Open Good Tenants
             </a>
           </div>
@@ -111,8 +112,9 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         <div className="alliance-shell__sidebar-top">
           <div className="alliance-shell__brand-row">
             <Link href="/discover" className="alliance-shell__brand" onClick={() => setMobileOpen(false)}>
-              <UpwardLogo />
-              <span className="alliance-shell__badge">Alliance</span>
+              <UpwardLogo size={30} color="var(--forest)" />
+              <span className="alliance-shell__brand-title">Alliance</span>
+              <span className="alliance-shell__badge">EXCLUSIVE</span>
             </Link>
             <button
               type="button"
@@ -133,7 +135,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
 
           <Link
             href="/listings/new"
-            className="btn btn-primary alliance-shell__new-btn"
+            className="btn btn--primary alliance-shell__new-btn"
             onClick={() => setMobileOpen(false)}
           >
             <Plus size={16} />
@@ -142,7 +144,11 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
 
           <nav className="alliance-shell__nav">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
+              const active =
+                href === '/listings'
+                  ? pathname === '/listings' ||
+                    (pathname.startsWith('/listings/') && !pathname.startsWith('/listings/bulk'))
+                  : pathname === href || pathname.startsWith(`${href}/`);
               return (
                 <Link
                   key={href}

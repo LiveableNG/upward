@@ -123,7 +123,7 @@ export default function AllianceSettingsPage() {
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn--primary"
             disabled={!isDirty || updateMutation.isPending}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
           >

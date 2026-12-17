@@ -31,7 +31,7 @@ export default function HomePage() {
     <div className="alliance-shell__unauth">
       <div className="alliance-shell__unauth-card">
         <div className="alliance-shell__brand alliance-shell__brand--centered">
-          <UpwardLogo />
+          <UpwardLogo size={30} color="var(--forest)" />
           <span className="alliance-shell__badge">Alliance</span>
         </div>
         <h1>Upward Alliance Network</h1>
@@ -40,10 +40,10 @@ export default function HomePage() {
           Good Tenants dashboard.
         </p>
         <div className="alliance-shell__unauth-actions">
-          <a href={upwardPmUrl} className="btn btn-primary">
+          <a href={upwardPmUrl} className="btn btn--primary">
             Sign in via Upward PM
           </a>
-          <a href={gtUrl} className="btn btn-secondary">
+          <a href={gtUrl} className="btn btn--secondary">
             Sign in via Good Tenants
           </a>
         </div>
