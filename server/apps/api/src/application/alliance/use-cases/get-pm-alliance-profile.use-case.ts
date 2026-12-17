@@ -117,6 +117,17 @@ export class GetPmAllianceProfileUseCase {
           }
         : null;
 
+    const mappedSettlementAccounts = settlementAccounts.map((acc) => ({
+      uuid: acc.uuid,
+      bankName: acc.bankName,
+      bankCode: acc.bankCode ?? null,
+      accountNumber: acc.accountNumber,
+      accountName: acc.accountName,
+      title: acc.title ?? null,
+      isPrimary: acc.isPrimary,
+      assignedPropertiesCount: acc.pmProperties?.length ?? 0,
+    }));
+
     return {
       id: profile.id,
       uuid: profile.uuid,
@@ -142,6 +153,7 @@ export class GetPmAllianceProfileUseCase {
       principalSlug: profile.principalSlug ?? null,
       subscriptionTier: subscription?.tier ?? null,
       payoutAccount,
+      settlementAccounts: mappedSettlementAccounts,
       isEnabled: profile.isEnabled,
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,

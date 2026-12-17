@@ -590,32 +590,119 @@ body {
 }
 
 /* ==========================================================================
-   Alliance Profile & Settings (/settings)
+   Alliance Settings (/settings — aligned with Upward PM centered tab layout)
    ========================================================================== */
-.alliance-profile {
-  max-width: 1120px;
-  width: 100%;
+.alliance-settings {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding-bottom: 48px;
 }
 
-.alliance-profile__header {
+.alliance-settings__header {
+  margin-bottom: 28px;
+}
+
+.alliance-settings__title {
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--dark);
+  letter-spacing: -0.03em;
+  margin: 0 0 6px 0;
+}
+
+.alliance-settings__subtitle {
+  font-size: 15px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.alliance-settings__nav {
   display: flex;
-  align-items: flex-end;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
+}
+
+.alliance-settings__nav-item {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 10px 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  transition: color 150ms ease;
+}
+
+.alliance-settings__nav-item:hover {
+  color: var(--forest);
+}
+
+.alliance-settings__nav-item--active {
+  color: var(--forest);
+}
+
+.alliance-settings__nav-item--active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--forest);
+}
+
+.alliance-settings__section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: var(--shadow-sm);
+}
+
+.alliance-settings__section-top {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.alliance-settings__section-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--dark);
+  margin: 0 0 4px 0;
+  letter-spacing: -0.015em;
+}
+
+.alliance-settings__section-subtitle {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.alliance-settings__identity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   flex-wrap: wrap;
   padding-bottom: 22px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
 
-.alliance-profile__identity {
+.alliance-settings__identity {
   display: flex;
   align-items: center;
   gap: 14px;
   min-width: 0;
 }
 
-.alliance-profile__avatar-mark {
+.alliance-settings__avatar-mark {
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -630,55 +717,51 @@ body {
   border: 2px solid var(--border-strong);
 }
 
-.alliance-profile__avatar-mark--upward-pm {
+.alliance-settings__avatar-mark--upward-pm {
   border-color: var(--forest);
   background: var(--forest-faint);
 }
 
-.alliance-profile__avatar-mark--good-tenants {
+.alliance-settings__avatar-mark--good-tenants {
   border-color: #2563eb;
   background: #eff6ff;
   color: #1d4ed8;
 }
 
-.alliance-profile__avatar-mark--sub-agent {
+.alliance-settings__avatar-mark--sub-agent {
   border-color: #d97706;
   background: #fffbeb;
   color: #b45309;
 }
 
-.alliance-profile__avatar-mark--sub-agent-approved {
+.alliance-settings__avatar-mark--sub-agent-approved {
   border-color: var(--forest);
   background: var(--forest-faint);
   color: var(--forest);
 }
 
-.alliance-profile__name-row {
+.alliance-settings__name-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.alliance-profile__name {
-  font-size: 20px;
+.alliance-settings__name {
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
   color: var(--dark);
   margin: 0;
 }
 
-.alliance-profile__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 4px;
+.alliance-settings__meta {
   font-size: 13px;
   color: var(--text-secondary);
+  margin-top: 3px;
 }
 
-.alliance-profile__role-pill {
+.alliance-settings__pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -686,94 +769,60 @@ body {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: var(--radius-full);
-  letter-spacing: 0.01em;
 }
 
-.alliance-profile__role-pill--upward-pm {
+.alliance-settings__pill--forest {
   background: var(--forest-faint);
   color: var(--forest);
   border: 1px solid rgba(22, 101, 52, 0.2);
 }
 
-.alliance-profile__role-pill--good-tenants {
+.alliance-settings__pill--blue {
   background: #eff6ff;
   color: #1d4ed8;
   border: 1px solid rgba(37, 99, 235, 0.22);
 }
 
-.alliance-profile__role-pill--pending {
+.alliance-settings__pill--amber {
   background: #fffbeb;
   color: #b45309;
   border: 1px solid rgba(217, 119, 6, 0.25);
 }
 
-.alliance-profile__role-pill--neutral {
+.alliance-settings__pill--neutral {
   background: var(--ivory-dim);
   color: var(--text-secondary);
   border: 1px solid var(--border);
 }
 
-.alliance-profile__role-pill--danger {
+.alliance-settings__pill--danger {
   background: #fef2f2;
   color: #b91c1c;
   border: 1px solid rgba(220, 38, 38, 0.22);
 }
 
-.alliance-profile__header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.alliance-settings__pill--tag {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid rgba(180, 83, 9, 0.16);
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 2px 7px;
 }
 
-.alliance-profile__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.alliance-profile__panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 24px;
-}
-
-.alliance-profile__panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border);
-}
-
-.alliance-profile__panel-title {
-  font-size: 15.5px;
-  font-weight: 700;
-  color: var(--dark);
-  margin: 0 0 4px 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.alliance-profile__panel-desc {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin: 0;
-  line-height: 1.45;
-}
-
-.alliance-profile__form {
+.alliance-settings__form {
   display: flex;
   flex-direction: column;
+  gap: 18px;
+}
+
+.alliance-settings__form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
-.alliance-profile__field-label {
+.alliance-settings__field-label {
   display: block;
   font-weight: 600;
   font-size: 13px;
@@ -781,58 +830,71 @@ body {
   margin-bottom: 6px;
 }
 
-.alliance-profile__field-error {
+.alliance-settings__field-error {
   color: #dc2626;
   font-size: 12px;
   margin: 4px 0 0 0;
 }
 
-.alliance-profile__readonly-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  margin-bottom: 18px;
-}
-
-.alliance-profile__readonly-row {
+.alliance-settings__bank-cell {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  font-size: 13.5px;
 }
 
-.alliance-profile__readonly-label {
-  color: var(--text-secondary);
+.alliance-settings__bank-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--forest);
+  flex-shrink: 0;
 }
 
-.alliance-profile__readonly-value {
+.alliance-settings__bank-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.alliance-settings__bank-name {
   font-weight: 600;
+  font-size: 14px;
   color: var(--dark);
-  text-align: right;
 }
 
-.alliance-profile__readonly-empty {
-  padding: 18px 16px;
+.alliance-settings__bank-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.alliance-settings__empty {
+  padding: 28px 20px;
   border-radius: 12px;
   background: var(--bg);
   border: 1px dashed var(--border-strong);
-  font-size: 13px;
+  text-align: center;
+  font-size: 13.5px;
   color: var(--text-secondary);
   line-height: 1.5;
-  margin-bottom: 18px;
 }
 
-.alliance-profile__spin {
+.alliance-settings__spin {
   animation: alliance-spin 0.8s linear infinite;
 }
 
-@media (max-width: 900px) {
-  .alliance-profile__grid {
+@media (max-width: 720px) {
+  .alliance-settings__section {
+    padding: 20px;
+  }
+
+  .alliance-settings__form-row {
     grid-template-columns: 1fr;
   }
 }

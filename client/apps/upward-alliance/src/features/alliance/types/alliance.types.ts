@@ -21,6 +21,17 @@ export interface AlliancePayoutAccount {
   managedBy: 'UPWARD_PM_SETTLEMENT' | 'ALLIANCE_DIRECT'
 }
 
+export interface AllianceSettlementAccount {
+  uuid: string
+  bankName: string
+  bankCode?: string | null
+  accountNumber: string
+  accountName: string
+  title?: string | null
+  isPrimary: boolean
+  assignedPropertiesCount: number
+}
+
 export interface AllianceParentProfileSummary {
   id: number
   uuid: string
@@ -50,6 +61,7 @@ export interface AlliancePmProfile {
   principalSlug?: string | null
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null
   payoutAccount?: AlliancePayoutAccount | null
+  settlementAccounts?: AllianceSettlementAccount[]
   isEnabled: boolean
   enabledAt?: string | null
   disabledAt?: string | null

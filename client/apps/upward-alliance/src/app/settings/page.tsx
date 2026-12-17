@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -16,12 +17,12 @@ import {
   CheckCircle2,
   ArrowUpRight,
   Users,
-  Lock,
   Sparkles,
 } from 'lucide-react';
-import { useToast, UpwardLogo } from '@upward/ui';
+import { DataTable, type Column, useToast, UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 import { useAllianceProfile, useUpdateAllianceProfile } from '@/features/alliance/hooks/useAlliance';
+import type { AllianceSettlementAccount } from '@/features/alliance/types/alliance.types';
 
 const profileSchema = z.object({
   pmTitle: z.string().max(120, 'Title must be 120 characters or fewer').optional(),
@@ -39,18 +40,30 @@ const payoutSchema = z.object({
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 type PayoutFormValues = z.infer<typeof payoutSchema>;
+type SettingsTab = 'profile' | 'payment';
 
 function maskAccountNumber(num: string): string {
+  if (!num) return '••••';
   if (num.length <= 4) return num;
-  return `${'•'.repeat(num.length - 4)}${num.slice(-4)}`;
+  return `•••• ${num.slice(-4)}`;
 }
 
-export default function AllianceSettingsPage() {
+function AllianceSettingsContent() {
   const toast = useToast();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { identitySource, profile: authProfile, returnUrl } = useAllianceAuth();
   const { data: profile, isLoading } = useAllianceProfile();
   const updateMutation = useUpdateAllianceProfile();
   const [isRedirectingToPm, setIsRedirectingToPm] = useState(false);
+
+  const activeTab: SettingsTab = searchParams.get('tab') === 'payment' ? 'payment' : 'profile';
+
+  const setTab = (tab: SettingsTab) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', tab);
+    router.replace(`/settings?${params.toString()}`);
+  };
 
   const effectiveSource = profile?.source ?? identitySource ?? 'UPWARD_PM';
   const isUpwardPm = effectiveSource === 'UPWARD_PM';
@@ -76,10 +89,7 @@ export default function AllianceSettingsPage() {
     formState: { errors: profileErrors, isDirty: isProfileDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: {
-      pmTitle: '',
-      bio: '',
-    },
+    defaultValues: { pmTitle: '', bio: '' },
   });
 
   const {
@@ -89,11 +99,7 @@ export default function AllianceSettingsPage() {
     formState: { errors: payoutErrors, isDirty: isPayoutDirty },
   } = useForm<PayoutFormValues>({
     resolver: zodResolver(payoutSchema),
-    defaultValues: {
-      bankName: '',
-      accountNumber: '',
-      accountName: '',
-    },
+    defaultValues: { bankName: '', accountNumber: '', accountName: '' },
   });
 
   useEffect(() => {
@@ -118,7 +124,7 @@ export default function AllianceSettingsPage() {
         pmTitle: values.pmTitle?.trim() || undefined,
         bio: values.bio?.trim() || undefined,
       });
-      toast.success('Alliance profile updated');
+      toast.success('Profile updated');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to update profile');
     }
@@ -148,23 +154,104 @@ export default function AllianceSettingsPage() {
     }, 350);
   };
 
+  // Build settlement accounts list for Upward PM (prefer full list, fall back to single legacy payoutAccount)
+  const upmSettlementAccounts = useMemo<AllianceSettlementAccount[]>(() => {
+    if (profile?.settlementAccounts && profile.settlementAccounts.length > 0) {
+      return profile.settlementAccounts;
+    }
+    if (profile?.payoutAccount) {
+      return [
+        {
+          uuid: 'primary-legacy',
+          bankName: profile.payoutAccount.bankName,
+          bankCode: profile.payoutAccount.bankCode,
+          accountNumber: profile.payoutAccount.accountNumber,
+          accountName: profile.payoutAccount.accountName,
+          title: null,
+          isPrimary: true,
+          assignedPropertiesCount: 0,
+        },
+      ];
+    }
+    return [];
+  }, [profile]);
+
+  const settlementColumns = useMemo<Column<AllianceSettlementAccount>[]>(
+    () => [
+      {
+        header: 'BANK & ACCOUNT',
+        render: (acc) => (
+          <div className="alliance-settings__bank-cell">
+            <div className="alliance-settings__bank-icon">
+              <Landmark size={17} />
+            </div>
+            <div>
+              <div className="alliance-settings__bank-title-row">
+                <span className="alliance-settings__bank-name">{acc.bankName}</span>
+                {acc.title && (
+                  <span className="alliance-settings__pill alliance-settings__pill--tag">
+                    {acc.title}
+                  </span>
+                )}
+              </div>
+              <div className="alliance-settings__bank-sub">
+                {maskAccountNumber(acc.accountNumber)}
+                {acc.accountName ? ` • ${acc.accountName.toUpperCase()}` : ''}
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        header: 'STATUS & ROLE',
+        render: (acc) =>
+          acc.isPrimary ? (
+            <div>
+              <span className="alliance-settings__pill alliance-settings__pill--forest">
+                <CheckCircle2 size={12} />
+                Default Bank Account
+              </span>
+              <div className="alliance-settings__bank-sub" style={{ marginTop: 4 }}>
+                Receives unassigned rent &amp; commission payouts
+              </div>
+            </div>
+          ) : (
+            <span className="alliance-settings__pill alliance-settings__pill--neutral">
+              Additional Payout Account
+            </span>
+          ),
+      },
+      {
+        header: 'ASSIGNED PROPERTIES',
+        render: (acc) => (
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+            {acc.assignedPropertiesCount > 0
+              ? `${acc.assignedPropertiesCount} ${acc.assignedPropertiesCount === 1 ? 'property' : 'properties'}${acc.isPrimary ? ' (Default Account)' : ''}`
+              : acc.isPrimary
+                ? 'Default Account'
+                : 'None (Configured via Split Rules)'}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
   const renderRoleBadge = () => {
     if (isUpwardPm) {
       return (
         <>
-          <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
+          <span className="alliance-settings__pill alliance-settings__pill--forest">
             <ShieldCheck size={12} />
             Upward PM Partner
           </span>
           {subscriptionTier === 'TIER_3' && (
-            <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
+            <span className="alliance-settings__pill alliance-settings__pill--forest">
               Enterprise
             </span>
           )}
           {subscriptionTier === 'TIER_2' && (
-            <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
-              Pro
-            </span>
+            <span className="alliance-settings__pill alliance-settings__pill--forest">Pro</span>
           )}
         </>
       );
@@ -172,7 +259,7 @@ export default function AllianceSettingsPage() {
 
     if (isGoodTenants) {
       return (
-        <span className="alliance-profile__role-pill alliance-profile__role-pill--good-tenants">
+        <span className="alliance-settings__pill alliance-settings__pill--blue">
           <Building2 size={12} />
           Good Tenants Partner
         </span>
@@ -182,7 +269,7 @@ export default function AllianceSettingsPage() {
     if (isSubAgent) {
       if (subAgentStatus === 'APPROVED') {
         return (
-          <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
+          <span className="alliance-settings__pill alliance-settings__pill--forest">
             <Users size={12} />
             Sub-Agent • Active
           </span>
@@ -190,14 +277,14 @@ export default function AllianceSettingsPage() {
       }
       if (subAgentStatus === 'REVOKED') {
         return (
-          <span className="alliance-profile__role-pill alliance-profile__role-pill--danger">
+          <span className="alliance-settings__pill alliance-settings__pill--danger">
             <Users size={12} />
             Sub-Agent • Revoked
           </span>
         );
       }
       return (
-        <span className="alliance-profile__role-pill alliance-profile__role-pill--pending">
+        <span className="alliance-settings__pill alliance-settings__pill--amber">
           <Clock size={12} />
           Sub-Agent • Pending Approval
         </span>
@@ -206,7 +293,7 @@ export default function AllianceSettingsPage() {
 
     if (verificationStatus === 'VERIFIED') {
       return (
-        <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
+        <span className="alliance-settings__pill alliance-settings__pill--forest">
           <ShieldCheck size={12} />
           Verified Agent
         </span>
@@ -215,7 +302,7 @@ export default function AllianceSettingsPage() {
 
     if (verificationStatus === 'PENDING_VERIFICATION') {
       return (
-        <span className="alliance-profile__role-pill alliance-profile__role-pill--pending">
+        <span className="alliance-settings__pill alliance-settings__pill--amber">
           <Clock size={12} />
           Verification Pending
         </span>
@@ -223,7 +310,7 @@ export default function AllianceSettingsPage() {
     }
 
     return (
-      <span className="alliance-profile__role-pill alliance-profile__role-pill--neutral">
+      <span className="alliance-settings__pill alliance-settings__pill--neutral">
         Independent Agent • Unverified
       </span>
     );
@@ -232,123 +319,146 @@ export default function AllianceSettingsPage() {
   const renderConnectionSubtitle = () => {
     const parts: string[] = [];
     if (isUpwardPm) {
-      parts.push('Managed via Upward PM');
+      parts.push('Managed on Upward PM');
     } else if (isGoodTenants) {
       parts.push('Connected via Good Tenants');
     } else if (isSubAgent) {
       const principalName =
-        profile?.parentProfile?.companyName || profile?.parentProfile?.displayName || 'Principal Agency';
+        profile?.parentProfile?.companyName ||
+        profile?.parentProfile?.displayName ||
+        'Principal Agency';
       parts.push(`Supervised by ${principalName}`);
     } else {
       parts.push('Alliance Web Account');
     }
 
-    if (email) {
-      parts.push(email);
-    }
-
+    if (email) parts.push(email);
     return parts.join(' • ');
   };
 
   const avatarMarkModifier = isUpwardPm
-    ? 'alliance-profile__avatar-mark--upward-pm'
+    ? 'alliance-settings__avatar-mark--upward-pm'
     : isGoodTenants
-      ? 'alliance-profile__avatar-mark--good-tenants'
+      ? 'alliance-settings__avatar-mark--good-tenants'
       : isSubAgent
         ? subAgentStatus === 'APPROVED'
-          ? 'alliance-profile__avatar-mark--sub-agent-approved'
-          : 'alliance-profile__avatar-mark--sub-agent'
+          ? 'alliance-settings__avatar-mark--sub-agent-approved'
+          : 'alliance-settings__avatar-mark--sub-agent'
         : '';
 
   if (isLoading) {
     return (
-      <div className="alliance-page alliance-profile">
-        <div className="animate-pulse" style={{ height: 84, borderRadius: 12, background: 'var(--border)', marginBottom: 24 }} />
-        <div className="alliance-profile__grid">
-          <div className="animate-pulse" style={{ height: 320, borderRadius: 16, background: 'var(--border)' }} />
-          <div className="animate-pulse" style={{ height: 320, borderRadius: 16, background: 'var(--border)' }} />
-        </div>
+      <div className="alliance-settings">
+        <div
+          className="animate-pulse"
+          style={{ height: 64, borderRadius: 12, background: 'var(--border)', marginBottom: 24 }}
+        />
+        <div
+          className="animate-pulse"
+          style={{ height: 320, borderRadius: 16, background: 'var(--border)' }}
+        />
       </div>
     );
   }
 
   return (
-    <div className="alliance-page alliance-profile">
-      {/* Top Identity Header Strip */}
-      <header className="alliance-profile__header">
-        <div className="alliance-profile__identity">
-          <div className={`alliance-profile__avatar-mark ${avatarMarkModifier}`}>
-            {isUpwardPm ? <UpwardLogo size={24} /> : initial}
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div className="alliance-profile__name-row">
-              <h1 className="alliance-profile__name">{displayName}</h1>
-              {renderRoleBadge()}
-            </div>
-            <div className="alliance-profile__meta">
-              <span>{renderConnectionSubtitle()}</span>
-            </div>
-            {profile?.qualifications && profile.qualifications.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {profile.qualifications.map((q) => (
-                  <span
-                    key={q.uuid}
-                    className="alliance-profile__role-pill alliance-profile__role-pill--neutral"
-                  >
-                    {q.name}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="alliance-profile__header-actions">
-          {effectiveSource === 'ALLIANCE_DIRECT' && !isSubAgent && verificationStatus !== 'VERIFIED' && (
-            <Link
-              href="/verify"
-              className="btn btn--secondary btn--sm"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
-            >
-              <ShieldCheck size={14} />
-              <span>{verificationStatus === 'PENDING_VERIFICATION' ? 'Verification Status' : 'Verify Account'}</span>
-            </Link>
-          )}
-          {effectiveSource === 'ALLIANCE_DIRECT' && (
-            <Link
-              href="/upgrade"
-              className="btn btn--secondary btn--sm"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
-            >
-              <Sparkles size={14} />
-              <span>Upgrade to Upward PM</span>
-              <ArrowUpRight size={13} />
-            </Link>
-          )}
-        </div>
+    <div className="alliance-settings">
+      <header className="alliance-settings__header">
+        <h1 className="alliance-settings__title">Settings</h1>
+        <p className="alliance-settings__subtitle">
+          Manage your Alliance profile and commission payout details.
+        </p>
       </header>
 
-      {/* Balanced 2-Column Main Content */}
-      <div className="alliance-profile__grid">
-        {/* Left Column: Public Alliance Profile */}
-        <section className="alliance-profile__panel">
-          <div className="alliance-profile__panel-head">
-            <div>
-              <h2 className="alliance-profile__panel-title">
-                <Building2 size={17} />
-                <span>{isUpwardPm || isGoodTenants ? 'Agency Profile' : 'Agent Profile'}</span>
-              </h2>
-              <p className="alliance-profile__panel-desc">
-                {isUpwardPm || isGoodTenants
-                  ? 'Customize how your agency appears to partner property managers and house hunters.'
-                  : 'Customize how your profile appears on shared listings and referral introductions.'}
-              </p>
+      <nav className="alliance-settings__nav" aria-label="Settings tabs">
+        <button
+          type="button"
+          className={`alliance-settings__nav-item${activeTab === 'profile' ? ' alliance-settings__nav-item--active' : ''}`}
+          onClick={() => setTab('profile')}
+        >
+          Profile
+        </button>
+        <button
+          type="button"
+          className={`alliance-settings__nav-item${activeTab === 'payment' ? ' alliance-settings__nav-item--active' : ''}`}
+          onClick={() => setTab('payment')}
+        >
+          Payment
+        </button>
+      </nav>
+
+      {activeTab === 'profile' && (
+        <section className="alliance-settings__section">
+          <div className="alliance-settings__identity-bar">
+            <div className="alliance-settings__identity">
+              <div className={`alliance-settings__avatar-mark ${avatarMarkModifier}`}>
+                {isUpwardPm ? <UpwardLogo size={24} /> : initial}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div className="alliance-settings__name-row">
+                  <h2 className="alliance-settings__name">{displayName}</h2>
+                  {renderRoleBadge()}
+                </div>
+                <div className="alliance-settings__meta">{renderConnectionSubtitle()}</div>
+                {profile?.qualifications && profile.qualifications.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {profile.qualifications.map((q) => (
+                      <span
+                        key={q.uuid}
+                        className="alliance-settings__pill alliance-settings__pill--neutral"
+                      >
+                        {q.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {effectiveSource === 'ALLIANCE_DIRECT' &&
+                !isSubAgent &&
+                verificationStatus !== 'VERIFIED' && (
+                  <Link
+                    href="/verify"
+                    className="btn btn--secondary btn--sm"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <ShieldCheck size={14} />
+                    <span>
+                      {verificationStatus === 'PENDING_VERIFICATION'
+                        ? 'Verification Status'
+                        : 'Verify Account'}
+                    </span>
+                  </Link>
+                )}
+              {effectiveSource === 'ALLIANCE_DIRECT' && (
+                <Link
+                  href="/upgrade"
+                  className="btn btn--secondary btn--sm"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <Sparkles size={14} />
+                  <span>Upgrade to Upward PM</span>
+                  <ArrowUpRight size={13} />
+                </Link>
+              )}
             </div>
           </div>
 
-          <form onSubmit={handleProfileSubmit(onSaveProfile)} className="alliance-profile__form">
+          <form onSubmit={handleProfileSubmit(onSaveProfile)} className="alliance-settings__form">
             <div>
-              <label htmlFor="pmTitle" className="alliance-profile__field-label">
+              <label htmlFor="pmTitle" className="alliance-settings__field-label">
                 Headline / Role Title
               </label>
               <input
@@ -363,12 +473,12 @@ export default function AllianceSettingsPage() {
                 {...registerProfile('pmTitle')}
               />
               {profileErrors.pmTitle && (
-                <p className="alliance-profile__field-error">{profileErrors.pmTitle.message}</p>
+                <p className="alliance-settings__field-error">{profileErrors.pmTitle.message}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="bio" className="alliance-profile__field-label">
+              <label htmlFor="bio" className="alliance-settings__field-label">
                 {isUpwardPm || isGoodTenants ? 'Agency Bio' : 'Bio'}
               </label>
               <textarea
@@ -383,7 +493,7 @@ export default function AllianceSettingsPage() {
                 {...registerProfile('bio')}
               />
               {profileErrors.bio && (
-                <p className="alliance-profile__field-error">{profileErrors.bio.message}</p>
+                <p className="alliance-settings__field-error">{profileErrors.bio.message}</p>
               )}
             </div>
 
@@ -400,178 +510,168 @@ export default function AllianceSettingsPage() {
             </div>
           </form>
         </section>
+      )}
 
-        {/* Right Column: Commission Payout Account */}
-        <section className="alliance-profile__panel">
-          <div className="alliance-profile__panel-head">
-            <div>
-              <h2 className="alliance-profile__panel-title">
-                <Landmark size={17} />
-                <span>Commission Payout Account</span>
-              </h2>
-              <p className="alliance-profile__panel-desc">
-                {isUpwardPm
-                  ? 'Synced from your Upward PM settlement settings. Read-only in Alliance.'
-                  : 'Bank account where your earned referral commissions will be settled.'}
-              </p>
-            </div>
-            {profile?.payoutAccount && (
-              <span className="alliance-profile__role-pill alliance-profile__role-pill--upward-pm">
-                <CheckCircle2 size={12} />
-                Configured
-              </span>
-            )}
-          </div>
-
+      {activeTab === 'payment' && (
+        <section className="alliance-settings__section">
           {isUpwardPm ? (
-            <div>
-              {profile?.payoutAccount ? (
-                <div className="alliance-profile__readonly-list">
-                  <div className="alliance-profile__readonly-row">
-                    <span className="alliance-profile__readonly-label">Bank Name</span>
-                    <span className="alliance-profile__readonly-value">
-                      {profile.payoutAccount.bankName}
-                    </span>
-                  </div>
-                  <div className="alliance-profile__readonly-row">
-                    <span className="alliance-profile__readonly-label">Account Number</span>
-                    <span className="alliance-profile__readonly-value">
-                      {maskAccountNumber(profile.payoutAccount.accountNumber)}
-                    </span>
-                  </div>
-                  <div className="alliance-profile__readonly-row">
-                    <span className="alliance-profile__readonly-label">Account Name</span>
-                    <span className="alliance-profile__readonly-value">
-                      {profile.payoutAccount.accountName || '—'}
-                    </span>
-                  </div>
+            <>
+              <div className="alliance-settings__section-top">
+                <div>
+                  <h2 className="alliance-settings__section-title">Settlement Accounts</h2>
+                  <p className="alliance-settings__section-subtitle">
+                    Managed on Upward PM.
+                  </p>
                 </div>
-              ) : (
-                <div className="alliance-profile__readonly-empty">
-                  No settlement bank account is configured yet in your Upward PM workspace. Add one in Upward PM Settings to receive commission payouts.
-                </div>
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12.5,
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  <Lock size={13} />
-                  <span>Managed in Upward PM</span>
-                </span>
 
                 <button
                   type="button"
-                  className="btn btn--secondary"
+                  className="btn btn--primary"
                   disabled={isRedirectingToPm}
                   onClick={handleRedirectToUpwardPmSettings}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 >
                   {isRedirectingToPm ? (
                     <>
-                      <Loader2 size={15} className="alliance-profile__spin" />
+                      <Loader2 size={15} className="alliance-settings__spin" />
                       <span>Redirecting to Upward PM...</span>
                     </>
                   ) : (
                     <>
-                      <span>Edit in Upward PM Settings</span>
+                      <span>Manage on Upward PM</span>
                       <ExternalLink size={14} />
                     </>
                   )}
                 </button>
               </div>
-            </div>
+
+              {upmSettlementAccounts.length > 0 ? (
+                <DataTable
+                  columns={settlementColumns}
+                  data={upmSettlementAccounts}
+                  keyExtractor={(acc) => acc.uuid}
+                />
+              ) : (
+                <div className="alliance-settings__empty">
+                  No settlement bank accounts configured yet. Add one on Upward PM to receive rent and commission payouts.
+                </div>
+              )}
+            </>
           ) : (
-            <form onSubmit={handlePayoutSubmit(onSavePayout)} className="alliance-profile__form">
-              <div>
-                <label htmlFor="bankName" className="alliance-profile__field-label">
-                  Bank Name
-                </label>
-                <input
-                  id="bankName"
-                  type="text"
-                  placeholder="e.g., GTBank, Access Bank, Zenith Bank"
-                  className="form-input"
-                  {...registerPayout('bankName')}
-                />
-                {payoutErrors.bankName && (
-                  <p className="alliance-profile__field-error">{payoutErrors.bankName.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="accountNumber" className="alliance-profile__field-label">
-                  Account Number (10-digit NUBAN)
-                </label>
-                <input
-                  id="accountNumber"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="0123456789"
-                  className="form-input"
-                  {...registerPayout('accountNumber')}
-                />
-                {payoutErrors.accountNumber && (
-                  <p className="alliance-profile__field-error">
-                    {payoutErrors.accountNumber.message}
+            <>
+              <div className="alliance-settings__section-top">
+                <div>
+                  <h2 className="alliance-settings__section-title">Commission Payout Account</h2>
+                  <p className="alliance-settings__section-subtitle">
+                    Bank account where your referral commissions will be deposited.
                   </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="accountName" className="alliance-profile__field-label">
-                  Account Name
-                </label>
-                <input
-                  id="accountName"
-                  type="text"
-                  placeholder="Account holder full name or business name"
-                  className="form-input"
-                  {...registerPayout('accountName')}
-                />
-                {payoutErrors.accountName && (
-                  <p className="alliance-profile__field-error">
-                    {payoutErrors.accountName.message}
-                  </p>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
-                <button
-                  type="submit"
-                  className="btn btn--primary"
-                  disabled={!isPayoutDirty || updateMutation.isPending}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-                >
-                  <Save size={15} />
-                  <span>
-                    {updateMutation.isPending
-                      ? 'Saving...'
-                      : profile?.payoutAccount
-                        ? 'Update Payout Account'
-                        : 'Save Payout Account'}
+                </div>
+                {profile?.payoutAccount && (
+                  <span className="alliance-settings__pill alliance-settings__pill--forest">
+                    <CheckCircle2 size={12} />
+                    Configured
                   </span>
-                </button>
+                )}
               </div>
-            </form>
+
+              <form onSubmit={handlePayoutSubmit(onSavePayout)} className="alliance-settings__form">
+                <div className="alliance-settings__form-row">
+                  <div>
+                    <label htmlFor="bankName" className="alliance-settings__field-label">
+                      Bank Name
+                    </label>
+                    <input
+                      id="bankName"
+                      type="text"
+                      placeholder="e.g., GTBank, Access Bank, Moniepoint MFB"
+                      className="form-input"
+                      {...registerPayout('bankName')}
+                    />
+                    {payoutErrors.bankName && (
+                      <p className="alliance-settings__field-error">
+                        {payoutErrors.bankName.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="accountNumber" className="alliance-settings__field-label">
+                      Account Number (10-digit NUBAN)
+                    </label>
+                    <input
+                      id="accountNumber"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="0123456789"
+                      className="form-input"
+                      {...registerPayout('accountNumber')}
+                    />
+                    {payoutErrors.accountNumber && (
+                      <p className="alliance-settings__field-error">
+                        {payoutErrors.accountNumber.message}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="accountName" className="alliance-settings__field-label">
+                    Account Name
+                  </label>
+                  <input
+                    id="accountName"
+                    type="text"
+                    placeholder="Account holder full name or business name"
+                    className="form-input"
+                    {...registerPayout('accountName')}
+                  />
+                  {payoutErrors.accountName && (
+                    <p className="alliance-settings__field-error">
+                      {payoutErrors.accountName.message}
+                    </p>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+                  <button
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={!isPayoutDirty || updateMutation.isPending}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <Save size={15} />
+                    <span>
+                      {updateMutation.isPending
+                        ? 'Saving...'
+                        : profile?.payoutAccount
+                          ? 'Update Payout Account'
+                          : 'Save Payout Account'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </>
           )}
         </section>
-      </div>
+      )}
     </div>
+  );
+}
+
+export default function AllianceSettingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="alliance-settings">
+          <div
+            className="animate-pulse"
+            style={{ height: 320, borderRadius: 16, background: 'var(--border)' }}
+          />
+        </div>
+      }
+    >
+      <AllianceSettingsContent />
+    </Suspense>
   );
 }
