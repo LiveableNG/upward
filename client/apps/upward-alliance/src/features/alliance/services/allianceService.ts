@@ -23,6 +23,28 @@ export async function updateAllianceProfile(data: UpdateAllianceProfilePayload):
   return (res?.data ?? res) as AlliancePmProfile
 }
 
+export interface AllianceBank {
+  name: string
+  code: string
+}
+
+export async function getAllianceBanks(): Promise<AllianceBank[]> {
+  const res = await request<any>('/pm/alliance/profile/banks', { method: 'GET' })
+  const list = res?.data ?? res
+  return Array.isArray(list) ? (list as AllianceBank[]) : []
+}
+
+export async function verifyAllianceBankAccount(
+  accountNumber: string,
+  bankCode: string,
+): Promise<{ account_name?: string; accountName?: string; account_number?: string }> {
+  const res = await request<any>('/pm/alliance/profile/verify-bank', {
+    method: 'POST',
+    body: JSON.stringify({ accountNumber, bankCode }),
+  })
+  return (res?.data ?? res) as { account_name?: string; accountName?: string; account_number?: string }
+}
+
 export async function listAllianceListings(params?: ListAllianceListingsParams): Promise<ListAllianceListingsResponse> {
   const searchParams = new URLSearchParams()
   if (params?.status) searchParams.set('status', params.status)

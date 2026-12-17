@@ -26,6 +26,15 @@ export function useUpdateAllianceProfile() {
   })
 }
 
+export function useAllianceBanks(enabled = true) {
+  return useQuery({
+    queryKey: ['alliance-banks'],
+    queryFn: allianceService.getAllianceBanks,
+    staleTime: 1000 * 60 * 60,
+    enabled,
+  })
+}
+
 export function useAllianceListings(params?: ListAllianceListingsParams) {
   return useQuery({
     queryKey: ['alliance-listings', params],

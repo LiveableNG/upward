@@ -91,3 +91,17 @@ export class UpdatePmAllianceProfileDto {
   @MaxLength(160)
   accountName?: string;
 }
+
+export class VerifyAllianceBankAccountDto {
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\d{10}$/, {
+    message: 'accountNumber must be a 10-digit NUBAN account number',
+  })
+  accountNumber!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  bankCode!: string;
+}

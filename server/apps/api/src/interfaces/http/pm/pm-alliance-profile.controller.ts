@@ -12,10 +12,17 @@ import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
-import { UpdatePmAllianceProfileDto } from '../../../application/alliance/dtos/alliance.dto';
+import {
+  UpdatePmAllianceProfileDto,
+  VerifyAllianceBankAccountDto,
+} from '../../../application/alliance/dtos/alliance.dto';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { UpdatePmAllianceProfileUseCase } from '../../../application/alliance/use-cases/update-pm-alliance-profile.use-case';
 import { IssueUpwardPmAllianceSsoTokenUseCase } from '../../../application/alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case';
+import {
+  GetBanksUseCase,
+  VerifyAccountUseCase,
+} from '../../../application/use-cases/payments/payment.use-cases';
 
 @Controller('pm/alliance/profile')
 @UseGuards(AllianceJwtAuthGuard)
@@ -24,6 +31,8 @@ export class PmAllianceProfileController {
     private readonly getProfileUseCase: GetPmAllianceProfileUseCase,
     private readonly updateProfileUseCase: UpdatePmAllianceProfileUseCase,
     private readonly issueSsoTokenUseCase: IssueUpwardPmAllianceSsoTokenUseCase,
+    private readonly getBanksUseCase: GetBanksUseCase,
+    private readonly verifyAccountUseCase: VerifyAccountUseCase,
   ) {}
 
   @Get()
@@ -40,6 +49,18 @@ export class PmAllianceProfileController {
   ) {
     const data = await this.updateProfileUseCase.execute(actor.ownerPmId, body);
     return { data };
+  }
+
+  @Get('banks')
+  @HttpCode(HttpStatus.OK)
+  async getBanks() {
+    return this.getBanksUseCase.execute();
+  }
+
+  @Post('verify-bank')
+  @HttpCode(HttpStatus.OK)
+  async verifyBank(@Body() body: VerifyAllianceBankAccountDto) {
+    return this.verifyAccountUseCase.execute(body.accountNumber, body.bankCode);
   }
 
   @Post('sso-token')

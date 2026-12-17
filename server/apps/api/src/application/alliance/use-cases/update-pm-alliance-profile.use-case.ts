@@ -53,18 +53,19 @@ export class UpdatePmAllianceProfileUseCase {
       }
 
       const bankName = dto.bankName?.trim();
+      const bankCode = dto.bankCode?.trim();
       const accountNumber = dto.accountNumber?.trim();
       const accountName = dto.accountName?.trim();
 
-      if (!bankName || !accountNumber || !accountName) {
+      if (!bankName || !bankCode || !accountNumber || !accountName) {
         throw new BadRequestException(
-          'Bank name, 10-digit account number, and account name are all required to save your commission payout account.',
+          'Bank, 10-digit account number, and verified account name are all required to save your commission payout account.',
         );
       }
 
       await this.pmRepo.update(pmId, {
         bankName,
-        bankCode: dto.bankCode?.trim() || undefined,
+        bankCode,
         accountNumber,
         accountName,
       });

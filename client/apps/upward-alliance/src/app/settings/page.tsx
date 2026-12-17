@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
@@ -19,9 +19,21 @@ import {
   Users,
   Sparkles,
 } from 'lucide-react';
-import { DataTable, type Column, useToast, UpwardLogo } from '@upward/ui';
+import {
+  DataTable,
+  type Column,
+  FormSelect,
+  type SelectOption,
+  useToast,
+  UpwardLogo,
+} from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
-import { useAllianceProfile, useUpdateAllianceProfile } from '@/features/alliance/hooks/useAlliance';
+import {
+  useAllianceProfile,
+  useUpdateAllianceProfile,
+  useAllianceBanks,
+} from '@/features/alliance/hooks/useAlliance';
+import { verifyAllianceBankAccount } from '@/features/alliance/services/allianceService';
 import type { AllianceSettlementAccount } from '@/features/alliance/types/alliance.types';
 
 const profileSchema = z.object({
@@ -30,12 +42,13 @@ const profileSchema = z.object({
 });
 
 const payoutSchema = z.object({
-  bankName: z.string().trim().min(2, 'Enter your bank name').max(120),
+  bankCode: z.string().trim().min(1, 'Please select a bank'),
+  bankName: z.string().trim().min(1, 'Please select a bank').max(120),
   accountNumber: z
     .string()
     .trim()
     .regex(/^\d{10}$/, 'Account number must be a 10-digit NUBAN number'),
-  accountName: z.string().trim().min(2, 'Enter the account holder name').max(160),
+  accountName: z.string().trim().min(2, 'Verify your account number to resolve the account name').max(160),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -96,11 +109,33 @@ function AllianceSettingsContent() {
     register: registerPayout,
     handleSubmit: handlePayoutSubmit,
     reset: resetPayout,
+    setValue: setPayoutValue,
+    control: payoutControl,
     formState: { errors: payoutErrors, isDirty: isPayoutDirty },
   } = useForm<PayoutFormValues>({
     resolver: zodResolver(payoutSchema),
-    defaultValues: { bankName: '', accountNumber: '', accountName: '' },
+    defaultValues: { bankCode: '', bankName: '', accountNumber: '', accountName: '' },
   });
+
+  const { data: banks = [], isLoading: isLoadingBanks } = useAllianceBanks(!isUpwardPm);
+  const [isVerifyingBank, setIsVerifyingBank] = useState(false);
+  const [bankVerifyError, setBankVerifyError] = useState<string | null>(null);
+  const [isAccountVerified, setIsAccountVerified] = useState(false);
+
+  const selectedBankCode = useWatch({ control: payoutControl, name: 'bankCode' });
+  const watchedAccountNumber = useWatch({ control: payoutControl, name: 'accountNumber' });
+  const watchedAccountName = useWatch({ control: payoutControl, name: 'accountName' });
+
+  const bankOptions = useMemo<SelectOption[]>(() => {
+    const seen = new Set<string>();
+    const result: SelectOption[] = [];
+    for (const bank of banks) {
+      if (!bank.code || seen.has(bank.code)) continue;
+      seen.add(bank.code);
+      result.push({ label: bank.name, value: bank.code });
+    }
+    return result;
+  }, [banks]);
 
   useEffect(() => {
     if (profile) {
@@ -110,13 +145,68 @@ function AllianceSettingsContent() {
       });
       if (profile.payoutAccount) {
         resetPayout({
+          bankCode: profile.payoutAccount.bankCode || '',
           bankName: profile.payoutAccount.bankName || '',
           accountNumber: profile.payoutAccount.accountNumber || '',
           accountName: profile.payoutAccount.accountName || '',
         });
+        setIsAccountVerified(
+          Boolean(profile.payoutAccount.bankCode && profile.payoutAccount.accountName),
+        );
       }
     }
   }, [profile, resetProfile, resetPayout]);
+
+  // Auto-resolve account name via Paystack when bank + 10-digit NUBAN are entered
+  useEffect(() => {
+    if (isUpwardPm) return;
+    if (!isPayoutDirty) return;
+    if (!selectedBankCode || !/^\d{10}$/.test(watchedAccountNumber || '')) {
+      setIsAccountVerified(false);
+      setBankVerifyError(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setIsVerifyingBank(true);
+      setBankVerifyError(null);
+      try {
+        const res = await verifyAllianceBankAccount(watchedAccountNumber, selectedBankCode);
+        if (cancelled) return;
+        const resolvedName = res.account_name || res.accountName;
+        if (resolvedName) {
+          setPayoutValue('accountName', resolvedName, { shouldValidate: true, shouldDirty: true });
+          setIsAccountVerified(true);
+        } else {
+          setPayoutValue('accountName', '', { shouldDirty: true });
+          setIsAccountVerified(false);
+          setBankVerifyError('Could not resolve account name. Please check the account number and bank.');
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        setPayoutValue('accountName', '', { shouldDirty: true });
+        setIsAccountVerified(false);
+        setBankVerifyError(err?.message || 'Unable to verify bank account details.');
+      } finally {
+        if (!cancelled) setIsVerifyingBank(false);
+      }
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isUpwardPm, isPayoutDirty, selectedBankCode, watchedAccountNumber, setPayoutValue]);
+
+  const handleBankSelect = (code: string) => {
+    const bank = banks.find((b) => b.code === code);
+    setPayoutValue('bankCode', code, { shouldValidate: true, shouldDirty: true });
+    setPayoutValue('bankName', bank?.name || '', { shouldValidate: true, shouldDirty: true });
+    setPayoutValue('accountName', '', { shouldDirty: true });
+    setIsAccountVerified(false);
+    setBankVerifyError(null);
+  };
 
   const onSaveProfile = async (values: ProfileFormValues) => {
     try {
@@ -133,6 +223,7 @@ function AllianceSettingsContent() {
   const onSavePayout = async (values: PayoutFormValues) => {
     try {
       await updateMutation.mutateAsync({
+        bankCode: values.bankCode.trim(),
         bankName: values.bankName.trim(),
         accountNumber: values.accountNumber.trim(),
         accountName: values.accountName.trim(),
@@ -577,19 +668,20 @@ function AllianceSettingsContent() {
               <form onSubmit={handlePayoutSubmit(onSavePayout)} className="alliance-settings__form">
                 <div className="alliance-settings__form-row">
                   <div>
-                    <label htmlFor="bankName" className="alliance-settings__field-label">
-                      Bank Name
-                    </label>
-                    <input
-                      id="bankName"
-                      type="text"
-                      placeholder="e.g., GTBank, Access Bank, Moniepoint MFB"
-                      className="form-input"
-                      {...registerPayout('bankName')}
+                    <label className="alliance-settings__field-label">Select Bank</label>
+                    <FormSelect
+                      value={selectedBankCode || ''}
+                      options={bankOptions}
+                      onChange={handleBankSelect}
+                      searchable
+                      searchPlaceholder="Search Nigerian banks..."
+                      placeholder={isLoadingBanks ? 'Loading banks...' : 'Choose your bank'}
+                      disabled={isLoadingBanks}
+                      icon={<Landmark size={15} />}
                     />
-                    {payoutErrors.bankName && (
+                    {payoutErrors.bankCode && (
                       <p className="alliance-settings__field-error">
-                        {payoutErrors.bankName.message}
+                        {payoutErrors.bankCode.message}
                       </p>
                     )}
                   </div>
@@ -617,16 +709,56 @@ function AllianceSettingsContent() {
 
                 <div>
                   <label htmlFor="accountName" className="alliance-settings__field-label">
-                    Account Name
+                    Verified Account Name
                   </label>
-                  <input
-                    id="accountName"
-                    type="text"
-                    placeholder="Account holder full name or business name"
-                    className="form-input"
-                    {...registerPayout('accountName')}
-                  />
-                  {payoutErrors.accountName && (
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      id="accountName"
+                      type="text"
+                      readOnly
+                      placeholder={
+                        isVerifyingBank
+                          ? 'Verifying account with bank...'
+                          : 'Auto-filled once bank & 10-digit account number are verified'
+                      }
+                      className="form-input"
+                      style={{
+                        background: 'var(--bg)',
+                        cursor: 'default',
+                        paddingRight: isVerifyingBank || isAccountVerified ? 38 : 13,
+                      }}
+                      {...registerPayout('accountName')}
+                    />
+                    {isVerifyingBank && (
+                      <Loader2
+                        size={16}
+                        className="alliance-settings__spin"
+                        style={{
+                          position: 'absolute',
+                          right: 12,
+                          top: '50%',
+                          marginTop: -8,
+                          color: 'var(--forest)',
+                        }}
+                      />
+                    )}
+                    {!isVerifyingBank && isAccountVerified && watchedAccountName && (
+                      <CheckCircle2
+                        size={16}
+                        style={{
+                          position: 'absolute',
+                          right: 12,
+                          top: '50%',
+                          marginTop: -8,
+                          color: 'var(--forest)',
+                        }}
+                      />
+                    )}
+                  </div>
+                  {bankVerifyError && (
+                    <p className="alliance-settings__field-error">{bankVerifyError}</p>
+                  )}
+                  {!bankVerifyError && payoutErrors.accountName && (
                     <p className="alliance-settings__field-error">
                       {payoutErrors.accountName.message}
                     </p>
@@ -637,7 +769,12 @@ function AllianceSettingsContent() {
                   <button
                     type="submit"
                     className="btn btn--primary"
-                    disabled={!isPayoutDirty || updateMutation.isPending}
+                    disabled={
+                      !isPayoutDirty ||
+                      !isAccountVerified ||
+                      isVerifyingBank ||
+                      updateMutation.isPending
+                    }
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   >
                     <Save size={15} />

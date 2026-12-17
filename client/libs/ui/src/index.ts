@@ -9,4 +9,5 @@ export { ControlBar } from './components/ui/ControlBar/ControlBar';
 export { SearchInput } from './components/ui/ControlBar/SearchInput';
 export { FilterGroup } from './components/ui/ControlBar/FilterGroup';
 export { FilterDropdown } from './components/ui/ControlBar/FilterDropdown';
+export { FormSelect, type SelectOption, type FormSelectProps } from './components/ui/Select/FormSelect';
 export { cn, generateId } from './lib/utils';
