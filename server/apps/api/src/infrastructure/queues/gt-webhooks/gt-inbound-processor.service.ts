@@ -87,6 +87,7 @@ export class GtInboundProcessorService {
           )
           break
         case 'unit.rejected':
+        case 'unit.disapproved':
           handlerResult = await this.handleUnitRejected.execute(
             log.platformId,
             eventData as any,

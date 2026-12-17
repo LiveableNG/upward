@@ -19,7 +19,7 @@ export class HandleGtUnitRejectedUseCase {
       registrationId: data?.registration_id,
       propertyUuid: data?.property_uuid,
       upwardUserId: data?.upward_user_id,
-      companyId: data?.company_id,
+      companyId: data?.company_id ?? data?.goodtenant_company_id,
     })
 
     if (!property) {

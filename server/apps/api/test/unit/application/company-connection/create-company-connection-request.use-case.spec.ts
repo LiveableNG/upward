@@ -106,6 +106,7 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
           payload: expect.objectContaining({
             event: 'tenant.created',
             data: expect.objectContaining({
+              goodtenant_company_id: 75,
               company_id: 75,
               upward_user_id: 'user-uuid-42',
               property_uuid: 'prop-uuid-501',

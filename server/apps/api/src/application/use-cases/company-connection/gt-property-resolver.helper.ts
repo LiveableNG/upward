@@ -62,6 +62,15 @@ export async function resolveGtUserProperty(
       where.platformId = keys.platformId
     }
 
+    const pendingByUser = await prisma.upward_user_property.findFirst({
+      where: {
+        ...where,
+        isVerified: false,
+      },
+      orderBy: { updatedAt: 'desc' },
+    })
+    if (pendingByUser) return pendingByUser
+
     const byUser = await prisma.upward_user_property.findFirst({
       where,
       orderBy: { updatedAt: 'desc' },

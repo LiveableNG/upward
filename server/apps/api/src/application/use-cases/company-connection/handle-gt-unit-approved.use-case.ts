@@ -20,7 +20,7 @@ export class HandleGtUnitApprovedUseCase {
       registrationId: data?.registration_id,
       propertyUuid: data?.property_uuid,
       upwardUserId: data?.upward_user_id,
-      companyId: data?.company_id,
+      companyId: data?.company_id ?? data?.goodtenant_company_id,
     })
 
     if (!property) {
@@ -30,7 +30,8 @@ export class HandleGtUnitApprovedUseCase {
     }
 
     const resolvedExternalUnitId = String(
-      data?.external_unit_id ??
+      data?.goodtenant_unit_id ??
+        data?.external_unit_id ??
         data?.unit_id ??
         data?.registration_id ??
         property.uuid,

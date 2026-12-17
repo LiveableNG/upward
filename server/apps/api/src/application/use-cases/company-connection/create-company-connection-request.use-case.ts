@@ -187,6 +187,7 @@ export class CreateCompanyConnectionRequestUseCase {
           const webhookPayload = {
             event: 'tenant.created',
             data: {
+              goodtenant_company_id: numericCompanyId,
               company_id: numericCompanyId,
               company_uuid: company.uuid,
               upward_user_id: user.uuid,

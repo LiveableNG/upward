@@ -27,9 +27,12 @@ export interface GtCompanyCollectRentEnabledData {
 
 export interface GtUnitApprovedData {
   company_id?: number | string
+  goodtenant_company_id?: number | string
   registration_id?: number | string
   property_uuid?: string
   upward_user_id?: string
+  status?: string
+  goodtenant_unit_id?: number | string
   external_unit_id?: number | string
   unit_id?: number | string
   external_property_id?: number | string
@@ -50,9 +53,12 @@ export interface GtUnitApprovedData {
 
 export interface GtUnitRejectedData {
   company_id?: number | string
+  goodtenant_company_id?: number | string
   registration_id?: number | string
   property_uuid?: string
   upward_user_id?: string
+  status?: string
+  goodtenant_unit_id?: number | string
   reason?: string
   rejection_reason?: string
 }

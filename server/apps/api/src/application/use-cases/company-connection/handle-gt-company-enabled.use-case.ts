@@ -66,7 +66,7 @@ export class HandleGtCompanyEnabledUseCase {
     const encryptedPayload = {
       name: this.encryption.encrypt(cleanName),
       nameHash,
-      address: cleanAddress ? this.encryption.encrypt(cleanAddress) : null,
+      ...(cleanAddress ? { address: this.encryption.encrypt(cleanAddress) } : {}),
       email: cleanEmail ? this.encryption.encrypt(cleanEmail) : null,
       emailHash,
       phone: cleanPhone ? this.encryption.encrypt(cleanPhone) : null,
