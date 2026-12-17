@@ -9,7 +9,7 @@ import { useAllianceAuth, AllianceIdentitySource } from '@/features/auth/Allianc
 function SsoCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshAuth, setReturnUrl } = useAllianceAuth();
+  const { isAuthenticated, isLoading: authLoading, refreshAuth, setReturnUrl } = useAllianceAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -17,8 +17,16 @@ function SsoCallbackInner() {
     const provider = searchParams.get('provider') as AllianceIdentitySource | null;
     const returnUrl = searchParams.get('returnUrl') || undefined;
     const nextPath = searchParams.get('next');
+    const safeNext = nextPath && nextPath.startsWith('/') ? nextPath : '/discover';
 
+    // If navigated directly to /sso/callback without params (e.g., new tab or Back button),
+    // redirect straight into Alliance when an active session already exists.
     if (!token || (provider !== 'UPWARD_PM' && provider !== 'GOOD_TENANTS')) {
+      if (authLoading) return;
+      if (isAuthenticated) {
+        router.replace(safeNext);
+        return;
+      }
       setError('Missing or invalid SSO launch parameters. Please relaunch from your dashboard.');
       return;
     }
@@ -42,7 +50,6 @@ function SsoCallbackInner() {
         }
         await refreshAuth();
 
-        const safeNext = nextPath && nextPath.startsWith('/') ? nextPath : '/discover';
         router.replace(safeNext);
       } catch (err: any) {
         if (!cancelled) {
@@ -54,7 +61,7 @@ function SsoCallbackInner() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, router, refreshAuth, setReturnUrl]);
+  }, [searchParams, router, isAuthenticated, authLoading, refreshAuth, setReturnUrl]);
 
   if (error) {
     return (
