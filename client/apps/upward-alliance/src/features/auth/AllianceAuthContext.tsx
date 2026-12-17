@@ -21,6 +21,7 @@ export interface AllianceAuthProfile {
   verificationStatus?: AllianceVerificationStatus;
   verificationMethod?: string | null;
   niesvNumber?: string | null;
+  subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null;
   isEnabled: boolean;
   pmTitle: string | null;
   bio: string | null;

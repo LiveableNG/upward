@@ -13,6 +13,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  PanelLeft,
   Contact,
   FileText,
   Inbox,
@@ -140,24 +141,48 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
         onClick={onClose}
       />
       <aside className={cn('sidebar', isOpen && 'sidebar--open', isCollapsed && 'sidebar--collapsed')}>
-        <button className="sidebar__collapse-toggle" onClick={onToggleCollapse}>
-          {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
-        </button>
-
-        <div className="sidebar__header">
-          <Link href="/dashboard" className="sidebar__logo" onClick={onClose}>
-            <UpwardLogo size={32} color="var(--forest)" />
+        <div
+          className="sidebar__header"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: isCollapsed && !isOpen ? 'center' : 'space-between',
+            flexDirection: isCollapsed && !isOpen ? 'column' : 'row',
+            gap: 8,
+            padding: '16px 14px',
+          }}
+        >
+          <Link href="/dashboard" className="sidebar__logo" onClick={onClose} style={{ gap: 10 }}>
+            <UpwardLogo size={26} color="var(--forest)" />
             {(!isCollapsed || isOpen) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span className="sidebar__brand">
-                  {isEmployee ? (user?.employer?.companyName || 'Property Team') : (user?.pmType || 'Property Manager')}
-                </span>
-                <span className={cn('role-tag', isEmployee ? 'role-tag--employee' : 'role-tag--admin')} style={{ alignSelf: 'flex-start', transform: 'scale(0.88)', transformOrigin: 'left' }}>
-                  {isEmployee ? 'EMPLOYEE' : 'ADMIN'}
-                </span>
-              </div>
+              <span className="sidebar__brand" style={{ fontSize: 15.5, fontWeight: 700, letterSpacing: '-0.02em' }}>
+                Upward PM
+              </span>
             )}
           </Link>
+          {!isOpen && onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+              aria-label={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <PanelLeft size={20} strokeWidth={1.75} />
+            </button>
+          )}
           {isOpen && (
             <button className="sidebar__close" onClick={onClose}>
               <X size={20} />
@@ -165,81 +190,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
           )}
         </div>
 
-        {process.env.NEXT_PUBLIC_DISABLE_SUBSCRIPTIONS !== 'true' && (
-          isCollapsed && !isOpen ? (
-            <div className="sidebar__plan-collapsed-wrap">
-              <button
-                onClick={() => {
-                  if (!isEmployee) {
-                    openPricing();
-                    onClose?.();
-                  }
-                }}
-                className={cn(
-                  'sidebar__plan-dot-btn',
-                  `sidebar__plan-dot-btn--${(subscription?.tier || 'FREE').toLowerCase()}`
-                )}
-                title={
-                  isEmployee
-                    ? `Company Plan: ${subscription?.tier === 'TIER_3' ? 'Enterprise' : subscription?.tier === 'TIER_2' ? 'Professional' : 'Free'}`
-                    : subscription?.tier === 'TIER_3'
-                      ? 'Enterprise Plan (Active)'
-                      : subscription?.tier === 'TIER_2'
-                        ? 'Professional Plan (Active)'
-                        : 'Free Plan (Click to Upgrade)'
-                }
-                style={{ cursor: isEmployee ? 'default' : 'pointer' }}
-              >
-                <div className="sidebar__plan-dot" />
-                <div className="sidebar__plan-tooltip">
-                  <div style={{ fontWeight: 700 }}>
-                    {subscription?.tier === 'TIER_3'
-                      ? 'Enterprise Plan'
-                      : subscription?.tier === 'TIER_2'
-                        ? 'Professional Plan'
-                        : 'Free Plan'}
-                  </div>
-                  <div style={{ fontSize: 10, opacity: 0.8, marginTop: 2 }}>
-                    {isEmployee ? 'Inherited from employer' : subscription?.tier === 'FREE' ? 'Upgrade →' : 'Active subscription'}
-                  </div>
-                </div>
-              </button>
-            </div>
-          ) : (
-            <div className="sidebar__plan-card-wrap">
-              <button
-                onClick={() => {
-                  if (!isEmployee) {
-                    openPricing();
-                    onClose?.();
-                  }
-                }}
-                className={cn(
-                  'sidebar__plan-card',
-                  `sidebar__plan-card--${(subscription?.tier || 'FREE').toLowerCase()}`
-                )}
-                title={isEmployee ? "Company Plan" : "Manage Subscription"}
-                style={{ cursor: isEmployee ? 'default' : 'pointer' }}
-              >
-                <div className="sidebar__plan-dot" />
-                <div className="sidebar__plan-info">
-                  <span className="sidebar__plan-name">
-                    {subscription?.tier === 'TIER_3'
-                      ? 'Enterprise'
-                      : subscription?.tier === 'TIER_2'
-                        ? 'Professional'
-                        : 'Free Plan'}
-                  </span>
-                  <span className="sidebar__plan-action">
-                    {isEmployee ? 'Company Plan' : subscription?.tier === 'FREE' ? 'Upgrade →' : 'Active'}
-                  </span>
-                </div>
-              </button>
-            </div>
-          )
-        )}
-
-        <nav className="sidebar__nav" style={{ padding: 0 }}>
+        <nav className="sidebar__nav" style={{ padding: '12px 0 0 0' }}>
           <div className="sidebar__section" style={{ marginTop: 8 }}>
             <ul className="sidebar__list">
               {visibleNavItems.map((item) => {
@@ -262,7 +213,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
                         onClick={handleLaunchAlliance}
                       >
                         <div className="sidebar__link-icon-wrap">
-                          <Icon size={20} strokeWidth={1.5} />
+                          <Icon size={21} strokeWidth={1.75} />
                         </div>
                         {(!isCollapsed || isOpen) && (
                           <>
@@ -285,7 +236,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
                         onClick={onClose}
                       >
                         <div className="sidebar__link-icon-wrap">
-                          <Icon size={20} strokeWidth={1.5} />
+                          <Icon size={21} strokeWidth={isActive ? 2 : 1.7} />
                           {hasBadge && isCollapsed && (
                             <span className="sidebar__badge sidebar__badge--dot" />
                           )}
@@ -300,85 +251,6 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
                         )}
                         <div className="sidebar__tooltip">{item.label}</div>
                       </Link>
-                    )}
-                    {item.label === 'Settings' && (!isCollapsed || isOpen) && (
-                      <div ref={menuRef}>
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            setIsSettingsMenuOpen(!isSettingsMenuOpen)
-                          }}
-                          style={{
-                            position: 'absolute',
-                            right: 8,
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            padding: 4,
-                            color: 'inherit',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderRadius: 4
-                          }}
-                        >
-                          <MoreVertical size={16} />
-                        </button>
-                        {isSettingsMenuOpen && (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              bottom: '100%',
-                              left: 0,
-                              background: 'var(--surface, #fff)',
-                              border: '1px solid var(--border)',
-                              borderRadius: 8,
-                              padding: 12,
-                              width: 220,
-                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                              marginBottom: 8,
-                              zIndex: 50,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 12
-                            }}
-                          >
-                            {process.env.NEXT_PUBLIC_DISABLE_SUBSCRIPTIONS !== 'true' && (
-                              <div className={cn('sidebar__dropdown-plan', `sidebar__dropdown-plan--${(subscription?.tier || 'FREE').toLowerCase()}`)}>
-                                <div className="sidebar__dropdown-plan-header">
-                                  <div className="sidebar__dropdown-plan-dot" />
-                                  <span className="sidebar__dropdown-plan-name">
-                                    {subscription?.tier === 'TIER_3'
-                                      ? 'Enterprise Plan'
-                                      : subscription?.tier === 'TIER_2'
-                                        ? 'Professional Plan'
-                                        : 'Free Plan'}
-                                  </span>
-                                </div>
-                                {!isEmployee && subscription?.tier === 'FREE' && (
-                                  <button
-                                    onClick={() => { openPricing(); onClose?.(); setIsSettingsMenuOpen(false); }}
-                                    className="sidebar__dropdown-upgrade-btn"
-                                  >
-                                    Upgrade Plan &rarr;
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                            <button
-                              className="sidebar__logout-btn"
-                              onClick={() => { logout(); onClose?.(); setIsSettingsMenuOpen(false); }}
-                              style={{ width: '100%', justifyContent: 'flex-start' }}
-                            >
-                              <LogOut size={18} />
-                              <span>Logout</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
                     )}
                   </li>
                 )

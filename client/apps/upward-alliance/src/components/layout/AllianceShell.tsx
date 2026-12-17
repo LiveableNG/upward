@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -9,7 +9,7 @@ import {
   Share2,
   Coins,
   UserCog,
-  ArrowLeft,
+  ArrowLeftRight,
   LogOut,
   Menu,
   X,
@@ -18,27 +18,45 @@ import {
   Link2,
   ShieldCheck,
   Users,
+  PanelLeft,
+  MoreVertical,
+  BadgeCheck,
 } from 'lucide-react';
 import { UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 
-const NAV_ITEMS = [
-  { href: '/discover', label: 'Discover Network', icon: Compass },
+const MARKETPLACE_NAV = [
+  { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/listings', label: 'My Listings', icon: Building2 },
-  { href: '/listings/bulk', label: 'Bulk Upload (5-10)', icon: Layers },
+  { href: '/listings/bulk', label: 'Bulk Upload', icon: Layers },
+];
+
+const BROKERAGE_NAV = [
   { href: '/shares', label: 'Shared Links', icon: Link2 },
   { href: '/referrals', label: 'Referrals & Leads', icon: Share2 },
   { href: '/team', label: 'Team & Sub-Agents', icon: Users },
   { href: '/commissions', label: 'Commissions', icon: Coins },
-  { href: '/verify', label: 'Verification', icon: ShieldCheck },
-  { href: '/settings', label: 'Alliance Profile', icon: UserCog },
 ];
 
 export function AllianceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { profile, identitySource, returnUrl, isLoading, isAuthenticated, logout } = useAllianceAuth();
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null);
+  const headerMenusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (headerMenusRef.current && !headerMenusRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const isPublicRoute =
     pathname === '/' ||
@@ -68,8 +86,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         <div className="alliance-shell__unauth-card">
           <div className="alliance-shell__brand alliance-shell__brand--centered">
             <UpwardLogo size={30} color="var(--forest)" />
-            <span className="alliance-shell__brand-title">Alliance</span>
-            <span className="alliance-shell__badge">EXCLUSIVE</span>
+            <span className="alliance-shell__brand-title">Upward Alliance</span>
           </div>
           <h1>Launch from your Property Manager Dashboard</h1>
           <p>
@@ -93,108 +110,265 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   }
 
   const hostLabel =
-    identitySource === 'GOOD_TENANTS' ? 'Back to Good Tenants' : 'Back to Upward PM';
-  const sourcePill =
+    identitySource === 'GOOD_TENANTS' ? 'Switch to Good Tenants' : 'Switch to Upward PM';
+  const sourceLabel =
     identitySource === 'GOOD_TENANTS'
       ? 'Good Tenants Partner'
       : identitySource === 'ALLIANCE_DIRECT'
-        ? `Web Agent • ${profile?.verificationStatus || 'UNVERIFIED'}`
+        ? 'Web Agent'
         : 'Upward PM';
 
+  const displayName = profile?.companyName || profile?.displayName || 'Property Manager';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'UA';
+
   const handleLogout = async () => {
+    setOpenMenu(null);
     await logout();
     router.push('/');
   };
 
+  const avatarRingClass =
+    identitySource === 'GOOD_TENANTS'
+      ? 'alliance-shell__avatar-ring--gt'
+      : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_3'
+        ? 'alliance-shell__avatar-ring--enterprise'
+        : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_2'
+          ? 'alliance-shell__avatar-ring--pro'
+          : profile?.verificationStatus === 'VERIFIED'
+            ? 'alliance-shell__avatar-ring--verified'
+            : 'alliance-shell__avatar-ring--default';
+
+  const tierLabel =
+    identitySource === 'GOOD_TENANTS'
+      ? 'Good Tenants Partner'
+      : profile?.subscriptionTier === 'TIER_3'
+        ? 'Upward PM • Enterprise'
+        : profile?.subscriptionTier === 'TIER_2'
+          ? 'Upward PM • Pro'
+          : sourceLabel;
+
+  const renderNavItem = ({ href, label, icon: Icon }: (typeof MARKETPLACE_NAV)[number]) => {
+    const active =
+      href === '/listings'
+        ? pathname === '/listings' ||
+          (pathname.startsWith('/listings/') && !pathname.startsWith('/listings/bulk'))
+        : pathname === href || pathname.startsWith(`${href}/`);
+    return (
+      <Link
+        key={href}
+        href={href}
+        title={isCollapsed ? label : undefined}
+        className={`alliance-shell__nav-link ${active ? 'alliance-shell__nav-link--active' : ''}`}
+        onClick={() => setMobileOpen(false)}
+      >
+        <Icon size={21} strokeWidth={active ? 2 : 1.7} />
+        {!isCollapsed && <span>{label}</span>}
+      </Link>
+    );
+  };
+
   return (
     <div className="alliance-shell">
-      <aside className={`alliance-shell__sidebar ${mobileOpen ? 'alliance-shell__sidebar--open' : ''}`}>
-        <div className="alliance-shell__sidebar-top">
-          <div className="alliance-shell__brand-row">
-            <Link href="/discover" className="alliance-shell__brand" onClick={() => setMobileOpen(false)}>
-              <UpwardLogo size={30} color="var(--forest)" />
-              <span className="alliance-shell__brand-title">Alliance</span>
-              <span className="alliance-shell__badge">EXCLUSIVE</span>
-            </Link>
-            <button
-              type="button"
-              className="alliance-shell__mobile-close"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation"
-            >
-              <X size={20} />
-            </button>
-          </div>
+      {mobileOpen && (
+        <div className="alliance-shell__backdrop" onClick={() => setMobileOpen(false)} />
+      )}
 
-          <div className="alliance-shell__identity">
-            <span className="alliance-shell__identity-name">
-              {profile?.companyName || profile?.displayName || 'Property Manager'}
-            </span>
-            <span className="alliance-shell__identity-source">{sourcePill}</span>
-          </div>
-
+      {/* Minimal Google Play Console–inspired Sidebar */}
+      <aside
+        className={`alliance-shell__sidebar ${isCollapsed ? 'alliance-shell__sidebar--collapsed' : ''} ${
+          mobileOpen ? 'alliance-shell__sidebar--open' : ''
+        }`}
+      >
+        <div className="alliance-shell__sidebar-header">
           <Link
-            href="/listings/new"
-            className="btn btn--primary alliance-shell__new-btn"
+            href="/discover"
+            className="alliance-shell__brand"
             onClick={() => setMobileOpen(false)}
           >
-            <Plus size={16} />
-            <span>Create Listing</span>
+            <UpwardLogo size={26} color="var(--forest)" />
+            {!isCollapsed && (
+              <span className="alliance-shell__brand-title">Upward Alliance</span>
+            )}
           </Link>
 
-          <nav className="alliance-shell__nav">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active =
-                href === '/listings'
-                  ? pathname === '/listings' ||
-                    (pathname.startsWith('/listings/') && !pathname.startsWith('/listings/bulk'))
-                  : pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  className={`alliance-shell__nav-link ${active ? 'alliance-shell__nav-link--active' : ''}`}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Icon size={18} />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+          <button
+            type="button"
+            className="alliance-shell__collapse-btn"
+            onClick={() => setIsCollapsed((prev) => !prev)}
+            title={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+            aria-label={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+          >
+            <PanelLeft size={20} strokeWidth={1.75} />
+          </button>
 
-        <div className="alliance-shell__sidebar-footer">
-          {returnUrl && (
-            <a href={returnUrl} className="alliance-shell__host-link">
-              <ArrowLeft size={16} />
-              <span>{hostLabel}</span>
-            </a>
-          )}
-          <button type="button" onClick={handleLogout} className="alliance-shell__logout-btn">
-            <LogOut size={16} />
-            <span>Sign Out</span>
+          <button
+            type="button"
+            className="alliance-shell__mobile-close"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={20} />
           </button>
         </div>
+
+        <nav className="alliance-shell__nav">
+          <div className="alliance-shell__nav-group">
+            {MARKETPLACE_NAV.map(renderNavItem)}
+          </div>
+          <div className="alliance-shell__nav-divider" />
+          <div className="alliance-shell__nav-group">
+            {BROKERAGE_NAV.map(renderNavItem)}
+          </div>
+        </nav>
       </aside>
 
       <div className="alliance-shell__main">
-        <header className="alliance-shell__topbar">
-          <button
-            type="button"
-            className="alliance-shell__mobile-toggle"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation"
-          >
-            <Menu size={20} />
-          </button>
-          <span className="alliance-shell__topbar-title">Upward Alliance Network</span>
-          {returnUrl && (
-            <a href={returnUrl} className="alliance-shell__topbar-back">
-              <ArrowLeft size={14} />
-              <span>{hostLabel}</span>
-            </a>
-          )}
+        {/* Persistent, Calm Top Header with Play Console–style Workspace & Account Popovers */}
+        <header className="alliance-shell__header">
+          <div className="alliance-shell__header-left">
+            <button
+              type="button"
+              className="alliance-shell__mobile-toggle"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
+          </div>
+
+          <div className="alliance-shell__header-right" ref={headerMenusRef}>
+            <Link href="/listings/new" className="alliance-shell__quick-cta">
+              <Plus size={15} />
+              <span>New Listing</span>
+            </Link>
+
+            {/* Workspace / Platform Switcher Pill ([Building2 ⋮]) */}
+            <div className="alliance-shell__menu-wrap">
+              <button
+                type="button"
+                className={`alliance-shell__workspace-pill ${openMenu === 'workspace' ? 'alliance-shell__workspace-pill--open' : ''}`}
+                onClick={() => setOpenMenu((prev) => (prev === 'workspace' ? null : 'workspace'))}
+                title="Workspace & platform options"
+                aria-label="Workspace & platform options"
+              >
+                <Building2 size={16} />
+                <MoreVertical size={15} />
+              </button>
+
+              {openMenu === 'workspace' && (
+                <div className="alliance-shell__popover">
+                  <div className="alliance-shell__popover-head">
+                    <span className="alliance-shell__popover-title">{displayName}</span>
+                    <span className="alliance-shell__popover-sub">{sourceLabel}</span>
+                  </div>
+
+                  <div className="alliance-shell__popover-group">
+                    <Link
+                      href="/settings"
+                      className="alliance-shell__popover-item"
+                      onClick={() => setOpenMenu(null)}
+                    >
+                      <UserCog size={16} />
+                      <span>Manage Alliance profile</span>
+                    </Link>
+
+                    <Link
+                      href="/verify"
+                      className="alliance-shell__popover-item"
+                      onClick={() => setOpenMenu(null)}
+                    >
+                      <ShieldCheck size={16} />
+                      <span>
+                        Verification
+                        {profile?.verificationStatus ? ` (${profile.verificationStatus.replace('_', ' ')})` : ''}
+                      </span>
+                    </Link>
+
+                    {returnUrl && (
+                      <a
+                        href={returnUrl}
+                        className="alliance-shell__popover-item"
+                        onClick={() => setOpenMenu(null)}
+                      >
+                        <ArrowLeftRight size={16} />
+                        <span>{hostLabel}</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* User / Company Avatar Button with Tier / Partner Ring */}
+            <div className="alliance-shell__menu-wrap">
+              <button
+                type="button"
+                className={`alliance-shell__avatar-ring ${avatarRingClass} ${openMenu === 'account' ? 'alliance-shell__avatar-ring--open' : ''}`}
+                onClick={() => setOpenMenu((prev) => (prev === 'account' ? null : 'account'))}
+                title={`${displayName} (${tierLabel})`}
+                aria-label="Account menu"
+              >
+                <span className="alliance-shell__avatar-inner">
+                  {profile?.avatarUrl ? (
+                    <img src={profile.avatarUrl} alt={displayName} className="alliance-shell__avatar-img" />
+                  ) : identitySource === 'UPWARD_PM' ? (
+                    <UpwardLogo size={21} color="var(--forest)" />
+                  ) : identitySource === 'GOOD_TENANTS' ? (
+                    <span style={{ color: '#1d4ed8', fontWeight: 700, fontSize: 12.5 }}>GT</span>
+                  ) : (
+                    <span style={{ color: 'var(--forest)', fontWeight: 700, fontSize: 12.5 }}>{initials}</span>
+                  )}
+                </span>
+              </button>
+
+              {openMenu === 'account' && (
+                <div className="alliance-shell__popover alliance-shell__popover--account">
+                  <div className="alliance-shell__popover-head">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="alliance-shell__popover-title">{displayName}</span>
+                      {profile?.verificationStatus === 'VERIFIED' && (
+                        <BadgeCheck size={15} color="var(--forest)" />
+                      )}
+                    </div>
+                    {profile?.email && (
+                      <span className="alliance-shell__popover-sub">{profile.email}</span>
+                    )}
+                    <span
+                      className={`alliance-shell__popover-pill ${
+                        identitySource === 'GOOD_TENANTS' ? 'alliance-shell__popover-pill--gt' : ''
+                      }`}
+                    >
+                      {tierLabel}
+                    </span>
+                  </div>
+
+                  <div className="alliance-shell__popover-group">
+                    <Link
+                      href="/settings"
+                      className="alliance-shell__popover-item"
+                      onClick={() => setOpenMenu(null)}
+                    >
+                      <UserCog size={16} />
+                      <span>Alliance Profile</span>
+                    </Link>
+                    <button
+                      type="button"
+                      className="alliance-shell__popover-item alliance-shell__popover-item--danger"
+                      onClick={handleLogout}
+                    >
+                      <LogOut size={16} />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </header>
 
         <main className="alliance-shell__content">{children}</main>

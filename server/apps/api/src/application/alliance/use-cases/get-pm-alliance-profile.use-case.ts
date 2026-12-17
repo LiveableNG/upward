@@ -43,9 +43,13 @@ export class GetPmAllianceProfileUseCase {
       pmId = pm.id;
     }
 
-    const [profile, qualifications] = await Promise.all([
+    const [profile, qualifications, subscription] = await Promise.all([
       this.profileRepo.ensureProfile(pmId),
       this.pmQualRepo.findByPmId(pmId),
+      this.prisma.upward_subscription.findUnique({
+        where: { pmId },
+        select: { tier: true },
+      }),
     ]);
 
     return {
@@ -70,6 +74,7 @@ export class GetPmAllianceProfileUseCase {
       parentProfileId: profile.parentProfileId ?? null,
       subAgentStatus: profile.subAgentStatus ?? null,
       principalSlug: profile.principalSlug ?? null,
+      subscriptionTier: subscription?.tier ?? null,
       isEnabled: profile.isEnabled,
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,
