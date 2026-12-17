@@ -21,6 +21,7 @@ import {
   PanelLeft,
   MoreVertical,
   BadgeCheck,
+  Sparkles,
 } from 'lucide-react';
 import { UpwardLogo } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -143,14 +144,25 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             ? 'alliance-shell__avatar-ring--verified'
             : 'alliance-shell__avatar-ring--default';
 
-  const tierLabel =
-    identitySource === 'GOOD_TENANTS'
-      ? 'Good Tenants Partner'
-      : profile?.subscriptionTier === 'TIER_3'
-        ? 'Upward PM • Enterprise'
-        : profile?.subscriptionTier === 'TIER_2'
-          ? 'Upward PM • Pro'
-          : sourceLabel;
+  const isSubAgent = Boolean(profile?.parentProfileId);
+
+  const tierLabel = (() => {
+    const productLabel =
+      identitySource === 'GOOD_TENANTS'
+        ? 'Good Tenants Partner'
+        : identitySource === 'UPWARD_PM'
+          ? profile?.subscriptionTier === 'TIER_3'
+            ? 'Upward PM • Enterprise'
+            : profile?.subscriptionTier === 'TIER_2'
+              ? 'Upward PM • Pro'
+              : 'Upward PM'
+          : 'Web Agent';
+
+    if (isSubAgent) {
+      return `Sub-Agent • ${identitySource === 'UPWARD_PM' ? 'Upward PM' : 'Alliance'}`;
+    }
+    return productLabel;
+  })();
 
   const renderNavItem = ({ href, label, icon: Icon }: (typeof MARKETPLACE_NAV)[number]) => {
     const active =
@@ -289,15 +301,26 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                       </span>
                     </Link>
 
-                    {returnUrl && (
-                      <a
-                        href={returnUrl}
+                    {identitySource === 'ALLIANCE_DIRECT' ? (
+                      <Link
+                        href="/upgrade"
                         className="alliance-shell__popover-item"
                         onClick={() => setOpenMenu(null)}
                       >
-                        <ArrowLeftRight size={16} />
-                        <span>{hostLabel}</span>
-                      </a>
+                        <Sparkles size={16} color="var(--forest)" />
+                        <span>Upgrade to Upward PM</span>
+                      </Link>
+                    ) : (
+                      returnUrl && (
+                        <a
+                          href={returnUrl}
+                          className="alliance-shell__popover-item"
+                          onClick={() => setOpenMenu(null)}
+                        >
+                          <ArrowLeftRight size={16} />
+                          <span>{hostLabel}</span>
+                        </a>
+                      )
                     )}
                   </div>
                 </div>

@@ -134,10 +134,16 @@ export class ExchangeAllianceSsoTokenUseCase {
         businessName: true,
         phone: true,
         profilePic: true,
+        pmType: true,
       },
     });
     if (!pm) {
       throw new UnauthorizedException('Property manager account not found');
+    }
+    if (pm.pmType === 'ALLIANCE_DIRECT_AGENT' || pm.pmType === 'ALLIANCE_FEDERATED_GT') {
+      throw new ForbiddenException(
+        'This account is an Alliance-only agent. Sign in via Upward Alliance or upgrade to Upward PM.',
+      );
     }
 
     const existingProfile = await this.profileRepo.findByPmId(pm.id);

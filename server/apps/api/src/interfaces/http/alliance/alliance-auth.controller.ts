@@ -12,11 +12,13 @@ import { Response } from 'express';
 import { ExchangeAllianceSsoDto } from '../../../application/alliance/dtos/alliance-sso.dto';
 import {
   RequestAllianceOtpDto,
+  UpgradeAllianceAgentToPmDto,
   VerifyAllianceOtpDto,
 } from '../../../application/alliance/dtos/alliance-onboarding.dto';
 import { ExchangeAllianceSsoTokenUseCase } from '../../../application/alliance/use-cases/exchange-alliance-sso-token.use-case';
 import { RequestAllianceOtpUseCase } from '../../../application/alliance/use-cases/request-alliance-otp.use-case';
 import { VerifyAllianceOtpUseCase } from '../../../application/alliance/use-cases/verify-alliance-otp.use-case';
+import { UpgradeAllianceAgentToPmUseCase } from '../../../application/alliance/use-cases/upgrade-alliance-agent-to-pm.use-case';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
@@ -28,8 +30,39 @@ export class AllianceAuthController {
     private readonly exchangeSsoUc: ExchangeAllianceSsoTokenUseCase,
     private readonly requestOtpUc: RequestAllianceOtpUseCase,
     private readonly verifyOtpUc: VerifyAllianceOtpUseCase,
+    private readonly upgradeToPmUc: UpgradeAllianceAgentToPmUseCase,
     private readonly getProfileUc: GetPmAllianceProfileUseCase,
   ) {}
+
+  @Post('upgrade-to-pm')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async upgradeToPm(
+    @Body() dto: UpgradeAllianceAgentToPmDto,
+    @CurrentPmActor() actor: PmActorContext,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, profile, identitySource, canLinkInventory, pmAppUrl } =
+      await this.upgradeToPmUc.execute(dto, actor);
+
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie('alliance_access_token', accessToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      maxAge: 12 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    return {
+      data: {
+        profile,
+        identitySource,
+        canLinkInventory,
+        pmAppUrl,
+      },
+    };
+  }
 
   @Post('request-otp')
   @HttpCode(HttpStatus.OK)

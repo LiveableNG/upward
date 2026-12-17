@@ -33,6 +33,7 @@ import { GetPmAssignedQualificationsUseCase } from '../../../application/allianc
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { ListAdminAllianceVerificationsUseCase } from '../../../application/alliance/use-cases/list-admin-alliance-verifications.use-case';
 import { ReviewAdminAllianceVerificationUseCase } from '../../../application/alliance/use-cases/review-admin-alliance-verification.use-case';
+import { PromoteAdminSubAgentUseCase } from '../../../application/alliance/use-cases/promote-admin-sub-agent.use-case';
 import { ReviewAdminAllianceVerificationDto } from '../../../application/alliance/dtos/alliance-onboarding.dto';
 
 @Controller('admin/alliance')
@@ -50,6 +51,7 @@ export class AdminAllianceController {
     private readonly getPmProfileUseCase: GetPmAllianceProfileUseCase,
     private readonly listVerificationsUseCase: ListAdminAllianceVerificationsUseCase,
     private readonly reviewVerificationUseCase: ReviewAdminAllianceVerificationUseCase,
+    private readonly promoteSubAgentUseCase: PromoteAdminSubAgentUseCase,
   ) {}
 
   @Patch('pms/:pmUuid/enablement')
@@ -141,6 +143,13 @@ export class AdminAllianceController {
     @Body() body: ReviewAdminAllianceVerificationDto,
   ) {
     const data = await this.reviewVerificationUseCase.execute(profileUuid, body);
+    return { data };
+  }
+
+  @Patch('sub-agents/:profileUuid/promote')
+  @HttpCode(HttpStatus.OK)
+  async promoteSubAgent(@Param('profileUuid') profileUuid: string) {
+    const data = await this.promoteSubAgentUseCase.execute(profileUuid);
     return { data };
   }
 }

@@ -729,6 +729,8 @@ import { GetPrincipalTeamOverviewUseCase } from './alliance/use-cases/get-princi
 import { RequestJoinPrincipalUseCase } from './alliance/use-cases/request-join-principal.use-case'
 import { ReviewSubAgentUseCase } from './alliance/use-cases/review-sub-agent.use-case'
 import { ResolvePrincipalInviteUseCase } from './alliance/use-cases/resolve-principal-invite.use-case'
+import { UpgradeAllianceAgentToPmUseCase } from './alliance/use-cases/upgrade-alliance-agent-to-pm.use-case'
+import { PromoteAdminSubAgentUseCase } from './alliance/use-cases/promote-admin-sub-agent.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -816,6 +818,8 @@ const UseCases: any[] = [
   RequestJoinPrincipalUseCase,
   ReviewSubAgentUseCase,
   ResolvePrincipalInviteUseCase,
+  UpgradeAllianceAgentToPmUseCase,
+  PromoteAdminSubAgentUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

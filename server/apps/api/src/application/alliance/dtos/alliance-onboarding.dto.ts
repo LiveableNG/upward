@@ -6,6 +6,7 @@ import {
   IsString,
   Length,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export class RequestAllianceOtpDto {
@@ -96,4 +97,16 @@ export class ReviewAdminAllianceVerificationDto {
   @IsEnum(['VERIFIED', 'REJECTED'] as const)
   @IsNotEmpty()
   decision!: 'VERIFIED' | 'REJECTED';
+}
+
+export class UpgradeAllianceAgentToPmDto {
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8, { message: 'Password must be at least 8 characters' })
+  password!: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(150)
+  businessName?: string;
 }

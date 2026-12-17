@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, ConflictException, BadRequestException, Inject } from '@nestjs/common'
+import { Injectable, UnauthorizedException, ConflictException, BadRequestException, ForbiddenException, Inject } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import { PropertyManagerRepository, PROPERTY_MANAGER_REPOSITORY, PropertyManager } from '../../domains/pm/property-manager.repository'
@@ -211,11 +211,26 @@ export class PmAuthService extends BaseAuthService {
     return this.generateFullAuthResponse(savedPm)
   }
 
+  private assertNotAllianceOnlyAccount(pm: PropertyManager): void {
+    if (
+      pm.pmType === 'ALLIANCE_DIRECT_AGENT' ||
+      pm.pmType === 'ALLIANCE_FEDERATED_GT' ||
+      pm.passwordHash === 'ALLIANCE_DIRECT_OTP' ||
+      pm.passwordHash === 'FEDERATED_GT_SSO'
+    ) {
+      throw new ForbiddenException(
+        'This email is registered as an Upward Alliance agent. Sign in at Upward Alliance, or upgrade your account to Upward PM from your Alliance workspace menu.',
+      )
+    }
+  }
+
   async login(email: string, password: string): Promise<any> {
     const pm = await this.pmRepository.findByEmail(email)
     if (!pm) {
       throw new UnauthorizedException('Invalid credentials')
     }
+
+    this.assertNotAllianceOnlyAccount(pm)
 
     const isPasswordValid = await bcrypt.compare(password, pm.passwordHash)
     if (!isPasswordValid) {
@@ -226,10 +241,11 @@ export class PmAuthService extends BaseAuthService {
   }
 
   async otpLogin(email: string, otp: string): Promise<any> {
-    await this.verifyOTP(email, otp, 'LOGIN')
-
     const pm = await this.pmRepository.findByEmail(email)
     if (!pm) throw new UnauthorizedException('Property manager account not found')
+    this.assertNotAllianceOnlyAccount(pm)
+
+    await this.verifyOTP(email, otp, 'LOGIN')
 
     return this.generateFullAuthResponse(pm)
   }
@@ -237,6 +253,10 @@ export class PmAuthService extends BaseAuthService {
   async requestOTP(email: string, context: 'SIGNUP' | 'LOGIN'): Promise<{ context: 'SIGNUP' | 'LOGIN' }> {
     const existing = await this.pmRepository.findByEmail(email)
     let effectiveContext = context
+
+    if (existing) {
+      this.assertNotAllianceOnlyAccount(existing)
+    }
 
     if (context === 'LOGIN' && !existing) {
       throw new UnauthorizedException('No property manager account found with this email.')
