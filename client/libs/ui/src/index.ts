@@ -1,5 +1,6 @@
 export { Modal } from './components/ui/Modal/Modal';
 export { ConfirmationModal } from './components/common/ConfirmationModal';
+export { DataTable, type Column } from './components/common/DataTable';
 export { ToastProvider, useToast } from './components/common/Toast';
 export { UpwardLogo } from './components/common/UpwardLogo';
 export { StatCard } from './components/ui/StatCard/StatCard';

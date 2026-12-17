@@ -3,19 +3,39 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Users,
   Copy,
   Check,
   CheckCircle2,
   XCircle,
-  ShieldCheck,
-  Building2,
-  UserPlus,
   Clock,
+  Building2,
+  ExternalLink,
+  UserPlus,
 } from 'lucide-react';
-import { useToast } from '@upward/ui';
+import { ConfirmationModal, DataTable, type Column, useToast } from '@upward/ui';
 import { formatAllianceCurrency } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
+
+interface SubAgentRow {
+  uuid: string;
+  displayName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  subAgentStatus: 'PENDING' | 'APPROVED' | 'REVOKED';
+  verificationStatus: string;
+  createdAt: string;
+}
+
+interface TeamListingRow {
+  uuid: string;
+  title: string;
+  price: number;
+  currency: string;
+  status?: string;
+  city?: string | null;
+  state?: string | null;
+  coBrokerCommissionRate?: number | null;
+}
 
 interface TeamOverview {
   role: 'PRINCIPAL' | 'SUB_AGENT' | 'UNVERIFIED';
@@ -29,35 +49,46 @@ interface TeamOverview {
     pmTitle?: string | null;
     principalSlug?: string | null;
   } | null;
-  subAgents: Array<{
-    uuid: string;
-    displayName?: string | null;
-    email?: string | null;
-    phone?: string | null;
-    subAgentStatus: 'PENDING' | 'APPROVED' | 'REVOKED';
-    verificationStatus: string;
-    createdAt: string;
-  }>;
-  principalListings: Array<{
-    uuid: string;
-    title: string;
-    price: number;
-    currency: string;
-    city?: string | null;
-    state?: string | null;
-    coBrokerCommissionRate?: number | null;
-    media?: Array<{ publicUrl: string }>;
-  }>;
-  subAgentSharedListings: Array<{
-    uuid: string;
-    title: string;
-    price: number;
-    currency: string;
-    status: string;
-    city?: string | null;
-    state?: string | null;
-    media?: Array<{ publicUrl: string }>;
-  }>;
+  subAgents: SubAgentRow[];
+  principalListings: TeamListingRow[];
+  subAgentSharedListings: TeamListingRow[];
+}
+
+function StatusPill({ status }: { status: 'PENDING' | 'APPROVED' | 'REVOKED' | string }) {
+  const styles: Record<string, { bg: string; color: string; label: string }> = {
+    APPROVED: { bg: 'rgba(22, 101, 52, 0.1)', color: 'var(--forest)', label: 'Active' },
+    PENDING: { bg: 'rgba(217, 119, 6, 0.12)', color: '#b45309', label: 'Pending Approval' },
+    REVOKED: { bg: 'rgba(239, 68, 68, 0.1)', color: '#b91c1c', label: 'Revoked' },
+    PUBLISHED: { bg: 'rgba(22, 101, 52, 0.1)', color: 'var(--forest)', label: 'Published' },
+    DRAFT: { bg: 'var(--ivory-dim)', color: 'var(--text-secondary)', label: 'Draft' },
+  };
+  const cfg = styles[status] || { bg: 'var(--ivory-dim)', color: 'var(--text-secondary)', label: status };
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 11.5,
+        fontWeight: 600,
+        padding: '4px 10px',
+        borderRadius: 999,
+        background: cfg.bg,
+        color: cfg.color,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: cfg.color,
+        }}
+      />
+      {cfg.label}
+    </span>
+  );
 }
 
 export default function AllianceTeamPage() {
@@ -68,6 +99,10 @@ export default function AllianceTeamPage() {
   const [joinSlug, setJoinSlug] = useState('');
   const [isJoining, setIsJoining] = useState(false);
   const [reviewingUuid, setReviewingUuid] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    agent: SubAgentRow;
+    decision: 'APPROVED' | 'REVOKED';
+  } | null>(null);
 
   const loadOverview = async () => {
     setIsLoading(true);
@@ -90,28 +125,29 @@ export default function AllianceTeamPage() {
     try {
       await navigator.clipboard.writeText(overview.inviteUrl);
       setCopiedInvite(true);
-      toast.success('Principal invite link copied!');
+      toast.success('Invite link copied to clipboard');
       setTimeout(() => setCopiedInvite(false), 2000);
     } catch {
       toast.error('Failed to copy invite link');
     }
   };
 
-  const handleReviewSubAgent = async (uuid: string, decision: 'APPROVED' | 'REVOKED') => {
-    setReviewingUuid(uuid);
+  const handleConfirmReview = async () => {
+    if (!pendingAction) return;
+    const { agent, decision } = pendingAction;
+    setReviewingUuid(agent.uuid);
     try {
-      await request(`/pm/alliance/team/sub-agents/${uuid}/review`, {
+      await request(`/pm/alliance/team/sub-agents/${agent.uuid}/review`, {
         method: 'PATCH',
         body: JSON.stringify({ decision }),
       });
       toast.success(
-        decision === 'APPROVED'
-          ? 'Sub-agent approved and auto-verified under your supervision!'
-          : 'Sub-agent access revoked',
+        decision === 'APPROVED' ? 'Agent approved and added to your team' : 'Agent access revoked',
       );
+      setPendingAction(null);
       await loadOverview();
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to update sub-agent');
+      toast.error(err?.message || 'Failed to update agent status');
     } finally {
       setReviewingUuid(null);
     }
@@ -126,11 +162,11 @@ export default function AllianceTeamPage() {
         method: 'POST',
         body: JSON.stringify({ principalSlug: joinSlug.trim() }),
       });
-      toast.success('Supervision request sent to Principal Agent!');
+      toast.success('Request sent! You will be notified once approved.');
       setJoinSlug('');
       await loadOverview();
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to join Principal');
+      toast.error(err?.message || 'Unable to submit join request');
     } finally {
       setIsJoining(false);
     }
@@ -146,272 +182,373 @@ export default function AllianceTeamPage() {
 
   if (!overview) return null;
 
+  const agencyName =
+    overview.parentProfile?.companyName || overview.parentProfile?.displayName || 'Your Agency';
+
+  const subAgentColumns: Column<SubAgentRow>[] = [
+    {
+      header: 'Agent',
+      sortable: true,
+      sortKey: (row) => row.displayName || row.email || '',
+      render: (row) => (
+        <div>
+          <div style={{ fontWeight: 600, color: 'var(--dark)' }}>
+            {row.displayName || 'Unnamed Agent'}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{row.email || '—'}</div>
+        </div>
+      ),
+    },
+    {
+      header: 'Phone',
+      render: (row) => <span>{row.phone || '—'}</span>,
+    },
+    {
+      header: 'Status',
+      sortable: true,
+      sortKey: 'subAgentStatus',
+      render: (row) => <StatusPill status={row.subAgentStatus} />,
+    },
+    {
+      header: 'Joined',
+      sortable: true,
+      sortKey: 'createdAt',
+      render: (row) => (
+        <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
+          {new Date(row.createdAt).toLocaleDateString('en-NG', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })}
+        </span>
+      ),
+    },
+    {
+      header: 'Actions',
+      align: 'right',
+      render: (row) => (
+        <div style={{ display: 'inline-flex', gap: 8, justifyContent: 'flex-end' }}>
+          {row.subAgentStatus !== 'APPROVED' && (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              disabled={reviewingUuid === row.uuid}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPendingAction({ agent: row, decision: 'APPROVED' });
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>Approve</span>
+            </button>
+          )}
+          {row.subAgentStatus !== 'REVOKED' && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              disabled={reviewingUuid === row.uuid}
+              style={{ color: 'var(--error)' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPendingAction({ agent: row, decision: 'REVOKED' });
+              }}
+            >
+              <XCircle size={14} />
+              <span>Revoke</span>
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const listingColumns: Column<TeamListingRow>[] = [
+    {
+      header: 'Property',
+      sortable: true,
+      sortKey: 'title',
+      render: (row) => <span style={{ fontWeight: 600, color: 'var(--dark)' }}>{row.title}</span>,
+    },
+    {
+      header: 'Location',
+      render: (row) => (
+        <span>{[row.city, row.state].filter(Boolean).join(', ') || 'Location on request'}</span>
+      ),
+    },
+    {
+      header: 'Annual Price',
+      sortable: true,
+      sortKey: 'price',
+      render: (row) => (
+        <span style={{ fontWeight: 600, color: 'var(--forest)' }}>
+          {formatAllianceCurrency(row.price, row.currency)}/yr
+        </span>
+      ),
+    },
+    {
+      header: 'Action',
+      align: 'right',
+      render: (row) => (
+        <Link
+          href={`/discover/${row.uuid}`}
+          className="btn btn--secondary btn--sm"
+          style={{ textDecoration: 'none' }}
+        >
+          <span>View</span>
+          <ExternalLink size={13} />
+        </Link>
+      ),
+    },
+  ];
+
   return (
     <div className="alliance-page">
-      <div className="page-header" style={{ marginBottom: 24 }}>
-        <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Users size={22} />
-          <span>Team & Sub-Agent Network</span>
-        </h1>
-        <p className="page-subtitle">
-          1-level Principal supervision: Verified Principals can onboard sub-agents, auto-share their
-          listings, and earn override commissions on sub-agent conversions.
-        </p>
-      </div>
-
       {/* PRINCIPAL VIEW */}
       {overview.role === 'PRINCIPAL' && (
         <>
-          <div className="alliance-card" style={{ padding: 20, marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <UserPlus size={18} color="var(--forest)" />
-              <strong style={{ fontSize: 15 }}>Your Sub-Agent Invite Link</strong>
-            </div>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
-              Share this link with agents you supervise. Once you approve them, they are automatically
-              verified under your credibility and immediately see your published listings.
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                readOnly
-                value={overview.inviteUrl || ''}
-                className="form-input"
-                style={{ flex: 1, minWidth: 260 }}
-              />
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleCopyInvite}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                {copiedInvite ? <Check size={15} /> : <Copy size={15} />}
-                <span>{copiedInvite ? 'Copied' : 'Copy Invite Link'}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="alliance-card" style={{ padding: 20, marginBottom: 24 }}>
-            <strong style={{ display: 'block', fontSize: 15, marginBottom: 14 }}>
-              Registered Sub-Agents ({overview.subAgents.length})
-            </strong>
-            {overview.subAgents.length === 0 ? (
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                No sub-agents have requested to join under you yet. Share your invite link above to
-                get started.
+          <div
+            className="page-header"
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-end',
+              flexWrap: 'wrap',
+              gap: 16,
+              marginBottom: 24,
+            }}
+          >
+            <div>
+              <h1 className="page-title">Team & Sub-Agents</h1>
+              <p className="page-subtitle">
+                Manage agents under your agency and share your listings automatically.
               </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {overview.subAgents.map((sa) => (
-                  <div
-                    key={sa.uuid}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                      flexWrap: 'wrap',
-                      padding: 14,
-                      borderRadius: 10,
-                      background: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <strong>{sa.displayName || sa.email || 'Sub-Agent'}</strong>
-                        <span
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: 999,
-                            background:
-                              sa.subAgentStatus === 'APPROVED'
-                                ? '#ecfdf5'
-                                : sa.subAgentStatus === 'PENDING'
-                                  ? '#fffbeb'
-                                  : '#fef2f2',
-                            color:
-                              sa.subAgentStatus === 'APPROVED'
-                                ? '#065f46'
-                                : sa.subAgentStatus === 'PENDING'
-                                  ? '#b45309'
-                                  : '#b91c1c',
-                          }}
-                        >
-                          {sa.subAgentStatus}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                        {[sa.email, sa.phone].filter(Boolean).join(' • ')}
-                      </div>
-                    </div>
+            </div>
 
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {sa.subAgentStatus !== 'APPROVED' && (
-                        <button
-                          type="button"
-                          className="btn btn--primary"
-                          disabled={reviewingUuid === sa.uuid}
-                          onClick={() => handleReviewSubAgent(sa.uuid, 'APPROVED')}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-                        >
-                          <CheckCircle2 size={14} />
-                          <span>Approve</span>
-                        </button>
-                      )}
-                      {sa.subAgentStatus !== 'REVOKED' && (
-                        <button
-                          type="button"
-                          className="btn btn--secondary"
-                          disabled={reviewingUuid === sa.uuid}
-                          onClick={() => handleReviewSubAgent(sa.uuid, 'REVOKED')}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#dc2626' }}
-                        >
-                          <XCircle size={14} />
-                          <span>Revoke</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+            {overview.inviteUrl && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--text-muted)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border-strong)',
+                    borderRadius: 10,
+                    padding: '8px 12px',
+                    maxWidth: 280,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                  title={overview.inviteUrl}
+                >
+                  /join/{overview.principalSlug}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={handleCopyInvite}
+                  style={{ padding: '9px 14px', fontSize: 13 }}
+                >
+                  {copiedInvite ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedInvite ? 'Copied' : 'Copy Invite Link'}</span>
+                </button>
               </div>
             )}
           </div>
+
+          <DataTable
+            columns={subAgentColumns}
+            data={overview.subAgents}
+            keyExtractor={(row) => row.uuid}
+            pageSize={10}
+            emptyMessage={
+              <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <UserPlus size={26} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+                <div style={{ fontWeight: 600, color: 'var(--dark)', marginBottom: 4 }}>
+                  No team members yet
+                </div>
+                <div style={{ fontSize: 13 }}>
+                  Copy your invite link above to onboard agents under your agency.
+                </div>
+              </div>
+            }
+          />
 
           {overview.subAgentSharedListings.length > 0 && (
-            <div className="alliance-card" style={{ padding: 20 }}>
-              <strong style={{ display: 'block', fontSize: 15, marginBottom: 14 }}>
-                Sub-Agent Units Shared With You ({overview.subAgentSharedListings.length})
-              </strong>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-                {overview.subAgentSharedListings.map((l) => (
-                  <Link
-                    key={l.uuid}
-                    href={`/discover/${l.uuid}`}
-                    style={{
-                      textDecoration: 'none',
-                      color: 'inherit',
-                      border: '1px solid var(--border)',
-                      borderRadius: 10,
-                      padding: 14,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                    }}
-                  >
-                    <strong style={{ fontSize: 14 }}>{l.title}</strong>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--forest)' }}>
-                      {formatAllianceCurrency(l.price, l.currency)}/yr
-                    </span>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {[l.city, l.state].filter(Boolean).join(', ') || l.status}
-                    </span>
-                  </Link>
-                ))}
-              </div>
+            <div style={{ marginTop: 32 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--dark)', margin: '0 0 8px 0' }}>
+                Units Shared by Your Team ({overview.subAgentSharedListings.length})
+              </h2>
+              <DataTable
+                columns={listingColumns}
+                data={overview.subAgentSharedListings}
+                keyExtractor={(row) => row.uuid}
+                pageSize={10}
+              />
             </div>
           )}
         </>
       )}
 
-      {/* SUB-AGENT VIEW */}
+      {/* SUB-AGENT VIEW (No empty card — status lives cleanly in the header) */}
       {overview.role === 'SUB_AGENT' && (
         <>
-          <div className="alliance-card" style={{ padding: 20, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 14 }}>
-            {overview.subAgentStatus === 'APPROVED' ? (
-              <ShieldCheck size={26} color="#16a34a" />
-            ) : (
-              <Clock size={26} color="#d97706" />
-            )}
+          <div
+            className="page-header"
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+              paddingBottom: 20,
+              borderBottom: '1px solid var(--border)',
+              marginBottom: 24,
+            }}
+          >
             <div>
-              <strong style={{ display: 'block', fontSize: 15 }}>
-                Supervising Principal:{' '}
-                {overview.parentProfile?.companyName || overview.parentProfile?.displayName}
-              </strong>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Status: <strong>{overview.subAgentStatus}</strong>
-                {overview.subAgentStatus === 'APPROVED'
-                  ? ' — You are verified under your Principal’s supervision and automatically see their listings below.'
-                  : ' — Waiting for your Principal to approve your request.'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h1 className="page-title" style={{ margin: 0 }}>
+                  {agencyName}
+                </h1>
+                {overview.subAgentStatus && <StatusPill status={overview.subAgentStatus} />}
+              </div>
+              <p className="page-subtitle" style={{ marginTop: 4 }}>
+                Your affiliated agency and shared listings.
+              </p>
             </div>
           </div>
 
-          {overview.subAgentStatus === 'APPROVED' && (
-            <div className="alliance-card" style={{ padding: 20 }}>
-              <strong style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, marginBottom: 14 }}>
-                <Building2 size={18} />
-                <span>Principal’s Published Listings ({overview.principalListings.length})</span>
-              </strong>
-              {overview.principalListings.length === 0 ? (
-                <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                  Your Principal has no published listings yet.
-                </p>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-                  {overview.principalListings.map((l) => (
-                    <Link
-                      key={l.uuid}
-                      href={`/discover/${l.uuid}`}
-                      style={{
-                        textDecoration: 'none',
-                        color: 'inherit',
-                        border: '1px solid var(--border)',
-                        borderRadius: 10,
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6,
-                      }}
-                    >
-                      <strong style={{ fontSize: 14 }}>{l.title}</strong>
-                      <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--forest)' }}>
-                        {formatAllianceCurrency(l.price, l.currency)}/yr
-                      </span>
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {[l.city, l.state].filter(Boolean).join(', ')}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
+          {overview.subAgentStatus === 'PENDING' && (
+            <div
+              style={{
+                padding: '64px 20px',
+                textAlign: 'center',
+                maxWidth: 440,
+                margin: '0 auto',
+              }}
+            >
+              <Clock size={30} color="#d97706" style={{ margin: '0 auto 12px', opacity: 0.85 }} />
+              <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--dark)', margin: '0 0 6px 0' }}>
+                Awaiting approval from {agencyName}
+              </h2>
+              <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55 }}>
+                Once your request is approved, listings shared by {agencyName} will appear right
+                here.
+              </p>
             </div>
+          )}
+
+          {overview.subAgentStatus === 'REVOKED' && (
+            <div
+              style={{
+                padding: '64px 20px',
+                textAlign: 'center',
+                maxWidth: 440,
+                margin: '0 auto',
+              }}
+            >
+              <XCircle size={30} color="var(--error)" style={{ margin: '0 auto 12px', opacity: 0.85 }} />
+              <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--dark)', margin: '0 0 6px 0' }}>
+                Agency access revoked
+              </h2>
+              <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55 }}>
+                Your access under {agencyName} is no longer active. You can verify your own account
+                under{' '}
+                <Link href="/verify" style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                  Verification
+                </Link>
+                .
+              </p>
+            </div>
+          )}
+
+          {overview.subAgentStatus === 'APPROVED' && (
+            <DataTable
+              columns={listingColumns}
+              data={overview.principalListings}
+              keyExtractor={(row) => row.uuid}
+              pageSize={10}
+              emptyMessage={
+                <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <Building2 size={26} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+                  <div style={{ fontWeight: 600, color: 'var(--dark)', marginBottom: 4 }}>
+                    No shared listings yet
+                  </div>
+                  <div style={{ fontSize: 13 }}>
+                    Listings published by {agencyName} will appear here automatically.
+                  </div>
+                </div>
+              }
+            />
           )}
         </>
       )}
 
-      {/* UNVERIFIED AGENT: JOIN UNDER A VERIFIED PRINCIPAL */}
+      {/* INDEPENDENT / UNVERIFIED AGENT VIEW */}
       {overview.role === 'UNVERIFIED' && (
-        <div className="alliance-card" style={{ padding: 24, maxWidth: 560 }}>
-          <strong style={{ display: 'block', fontSize: 16, marginBottom: 8 }}>
-            Register Under a Verified Principal Agent
-          </strong>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
-            If you don’t have NIESV certification or a listed firm yet, enter a Verified Principal’s
-            invite code to join under their supervision — or{' '}
-            <Link href="/verify" style={{ color: 'var(--forest)', fontWeight: 600 }}>
-              verify your own account
-            </Link>
-            .
-          </p>
-          <form onSubmit={handleJoinPrincipal} style={{ display: 'flex', gap: 10 }}>
+        <>
+          <div className="page-header" style={{ marginBottom: 24 }}>
+            <h1 className="page-title">Team</h1>
+            <p className="page-subtitle">
+              Join an agency using an invite code, or{' '}
+              <Link href="/verify" style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                verify your own account
+              </Link>
+              .
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleJoinPrincipal}
+            style={{ display: 'flex', gap: 10, maxWidth: 480, flexWrap: 'wrap' }}
+          >
             <input
               type="text"
               required
               value={joinSlug}
               onChange={(e) => setJoinSlug(e.target.value)}
-              placeholder="Principal invite code (e.g. john-doe-12)"
+              placeholder="Enter invite code (e.g. john-doe-12)"
               className="form-input"
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 220 }}
             />
             <button type="submit" className="btn btn--primary" disabled={isJoining}>
-              {isJoining ? 'Requesting...' : 'Request Approval'}
+              {isJoining ? 'Requesting...' : 'Request to Join'}
             </button>
           </form>
-        </div>
+        </>
       )}
+
+      <ConfirmationModal
+        isOpen={Boolean(pendingAction)}
+        onClose={() => !reviewingUuid && setPendingAction(null)}
+        onConfirm={() => void handleConfirmReview()}
+        isLoading={Boolean(reviewingUuid)}
+        type={pendingAction?.decision === 'REVOKED' ? 'danger' : 'primary'}
+        title={
+          pendingAction?.decision === 'REVOKED'
+            ? `Revoke ${pendingAction.agent.displayName || 'Agent'}?`
+            : `Approve ${pendingAction?.agent.displayName || 'Agent'}?`
+        }
+        message={
+          pendingAction?.decision === 'REVOKED' ? (
+            <>
+              Revoking <strong>{pendingAction.agent.displayName || pendingAction.agent.email}</strong>{' '}
+              will immediately remove their access to your agency’s shared listings and revoke their
+              supervision verification.
+            </>
+          ) : (
+            <>
+              Approving{' '}
+              <strong>{pendingAction?.agent.displayName || pendingAction?.agent.email}</strong>{' '}
+              verifies them under your agency’s supervision and automatically grants them access to
+              all of your published listings.
+            </>
+          )
+        }
+        confirmText={pendingAction?.decision === 'REVOKED' ? 'Revoke Access' : 'Approve Agent'}
+        cancelText="Cancel"
+      />
     </div>
   );
 }

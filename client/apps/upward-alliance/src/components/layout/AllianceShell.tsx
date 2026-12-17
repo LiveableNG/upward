@@ -140,15 +140,17 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   };
 
   const avatarRingClass =
-    identitySource === 'GOOD_TENANTS'
-      ? 'alliance-shell__avatar-ring--gt'
-      : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_3'
-        ? 'alliance-shell__avatar-ring--enterprise'
-        : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_2'
-          ? 'alliance-shell__avatar-ring--pro'
-          : profile?.verificationStatus === 'VERIFIED'
-            ? 'alliance-shell__avatar-ring--verified'
-            : 'alliance-shell__avatar-ring--default';
+    profile?.subAgentStatus === 'PENDING'
+      ? 'alliance-shell__avatar-ring--pending'
+      : identitySource === 'GOOD_TENANTS'
+        ? 'alliance-shell__avatar-ring--gt'
+        : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_3'
+          ? 'alliance-shell__avatar-ring--enterprise'
+          : identitySource === 'UPWARD_PM' && profile?.subscriptionTier === 'TIER_2'
+            ? 'alliance-shell__avatar-ring--pro'
+            : profile?.verificationStatus === 'VERIFIED'
+              ? 'alliance-shell__avatar-ring--verified'
+              : 'alliance-shell__avatar-ring--default';
 
   const isSubAgent = Boolean(profile?.parentProfileId);
 

@@ -282,6 +282,10 @@ body {
   background: conic-gradient(from 135deg, #166534, #22c55e, #166534);
 }
 
+.alliance-shell__avatar-ring--pending {
+  background: conic-gradient(from 135deg, #d97706, #fbbf24, #b45309, #d97706);
+}
+
 .alliance-shell__avatar-ring:hover,
 .alliance-shell__avatar-ring--open {
   box-shadow: 0 0 0 3px var(--forest-faint);
