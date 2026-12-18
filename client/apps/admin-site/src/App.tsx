@@ -26,6 +26,7 @@ import Webhooks from './pages/Webhooks'
 import DemoBank from './pages/DemoBank'
 import UserDetail from './pages/UserDetail'
 import PmDetail from './pages/PmDetail'
+import Companies from './pages/Companies'
 import Layout from './components/Layout'
 import OverridesPage from './pages/Overrides'
 import AreaPriceGuide from './pages/AreaPriceGuide'
@@ -88,6 +89,7 @@ function AppRoutes() {
           />
           <Route path="/metrics" element={<Navigate to="/dashboard" replace />} />
           <Route path="/users/:uuid" element={<UserDetail token={auth.token} />} />
+          <Route path="/companies" element={<Companies token={auth.token} />} />
           <Route path="/pms/:uuid" element={<PmDetail token={auth.token} />} />
           <Route
             path="/emails"

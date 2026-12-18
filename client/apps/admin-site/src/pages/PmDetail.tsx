@@ -23,6 +23,12 @@ import {
   Copy,
   Check,
   Clock,
+  Building2,
+  ExternalLink,
+  KeyRound,
+  Link2,
+  MapPin,
+  Search,
 } from 'lucide-react'
 import { apiService } from '../services/api.service'
 import { showToast } from '@upward/client-core'
@@ -112,6 +118,32 @@ interface PmDetailData {
     nextBillingDate: string | null
     daysUntilNextBilling: number | null
   } | null
+  communityOnboarding?: {
+    platformName: string | null
+    externalCompanyId: string | null
+    whitelabelCode: string | null
+    collectRentEnabled: boolean
+    activeCode: string | null
+    linkToken: string | null
+    connectLink: string | null
+    connectCodes: Array<{
+      uuid: string
+      code: string
+      linkToken: string
+      connectLink: string
+      label: string | null
+      isActive: boolean
+      expiresAt: string | null
+      createdAt: string
+    }>
+    syncedProperties: Array<{
+      id: number
+      uuid: string
+      externalPropertyId: string
+      label: string
+      address: string | null
+    }>
+  }
 }
 
 const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
@@ -132,6 +164,10 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
   const [notifTitle, setNotifTitle] = useState('')
   const [notifMessage, setNotifMessage] = useState('')
   const [sendingNotif, setSendingNotif] = useState(false)
+
+  // Community Onboarding Copy & Filter State
+  const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [propertySearch, setPropertySearch] = useState('')
 
   // Edit Profile Form State
   const [editFirstName, setEditFirstName] = useState('')
@@ -1538,6 +1574,381 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
 
         {/* RIGHT COLUMN: Details list & Logs */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          {/* Community Onboarding & Shareable Links */}
+          {pm.communityOnboarding && (() => {
+            const onboarding = pm.communityOnboarding
+            const filteredSyncedProperties = onboarding.syncedProperties.filter((prop) => {
+              const q = propertySearch.trim().toLowerCase()
+              if (!q) return true
+              return (
+                prop.label.toLowerCase().includes(q) ||
+                (prop.address && prop.address.toLowerCase().includes(q)) ||
+                prop.externalPropertyId.toLowerCase().includes(q)
+              )
+            })
+
+            const copyOnboardingValue = (value: string, key: string, message: string) => {
+              navigator.clipboard.writeText(value)
+              setCopiedField(key)
+              showToast(message)
+              window.setTimeout(() => setCopiedField(null), 2000)
+            }
+
+            return (
+              <div className="card" style={{ padding: '24px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    marginBottom: '16px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <h4
+                      style={{
+                        margin: 0,
+                        fontSize: '15px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <Building2 size={16} style={{ color: 'var(--accent)' }} />
+                      Community Onboarding &amp; Shareable Links
+                    </h4>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                      {[
+                        onboarding.platformName || 'Platform',
+                        onboarding.externalCompanyId ? `GT #${onboarding.externalCompanyId}` : null,
+                        onboarding.whitelabelCode ? `Whitelabel: ${onboarding.whitelabelCode}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  </div>
+                  <span
+                    className="badge"
+                    style={{
+                      backgroundColor: onboarding.collectRentEnabled
+                        ? 'var(--success-faint)'
+                        : 'var(--surface)',
+                      color: onboarding.collectRentEnabled ? 'var(--success)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {onboarding.collectRentEnabled ? 'Connect Enabled' : 'Connect Disabled'}
+                  </span>
+                </div>
+
+                {/* Copyable Code & Link Boxes */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(180px, 1fr) minmax(260px, 2fr)',
+                    gap: '14px',
+                    marginBottom: '18px',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        color: 'var(--text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      <KeyRound size={12} /> Community Code
+                    </div>
+                    {onboarding.activeCode ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <code style={{ fontFamily: 'monospace', fontSize: '15px', fontWeight: 800 }}>
+                          {onboarding.activeCode}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyOnboardingValue(
+                              onboarding.activeCode!,
+                              'community-code',
+                              'Community code copied!',
+                            )
+                          }
+                          className="btn btn-outline"
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          {copiedField === 'community-code' ? (
+                            <>
+                              <Check size={13} /> Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} /> Copy
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        No active code
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface)',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        color: 'var(--text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      <Link2 size={12} /> Shareable Connect Link
+                    </div>
+                    {onboarding.connectLink ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <span
+                          title={onboarding.connectLink}
+                          style={{
+                            fontSize: '13px',
+                            color: 'var(--text-secondary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            minWidth: 0,
+                          }}
+                        >
+                          {onboarding.connectLink}
+                        </span>
+                        <div style={{ display: 'inline-flex', gap: '6px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyOnboardingValue(
+                                onboarding.connectLink!,
+                                'connect-link',
+                                'Connect link copied!',
+                              )
+                            }
+                            className="btn btn-outline"
+                            style={{
+                              padding: '5px 10px',
+                              fontSize: '12px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            {copiedField === 'connect-link' ? (
+                              <>
+                                <Check size={13} /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={13} /> Copy Link
+                              </>
+                            )}
+                          </button>
+                          <a
+                            href={onboarding.connectLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-outline"
+                            style={{
+                              padding: '5px 10px',
+                              fontSize: '12px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              textDecoration: 'none',
+                            }}
+                          >
+                            <ExternalLink size={13} /> Open
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        No connect link available
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Synced Properties */}
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      marginBottom: '10px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <MapPin size={14} style={{ color: 'var(--accent)' }} />
+                      Synced Properties ({onboarding.syncedProperties.length})
+                    </div>
+                    {onboarding.syncedProperties.length > 5 && (
+                      <div style={{ position: 'relative', width: '240px' }}>
+                        <Search
+                          size={14}
+                          style={{
+                            position: 'absolute',
+                            left: '10px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            color: 'var(--text-muted)',
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={propertySearch}
+                          onChange={(e) => setPropertySearch(e.target.value)}
+                          placeholder="Filter properties..."
+                          className="input"
+                          style={{ width: '100%', paddingLeft: '30px', height: '32px', fontSize: '12px' }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {onboarding.syncedProperties.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '16px',
+                        borderRadius: '10px',
+                        border: '1px dashed var(--border)',
+                        fontSize: '13px',
+                        color: 'var(--text-muted)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      No properties synced from Good Tenant yet.
+                    </div>
+                  ) : filteredSyncedProperties.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '16px',
+                        borderRadius: '10px',
+                        border: '1px dashed var(--border)',
+                        fontSize: '13px',
+                        color: 'var(--text-muted)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      No properties match &quot;{propertySearch}&quot;.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        maxHeight: '280px',
+                        overflowY: 'auto',
+                        border: '1px solid var(--border)',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      {filteredSyncedProperties.map((prop, index) => (
+                        <div
+                          key={prop.uuid}
+                          style={{
+                            padding: '10px 14px',
+                            borderBottom:
+                              index === filteredSyncedProperties.length - 1
+                                ? 'none'
+                                : '1px solid var(--border-light)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text)' }}>
+                              {prop.label}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              {prop.address || 'No street address'}
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontFamily: 'monospace',
+                              padding: '3px 8px',
+                              borderRadius: '6px',
+                              background: 'var(--surface)',
+                              border: '1px solid var(--border)',
+                              color: 'var(--text-secondary)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            GT #{prop.externalPropertyId}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
+
           {/* Edit Profile Details */}
           {isDeveloper && (
             <div className="card" style={{ padding: '24px' }}>
