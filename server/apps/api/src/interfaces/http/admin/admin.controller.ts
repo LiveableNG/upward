@@ -78,6 +78,7 @@ import {
 import { DeleteTenantAdminNoteUseCase } from '../../../application/use-cases/admin/delete-tenant-admin-note.use-case'
 import { GetAdminRentHistoryRequestsUseCase } from '../../../application/use-cases/admin/get-admin-rent-history-requests.use-case'
 import { GetAdminPmDetailUseCase } from '../../../application/use-cases/admin/get-admin-pm-detail.use-case'
+import { GetAdminCompaniesUseCase } from '../../../application/use-cases/admin/get-admin-companies.use-case'
 import { UpdateAdminUserUseCase } from '../../../application/use-cases/admin/update-admin-user.use-case'
 import { UpdateAdminPmUseCase } from '../../../application/use-cases/admin/update-admin-pm.use-case'
 import { SendAdminNotificationUseCase } from '../../../application/use-cases/admin/send-admin-notification.use-case'
@@ -144,6 +145,7 @@ export class AdminController {
     private readonly deleteTenantAdminNoteUseCase: DeleteTenantAdminNoteUseCase,
     private readonly getAdminRentHistoryRequestsUseCase: GetAdminRentHistoryRequestsUseCase,
     private readonly getAdminPmDetailUseCase: GetAdminPmDetailUseCase,
+    private readonly getAdminCompaniesUseCase: GetAdminCompaniesUseCase,
     private readonly updateAdminUserUseCase: UpdateAdminUserUseCase,
     private readonly updateAdminPmUseCase: UpdateAdminPmUseCase,
     private readonly sendAdminNotificationUseCase: SendAdminNotificationUseCase,
@@ -227,6 +229,21 @@ export class AdminController {
   async syncTenant(@Param('uuid') uuid: string) {
     await this.syncTenantUseCase.execute(uuid)
     return { success: true }
+  }
+
+  @Get('companies')
+  async getCompanies(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('status') status?: 'ALL' | 'ENABLED' | 'DISABLED',
+  ) {
+    return this.getAdminCompaniesUseCase.execute({
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 20,
+      search,
+      status,
+    })
   }
 
   @Get('pms/:uuid')

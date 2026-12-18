@@ -1,0 +1,65 @@
+# Cloud Run Dockerfile for upward-pay (Next.js 16 standalone)
+FROM node:20-bookworm-slim AS builder
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_STANDALONE=true
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && corepack enable && corepack prepare pnpm@10.29.1 --activate
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY client/apps/upward-pay/package.json ./client/apps/upward-pay/package.json
+COPY common/shared-types/package.json ./common/shared-types/package.json
+COPY common/utils/package.json ./common/utils/package.json
+COPY client/libs/core/package.json ./client/libs/core/package.json
+COPY client/libs/shared/package.json ./client/libs/shared/package.json
+
+RUN pnpm install --frozen-lockfile --filter upward-pay...
+
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_WEB_URL
+ARG NEXT_PUBLIC_SUPPORT_WHATSAPP
+ARG NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID_WEB
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID_MOBILE
+
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_WEB_URL=$NEXT_PUBLIC_WEB_URL
+ENV NEXT_PUBLIC_SUPPORT_WHATSAPP=$NEXT_PUBLIC_SUPPORT_WHATSAPP
+ENV NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=$NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID_WEB=$NEXT_PUBLIC_GOOGLE_CLIENT_ID_WEB
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID_MOBILE=$NEXT_PUBLIC_GOOGLE_CLIENT_ID_MOBILE
+ENV NODE_ENV=production
+
+COPY client/apps/upward-pay ./client/apps/upward-pay
+
+RUN pnpm --filter upward-pay build \
+  && test -f client/apps/upward-pay/.next/standalone/client/apps/upward-pay/server.js
+
+FROM node:20-bookworm-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=8080
+ENV HOSTNAME=0.0.0.0
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/client/apps/upward-pay/.next/standalone ./
+COPY --from=builder /app/client/apps/upward-pay/.next/static ./client/apps/upward-pay/.next/static
+COPY --from=builder /app/client/apps/upward-pay/public ./client/apps/upward-pay/public
+
+EXPOSE 8080
+
+CMD ["node", "client/apps/upward-pay/server.js"]

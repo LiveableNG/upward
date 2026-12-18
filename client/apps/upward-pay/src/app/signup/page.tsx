@@ -14,6 +14,11 @@ import WelcomeClient from '@/app/welcome/[uuid]/WelcomeClient'
 import { GoogleAuthProvider } from '@/features/auth/components/GoogleAuthProvider'
 import { persistSignupVoucherCode, getSignupVoucherCode } from '@/lib/voucher-code'
 import { OPEN_NOTIFICATION_PROMPT_EVENT } from '@/features/notifications/components/NotificationPromptModal'
+import {
+  readPendingConnectToken,
+  savePendingConnectToken,
+} from '@/features/company-connection/utils/connectContext'
+import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
 import { Gift } from 'lucide-react'
 
 type Mode = 'welcome' | 'signup' | 'login' | 'waitlist' | 'invite' | 'priority'
@@ -36,11 +41,19 @@ function SignupPageContent() {
   })
   const activeVoucherCode = paramVoucherCode || storedVoucherCode
 
+  const paramConnectToken = searchParams.get('connectToken') || searchParams.get('code')
+
   useEffect(() => {
     if (paramVoucherCode) {
       persistSignupVoucherCode(paramVoucherCode)
     }
   }, [paramVoucherCode])
+
+  useEffect(() => {
+    if (paramConnectToken) {
+      savePendingConnectToken(paramConnectToken)
+    }
+  }, [paramConnectToken])
 
   const [wasLoggedInOnMount, setWasLoggedInOnMount] = useState<boolean | null>(null)
   if (!loading && wasLoggedInOnMount === null) {
@@ -140,7 +153,11 @@ function SignupPageContent() {
           } catch {
             // Ignore storage errors
           }
-          router.replace('/dashboard')
+          const connectToken = paramConnectToken || readPendingConnectToken()
+          const nextPath = connectToken
+            ? `${SETUP_PATHS.connect}?token=${encodeURIComponent(connectToken)}`
+            : SETUP_PATHS.connect
+          router.replace(nextPath)
         }}
       />
     </>

@@ -21,8 +21,10 @@ interface WebhookLog {
   id: string
   platformId: number
   event: string
+  direction?: string | null
   url: string
   payload: any
+  responseBody?: unknown
   status: string
   responseCode: number | null
   errorMessage: string | null
@@ -755,6 +757,24 @@ const Webhooks: React.FC<WebhooksProps> = ({ token }) => {
                     : 'Never'}
                 </div>
               </div>
+              {selectedLog.direction && (
+                <div>
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      color: 'var(--text-muted)',
+                      textTransform: 'uppercase',
+                      fontWeight: 700,
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Direction
+                  </div>
+                  <div style={{ fontSize: '14px', fontWeight: 600 }}>
+                    {selectedLog.direction}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -811,6 +831,68 @@ const Webhooks: React.FC<WebhooksProps> = ({ token }) => {
               </div>
             )}
 
+            {selectedLog.responseBody !== undefined && selectedLog.responseBody !== null && (
+              <div>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: 'var(--text-muted)',
+                    textTransform: 'uppercase',
+                    fontWeight: 700,
+                    marginBottom: '4px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span>
+                    Response
+                    {selectedLog.responseCode !== null ? ` (${selectedLog.responseCode})` : ''}
+                  </span>
+                  <button
+                    onClick={() =>
+                      copyToClipboard(
+                        typeof selectedLog.responseBody === 'string'
+                          ? selectedLog.responseBody
+                          : JSON.stringify(selectedLog.responseBody, null, 2),
+                      )
+                    }
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--accent)',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    COPY JSON
+                  </button>
+                </div>
+                <pre
+                  style={{
+                    fontSize: '12.5px',
+                    lineHeight: 1.55,
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                    background: '#0f172a',
+                    color: '#e2e8f0',
+                    border: '1px solid #1e293b',
+                    padding: '16px',
+                    borderRadius: '12px',
+                    overflowX: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    margin: 0,
+                    maxHeight: '220px',
+                  }}
+                >
+                  {typeof selectedLog.responseBody === 'string'
+                    ? selectedLog.responseBody
+                    : JSON.stringify(selectedLog.responseBody, null, 2)}
+                </pre>
+              </div>
+            )}
+
             <div>
               <div
                 style={{
@@ -841,12 +923,17 @@ const Webhooks: React.FC<WebhooksProps> = ({ token }) => {
               </div>
               <pre
                 style={{
-                  fontSize: '12px',
-                  background: 'var(--dark)',
-                  color: '#a5f3fc',
+                  fontSize: '12.5px',
+                  lineHeight: 1.55,
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  background: '#0f172a',
+                  color: '#f1f5f9',
+                  border: '1px solid #1e293b',
                   padding: '16px',
                   borderRadius: '12px',
                   overflowX: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
                   margin: 0,
                   maxHeight: '300px',
                 }}
