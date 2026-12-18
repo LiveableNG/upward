@@ -1,96 +1,141 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import {
   ALLIANCE_PROFILE_REPOSITORY,
   IAllianceProfileRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import {
+  ALLIANCE_BULK_LISTINGS_JOBS,
+  ALLIANCE_BULK_LISTINGS_QUEUE,
+  BulkAllianceListingsJobData,
+  BulkAllianceListingsJobError,
+} from '../../../shared/infrastructure/queue/queue.constants';
 import { BulkCreateAllianceListingsDto } from '../dtos/alliance-bulk-listing.dto';
+import { createSingleAllianceBulkListing } from './bulk-alliance-listings.processor';
+
+const MAX_BULK_UNITS = 100;
+const REDIS_ENQUEUE_TIMEOUT_MS = 2_000;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Redis enqueue timed out after ${ms}ms`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 @Injectable()
 export class BulkCreateAllianceListingsUseCase {
+  private readonly logger = new Logger(BulkCreateAllianceListingsUseCase.name);
+
   constructor(
     @Inject(ALLIANCE_PROFILE_REPOSITORY)
     private readonly profileRepo: IAllianceProfileRepository,
     private readonly prisma: PrismaService,
+    @InjectQueue(ALLIANCE_BULK_LISTINGS_QUEUE)
+    private readonly bulkQueue: Queue<BulkAllianceListingsJobData>,
   ) {}
 
   async execute(dto: BulkCreateAllianceListingsDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
     const profile = await this.profileRepo.findByPmId(pmId);
     if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
+      throw new ForbiddenException(
+        'Property manager is not enabled for Upward Alliance',
+      );
     }
 
-    if (!dto.units || dto.units.length === 0 || dto.units.length > 10) {
-      throw new BadRequestException('Bulk upload supports between 1 and 10 units at a time');
+    if (!dto.units || dto.units.length === 0 || dto.units.length > MAX_BULK_UNITS) {
+      throw new BadRequestException(
+        `Bulk upload supports between 1 and ${MAX_BULK_UNITS} units per batch`,
+      );
     }
 
+    const total = dto.units.length;
+
+    // Enqueue onto Redis BullMQ worker so large batches never block HTTP or time out.
+    // Falls back gracefully to synchronous processing if Redis is unreachable in local dev.
+    try {
+      const job = await withTimeout(
+        this.bulkQueue.add(
+          ALLIANCE_BULK_LISTINGS_JOBS.CREATE_BATCH,
+          { pmId, units: dto.units },
+          {
+            attempts: 1, // Avoid duplicating listings on retry; per-unit errors are captured cleanly
+            removeOnComplete: { age: 3600, count: 500 },
+            removeOnFail: { age: 3600, count: 500 },
+          },
+        ),
+        REDIS_ENQUEUE_TIMEOUT_MS,
+      );
+
+      return {
+        mode: 'QUEUED' as const,
+        jobId: String(job.id),
+        total,
+        count: 0,
+        failed: 0,
+        errors: [] as BulkAllianceListingsJobError[],
+        createdUuids: [] as string[],
+      };
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Redis BullMQ unavailable for bulk alliance listings (${reason}); falling back to synchronous creation for ${total} unit(s).`,
+      );
+    }
+
+    // Synchronous fallback (processes unit-by-unit so partial failures don't roll back valid units)
     const now = new Date();
+    const createdUuids: string[] = [];
+    const errors: BulkAllianceListingsJobError[] = [];
 
-    const createdListings = await this.prisma.$transaction(async (tx: any) => {
-      const results = [];
-
-      for (const unit of dto.units) {
-        const shouldPublish = Boolean(unit.publishImmediately);
-        const plans =
-          unit.allowFlexibleRent && unit.allowedPaymentPlans?.length
-            ? Array.from(new Set(['ANNUAL', ...unit.allowedPaymentPlans]))
-            : ['ANNUAL'];
-
-        const listing = await tx.upward_alliance_listing.create({
-          data: {
-            pmId,
-            sourceType: 'INDEPENDENT',
-            targetType: unit.targetType || 'UNIT',
-            intent: unit.intent || 'RENT',
-            status: shouldPublish ? 'PUBLISHED' : 'DRAFT',
-            visibility: unit.visibility || 'ALLIANCE',
-            title: unit.title.trim(),
-            description: unit.description?.trim() || null,
-            currency: unit.currency || 'NGN',
-            price: unit.price ?? 0,
-            address: unit.address?.trim() || null,
-            city: unit.city?.trim() || null,
-            state: unit.state?.trim() || null,
-            country: unit.country?.trim() || 'Nigeria',
-            propertyType: unit.propertyType?.trim() || null,
-            bedrooms: unit.bedrooms ?? null,
-            bathrooms: unit.bathrooms ?? null,
-            allowFlexibleRent: Boolean(unit.allowFlexibleRent),
-            allowedPaymentPlans: plans,
-            coBrokerCommissionType: unit.coBrokerCommissionType ?? null,
-            coBrokerCommissionRate: unit.coBrokerCommissionRate ?? null,
-            subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
-            shareWithParent: unit.shareWithParent ?? true,
-            publishedAt: shouldPublish ? now : null,
-            media: unit.media?.length
-              ? {
-                  create: unit.media.map((m, idx) => ({
-                    storageKey: m.storageKey,
-                    publicUrl: m.publicUrl,
-                    mimeType: m.mimeType,
-                    fileSize: m.fileSize,
-                    sortOrder: idx,
-                  })),
-                }
-              : undefined,
-          },
-          include: {
-            media: { orderBy: { sortOrder: 'asc' } },
-          },
+    for (let i = 0; i < dto.units.length; i++) {
+      const unit = dto.units[i]!;
+      try {
+        const listing = await createSingleAllianceBulkListing(
+          this.prisma,
+          pmId,
+          unit,
+          now,
+        );
+        createdUuids.push(listing.uuid);
+      } catch (err: unknown) {
+        errors.push({
+          unitIndex: i,
+          title: unit.title || `Unit #${i + 1}`,
+          message:
+            err instanceof Error ? err.message : 'Failed to create listing',
         });
-
-        results.push(listing);
       }
-
-      return results;
-    });
+    }
 
     return {
-      count: createdListings.length,
-      items: createdListings,
+      mode: 'SYNC' as const,
+      jobId: null,
+      total,
+      count: createdUuids.length,
+      failed: errors.length,
+      errors,
+      createdUuids,
     };
   }
 }

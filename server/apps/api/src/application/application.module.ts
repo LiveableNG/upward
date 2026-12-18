@@ -717,7 +717,10 @@ import { SubmitAllianceVerificationUseCase } from './alliance/use-cases/submit-a
 import { ListAllianceCompaniesUseCase } from './alliance/use-cases/list-alliance-companies.use-case'
 import { ReviewAllianceCompanyMemberUseCase } from './alliance/use-cases/review-alliance-company-member.use-case'
 import { PresignTempAllianceMediaUseCase } from './alliance/use-cases/presign-temp-alliance-media.use-case'
+import { UploadTempAllianceMediaUseCase } from './alliance/use-cases/upload-temp-alliance-media.use-case'
 import { BulkCreateAllianceListingsUseCase } from './alliance/use-cases/bulk-create-alliance-listings.use-case'
+import { BulkAllianceListingsProcessor } from './alliance/use-cases/bulk-alliance-listings.processor'
+import { GetBulkAllianceListingsJobUseCase } from './alliance/use-cases/get-bulk-alliance-listings-job.use-case'
 import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/create-alliance-share-collection.use-case'
 import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
 import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
@@ -807,7 +810,10 @@ const UseCases: any[] = [
   ListAllianceCompaniesUseCase,
   ReviewAllianceCompanyMemberUseCase,
   PresignTempAllianceMediaUseCase,
+  UploadTempAllianceMediaUseCase,
   BulkCreateAllianceListingsUseCase,
+  BulkAllianceListingsProcessor,
+  GetBulkAllianceListingsJobUseCase,
   CreateAllianceShareCollectionUseCase,
   ListAllianceShareCollectionsUseCase,
   ResolveAllianceShareCollectionUseCase,

@@ -1,10 +1,67 @@
 export const BULK_EMAIL_QUEUE = 'bulk-email'
+export const ALLIANCE_BULK_LISTINGS_QUEUE = 'alliance-bulk-listings'
 
 export const BULK_EMAIL_JOBS = {
   SEND_RECIPIENT: 'send-campaign-recipient',
 } as const
 
+export const ALLIANCE_BULK_LISTINGS_JOBS = {
+  CREATE_BATCH: 'create-alliance-listings-batch',
+} as const
+
 export interface BulkEmailRecipientJobData {
   campaignId: string
   recipientId: string
+}
+
+export interface BulkAllianceListingMediaInput {
+  storageKey: string
+  publicUrl: string
+  mimeType: string
+  fileSize: number
+}
+
+export interface BulkAllianceListingUnitInput {
+  title: string
+  description?: string
+  targetType?: 'PROPERTY' | 'UNIT'
+  intent?: 'RENT' | 'SALE'
+  visibility?: 'ALLIANCE' | 'PRIVATE'
+  currency?: string
+  price: number
+  address?: string
+  city?: string
+  state?: string
+  country?: string
+  propertyType?: string
+  bedrooms?: number
+  bathrooms?: number
+  allowFlexibleRent?: boolean
+  allowedPaymentPlans?: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[]
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
+  coBrokerCommissionRate?: number
+  subAgentCommissionRate?: number
+  shareWithParent?: boolean
+  publishImmediately?: boolean
+  media?: BulkAllianceListingMediaInput[]
+}
+
+export interface BulkAllianceListingsJobData {
+  pmId: number
+  units: BulkAllianceListingUnitInput[]
+}
+
+export interface BulkAllianceListingsJobError {
+  unitIndex: number
+  title: string
+  message: string
+}
+
+export interface BulkAllianceListingsJobProgress {
+  total: number
+  processed: number
+  created: number
+  failed: number
+  errors: BulkAllianceListingsJobError[]
+  createdUuids: string[]
 }

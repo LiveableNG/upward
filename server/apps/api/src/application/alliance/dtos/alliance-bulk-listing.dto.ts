@@ -34,6 +34,20 @@ export class PresignTempAllianceMediaDto {
   fileSize!: number;
 }
 
+export class UploadTempAllianceMediaDto {
+  @IsString()
+  @IsNotEmpty()
+  base64Data!: string;
+
+  @IsString()
+  @IsOptional()
+  contentType?: string;
+
+  @IsString()
+  @IsOptional()
+  filename?: string;
+}
+
 export class BulkUnitMediaItemDto {
   @IsString()
   @IsNotEmpty()
@@ -158,7 +172,7 @@ export class BulkUnitItemDto {
 export class BulkCreateAllianceListingsDto {
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => BulkUnitItemDto)
   units!: BulkUnitItemDto[];

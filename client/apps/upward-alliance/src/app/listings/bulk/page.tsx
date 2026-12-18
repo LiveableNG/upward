@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
@@ -12,10 +12,20 @@ import {
   Info,
   X,
   Layers,
+  Copy,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Image as ImageIcon,
+  SlidersHorizontal,
+  ArrowRight,
+  RotateCcw,
 } from 'lucide-react';
 import { useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
+import { compressImageForUpload } from '@/features/alliance/utils/imageCompression';
 
 interface UploadedMediaItem {
   localId: string;
@@ -48,60 +58,296 @@ interface BulkUnitDraft {
   media: UploadedMediaItem[];
 }
 
+interface SharedDefaults {
+  city: string;
+  state: string;
+  address: string;
+  visibility: 'ALLIANCE' | 'PRIVATE';
+  coBrokerCommissionRate: string;
+  subAgentCommissionRate: string;
+}
+
+interface BulkJobError {
+  unitIndex: number;
+  title: string;
+  message: string;
+}
+
+interface BulkJobState {
+  jobId: string | null;
+  publishImmediately: boolean;
+  status: 'waiting' | 'active' | 'delayed' | 'completed' | 'failed';
+  total: number;
+  processed: number;
+  created: number;
+  failed: number;
+  errors: BulkJobError[];
+  submittedUnitIds: string[];
+}
+
+const MAX_BATCH_UNITS = 100;
 const FLEXIBLE_RENT_ENABLED = process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true';
 
-function createEmptyUnit(index: number): BulkUnitDraft {
+const PROPERTY_TYPE_SUGGESTIONS = [
+  'Apartment',
+  'Duplex',
+  'Terrace',
+  'Semi-Detached',
+  'Detached House',
+  'Studio',
+  'Penthouse',
+  'Bungalow',
+  'Mini Flat',
+  'Commercial Space',
+];
+
+function createEmptyUnit(defaults?: Partial<SharedDefaults>): BulkUnitDraft {
   return {
-    id: `unit-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     title: '',
     description: '',
     price: '',
     propertyType: 'Apartment',
     bedrooms: '2',
     bathrooms: '2',
-    city: '',
-    state: 'Lagos',
-    address: '',
-    visibility: 'ALLIANCE',
+    city: defaults?.city ?? '',
+    state: defaults?.state ?? 'Lagos',
+    address: defaults?.address ?? '',
+    visibility: defaults?.visibility ?? 'ALLIANCE',
     allowFlexibleRent: FLEXIBLE_RENT_ENABLED,
     allowQuarterly: FLEXIBLE_RENT_ENABLED,
     allowBiannual: FLEXIBLE_RENT_ENABLED,
-    coBrokerCommissionRate: '5',
-    subAgentCommissionRate: '',
+    coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '5',
+    subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '',
     media: [],
   };
+}
+
+function isUnitReady(unit: BulkUnitDraft): boolean {
+  return unit.title.trim().length > 0 && Number(unit.price) > 0;
+}
+
+function formatNaira(value: string): string {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  return `₦${num.toLocaleString('en-NG')}`;
 }
 
 export default function BulkUploadListingsPage() {
   const router = useRouter();
   const toast = useToast();
 
-  const [units, setUnits] = useState<BulkUnitDraft[]>([createEmptyUnit(1), createEmptyUnit(2)]);
+  const [sharedDefaults, setSharedDefaults] = useState<SharedDefaults>({
+    city: '',
+    state: 'Lagos',
+    address: '',
+    visibility: 'ALLIANCE',
+    coBrokerCommissionRate: '5',
+    subAgentCommissionRate: '',
+  });
+  const [showDefaults, setShowDefaults] = useState(false);
+
+  const [units, setUnits] = useState<BulkUnitDraft[]>(() => [createEmptyUnit()]);
+  const [activeUnitId, setActiveUnitId] = useState<string>(() => units[0]!.id);
+  const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [jobState, setJobState] = useState<BulkJobState | null>(null);
+
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const activeQueueItemRef = useRef<HTMLDivElement | null>(null);
+
+  const activeIndex = useMemo(() => {
+    const idx = units.findIndex((u) => u.id === activeUnitId);
+    return idx >= 0 ? idx : 0;
+  }, [units, activeUnitId]);
+
+  const activeUnit = units[activeIndex] ?? units[0]!;
+
+  const readyUnits = useMemo(() => units.filter(isUnitReady), [units]);
+  const anyUploading = useMemo(
+    () => units.some((u) => u.media.some((m) => m.status === 'uploading')),
+    [units],
+  );
+  const totalUploadedPhotos = useMemo(
+    () =>
+      units.reduce(
+        (sum, u) => sum + u.media.filter((m) => m.status === 'uploaded').length,
+        0,
+      ),
+    [units],
+  );
+
+  // Keep activeUnitId valid if units array changes
+  useEffect(() => {
+    if (!units.some((u) => u.id === activeUnitId) && units[0]) {
+      setActiveUnitId(units[0].id);
+    }
+  }, [units, activeUnitId]);
+
+  // Smoothly scroll the selected item into view inside the left rail (never scrolling the page)
+  useEffect(() => {
+    activeQueueItemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [activeUnitId]);
+
+  // Poll Redis BullMQ job progress when a batch is queued
+  useEffect(() => {
+    if (
+      !jobState ||
+      !jobState.jobId ||
+      jobState.status === 'completed' ||
+      jobState.status === 'failed'
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await request<{
+          data: {
+            jobId: string;
+            status: BulkJobState['status'];
+            total: number;
+            processed: number;
+            created: number;
+            failed: number;
+            errors: BulkJobError[];
+          };
+        }>(`/pm/alliance/listings/bulk/jobs/${jobState.jobId}`);
+
+        if (cancelled) return;
+        const d = res.data;
+        setJobState((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: d.status,
+                total: d.total,
+                processed: d.processed,
+                created: d.created,
+                failed: d.failed,
+                errors: d.errors || [],
+              }
+            : null,
+        );
+
+        if (d.status === 'completed') {
+          if (d.failed === 0) {
+            toast.success(
+              `${d.created} unit${d.created === 1 ? '' : 's'} ${jobState.publishImmediately ? 'published' : 'saved as drafts'}!`,
+            );
+          } else {
+            toast.error(
+              `${d.created} succeeded, ${d.failed} failed. Review errors below.`,
+            );
+          }
+        } else if (d.status === 'failed') {
+          toast.error('Bulk upload job failed. Please retry.');
+        }
+      } catch {
+        // Keep polling gently on transient network blips
+      }
+    };
+
+    const interval = setInterval(poll, 800);
+    poll();
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [jobState?.jobId, jobState?.status]);
 
   const updateUnit = (id: string, patch: Partial<BulkUnitDraft>) => {
     setUnits((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
   };
 
+  const focusTitleInput = () => {
+    requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+  };
+
   const addUnit = () => {
-    if (units.length >= 10) {
-      toast.error('You can upload up to 10 units at once');
+    if (units.length >= MAX_BATCH_UNITS) {
+      toast.error(`You can queue up to ${MAX_BATCH_UNITS} units per batch`);
       return;
     }
-    setUnits((prev) => [...prev, createEmptyUnit(prev.length + 1)]);
+    const next = createEmptyUnit(sharedDefaults);
+    setUnits((prev) => [...prev, next]);
+    setActiveUnitId(next.id);
+    focusTitleInput();
+  };
+
+  const duplicateUnit = (source: BulkUnitDraft) => {
+    if (units.length >= MAX_BATCH_UNITS) {
+      toast.error(`You can queue up to ${MAX_BATCH_UNITS} units per batch`);
+      return;
+    }
+    const copy: BulkUnitDraft = {
+      ...source,
+      id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: source.title.trim() ? `${source.title.trim()} (Copy)` : '',
+      media: [], // Keep photos unique per unit
+    };
+    setUnits((prev) => {
+      const idx = prev.findIndex((u) => u.id === source.id);
+      const next = [...prev];
+      next.splice(idx + 1, 0, copy);
+      return next;
+    });
+    setActiveUnitId(copy.id);
+    toast.success('Unit details duplicated — add title & photos for the new unit');
+    focusTitleInput();
   };
 
   const removeUnit = (id: string) => {
     if (units.length <= 1) return;
-    setUnits((prev) => prev.filter((u) => u.id !== id));
+    setUnits((prev) => {
+      const idx = prev.findIndex((u) => u.id === id);
+      const remaining = prev.filter((u) => u.id !== id);
+      if (id === activeUnitId && remaining.length > 0) {
+        const nextIdx = Math.min(idx, remaining.length - 1);
+        setActiveUnitId(remaining[nextIdx]!.id);
+      }
+      return remaining;
+    });
   };
 
-  // Eager parallel background upload as soon as images are selected!
-  const handleSelectFiles = async (unitId: string, files: FileList | null) => {
+  const applyDefaultsToAll = () => {
+    setUnits((prev) =>
+      prev.map((u) => ({
+        ...u,
+        city: sharedDefaults.city.trim() || u.city,
+        state: sharedDefaults.state.trim() || u.state,
+        address: sharedDefaults.address.trim() || u.address,
+        visibility: sharedDefaults.visibility,
+        coBrokerCommissionRate:
+          sharedDefaults.coBrokerCommissionRate !== ''
+            ? sharedDefaults.coBrokerCommissionRate
+            : u.coBrokerCommissionRate,
+        subAgentCommissionRate:
+          sharedDefaults.subAgentCommissionRate !== ''
+            ? sharedDefaults.subAgentCommissionRate
+            : u.subAgentCommissionRate,
+      })),
+    );
+    toast.success(`Applied shared defaults to all ${units.length} unit${units.length === 1 ? '' : 's'}`);
+  };
+
+  // Eager parallel background upload as soon as images are selected or dropped
+  const handleSelectFiles = async (unitId: string, files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
 
-    const selected = Array.from(files).slice(0, 10);
-    const pendingItems: UploadedMediaItem[] = selected.map((file, idx) => ({
+    const imageFiles = Array.from(files)
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, 10);
+
+    if (imageFiles.length === 0) {
+      toast.error('Please select image files (JPG, PNG, WEBP)');
+      return;
+    }
+
+    const pendingItems: UploadedMediaItem[] = imageFiles.map((file, idx) => ({
       localId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       previewUrl: URL.createObjectURL(file),
       status: 'uploading',
@@ -116,35 +362,29 @@ export default function BulkUploadListingsPage() {
     );
 
     await Promise.all(
-      selected.map(async (file, idx) => {
+      imageFiles.map(async (file, idx) => {
         const item = pendingItems[idx]!;
         try {
-          const presign = await request<{
+          const compressed = await compressImageForUpload(file, {
+            maxDimension: 2048,
+            quality: 0.85,
+          });
+
+          const uploaded = await request<{
             data: {
               storageKey: string;
-              uploadUrl: string;
               publicUrl: string;
               mimeType: string;
               fileSize: number;
             };
-          }>('/pm/alliance/listings/media/presign-temp', {
+          }>('/pm/alliance/listings/media/upload-temp', {
             method: 'POST',
             body: JSON.stringify({
-              filename: file.name,
-              mimeType: file.type || 'image/jpeg',
-              fileSize: file.size,
+              base64Data: compressed.base64Data,
+              contentType: compressed.contentType,
+              filename: compressed.filename,
             }),
           });
-
-          const putRes = await fetch(presign.data.uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': file.type || 'image/jpeg' },
-            body: file,
-          });
-
-          if (!putRes.ok) {
-            throw new Error('S3 upload failed');
-          }
 
           setUnits((prev) =>
             prev.map((u) =>
@@ -156,8 +396,10 @@ export default function BulkUploadListingsPage() {
                         ? {
                             ...m,
                             status: 'uploaded',
-                            storageKey: presign.data.storageKey,
-                            publicUrl: presign.data.publicUrl,
+                            storageKey: uploaded.data.storageKey,
+                            publicUrl: uploaded.data.publicUrl,
+                            mimeType: uploaded.data.mimeType,
+                            fileSize: uploaded.data.fileSize,
                           }
                         : m,
                     ),
@@ -166,6 +408,8 @@ export default function BulkUploadListingsPage() {
             ),
           );
         } catch (err: any) {
+          const message = err?.message || 'Upload failed';
+          toast.error(`Failed to upload ${file.name}: ${message}`);
           setUnits((prev) =>
             prev.map((u) =>
               u.id === unitId
@@ -173,7 +417,7 @@ export default function BulkUploadListingsPage() {
                     ...u,
                     media: u.media.map((m) =>
                       m.localId === item.localId
-                        ? { ...m, status: 'error', error: err?.message || 'Upload failed' }
+                        ? { ...m, status: 'error', error: message }
                         : m,
                     ),
                   }
@@ -192,8 +436,6 @@ export default function BulkUploadListingsPage() {
       ),
     );
   };
-
-  const anyUploading = units.some((u) => u.media.some((m) => m.status === 'uploading'));
 
   const handleSubmit = async (publishImmediately: boolean) => {
     const validUnits = units.filter((u) => u.title.trim().length > 0);
@@ -250,76 +492,397 @@ export default function BulkUploadListingsPage() {
         }),
       };
 
-      const res = await request<{ data: { count: number } }>('/pm/alliance/listings/bulk', {
+      const res = await request<{
+        data: {
+          mode: 'QUEUED' | 'SYNC';
+          jobId: string | null;
+          total: number;
+          count: number;
+          failed: number;
+          errors: BulkJobError[];
+        };
+      }>('/pm/alliance/listings/bulk', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
-      toast.success(
-        `${res.data.count} unit${res.data.count > 1 ? 's' : ''} ${publishImmediately ? 'published' : 'saved as drafts'}!`,
-      );
-      router.push('/listings');
+      const data = res.data;
+
+      if (data.mode === 'QUEUED' && data.jobId) {
+        setJobState({
+          jobId: data.jobId,
+          publishImmediately,
+          status: 'waiting',
+          total: data.total,
+          processed: 0,
+          created: 0,
+          failed: 0,
+          errors: [],
+          submittedUnitIds: validUnits.map((u) => u.id),
+        });
+      } else {
+        // Synchronous fallback completed immediately
+        setJobState({
+          jobId: null,
+          publishImmediately,
+          status: 'completed',
+          total: data.total,
+          processed: data.total,
+          created: data.count,
+          failed: data.failed,
+          errors: data.errors || [],
+          submittedUnitIds: validUnits.map((u) => u.id),
+        });
+
+        if (data.failed === 0) {
+          toast.success(
+            `${data.count} unit${data.count === 1 ? '' : 's'} ${publishImmediately ? 'published' : 'saved as drafts'}!`,
+          );
+        } else {
+          toast.error(`${data.count} succeeded, ${data.failed} failed.`);
+        }
+      }
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to save bulk units');
+      toast.error(err?.message || 'Failed to submit bulk units');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleRetryFailedOnly = () => {
+    if (!jobState || jobState.errors.length === 0) return;
+    const failedIndices = new Set(jobState.errors.map((e) => e.unitIndex));
+    const failedIds = new Set(
+      jobState.submittedUnitIds.filter((_, idx) => failedIndices.has(idx)),
+    );
+    const remaining = units.filter((u) => failedIds.has(u.id));
+    if (remaining.length > 0) {
+      setUnits(remaining);
+      setActiveUnitId(remaining[0]!.id);
+    }
+    setJobState(null);
+  };
+
+  const handleStartNewBatch = () => {
+    const fresh = createEmptyUnit(sharedDefaults);
+    setUnits([fresh]);
+    setActiveUnitId(fresh.id);
+    setJobState(null);
+  };
+
+  // --- Render Live Redis Queue Progress View ---
+  if (jobState) {
+    const pct =
+      jobState.total > 0 ? Math.round((jobState.processed / jobState.total) * 100) : 0;
+    const isDone = jobState.status === 'completed' || jobState.status === 'failed';
+
+    return (
+      <div className="alliance-page">
+        <div className="bulk-workspace__progress-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {!isDone ? (
+              <Loader2 size={24} color="var(--forest)" className="alliance-settings__spin" />
+            ) : jobState.failed === 0 && jobState.status === 'completed' ? (
+              <CheckCircle2 size={24} color="#16a34a" />
+            ) : (
+              <AlertCircle size={24} color="#dc2626" />
+            )}
+            <div>
+              <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--dark)', margin: 0 }}>
+                {!isDone
+                  ? `${jobState.publishImmediately ? 'Publishing' : 'Saving'} ${jobState.total} unit${jobState.total === 1 ? '' : 's'}...`
+                  : jobState.failed === 0
+                    ? `All ${jobState.created} unit${jobState.created === 1 ? '' : 's'} ${jobState.publishImmediately ? 'published' : 'saved as drafts'}!`
+                    : `Batch finished with ${jobState.failed} issue${jobState.failed === 1 ? '' : 's'}`}
+              </h2>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                {!isDone
+                  ? 'Processing in background queue — each unit is saved independently.'
+                  : 'Your listings are now available in My Listings.'}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--text-secondary)',
+                marginBottom: 6,
+              }}
+            >
+              <span>
+                Processed {jobState.processed} of {jobState.total}
+              </span>
+              <span>{pct}%</span>
+            </div>
+            <div className="bulk-workspace__progress-bar-track">
+              <div
+                className="bulk-workspace__progress-bar-fill"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="bulk-workspace__progress-stats">
+            <div className="bulk-workspace__progress-stat">
+              <div className="bulk-workspace__progress-stat-val" style={{ color: '#16a34a' }}>
+                {jobState.created}
+              </div>
+              <div className="bulk-workspace__progress-stat-label">Created</div>
+            </div>
+            <div className="bulk-workspace__progress-stat">
+              <div
+                className="bulk-workspace__progress-stat-val"
+                style={{ color: jobState.failed > 0 ? '#dc2626' : 'var(--text-muted)' }}
+              >
+                {jobState.failed}
+              </div>
+              <div className="bulk-workspace__progress-stat-label">Failed</div>
+            </div>
+            <div className="bulk-workspace__progress-stat">
+              <div className="bulk-workspace__progress-stat-val">
+                {Math.max(0, jobState.total - jobState.processed)}
+              </div>
+              <div className="bulk-workspace__progress-stat-label">Remaining</div>
+            </div>
+          </div>
+
+          {jobState.errors.length > 0 && (
+            <div className="bulk-workspace__errors-list">
+              <strong>Units that could not be saved:</strong>
+              {jobState.errors.map((err) => (
+                <div key={`${err.unitIndex}-${err.title}`}>
+                  • <strong>{err.title}</strong>: {err.message}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isDone && (
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              {jobState.errors.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={handleRetryFailedOnly}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <RotateCcw size={15} />
+                  <span>Fix &amp; Retry Failed Units</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={handleStartNewBatch}
+              >
+                Upload Another Batch
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => router.push('/listings')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <span>View My Listings</span>
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Flexible rent breakdown for active unit
+  const activePlans: string[] = ['ANNUAL'];
+  if (activeUnit.allowFlexibleRent && activeUnit.allowBiannual) activePlans.push('BIANNUAL');
+  if (activeUnit.allowFlexibleRent && activeUnit.allowQuarterly) activePlans.push('QUARTERLY');
+  const activeBreakdown = calculateFlexibleRentPlans(
+    Number(activeUnit.price) || 0,
+    'NGN',
+    activePlans,
+    activeUnit.allowFlexibleRent,
+  );
+  const activeUnitReady = isUnitReady(activeUnit);
+
   return (
-    <div className="alliance-page">
-      <div
-        className="page-header"
-        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 24 }}
-      >
+    <div className="alliance-page bulk-workspace">
+      {/* Top Header & Sticky Action Controls */}
+      <div className="bulk-workspace__header">
         <div>
-          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <h1 className="page-title bulk-workspace__title-row">
             <Layers size={22} />
-            <span>Bulk Multi-Unit Upload (Up to 10 Units)</span>
+            <span>Bulk Multi-Unit Upload</span>
           </h1>
           <p className="page-subtitle">
-            Add unit details on the left and select multiple images on the right — photos upload
-            automatically in the background as soon as you pick them.
+            Manage your unit queue on the left and edit one focused unit at a time — photos upload
+            automatically in the background.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="bulk-workspace__actions">
+          <div className="bulk-workspace__summary-pill">
+            <span
+              className={`bulk-workspace__summary-dot ${
+                readyUnits.length < units.length ? 'bulk-workspace__summary-dot--warn' : ''
+              }`}
+            />
+            <span>
+              {readyUnits.length} of {units.length} ready
+              {totalUploadedPhotos > 0 ? ` • ${totalUploadedPhotos} photo${totalUploadedPhotos === 1 ? '' : 's'}` : ''}
+            </span>
+          </div>
+
           <button
             type="button"
             className="btn btn--secondary"
-            onClick={addUnit}
-            disabled={units.length >= 10}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={16} />
-            <span>Add Unit ({units.length}/10)</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn--secondary"
-            disabled={isSubmitting || anyUploading}
+            disabled={isSubmitting || anyUploading || units.every((u) => !u.title.trim())}
             onClick={() => handleSubmit(false)}
           >
             Save All Drafts
           </button>
+
           <button
             type="button"
             className="btn btn--primary"
-            disabled={isSubmitting || anyUploading}
+            disabled={isSubmitting || anyUploading || units.every((u) => !u.title.trim())}
             onClick={() => handleSubmit(true)}
           >
-            {isSubmitting ? 'Publishing...' : 'Publish All Units'}
+            {isSubmitting
+              ? 'Submitting...'
+              : `Publish ${units.filter((u) => u.title.trim()).length || ''} Unit${units.filter((u) => u.title.trim()).length === 1 ? '' : 's'}`}
           </button>
         </div>
       </div>
 
-      {/* PM Upfront Payout Assurance Banner (On hold pending Imperial Banking terms) */}
+      {/* Collapsible Shared Building / Estate Defaults */}
+      <div className="bulk-workspace__defaults">
+        <button
+          type="button"
+          className="bulk-workspace__defaults-toggle"
+          onClick={() => setShowDefaults((prev) => !prev)}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <SlidersHorizontal size={15} color="var(--forest)" />
+            <span>Shared Estate / Building Defaults</span>
+            <span className="bulk-workspace__defaults-hint">
+              — Set location, visibility, or commission once for all units
+            </span>
+          </span>
+          {showDefaults ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+
+        {showDefaults && (
+          <div className="bulk-workspace__defaults-body">
+            <div className="bulk-workspace__defaults-grid">
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  City / Area
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={sharedDefaults.city}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({ ...p, city: e.target.value }))
+                  }
+                  placeholder="e.g. Lekki Phase 1"
+                />
+              </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  State
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={sharedDefaults.state}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({ ...p, state: e.target.value }))
+                  }
+                  placeholder="Lagos"
+                />
+              </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  Street / Estate Address
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={sharedDefaults.address}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({ ...p, address: e.target.value }))
+                  }
+                  placeholder="Estate or street name"
+                />
+              </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  Visibility
+                </label>
+                <select
+                  className="form-input"
+                  value={sharedDefaults.visibility}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({
+                      ...p,
+                      visibility: e.target.value as 'ALLIANCE' | 'PRIVATE',
+                    }))
+                  }
+                >
+                  <option value="ALLIANCE">All Agents &amp; Tenants</option>
+                  <option value="PRIVATE">Tenants Only</option>
+                </select>
+              </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  Co-Broker Split (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  className="form-input"
+                  value={sharedDefaults.coBrokerCommissionRate}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({
+                      ...p,
+                      coBrokerCommissionRate: e.target.value,
+                    }))
+                  }
+                  placeholder="5"
+                />
+              </div>
+            </div>
+            <div className="bulk-workspace__defaults-footer">
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                New units automatically inherit these defaults.
+              </span>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={applyDefaultsToAll}
+              >
+                Apply to All {units.length} Unit{units.length === 1 ? '' : 's'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* PM Upfront Payout Assurance Banner (Feature-flagged) */}
       {FLEXIBLE_RENT_ENABLED && (
         <div
           className="alliance-card"
           style={{
-            padding: '14px 18px',
-            marginBottom: 20,
+            padding: '12px 16px',
             background: '#ecfdf5',
             border: '1px solid #a7f3d0',
             display: 'flex',
@@ -331,395 +894,555 @@ export default function BulkUploadListingsPage() {
         >
           <Info size={18} style={{ flexShrink: 0 }} />
           <span>
-            <strong>Flexible Rent Assurance:</strong> When you enable Quarterly or Biannual rent plans,
-            interested tenants see flexible installment options —{' '}
-            <strong>you still receive 100% of the annual rent upfront</strong> through Imperial Banking.
+            <strong>Flexible Rent Assurance:</strong> When you enable Quarterly or Biannual rent
+            plans, interested tenants see flexible installment options —{' '}
+            <strong>you still receive 100% of the annual rent upfront</strong> through Imperial
+            Banking.
           </span>
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {units.map((unit, idx) => {
-          const plans: string[] = ['ANNUAL'];
-          if (unit.allowFlexibleRent && unit.allowBiannual) plans.push('BIANNUAL');
-          if (unit.allowFlexibleRent && unit.allowQuarterly) plans.push('QUARTERLY');
-          const breakdown = calculateFlexibleRentPlans(
-            Number(unit.price) || 0,
-            'NGN',
-            plans,
-            unit.allowFlexibleRent,
-          );
+      {/* Master-Detail Split Workspace */}
+      <div className="bulk-workspace__grid">
+        {/* LEFT RAIL: Unit Queue */}
+        <aside className="bulk-workspace__rail" aria-label="Units queue">
+          <div className="bulk-workspace__rail-header">
+            <div className="bulk-workspace__rail-title">
+              <span>Units</span>
+              <span className="bulk-workspace__rail-count">{units.length}</span>
+            </div>
+            <button
+              type="button"
+              className="bulk-workspace__rail-add-btn"
+              onClick={addUnit}
+              disabled={units.length >= MAX_BATCH_UNITS}
+            >
+              <Plus size={14} />
+              <span>Add Unit</span>
+            </button>
+          </div>
 
-          return (
-            <div key={unit.id} className="alliance-card" style={{ padding: 20 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 16,
-                  paddingBottom: 12,
-                  borderBottom: '1px solid var(--border)',
-                }}
-              >
-                <strong style={{ fontSize: 15 }}>Unit #{idx + 1}</strong>
-                {units.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removeUnit(unit.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#dc2626',
-                      cursor: 'pointer',
-                      fontSize: 13,
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Remove</span>
-                  </button>
-                )}
-              </div>
+          <div className="bulk-workspace__rail-list">
+            {units.map((unit, idx) => {
+              const isActive = unit.id === activeUnit.id;
+              const ready = isUnitReady(unit);
+              const uploading = unit.media.some((m) => m.status === 'uploading');
+              const cover = unit.media[0]?.previewUrl;
+              const priceLabel = formatNaira(unit.price);
 
-              {/* Split Pane: Left = Unit Details, Right = Eager Multi-Image Upload */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 1fr)', gap: 24 }}>
-                {/* LEFT PANE */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Unit Title *
-                      </label>
-                      <input
-                        type="text"
-                        value={unit.title}
-                        onChange={(e) => updateUnit(unit.id, { title: e.target.value })}
-                        placeholder="e.g., 2 Bedroom Serviced Flat — Lekki Phase 1"
-                        className="form-input"
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Annual Rent (NGN) *
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={unit.price}
-                        onChange={(e) => updateUnit(unit.id, { price: e.target.value })}
-                        placeholder="4000000"
-                        className="form-input"
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Property Type
-                      </label>
-                      <input
-                        type="text"
-                        value={unit.propertyType}
-                        onChange={(e) => updateUnit(unit.id, { propertyType: e.target.value })}
-                        className="form-input"
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Beds
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={unit.bedrooms}
-                        onChange={(e) => updateUnit(unit.id, { bedrooms: e.target.value })}
-                        className="form-input"
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Baths
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={unit.bathrooms}
-                        onChange={(e) => updateUnit(unit.id, { bathrooms: e.target.value })}
-                        className="form-input"
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                        Visibility
-                      </label>
-                      <select
-                        value={unit.visibility}
-                        onChange={(e) =>
-                          updateUnit(unit.id, { visibility: e.target.value as 'ALLIANCE' | 'PRIVATE' })
-                        }
-                        className="form-input"
-                      >
-                        <option value="ALLIANCE">All Agents & Tenants</option>
-                        <option value="PRIVATE">Tenants Only (Hide from Agents)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10 }}>
-                    <input
-                      type="text"
-                      value={unit.city}
-                      onChange={(e) => updateUnit(unit.id, { city: e.target.value })}
-                      placeholder="City / Area (e.g. Lekki)"
-                      className="form-input"
-                    />
-                    <input
-                      type="text"
-                      value={unit.state}
-                      onChange={(e) => updateUnit(unit.id, { state: e.target.value })}
-                      placeholder="State"
-                      className="form-input"
-                    />
-                    <input
-                      type="text"
-                      value={unit.address}
-                      onChange={(e) => updateUnit(unit.id, { address: e.target.value })}
-                      placeholder="Street / Estate address"
-                      className="form-input"
-                    />
-                  </div>
-
-                  <textarea
-                    rows={2}
-                    value={unit.description}
-                    onChange={(e) => updateUnit(unit.id, { description: e.target.value })}
-                    placeholder="Unit highlights, service charge, amenities..."
-                    className="form-input"
-                  />
-
-                  {/* Flexible Rent & Commission Controls */}
-                  <div
-                    style={{
-                      padding: 12,
-                      borderRadius: 10,
-                      background: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                    }}
-                  >
-                    {FLEXIBLE_RENT_ENABLED && (
-                      <>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-                            <input
-                              type="checkbox"
-                              checked={unit.allowFlexibleRent}
-                              onChange={(e) => updateUnit(unit.id, { allowFlexibleRent: e.target.checked })}
-                            />
-                            <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
-                          </label>
-
-                          {unit.allowFlexibleRent && (
-                            <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
-                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <input
-                                  type="checkbox"
-                                  checked={unit.allowQuarterly}
-                                  onChange={(e) => updateUnit(unit.id, { allowQuarterly: e.target.checked })}
-                                />
-                                Quarterly
-                              </label>
-                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <input
-                                  type="checkbox"
-                                  checked={unit.allowBiannual}
-                                  onChange={(e) => updateUnit(unit.id, { allowBiannual: e.target.checked })}
-                                />
-                                Biannual
-                              </label>
-                            </div>
-                          )}
-                        </div>
-
-                        {unit.allowFlexibleRent && Number(unit.price) > 0 && (
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
-                            {breakdown.options
-                              .filter((o) => o.plan !== 'ANNUAL')
-                              .map((opt) => (
-                                <span
-                                  key={opt.plan}
-                                  style={{
-                                    padding: '4px 10px',
-                                    borderRadius: 999,
-                                    background: '#fff7ed',
-                                    color: '#9a3412',
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  {opt.label}: {opt.formattedInstallment}
-                                  {opt.periodSuffix}
-                                </span>
-                              ))}
-                          </div>
-                        )}
-                      </>
+              return (
+                <div
+                  key={unit.id}
+                  ref={isActive ? activeQueueItemRef : null}
+                  role="button"
+                  tabIndex={0}
+                  className={`bulk-workspace__queue-item ${
+                    isActive ? 'bulk-workspace__queue-item--active' : ''
+                  }`}
+                  onClick={() => setActiveUnitId(unit.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveUnitId(unit.id);
+                    }
+                  }}
+                >
+                  <div className="bulk-workspace__queue-thumb">
+                    {cover ? (
+                      <img src={cover} alt={unit.title || `Unit #${idx + 1}`} />
+                    ) : (
+                      <ImageIcon size={16} />
                     )}
+                  </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div>
-                        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
-                          Co-Broker Commission Split (%)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.5"
-                          value={unit.coBrokerCommissionRate}
-                          onChange={(e) => updateUnit(unit.id, { coBrokerCommissionRate: e.target.value })}
-                          placeholder="e.g. 5"
-                          className="form-input"
-                        />
-                      </div>
-                      <div>
-                        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
-                          Sub-Agent Commission Split (%)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.5"
-                          value={unit.subAgentCommissionRate}
-                          onChange={(e) => updateUnit(unit.id, { subAgentCommissionRate: e.target.value })}
-                          placeholder="Optional"
-                          className="form-input"
-                        />
-                      </div>
+                  <div className="bulk-workspace__queue-meta">
+                    <div className="bulk-workspace__queue-title">
+                      {unit.title.trim() || `Untitled Unit #${idx + 1}`}
                     </div>
+                    <div className="bulk-workspace__queue-sub">
+                      <span
+                        className={`bulk-workspace__queue-status ${
+                          uploading
+                            ? 'bulk-workspace__queue-status--uploading'
+                            : ready
+                              ? 'bulk-workspace__queue-status--ready'
+                              : 'bulk-workspace__queue-status--incomplete'
+                        }`}
+                      />
+                      <span>
+                        {uploading
+                          ? 'Uploading photos...'
+                          : priceLabel
+                            ? `${priceLabel} • ${unit.bedrooms || 0}bd`
+                            : 'Needs title & rent'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="bulk-workspace__queue-actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="bulk-workspace__icon-btn"
+                      title="Duplicate unit details"
+                      aria-label={`Duplicate Unit #${idx + 1}`}
+                      onClick={() => duplicateUnit(unit)}
+                    >
+                      <Copy size={13} />
+                    </button>
+                    {units.length > 1 && (
+                      <button
+                        type="button"
+                        className="bulk-workspace__icon-btn bulk-workspace__icon-btn--danger"
+                        title="Remove unit"
+                        aria-label={`Remove Unit #${idx + 1}`}
+                        onClick={() => removeUnit(unit.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
                 </div>
+              );
+            })}
+          </div>
+        </aside>
 
-                {/* RIGHT PANE: Eager Multi-Image Upload */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <label
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      padding: 20,
-                      borderRadius: 12,
-                      border: '2px dashed var(--border)',
-                      background: 'var(--bg)',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <Upload size={22} color="var(--forest)" />
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>
-                      Select multiple photos (uploads immediately)
-                    </span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      JPG, PNG, WEBP • Up to 10 images per unit
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      style={{ display: 'none' }}
-                      onChange={(e) => handleSelectFiles(unit.id, e.target.files)}
-                    />
-                  </label>
+        {/* RIGHT PANE: Focused Single-Unit Editor */}
+        <section className="bulk-workspace__editor" aria-label="Unit editor">
+          <div className="bulk-workspace__editor-header">
+            <div className="bulk-workspace__editor-heading">
+              <span className="bulk-workspace__editor-badge">
+                Unit #{activeIndex + 1} of {units.length}
+              </span>
+              <span
+                className={`bulk-workspace__status-chip ${
+                  activeUnitReady
+                    ? 'bulk-workspace__status-chip--ready'
+                    : 'bulk-workspace__status-chip--incomplete'
+                }`}
+              >
+                {activeUnitReady ? (
+                  <>
+                    <CheckCircle2 size={12} />
+                    <span>Ready to publish</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle size={12} />
+                    <span>Add title &amp; annual rent</span>
+                  </>
+                )}
+              </span>
+            </div>
 
-                  {unit.media.length > 0 && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                      {unit.media.map((m) => (
-                        <div
-                          key={m.localId}
-                          style={{
-                            position: 'relative',
-                            borderRadius: 8,
-                            overflow: 'hidden',
-                            aspectRatio: '4 / 3',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          <img
-                            src={m.previewUrl}
-                            alt="Unit preview"
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeMedia(unit.id, m.localId)}
-                            aria-label="Remove image"
-                            style={{
-                              position: 'absolute',
-                              top: 4,
-                              right: 4,
-                              width: 22,
-                              height: 22,
-                              borderRadius: '50%',
-                              border: 'none',
-                              background: 'rgba(15, 23, 42, 0.75)',
-                              color: '#fff',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <X size={12} />
-                          </button>
-                          <div
-                            style={{
-                              position: 'absolute',
-                              left: 4,
-                              bottom: 4,
-                              padding: '2px 6px',
-                              borderRadius: 999,
-                              fontSize: 10,
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              background:
-                                m.status === 'uploaded'
-                                  ? 'rgba(22, 163, 74, 0.9)'
-                                  : m.status === 'error'
-                                    ? 'rgba(220, 38, 38, 0.9)'
-                                    : 'rgba(15, 23, 42, 0.85)',
-                              color: '#fff',
-                            }}
-                          >
-                            {m.status === 'uploading' && <Loader2 size={10} />}
-                            {m.status === 'uploaded' && <CheckCircle2 size={10} />}
-                            {m.status === 'error' && <AlertCircle size={10} />}
-                            <span>
-                              {m.status === 'uploading'
-                                ? 'Uploading'
-                                : m.status === 'uploaded'
-                                  ? 'Ready'
-                                  : 'Error'}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+            <div className="bulk-workspace__editor-tools">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => duplicateUnit(activeUnit)}
+                style={{ padding: '6px 12px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Copy size={13} />
+                <span>Duplicate</span>
+              </button>
+              {units.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeUnit(activeUnit.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: 'transparent',
+                    border: '1px solid #fecaca',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                    color: '#dc2626',
+                    cursor: 'pointer',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <Trash2 size={13} />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="bulk-workspace__editor-body">
+            {/* Unit Details Form */}
+            <div className="bulk-workspace__fields">
+              <div className="bulk-workspace__row-2">
+                <div>
+                  <label className="bulk-workspace__label">Unit Title *</label>
+                  <input
+                    ref={titleInputRef}
+                    type="text"
+                    value={activeUnit.title}
+                    onChange={(e) => updateUnit(activeUnit.id, { title: e.target.value })}
+                    placeholder="e.g., 2 Bedroom Serviced Flat — Lekki Phase 1"
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">Annual Rent (NGN) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={activeUnit.price}
+                    onChange={(e) => updateUnit(activeUnit.id, { price: e.target.value })}
+                    placeholder="4000000"
+                    className="form-input"
+                  />
+                  {formatNaira(activeUnit.price) && (
+                    <div className="bulk-workspace__price-hint">
+                      {formatNaira(activeUnit.price)} / year
                     </div>
                   )}
                 </div>
               </div>
+
+              <div className="bulk-workspace__row-4">
+                <div>
+                  <label className="bulk-workspace__label">Property Type</label>
+                  <input
+                    type="text"
+                    list="bulk-property-types"
+                    value={activeUnit.propertyType}
+                    onChange={(e) => updateUnit(activeUnit.id, { propertyType: e.target.value })}
+                    className="form-input"
+                  />
+                  <datalist id="bulk-property-types">
+                    {PROPERTY_TYPE_SUGGESTIONS.map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">Beds</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={activeUnit.bedrooms}
+                    onChange={(e) => updateUnit(activeUnit.id, { bedrooms: e.target.value })}
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">Baths</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={activeUnit.bathrooms}
+                    onChange={(e) => updateUnit(activeUnit.id, { bathrooms: e.target.value })}
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">Visibility</label>
+                  <select
+                    value={activeUnit.visibility}
+                    onChange={(e) =>
+                      updateUnit(activeUnit.id, {
+                        visibility: e.target.value as 'ALLIANCE' | 'PRIVATE',
+                      })
+                    }
+                    className="form-input"
+                  >
+                    <option value="ALLIANCE">All Agents &amp; Tenants</option>
+                    <option value="PRIVATE">Tenants Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="bulk-workspace__row-3">
+                <div>
+                  <label className="bulk-workspace__label">City / Area</label>
+                  <input
+                    type="text"
+                    value={activeUnit.city}
+                    onChange={(e) => updateUnit(activeUnit.id, { city: e.target.value })}
+                    placeholder="e.g. Lekki"
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">State</label>
+                  <input
+                    type="text"
+                    value={activeUnit.state}
+                    onChange={(e) => updateUnit(activeUnit.id, { state: e.target.value })}
+                    placeholder="Lagos"
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label className="bulk-workspace__label">Street / Estate Address</label>
+                  <input
+                    type="text"
+                    value={activeUnit.address}
+                    onChange={(e) => updateUnit(activeUnit.id, { address: e.target.value })}
+                    placeholder="Street or estate name"
+                    className="form-input"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="bulk-workspace__label">Description &amp; Highlights</label>
+                <textarea
+                  rows={3}
+                  value={activeUnit.description}
+                  onChange={(e) => updateUnit(activeUnit.id, { description: e.target.value })}
+                  placeholder="Unit highlights, service charge, amenities..."
+                  className="form-input"
+                />
+              </div>
+
+              {/* Commission & Flexible Rent Panel */}
+              <div className="bulk-workspace__panel">
+                {FLEXIBLE_RENT_ENABLED && (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      }}
+                    >
+                      <label
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontSize: 13,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={activeUnit.allowFlexibleRent}
+                          onChange={(e) =>
+                            updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
+                          }
+                        />
+                        <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
+                      </label>
+
+                      {activeUnit.allowFlexibleRent && (
+                        <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              type="checkbox"
+                              checked={activeUnit.allowQuarterly}
+                              onChange={(e) =>
+                                updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
+                              }
+                            />
+                            Quarterly
+                          </label>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              type="checkbox"
+                              checked={activeUnit.allowBiannual}
+                              onChange={(e) =>
+                                updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
+                              }
+                            />
+                            Biannual
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                        {activeBreakdown.options
+                          .filter((o) => o.plan !== 'ANNUAL')
+                          .map((opt) => (
+                            <span
+                              key={opt.plan}
+                              style={{
+                                padding: '4px 10px',
+                                borderRadius: 999,
+                                background: '#fff7ed',
+                                color: '#9a3412',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {opt.label}: {opt.formattedInstallment}
+                              {opt.periodSuffix}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="bulk-workspace__row-equal">
+                  <div>
+                    <label className="bulk-workspace__label bulk-workspace__label--muted">
+                      Co-Broker Commission Split (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={activeUnit.coBrokerCommissionRate}
+                      onChange={(e) =>
+                        updateUnit(activeUnit.id, { coBrokerCommissionRate: e.target.value })
+                      }
+                      placeholder="e.g. 5"
+                      className="form-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="bulk-workspace__label bulk-workspace__label--muted">
+                      Sub-Agent Commission Split (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={activeUnit.subAgentCommissionRate}
+                      onChange={(e) =>
+                        updateUnit(activeUnit.id, { subAgentCommissionRate: e.target.value })
+                      }
+                      placeholder="Optional"
+                      className="form-input"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
-          );
-        })}
+
+            {/* Eager Multi-Image Uploader */}
+            <div className="bulk-workspace__media">
+              <label
+                className={`bulk-workspace__dropzone ${
+                  isDraggingMedia ? 'bulk-workspace__dropzone--dragging' : ''
+                }`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingMedia(true);
+                }}
+                onDragLeave={() => setIsDraggingMedia(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingMedia(false);
+                  handleSelectFiles(activeUnit.id, e.dataTransfer.files);
+                }}
+              >
+                <Upload size={22} color="var(--forest)" />
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--dark)' }}>
+                  Drop photos here or click to browse
+                </span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  JPG, PNG, WEBP • Up to 10 images per unit (uploads immediately)
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    handleSelectFiles(activeUnit.id, e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              {activeUnit.media.length > 0 && (
+                <div className="bulk-workspace__media-grid">
+                  {activeUnit.media.map((m, mIdx) => (
+                    <div key={m.localId} className="bulk-workspace__media-card">
+                      <img src={m.previewUrl} alt={`Unit photo ${mIdx + 1}`} />
+                      {mIdx === 0 && (
+                        <span className="bulk-workspace__media-cover">Cover</span>
+                      )}
+                      <button
+                        type="button"
+                        className="bulk-workspace__media-remove"
+                        onClick={() => removeMedia(activeUnit.id, m.localId)}
+                        aria-label="Remove image"
+                      >
+                        <X size={12} />
+                      </button>
+                      <div
+                        className={`bulk-workspace__media-status bulk-workspace__media-status--${m.status}`}
+                        title={m.error || undefined}
+                      >
+                        {m.status === 'uploading' && (
+                          <Loader2 size={10} className="alliance-settings__spin" />
+                        )}
+                        {m.status === 'uploaded' && <CheckCircle2 size={10} />}
+                        {m.status === 'error' && <AlertCircle size={10} />}
+                        <span>
+                          {m.status === 'uploading'
+                            ? 'Uploading'
+                            : m.status === 'uploaded'
+                              ? 'Ready'
+                              : 'Error'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Editor Navigation */}
+          <div className="bulk-workspace__editor-footer">
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={activeIndex === 0}
+              onClick={() => {
+                const prev = units[activeIndex - 1];
+                if (prev) setActiveUnitId(prev.id);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <ChevronLeft size={15} />
+              <span>Previous Unit</span>
+            </button>
+
+            <button
+              type="button"
+              className="bulk-workspace__rail-add-btn"
+              onClick={addUnit}
+              disabled={units.length >= MAX_BATCH_UNITS}
+              style={{ padding: '8px 14px', fontSize: 13 }}
+            >
+              <Plus size={15} />
+              <span>Add Another Unit</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={activeIndex >= units.length - 1}
+              onClick={() => {
+                const next = units[activeIndex + 1];
+                if (next) setActiveUnitId(next.id);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <span>Next Unit</span>
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   );

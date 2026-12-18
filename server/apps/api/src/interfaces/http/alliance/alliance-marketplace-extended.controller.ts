@@ -28,6 +28,7 @@ import {
 import {
   BulkCreateAllianceListingsDto,
   PresignTempAllianceMediaDto,
+  UploadTempAllianceMediaDto,
 } from '../../../application/alliance/dtos/alliance-bulk-listing.dto';
 import {
   CreateAllianceShareDto,
@@ -42,7 +43,9 @@ import { SubmitAllianceVerificationUseCase } from '../../../application/alliance
 import { PresignAllianceVerificationDocUseCase } from '../../../application/alliance/use-cases/presign-alliance-verification-doc.use-case';
 import { ReviewAllianceCompanyMemberUseCase } from '../../../application/alliance/use-cases/review-alliance-company-member.use-case';
 import { PresignTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/presign-temp-alliance-media.use-case';
+import { UploadTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/upload-temp-alliance-media.use-case';
 import { BulkCreateAllianceListingsUseCase } from '../../../application/alliance/use-cases/bulk-create-alliance-listings.use-case';
+import { GetBulkAllianceListingsJobUseCase } from '../../../application/alliance/use-cases/get-bulk-alliance-listings-job.use-case';
 import { CreateAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/create-alliance-share-collection.use-case';
 import { ListAllianceShareCollectionsUseCase } from '../../../application/alliance/use-cases/list-alliance-share-collections.use-case';
 import { ResolveAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/resolve-alliance-share-collection.use-case';
@@ -62,7 +65,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly presignVerificationDocUc: PresignAllianceVerificationDocUseCase,
     private readonly reviewCompanyMemberUc: ReviewAllianceCompanyMemberUseCase,
     private readonly presignTempMediaUc: PresignTempAllianceMediaUseCase,
+    private readonly uploadTempMediaUc: UploadTempAllianceMediaUseCase,
     private readonly bulkCreateListingsUc: BulkCreateAllianceListingsUseCase,
+    private readonly getBulkListingsJobUc: GetBulkAllianceListingsJobUseCase,
     private readonly createShareUc: CreateAllianceShareCollectionUseCase,
     private readonly listSharesUc: ListAllianceShareCollectionsUseCase,
     private readonly resolveShareUc: ResolveAllianceShareCollectionUseCase,
@@ -148,14 +153,35 @@ export class AllianceMarketplaceExtendedController {
     return { data };
   }
 
+  @Post('pm/alliance/listings/media/upload-temp')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async uploadTempMedia(
+    @Body() dto: UploadTempAllianceMediaDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.uploadTempMediaUc.execute(dto, actor);
+    return { data };
+  }
+
   @Post('pm/alliance/listings/bulk')
   @UseGuards(AllianceJwtAuthGuard)
-  @HttpCode(HttpStatus.CREATED)
+  @HttpCode(HttpStatus.ACCEPTED)
   async bulkCreateListings(
     @Body() dto: BulkCreateAllianceListingsDto,
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.bulkCreateListingsUc.execute(dto, actor);
+    return { data };
+  }
+
+  @Get('pm/alliance/listings/bulk/jobs/:jobId')
+  @UseGuards(AllianceJwtAuthGuard)
+  async getBulkListingsJob(
+    @Param('jobId') jobId: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.getBulkListingsJobUc.execute(jobId, actor);
     return { data };
   }
 
