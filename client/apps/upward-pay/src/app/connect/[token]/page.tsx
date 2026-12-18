@@ -1,10 +1,15 @@
-import { ConnectLinkLandingView } from '@/features/company-connection/components/ConnectLinkLandingView'
+import { Suspense } from 'react'
+import FallbackSuspense from '@/components/FallbackSuspense'
+import { ConnectTokenClient } from './ConnectTokenClient'
 
-export default async function ConnectTokenPage({
-  params,
-}: {
-  params: Promise<{ token: string }>
-}) {
-  const { token } = await params
-  return <ConnectLinkLandingView token={token} />
+export function generateStaticParams() {
+  return [{ token: 'placeholder' }]
+}
+
+export default function ConnectTokenPage() {
+  return (
+    <Suspense fallback={<FallbackSuspense message="Loading…" />}>
+      <ConnectTokenClient />
+    </Suspense>
+  )
 }
