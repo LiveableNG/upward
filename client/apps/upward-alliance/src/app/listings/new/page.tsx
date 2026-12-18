@@ -62,7 +62,7 @@ export default function CreateAllianceListingPage() {
     title: '',
     description: '',
     intent: 'RENT',
-    visibility: 'ALLIANCE',
+    visibility: 'PRIVATE',
     price: 0,
     currency: 'NGN',
     address: '',
@@ -72,6 +72,8 @@ export default function CreateAllianceListingPage() {
     propertyType: '',
     bedrooms: undefined,
     bathrooms: undefined,
+    coBrokerCommissionRate: '5',
+    subAgentCommissionRate: '5',
   })
 
   // Prefill when canonical inventory is selected
@@ -212,6 +214,17 @@ export default function CreateAllianceListingPage() {
         propertyType: formData.propertyType?.trim() || undefined,
         bedrooms: formData.bedrooms,
         bathrooms: formData.bathrooms,
+        coBrokerCommissionType:
+          (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+            ? 'PERCENTAGE'
+            : undefined,
+        coBrokerCommissionRate:
+          (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+            ? Number(formData.coBrokerCommissionRate)
+            : undefined,
+        subAgentCommissionRate: formData.subAgentCommissionRate
+          ? Number(formData.subAgentCommissionRate)
+          : undefined,
       })
 
       const listingUuid = created?.uuid || (created as any)?.data?.uuid

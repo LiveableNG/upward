@@ -32,6 +32,8 @@ export default function EditAllianceListingPage() {
     propertyType: '',
     bedrooms: undefined,
     bathrooms: undefined,
+    coBrokerCommissionRate: '5',
+    subAgentCommissionRate: '5',
   })
 
   useEffect(() => {
@@ -50,6 +52,10 @@ export default function EditAllianceListingPage() {
         propertyType: listing.propertyType || '',
         bedrooms: listing.bedrooms ?? undefined,
         bathrooms: listing.bathrooms ?? undefined,
+        coBrokerCommissionRate:
+          listing.coBrokerCommissionRate != null ? String(listing.coBrokerCommissionRate) : '',
+        subAgentCommissionRate:
+          listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '',
       })
     }
   }, [listing])
@@ -83,6 +89,17 @@ export default function EditAllianceListingPage() {
           propertyType: formData.propertyType?.trim() || undefined,
           bedrooms: formData.bedrooms,
           bathrooms: formData.bathrooms,
+          coBrokerCommissionType:
+            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+              ? 'PERCENTAGE'
+              : undefined,
+          coBrokerCommissionRate:
+            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+              ? Number(formData.coBrokerCommissionRate)
+              : undefined,
+          subAgentCommissionRate: formData.subAgentCommissionRate
+            ? Number(formData.subAgentCommissionRate)
+            : undefined,
         },
       })
 
@@ -164,10 +181,10 @@ export default function EditAllianceListingPage() {
       <div className="alliance-form-card" style={{ maxWidth: '860px', margin: '0 auto' }}>
         <div className="alliance-form-card__header">
           <h1 className="alliance-form-card__title">
-            Edit Alliance Listing
+            Edit Listing
           </h1>
           <p className="alliance-form-card__desc">
-            Update presentation marketing details and media photography. Canonical source identities remain preserved.
+            Update pricing, agent sharing, commission rates, property details, and photos.
           </p>
         </div>
 

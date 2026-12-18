@@ -5,7 +5,8 @@ import {
   AllianceSourceType,
   AllianceListingIntent,
 } from '../types/alliance.types'
-import { Info, Globe, EyeOff, Tag, Home, MapPin } from 'lucide-react'
+import { Info, Tag, Home } from 'lucide-react'
+import { ListingSharingCommissionSection } from './ListingSharingCommissionSection'
 
 export interface ListingFormData {
   title: string
@@ -21,6 +22,8 @@ export interface ListingFormData {
   propertyType?: string
   bedrooms?: number
   bathrooms?: number
+  coBrokerCommissionRate?: string
+  subAgentCommissionRate?: string
 }
 
 interface ListingBasicsFormProps {
@@ -80,47 +83,11 @@ export function ListingBasicsForm({
         />
       </div>
 
-      {/* Listing Intent & Visibility Controls */}
+      {/* Listing Type (Rent / Sale) & Pricing */}
       <div className="alliance-form-row">
-        {/* Visibility */}
         <div className="alliance-form-group">
           <label className="alliance-label">
-            <span>Alliance Visibility</span>
-            <span className="alliance-label__required">*</span>
-          </label>
-          <div className="alliance-segmented-switch">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange('visibility', 'ALLIANCE')}
-              className={`alliance-segmented-switch__option ${
-                currentVisibility === 'ALLIANCE' ? 'alliance-segmented-switch__option--active' : ''
-              }`}
-            >
-              <Globe size={14} /> Alliance Network
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange('visibility', 'PRIVATE')}
-              className={`alliance-segmented-switch__option ${
-                currentVisibility === 'PRIVATE' ? 'alliance-segmented-switch__option--active' : ''
-              }`}
-            >
-              <EyeOff size={14} /> Private (Hidden)
-            </button>
-          </div>
-          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-            {currentVisibility === 'ALLIANCE'
-              ? 'Discoverable by verified partner PMs once published.'
-              : 'Private to your organization only.'}
-          </span>
-        </div>
-
-        {/* Intent */}
-        <div className="alliance-form-group">
-          <label className="alliance-label">
-            <span>Listing Intent</span>
+            <span>Listing Type</span>
             <span className="alliance-label__required">*</span>
           </label>
           <div className="alliance-segmented-switch">
@@ -146,37 +113,51 @@ export function ListingBasicsForm({
             </button>
           </div>
           <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-            {data.intent === 'RENT' ? 'Marketed for lease / rental attribution.' : 'Marketed for outright sale / disposition.'}
+            {data.intent === 'RENT'
+              ? 'Listed for rent / lease.'
+              : 'Listed for outright purchase.'}
           </span>
+        </div>
+
+        <div className="alliance-form-group">
+          <label className="alliance-label">
+            <span>{data.intent === 'SALE' ? 'Asking Sale Price' : 'Annual Rent'}</span>
+            <span className="alliance-label__required">*</span>
+            {canonicalReference?.canonicalRent ? (
+              <span className="alliance-label__hint">
+                Inventory rate: ₦{canonicalReference.canonicalRent.toLocaleString()}
+              </span>
+            ) : null}
+          </label>
+          <div className="alliance-input-wrap">
+            <span className="alliance-input-prefix">₦</span>
+            <input
+              type="number"
+              min="0"
+              step="1000"
+              className="alliance-input alliance-input--with-prefix"
+              disabled={disabled}
+              placeholder={data.intent === 'SALE' ? 'e.g. 85,000,000' : 'e.g. 6,500,000'}
+              value={data.price || ''}
+              onChange={(e) => onChange('price', Number(e.target.value))}
+              required
+            />
+          </div>
         </div>
       </div>
 
-      {/* Pricing Input */}
-      <div className="alliance-form-group">
-        <label className="alliance-label">
-          <span>{data.intent === 'SALE' ? 'Asking Sale Price' : 'Annual / Periodic Rent'}</span>
-          <span className="alliance-label__required">*</span>
-          {canonicalReference?.canonicalRent ? (
-            <span className="alliance-label__hint">
-              Canonical inventory rate: ₦{canonicalReference.canonicalRent.toLocaleString()}
-            </span>
-          ) : null}
-        </label>
-        <div className="alliance-input-wrap">
-          <span className="alliance-input-prefix">₦</span>
-          <input
-            type="number"
-            min="0"
-            step="1000"
-            className="alliance-input alliance-input--with-prefix"
-            disabled={disabled}
-            placeholder="e.g. 15,000,000"
-            value={data.price || ''}
-            onChange={(e) => onChange('price', Number(e.target.value))}
-            required
-          />
-        </div>
-      </div>
+      {/* Agent Sharing Switch & Plain-English Commission Breakdown */}
+      <ListingSharingCommissionSection
+        visibility={currentVisibility}
+        onVisibilityChange={(next) => onChange('visibility', next)}
+        coBrokerCommissionRate={data.coBrokerCommissionRate ?? ''}
+        onCoBrokerRateChange={(next) => onChange('coBrokerCommissionRate', next)}
+        subAgentCommissionRate={data.subAgentCommissionRate ?? ''}
+        onSubAgentRateChange={(next) => onChange('subAgentCommissionRate', next)}
+        price={Number(data.price) || 0}
+        intent={data.intent}
+        disabled={disabled}
+      />
 
       {/* Description */}
       <div className="alliance-form-group">

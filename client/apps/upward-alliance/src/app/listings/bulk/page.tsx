@@ -21,11 +21,14 @@ import {
   SlidersHorizontal,
   ArrowRight,
   RotateCcw,
+  Tag,
+  Home,
 } from 'lucide-react';
 import { useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
 import { compressImageForUpload } from '@/features/alliance/utils/imageCompression';
+import { ListingSharingCommissionSection } from '@/features/alliance/components/ListingSharingCommissionSection';
 
 interface UploadedMediaItem {
   localId: string;
@@ -42,6 +45,7 @@ interface BulkUnitDraft {
   id: string;
   title: string;
   description: string;
+  intent: 'RENT' | 'SALE';
   price: string;
   propertyType: string;
   bedrooms: string;
@@ -59,6 +63,7 @@ interface BulkUnitDraft {
 }
 
 interface SharedDefaults {
+  intent: 'RENT' | 'SALE';
   city: string;
   state: string;
   address: string;
@@ -106,6 +111,7 @@ function createEmptyUnit(defaults?: Partial<SharedDefaults>): BulkUnitDraft {
     id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     title: '',
     description: '',
+    intent: defaults?.intent ?? 'RENT',
     price: '',
     propertyType: 'Apartment',
     bedrooms: '2',
@@ -113,18 +119,23 @@ function createEmptyUnit(defaults?: Partial<SharedDefaults>): BulkUnitDraft {
     city: defaults?.city ?? '',
     state: defaults?.state ?? 'Lagos',
     address: defaults?.address ?? '',
-    visibility: defaults?.visibility ?? 'ALLIANCE',
+    visibility: defaults?.visibility ?? 'PRIVATE',
     allowFlexibleRent: FLEXIBLE_RENT_ENABLED,
     allowQuarterly: FLEXIBLE_RENT_ENABLED,
     allowBiannual: FLEXIBLE_RENT_ENABLED,
     coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '5',
-    subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '',
+    subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '5',
     media: [],
   };
 }
 
 function isUnitReady(unit: BulkUnitDraft): boolean {
-  return unit.title.trim().length > 0 && Number(unit.price) > 0;
+  return (
+    unit.title.trim().length > 0 &&
+    Number(unit.price) > 0 &&
+    unit.subAgentCommissionRate.trim().length > 0 &&
+    Number(unit.subAgentCommissionRate) >= 0
+  );
 }
 
 function formatNaira(value: string): string {
@@ -138,12 +149,13 @@ export default function BulkUploadListingsPage() {
   const toast = useToast();
 
   const [sharedDefaults, setSharedDefaults] = useState<SharedDefaults>({
+    intent: 'RENT',
     city: '',
     state: 'Lagos',
     address: '',
-    visibility: 'ALLIANCE',
+    visibility: 'PRIVATE',
     coBrokerCommissionRate: '5',
-    subAgentCommissionRate: '',
+    subAgentCommissionRate: '5',
   });
   const [showDefaults, setShowDefaults] = useState(false);
 
@@ -317,6 +329,7 @@ export default function BulkUploadListingsPage() {
     setUnits((prev) =>
       prev.map((u) => ({
         ...u,
+        intent: sharedDefaults.intent,
         city: sharedDefaults.city.trim() || u.city,
         state: sharedDefaults.state.trim() || u.state,
         address: sharedDefaults.address.trim() || u.address,
@@ -456,11 +469,14 @@ export default function BulkUploadListingsPage() {
           if (u.allowFlexibleRent && u.allowBiannual) plans.push('BIANNUAL');
           if (u.allowFlexibleRent && u.allowQuarterly) plans.push('QUARTERLY');
 
+          const isRent = u.intent === 'RENT';
+          const isShared = u.visibility === 'ALLIANCE';
+
           return {
             title: u.title.trim(),
             description: u.description.trim() || undefined,
             targetType: 'UNIT' as const,
-            intent: 'RENT' as const,
+            intent: u.intent,
             visibility: u.visibility,
             currency: 'NGN',
             price: Number(u.price) || 0,
@@ -470,12 +486,14 @@ export default function BulkUploadListingsPage() {
             propertyType: u.propertyType.trim() || undefined,
             bedrooms: u.bedrooms ? Number(u.bedrooms) : undefined,
             bathrooms: u.bathrooms ? Number(u.bathrooms) : undefined,
-            allowFlexibleRent: u.allowFlexibleRent,
-            allowedPaymentPlans: plans,
-            coBrokerCommissionType: u.coBrokerCommissionRate ? ('PERCENTAGE' as const) : undefined,
-            coBrokerCommissionRate: u.coBrokerCommissionRate
-              ? Number(u.coBrokerCommissionRate)
-              : undefined,
+            allowFlexibleRent: isRent ? u.allowFlexibleRent : false,
+            allowedPaymentPlans: isRent ? plans : ['ANNUAL'],
+            coBrokerCommissionType:
+              isShared && u.coBrokerCommissionRate ? ('PERCENTAGE' as const) : undefined,
+            coBrokerCommissionRate:
+              isShared && u.coBrokerCommissionRate
+                ? Number(u.coBrokerCommissionRate)
+                : undefined,
             subAgentCommissionRate: u.subAgentCommissionRate
               ? Number(u.subAgentCommissionRate)
               : undefined,
@@ -782,6 +800,24 @@ export default function BulkUploadListingsPage() {
             <div className="bulk-workspace__defaults-grid">
               <div>
                 <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  Listing Type
+                </label>
+                <select
+                  className="form-input"
+                  value={sharedDefaults.intent}
+                  onChange={(e) =>
+                    setSharedDefaults((p) => ({
+                      ...p,
+                      intent: e.target.value as 'RENT' | 'SALE',
+                    }))
+                  }
+                >
+                  <option value="RENT">For Rent</option>
+                  <option value="SALE">For Sale</option>
+                </select>
+              </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
                   City / Area
                 </label>
                 <input
@@ -824,25 +860,7 @@ export default function BulkUploadListingsPage() {
               </div>
               <div>
                 <label className="bulk-workspace__label bulk-workspace__label--muted">
-                  Visibility
-                </label>
-                <select
-                  className="form-input"
-                  value={sharedDefaults.visibility}
-                  onChange={(e) =>
-                    setSharedDefaults((p) => ({
-                      ...p,
-                      visibility: e.target.value as 'ALLIANCE' | 'PRIVATE',
-                    }))
-                  }
-                >
-                  <option value="ALLIANCE">All Agents &amp; Tenants</option>
-                  <option value="PRIVATE">Tenants Only</option>
-                </select>
-              </div>
-              <div>
-                <label className="bulk-workspace__label bulk-workspace__label--muted">
-                  Co-Broker Split (%)
+                  Sub-Agent Commission (%)
                 </label>
                 <input
                   type="number"
@@ -850,11 +868,11 @@ export default function BulkUploadListingsPage() {
                   max={100}
                   step="0.5"
                   className="form-input"
-                  value={sharedDefaults.coBrokerCommissionRate}
+                  value={sharedDefaults.subAgentCommissionRate}
                   onChange={(e) =>
                     setSharedDefaults((p) => ({
                       ...p,
-                      coBrokerCommissionRate: e.target.value,
+                      subAgentCommissionRate: e.target.value,
                     }))
                   }
                   placeholder="5"
@@ -973,8 +991,8 @@ export default function BulkUploadListingsPage() {
                         {uploading
                           ? 'Uploading photos...'
                           : priceLabel
-                            ? `${priceLabel} • ${unit.bedrooms || 0}bd`
-                            : 'Needs title & rent'}
+                            ? `${priceLabel} • ${unit.intent === 'SALE' ? 'Sale' : 'Rent'} • ${unit.bedrooms || 0}bd`
+                            : 'Needs title & price'}
                       </span>
                     </div>
                   </div>
@@ -1032,7 +1050,9 @@ export default function BulkUploadListingsPage() {
                 ) : (
                   <>
                     <AlertCircle size={12} />
-                    <span>Add title &amp; annual rent</span>
+                    <span>
+                      Add title &amp; {activeUnit.intent === 'SALE' ? 'sale price' : 'annual rent'}
+                    </span>
                   </>
                 )}
               </span>
@@ -1084,29 +1104,63 @@ export default function BulkUploadListingsPage() {
                     type="text"
                     value={activeUnit.title}
                     onChange={(e) => updateUnit(activeUnit.id, { title: e.target.value })}
-                    placeholder="e.g., 2 Bedroom Serviced Flat — Lekki Phase 1"
+                    placeholder={
+                      activeUnit.intent === 'SALE'
+                        ? 'e.g., 4 Bedroom Terrace Duplex — Lekki Phase 1'
+                        : 'e.g., 2 Bedroom Serviced Flat — Lekki Phase 1'
+                    }
                     className="form-input"
                   />
                 </div>
                 <div>
-                  <label className="bulk-workspace__label">Annual Rent (NGN) *</label>
+                  <label className="bulk-workspace__label">
+                    {activeUnit.intent === 'SALE'
+                      ? 'Asking Sale Price (NGN) *'
+                      : 'Annual Rent (NGN) *'}
+                  </label>
                   <input
                     type="number"
                     min={0}
                     value={activeUnit.price}
                     onChange={(e) => updateUnit(activeUnit.id, { price: e.target.value })}
-                    placeholder="4000000"
+                    placeholder={activeUnit.intent === 'SALE' ? '85000000' : '4000000'}
                     className="form-input"
                   />
                   {formatNaira(activeUnit.price) && (
                     <div className="bulk-workspace__price-hint">
-                      {formatNaira(activeUnit.price)} / year
+                      {formatNaira(activeUnit.price)}
+                      {activeUnit.intent === 'RENT' ? ' / year' : ' (outright sale)'}
                     </div>
                   )}
                 </div>
               </div>
 
               <div className="bulk-workspace__row-4">
+                <div>
+                  <label className="bulk-workspace__label">Listing Type</label>
+                  <div className="alliance-intent-switch">
+                    <button
+                      type="button"
+                      className={`alliance-intent-switch__btn ${
+                        activeUnit.intent === 'RENT' ? 'alliance-intent-switch__btn--active' : ''
+                      }`}
+                      onClick={() => updateUnit(activeUnit.id, { intent: 'RENT' })}
+                    >
+                      <Tag size={13} />
+                      <span>Rent</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`alliance-intent-switch__btn ${
+                        activeUnit.intent === 'SALE' ? 'alliance-intent-switch__btn--active' : ''
+                      }`}
+                      onClick={() => updateUnit(activeUnit.id, { intent: 'SALE' })}
+                    >
+                      <Home size={13} />
+                      <span>Sale</span>
+                    </button>
+                  </div>
+                </div>
                 <div>
                   <label className="bulk-workspace__label">Property Type</label>
                   <input
@@ -1141,21 +1195,6 @@ export default function BulkUploadListingsPage() {
                     onChange={(e) => updateUnit(activeUnit.id, { bathrooms: e.target.value })}
                     className="form-input"
                   />
-                </div>
-                <div>
-                  <label className="bulk-workspace__label">Visibility</label>
-                  <select
-                    value={activeUnit.visibility}
-                    onChange={(e) =>
-                      updateUnit(activeUnit.id, {
-                        visibility: e.target.value as 'ALLIANCE' | 'PRIVATE',
-                      })
-                    }
-                    className="form-input"
-                  >
-                    <option value="ALLIANCE">All Agents &amp; Tenants</option>
-                    <option value="PRIVATE">Tenants Only</option>
-                  </select>
                 </div>
               </div>
 
@@ -1203,126 +1242,103 @@ export default function BulkUploadListingsPage() {
                 />
               </div>
 
-              {/* Commission & Flexible Rent Panel */}
-              <div className="bulk-workspace__panel">
-                {FLEXIBLE_RENT_ENABLED && (
-                  <>
-                    <div
+              {/* Flexible Rent Panel (only when enabled & For Rent) */}
+              {FLEXIBLE_RENT_ENABLED && activeUnit.intent === 'RENT' && (
+                <div className="bulk-workspace__panel">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
+                  >
+                    <label
                       style={{
-                        display: 'flex',
+                        display: 'inline-flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
                         gap: 8,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
                       }}
                     >
-                      <label
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          fontSize: 13,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={activeUnit.allowFlexibleRent}
-                          onChange={(e) =>
-                            updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
-                          }
-                        />
-                        <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
-                      </label>
+                      <input
+                        type="checkbox"
+                        checked={activeUnit.allowFlexibleRent}
+                        onChange={(e) =>
+                          updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
+                        }
+                      />
+                      <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
+                    </label>
 
-                      {activeUnit.allowFlexibleRent && (
-                        <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <input
-                              type="checkbox"
-                              checked={activeUnit.allowQuarterly}
-                              onChange={(e) =>
-                                updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
-                              }
-                            />
-                            Quarterly
-                          </label>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <input
-                              type="checkbox"
-                              checked={activeUnit.allowBiannual}
-                              onChange={(e) =>
-                                updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
-                              }
-                            />
-                            Biannual
-                          </label>
-                        </div>
-                      )}
-                    </div>
-
-                    {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
-                        {activeBreakdown.options
-                          .filter((o) => o.plan !== 'ANNUAL')
-                          .map((opt) => (
-                            <span
-                              key={opt.plan}
-                              style={{
-                                padding: '4px 10px',
-                                borderRadius: 999,
-                                background: '#fff7ed',
-                                color: '#9a3412',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {opt.label}: {opt.formattedInstallment}
-                              {opt.periodSuffix}
-                            </span>
-                          ))}
+                    {activeUnit.allowFlexibleRent && (
+                      <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <input
+                            type="checkbox"
+                            checked={activeUnit.allowQuarterly}
+                            onChange={(e) =>
+                              updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
+                            }
+                          />
+                          Quarterly
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <input
+                            type="checkbox"
+                            checked={activeUnit.allowBiannual}
+                            onChange={(e) =>
+                              updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
+                            }
+                          />
+                          Biannual
+                        </label>
                       </div>
                     )}
-                  </>
-                )}
+                  </div>
 
-                <div className="bulk-workspace__row-equal">
-                  <div>
-                    <label className="bulk-workspace__label bulk-workspace__label--muted">
-                      Co-Broker Commission Split (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.5"
-                      value={activeUnit.coBrokerCommissionRate}
-                      onChange={(e) =>
-                        updateUnit(activeUnit.id, { coBrokerCommissionRate: e.target.value })
-                      }
-                      placeholder="e.g. 5"
-                      className="form-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="bulk-workspace__label bulk-workspace__label--muted">
-                      Sub-Agent Commission Split (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.5"
-                      value={activeUnit.subAgentCommissionRate}
-                      onChange={(e) =>
-                        updateUnit(activeUnit.id, { subAgentCommissionRate: e.target.value })
-                      }
-                      placeholder="Optional"
-                      className="form-input"
-                    />
-                  </div>
+                  {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                      {activeBreakdown.options
+                        .filter((o) => o.plan !== 'ANNUAL')
+                        .map((opt) => (
+                          <span
+                            key={opt.plan}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: 999,
+                              background: '#fff7ed',
+                              color: '#9a3412',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {opt.label}: {opt.formattedInstallment}
+                            {opt.periodSuffix}
+                          </span>
+                        ))}
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
+
+              {/* Agent Sharing Switch & Plain-English Commission Preview */}
+              <ListingSharingCommissionSection
+                visibility={activeUnit.visibility}
+                onVisibilityChange={(next) => updateUnit(activeUnit.id, { visibility: next })}
+                coBrokerCommissionRate={activeUnit.coBrokerCommissionRate}
+                onCoBrokerRateChange={(next) =>
+                  updateUnit(activeUnit.id, { coBrokerCommissionRate: next })
+                }
+                subAgentCommissionRate={activeUnit.subAgentCommissionRate}
+                onSubAgentRateChange={(next) =>
+                  updateUnit(activeUnit.id, { subAgentCommissionRate: next })
+                }
+                price={Number(activeUnit.price) || 0}
+                intent={activeUnit.intent}
+              />
             </div>
 
             {/* Eager Multi-Image Uploader */}

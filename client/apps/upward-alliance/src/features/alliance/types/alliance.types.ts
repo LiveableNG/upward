@@ -103,6 +103,9 @@ export interface AllianceListing {
   propertyType: string | null
   bedrooms: number | null
   bathrooms: number | null
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null
+  coBrokerCommissionRate?: number | null
+  subAgentCommissionRate?: number | null
   createdAt: string
   updatedAt: string
   publishedAt: string | null
@@ -183,6 +186,9 @@ export interface CreateAllianceListingPayload {
   propertyType?: string
   bedrooms?: number
   bathrooms?: number
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
+  coBrokerCommissionRate?: number
+  subAgentCommissionRate?: number
 }
 
 export interface UpdateAllianceListingPayload {
@@ -199,6 +205,9 @@ export interface UpdateAllianceListingPayload {
   propertyType?: string
   bedrooms?: number
   bathrooms?: number
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
+  coBrokerCommissionRate?: number
+  subAgentCommissionRate?: number
 }
 
 export interface ListAllianceListingsParams {
