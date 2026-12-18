@@ -34,9 +34,11 @@ model upward_user_property {
   residentType           String                            @default("TENANT")
   connectionEntryMethod  String?
   connectCodeId          Int?
+  companyPropertyId      Int?
   externalRegistrationId String?
   gtSyncStatus           String?                           @default("PENDING")
   connectCode            upward_company_connect_code?      @relation(fields: [connectCodeId], references: [id], onDelete: SetNull)
+  companyProperty        upward_company_property?          @relation(fields: [companyPropertyId], references: [id], onDelete: SetNull)
   benefitsSubscriptions  upward_benefits_subscription[]
   dedicatedAccounts      upward_dedicated_virtual_account[]
   manualAccountId        Int?
@@ -175,8 +177,27 @@ model upward_company {
   properties         upward_user_property[]
   settlementAccounts upward_settlement_account[]
   connectCodes       upward_company_connect_code[]
+  companyProperties  upward_company_property[]
 
   @@unique([platformId, externalCompanyId])
+}
+
+model upward_company_property {
+  id                 Int                    @id @default(autoincrement())
+  uuid               String                 @unique @default(uuid())
+  companyId          Int
+  externalPropertyId String
+  label              String
+  address            String?
+  isActive           Boolean                @default(true)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  company            upward_company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userProperties     upward_user_property[]
+
+  @@unique([companyId, externalPropertyId])
+  @@index([companyId])
 }
 
 model upward_company_connect_code {

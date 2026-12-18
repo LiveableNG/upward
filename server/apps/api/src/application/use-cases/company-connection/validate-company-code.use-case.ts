@@ -36,7 +36,16 @@ export class ValidateCompanyCodeUseCase {
 
     const record = await this.prisma.upward_company_connect_code.findUnique({
       where: { code: normalizedCode },
-      include: { company: true },
+      include: {
+        company: {
+          include: {
+            companyProperties: {
+              where: { isActive: true },
+              orderBy: { label: 'asc' },
+            },
+          },
+        },
+      },
     })
 
     if (!record || !record.company || !record.company.platformId) {
@@ -73,6 +82,14 @@ export class ValidateCompanyCodeUseCase {
           ? this.safeDecrypt(record.company.address)
           : null,
         logoUrl: record.company.logoUrl ?? null,
+        properties: ((record.company as any).companyProperties || []).map(
+          (cp: any) => ({
+            uuid: cp.uuid,
+            externalPropertyId: cp.externalPropertyId,
+            label: cp.label,
+            address: cp.address ?? null,
+          }),
+        ),
       },
     }
 

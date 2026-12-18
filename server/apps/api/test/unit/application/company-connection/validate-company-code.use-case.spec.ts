@@ -36,7 +36,16 @@ describe('ValidateCompanyCodeUseCase', () => {
 
     expect(prisma.upward_company_connect_code.findUnique).toHaveBeenCalledWith({
       where: { code: 'LSDPC01' },
-      include: { company: true },
+      include: {
+        company: {
+          include: {
+            companyProperties: {
+              where: { isActive: true },
+              orderBy: { label: 'asc' },
+            },
+          },
+        },
+      },
     })
     expect(result).toEqual({
       connectCodeUuid: 'code-uuid-1',
@@ -46,6 +55,7 @@ describe('ValidateCompanyCodeUseCase', () => {
         name: 'LSDPC',
         address: 'Ilupeju, Lagos',
         logoUrl: null,
+        properties: [],
       },
     })
   })

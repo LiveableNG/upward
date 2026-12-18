@@ -43,7 +43,12 @@ export class SearchConnectableCompaniesUseCase {
         entry.company.name.toLowerCase().includes(trimmed) ||
         (entry.company.address || '').toLowerCase().includes(trimmed) ||
         entry.companyEmail.toLowerCase().includes(trimmed) ||
-        (queryDigits.length >= 3 && entry.phoneDigits.includes(queryDigits))
+        (queryDigits.length >= 3 && entry.phoneDigits.includes(queryDigits)) ||
+        (entry.company.properties || []).some(
+          (prop) =>
+            prop.label.toLowerCase().includes(trimmed) ||
+            (prop.address || '').toLowerCase().includes(trimmed),
+        )
 
       const matchingMgr = entry.managers.find(
         (m) =>
@@ -73,6 +78,10 @@ export class SearchConnectableCompaniesUseCase {
         },
         include: {
           managers: true,
+          companyProperties: {
+            where: { isActive: true },
+            orderBy: { label: 'asc' },
+          },
         },
         orderBy: { createdAt: 'desc' },
         take: 200,
@@ -119,6 +128,15 @@ export class SearchConnectableCompaniesUseCase {
         .filter((m): m is ConnectableManagerDto => Boolean(m))
 
       seenUuids.add(company.uuid)
+      const properties = ((company as any).companyProperties || []).map(
+        (cp: any) => ({
+          uuid: cp.uuid,
+          externalPropertyId: cp.externalPropertyId,
+          label: cp.label,
+          address: cp.address ?? null,
+        }),
+      )
+
       entries.push({
         company: {
           uuid: company.uuid,
@@ -126,6 +144,7 @@ export class SearchConnectableCompaniesUseCase {
           address,
           logoUrl: company.logoUrl ?? null,
           manager: managers[0] ?? null,
+          properties,
         },
         companyEmail,
         phoneDigits,

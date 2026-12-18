@@ -29,12 +29,12 @@ export class CreateCompanyConnectionRequestUseCase {
     userUuid: string,
     dto: CreateCompanyConnectionRequestDto,
   ): Promise<CompanyConnectionRecordDto> {
-    const blockName = dto.blockName?.trim()
+    const rawBlockName = dto.blockName?.trim() || ''
     const unitName = dto.unitName?.trim()
 
-    if (!blockName || !unitName) {
+    if ((!rawBlockName && !dto.companyPropertyUuid) || !unitName) {
       throw new BadRequestException(
-        'Both block and flat/unit number are required.',
+        'Both property and flat/unit number are required.',
       )
     }
 
@@ -61,6 +61,12 @@ export class CreateCompanyConnectionRequestUseCase {
     })
 
     if (!company || !company.platformId) {
+      if (!rawBlockName) {
+        throw new BadRequestException(
+          'Both property and flat/unit number are required.',
+        )
+      }
+
       const pm = this.prisma.upward_property_manager?.findFirst
         ? await this.prisma.upward_property_manager.findFirst({
             where: {
@@ -76,12 +82,70 @@ export class CreateCompanyConnectionRequestUseCase {
       }
 
       return this.executeForInternalPm(user, pm, {
-        blockName,
+        blockName: rawBlockName,
         unitName,
         residentType,
         entryMethod: dto.entryMethod,
         rentAmount,
       })
+    }
+
+    let selectedCompanyProperty: {
+      id: number
+      externalPropertyId: string
+      label: string
+      address: string | null
+    } | null = null
+
+    if (
+      dto.companyPropertyUuid &&
+      this.prisma.upward_company_property?.findFirst
+    ) {
+      selectedCompanyProperty =
+        await this.prisma.upward_company_property.findFirst({
+          where: {
+            uuid: dto.companyPropertyUuid,
+            companyId: company.id,
+            isActive: true,
+          },
+          select: {
+            id: true,
+            externalPropertyId: true,
+            label: true,
+            address: true,
+          },
+        })
+
+      if (!selectedCompanyProperty) {
+        throw new BadRequestException(
+          'Selected property does not belong to this community.',
+        )
+      }
+    } else if (
+      rawBlockName &&
+      this.prisma.upward_company_property?.findFirst
+    ) {
+      selectedCompanyProperty =
+        await this.prisma.upward_company_property.findFirst({
+          where: {
+            companyId: company.id,
+            isActive: true,
+            label: { equals: rawBlockName, mode: 'insensitive' },
+          },
+          select: {
+            id: true,
+            externalPropertyId: true,
+            label: true,
+            address: true,
+          },
+        })
+    }
+
+    const blockName = selectedCompanyProperty?.label || rawBlockName
+    if (!blockName) {
+      throw new BadRequestException(
+        'Both property and flat/unit number are required.',
+      )
     }
 
     let connectCodeId: number | null = null
@@ -115,10 +179,11 @@ export class CreateCompanyConnectionRequestUseCase {
     const formattedAddress = [blockName, unitName, companyName]
       .filter(Boolean)
       .join(', ')
+    const locationAddress = selectedCompanyProperty?.address || formattedAddress
 
     const firstName = this.safeDecrypt(user.firstName)
     const lastName = this.safeDecrypt(user.lastName)
-    const userEmail = this.safeDecrypt(user.email)
+    const userEmail = user.email ? this.safeDecrypt(user.email) : null
     const userPhone = user.phone ? this.safeDecrypt(user.phone) : null
 
     const platformId = company.platformId
@@ -140,7 +205,7 @@ export class CreateCompanyConnectionRequestUseCase {
           await tx.upward_location.update({
             where: { id: existing.locationId },
             data: {
-              address: formattedAddress,
+              address: locationAddress,
               area: companyAddress || companyName,
               subarea: blockName,
               state: 'Lagos',
@@ -151,7 +216,7 @@ export class CreateCompanyConnectionRequestUseCase {
         } else {
           const location = await tx.upward_location.create({
             data: {
-              address: formattedAddress,
+              address: locationAddress,
               area: companyAddress || companyName,
               subarea: blockName,
               state: 'Lagos',
@@ -169,6 +234,9 @@ export class CreateCompanyConnectionRequestUseCase {
                 blockName,
                 unitName,
                 residentType,
+                companyPropertyId: selectedCompanyProperty?.id ?? null,
+                externalPropertyId:
+                  selectedCompanyProperty?.externalPropertyId ?? null,
                 connectionEntryMethod: dto.entryMethod,
                 connectCodeId,
                 rentAmount,
@@ -188,6 +256,9 @@ export class CreateCompanyConnectionRequestUseCase {
                 blockName,
                 unitName,
                 residentType,
+                companyPropertyId: selectedCompanyProperty?.id ?? null,
+                externalPropertyId:
+                  selectedCompanyProperty?.externalPropertyId ?? null,
                 connectionEntryMethod: dto.entryMethod,
                 connectCodeId,
                 rentAmount,
@@ -212,39 +283,30 @@ export class CreateCompanyConnectionRequestUseCase {
               ? Number(company.externalCompanyId)
               : company.externalCompanyId || company.uuid
 
+          const numericPropertyId = selectedCompanyProperty?.externalPropertyId
+            ? /^\d+$/.test(selectedCompanyProperty.externalPropertyId)
+              ? Number(selectedCompanyProperty.externalPropertyId)
+              : selectedCompanyProperty.externalPropertyId
+            : null
+
           const idempotencyKey = `tenant.created:${property.uuid}:${crypto.randomUUID()}`
 
           const webhookPayload = {
             event: 'tenant.created',
             data: {
               goodtenant_company_id: numericCompanyId,
-              company_id: numericCompanyId,
-              company_uuid: company.uuid,
+              goodtenant_property_id: numericPropertyId,
               upward_user_id: user.uuid,
-              property_uuid: property.uuid,
-              entry_method: dto.entryMethod,
-              resident_type: residentType,
-              is_landlord: isLandlord,
               tenant: {
                 first_name: firstName,
                 last_name: lastName,
-                phone: userPhone,
                 email: userEmail || null,
-                resident_type: residentType,
+                phone: userPhone,
                 is_landlord: isLandlord,
               },
-              property: {
-                label: companyName,
-                address: companyAddress || formattedAddress,
-                country: 'Nigeria',
-                state: 'Lagos',
-              },
               unit: {
-                block: blockName,
-                name: `${blockName}, ${unitName}`,
-                unit_name: unitName,
+                name: unitName,
               },
-              created_at: property.createdAt.toISOString(),
             },
           }
 

@@ -13,6 +13,12 @@ export class GtWebhookEnvelopeDto {
   data!: Record<string, any>
 }
 
+export interface GtCompanyPropertyPayload {
+  id: number | string
+  label: string
+  address?: string | null
+}
+
 export interface GtCompanyCollectRentEnabledData {
   id: number | string
   name: string
@@ -23,6 +29,7 @@ export interface GtCompanyCollectRentEnabledData {
   upward_settings?: {
     enable_collect_rent?: boolean
   } | null
+  properties?: GtCompanyPropertyPayload[] | null
 }
 
 export interface GtUnitApprovedData {

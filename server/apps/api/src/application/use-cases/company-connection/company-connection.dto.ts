@@ -25,10 +25,14 @@ export class CreateCompanyConnectionRequestDto {
   @IsNotEmpty()
   companyUuid!: string
 
+  @IsOptional()
+  @IsUUID()
+  companyPropertyUuid?: string
+
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(120)
-  blockName!: string
+  blockName?: string
 
   @IsString()
   @IsNotEmpty()
@@ -65,12 +69,20 @@ export interface ConnectableManagerDto {
   email: string | null
 }
 
+export interface ConnectableCompanyPropertyDto {
+  uuid: string
+  externalPropertyId: string
+  label: string
+  address: string | null
+}
+
 export interface ConnectableCompanyDto {
   uuid: string
   name: string
   address: string | null
   logoUrl: string | null
   manager?: ConnectableManagerDto | null
+  properties?: ConnectableCompanyPropertyDto[]
 }
 
 export interface ResolvedCompanyConnectionDto {

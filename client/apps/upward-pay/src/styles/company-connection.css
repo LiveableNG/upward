@@ -805,3 +805,38 @@
   color: var(--text-secondary, #4b453f);
   line-height: 1.35;
 }
+
+.company-connect__select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.company-connect__select {
+  appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+.company-connect__select-icon {
+  position: absolute;
+  right: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+
+.company-connect__property-addr {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.company-connect__property-addr svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}

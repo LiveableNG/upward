@@ -1,38 +1,62 @@
 'use client'
 
+import { useMemo } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Building2 } from 'lucide-react'
+import { Building2, ChevronDown, MapPin } from 'lucide-react'
 import type { ConnectableCompany, ResidentType } from '../types'
 
-const unitDetailsSchema = z.object({
-  blockName: z
-    .string()
-    .transform((v) => v.trim())
-    .refine((v) => v.length > 0, {
-      message: 'Please enter your property.',
-    }),
-  unitName: z
-    .string()
-    .transform((v) => v.trim())
-    .refine((v) => v.length > 0, {
-      message: 'Please enter your flat or unit number.',
-    }),
-  isLandlord: z.boolean(),
-})
+function buildUnitDetailsSchema(hasPropertyChoices: boolean) {
+  return z
+    .object({
+      companyPropertyUuid: z.string(),
+      blockName: z.string().transform((v) => v.trim()),
+      unitName: z
+        .string()
+        .transform((v) => v.trim())
+        .refine((v) => v.length > 0, {
+          message: 'Please enter your flat or unit number.',
+        }),
+      isLandlord: z.boolean(),
+    })
+    .superRefine((data, ctx) => {
+      if (hasPropertyChoices) {
+        if (!data.companyPropertyUuid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['companyPropertyUuid'],
+            message: 'Please select your property.',
+          })
+        }
+      } else if (!data.blockName) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['blockName'],
+          message: 'Please enter your property.',
+        })
+      }
+    })
+}
 
-export type UnitDetailsFormValues = z.infer<typeof unitDetailsSchema>
+export interface UnitDetailsFormValues {
+  companyPropertyUuid: string
+  blockName: string
+  unitName: string
+  isLandlord: boolean
+}
 
 interface UnitDetailsStepProps {
   company: ConnectableCompany
   defaultValues: {
+    companyPropertyUuid?: string
     blockName: string
     unitName: string
     residentType: ResidentType
   }
   onChangeCompany: () => void
   onSubmitValues: (values: {
+    companyPropertyUuid?: string
     blockName: string
     unitName: string
     residentType: ResidentType
@@ -47,14 +71,30 @@ export function UnitDetailsStep({
   onSubmitValues,
   formId,
 }: UnitDetailsStepProps) {
+  const companyProperties = useMemo(
+    () => company.properties ?? [],
+    [company.properties],
+  )
+  const hasPropertyChoices = companyProperties.length > 0
+
+  const resolver = useMemo(
+    () => zodResolver(buildUnitDetailsSchema(hasPropertyChoices)),
+    [hasPropertyChoices],
+  )
+
+  const initialPropertyUuid =
+    defaultValues.companyPropertyUuid ||
+    (companyProperties.length === 1 ? companyProperties[0].uuid : '')
+
   const {
     register,
     handleSubmit,
     control,
     formState: { errors },
   } = useForm<UnitDetailsFormValues>({
-    resolver: zodResolver(unitDetailsSchema),
+    resolver,
     defaultValues: {
+      companyPropertyUuid: initialPropertyUuid,
       blockName: defaultValues.blockName,
       unitName: defaultValues.unitName,
       isLandlord: defaultValues.residentType === 'LANDLORD',
@@ -62,13 +102,27 @@ export function UnitDetailsStep({
     mode: 'onChange',
   })
 
+  const selectedPropertyUuid = useWatch({ control, name: 'companyPropertyUuid' })
   const blockValue = useWatch({ control, name: 'blockName' })
   const unitValue = useWatch({ control, name: 'unitName' })
-  const canContinue = Boolean(blockValue?.trim() && unitValue?.trim())
+
+  const selectedProperty = hasPropertyChoices
+    ? companyProperties.find((p) => p.uuid === selectedPropertyUuid)
+    : undefined
+
+  const canContinue = Boolean(
+    (hasPropertyChoices ? selectedProperty : blockValue?.trim()) &&
+      unitValue?.trim(),
+  )
 
   const onSubmit = (values: UnitDetailsFormValues) => {
+    const matchedProp = hasPropertyChoices
+      ? companyProperties.find((p) => p.uuid === values.companyPropertyUuid)
+      : undefined
+
     onSubmitValues({
-      blockName: values.blockName,
+      companyPropertyUuid: matchedProp?.uuid,
+      blockName: matchedProp ? matchedProp.label : values.blockName,
       unitName: values.unitName,
       residentType: values.isLandlord ? 'LANDLORD' : 'TENANT',
     })
@@ -109,21 +163,63 @@ export function UnitDetailsStep({
         noValidate
       >
         <div className="company-connect__field">
-          <label htmlFor="unit-block-input" className="company-connect__label">
+          <label
+            htmlFor={hasPropertyChoices ? 'unit-property-select' : 'unit-block-input'}
+            className="company-connect__label"
+          >
             <span>Property</span>
           </label>
-          <input
-            id="unit-block-input"
-            type="text"
-            className={`company-connect__input${
-              errors.blockName ? ' company-connect__input--error' : ''
-            }`}
-            placeholder="e.g. Bode Thomas Court or Block C"
-            {...register('blockName')}
-          />
-          {errors.blockName ? (
-            <span className="company-connect__error-text">{errors.blockName.message}</span>
-          ) : null}
+          {hasPropertyChoices ? (
+            <>
+              <div className="company-connect__select-wrap">
+                <select
+                  id="unit-property-select"
+                  className={`company-connect__input company-connect__select${
+                    errors.companyPropertyUuid ? ' company-connect__input--error' : ''
+                  }`}
+                  {...register('companyPropertyUuid')}
+                >
+                  <option value="">Select your property</option>
+                  {companyProperties.map((prop) => (
+                    <option key={prop.uuid} value={prop.uuid}>
+                      {prop.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="company-connect__select-icon" aria-hidden>
+                  <ChevronDown size={16} />
+                </span>
+              </div>
+              {selectedProperty?.address ? (
+                <span className="company-connect__property-addr">
+                  <MapPin size={13} aria-hidden />
+                  <span>{selectedProperty.address}</span>
+                </span>
+              ) : null}
+              {errors.companyPropertyUuid ? (
+                <span className="company-connect__error-text">
+                  {errors.companyPropertyUuid.message}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <input
+                id="unit-block-input"
+                type="text"
+                className={`company-connect__input${
+                  errors.blockName ? ' company-connect__input--error' : ''
+                }`}
+                placeholder="e.g. Bode Thomas Court or Block C"
+                {...register('blockName')}
+              />
+              {errors.blockName ? (
+                <span className="company-connect__error-text">
+                  {errors.blockName.message}
+                </span>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div className="company-connect__field">

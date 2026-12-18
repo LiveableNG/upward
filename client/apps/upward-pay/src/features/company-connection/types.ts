@@ -10,12 +10,20 @@ export interface ConnectableManager {
   email: string | null
 }
 
+export interface ConnectableCompanyProperty {
+  uuid: string
+  externalPropertyId: string
+  label: string
+  address: string | null
+}
+
 export interface ConnectableCompany {
   uuid: string
   name: string
   address: string | null
   logoUrl: string | null
   manager?: ConnectableManager | null
+  properties?: ConnectableCompanyProperty[]
 }
 
 export interface ResolvedCompanyConnection {
@@ -45,6 +53,7 @@ export interface CompanyConnectionStatusResponse {
 
 export interface CreateCompanyConnectionPayload {
   companyUuid: string
+  companyPropertyUuid?: string
   blockName: string
   unitName: string
   residentType?: ResidentType

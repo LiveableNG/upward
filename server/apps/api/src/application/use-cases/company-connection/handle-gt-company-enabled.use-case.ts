@@ -11,6 +11,7 @@ export interface HandleGtCompanyEnabledResult {
   collectRentEnabled: boolean
   signupCode: string | null
   linkToken: string | null
+  propertiesSynced?: number
 }
 
 @Injectable()
@@ -58,9 +59,16 @@ export class HandleGtCompanyEnabledUseCase {
     })
 
     if (!company && emailHash) {
-      company = await this.prisma.upward_company.findUnique({
+      const byEmail = await this.prisma.upward_company.findUnique({
         where: { emailHash },
       })
+      if (
+        byEmail &&
+        (!byEmail.externalCompanyId ||
+          byEmail.externalCompanyId === externalCompanyId)
+      ) {
+        company = byEmail
+      }
     }
 
     const encryptedPayload = {
@@ -117,10 +125,66 @@ export class HandleGtCompanyEnabledUseCase {
       })
     }
 
+    let propertiesSynced = 0
+    if (
+      Array.isArray(data.properties) &&
+      this.prisma.upward_company_property?.upsert
+    ) {
+      const syncedExternalIds: string[] = []
+      for (const prop of data.properties) {
+        if (
+          prop?.id === undefined ||
+          prop?.id === null ||
+          !prop?.label?.trim()
+        ) {
+          continue
+        }
+        const propExternalId = String(prop.id).trim()
+        const propLabel = prop.label.trim()
+        const propAddress = prop.address?.trim() || null
+
+        await this.prisma.upward_company_property.upsert({
+          where: {
+            companyId_externalPropertyId: {
+              companyId: company.id,
+              externalPropertyId: propExternalId,
+            },
+          },
+          update: {
+            label: propLabel,
+            address: propAddress,
+            isActive: true,
+          },
+          create: {
+            companyId: company.id,
+            externalPropertyId: propExternalId,
+            label: propLabel,
+            address: propAddress,
+            isActive: true,
+          },
+        })
+        syncedExternalIds.push(propExternalId)
+      }
+
+      if (this.prisma.upward_company_property?.updateMany) {
+        await this.prisma.upward_company_property.updateMany({
+          where: {
+            companyId: company.id,
+            isActive: true,
+            ...(syncedExternalIds.length > 0
+              ? { externalPropertyId: { notIn: syncedExternalIds } }
+              : {}),
+          },
+          data: { isActive: false },
+        })
+      }
+      propertiesSynced = syncedExternalIds.length
+    }
+
     await this.cache?.invalidateAll()
 
     this.logger.log(
-      `Processed company.collect_rent_enabled for company=${company.uuid} (extId=${externalCompanyId}, enabled=${collectRentEnabled})`,
+      `Processed company.collect_rent_enabled for company=${company.uuid} (extId=${externalCompanyId}, enabled=${collectRentEnabled}, properties=${propertiesSynced})`,
     )
 
     return {
@@ -129,6 +193,7 @@ export class HandleGtCompanyEnabledUseCase {
       collectRentEnabled,
       signupCode,
       linkToken,
+      propertiesSynced,
     }
   }
 

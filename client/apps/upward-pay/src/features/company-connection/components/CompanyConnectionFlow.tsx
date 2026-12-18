@@ -45,6 +45,7 @@ export function CompanyConnectionFlow() {
   const [companyOverride, setCompanyOverride] = useState<ConnectableCompany | null>(null)
   const [entryMethodOverride, setEntryMethodOverride] = useState<CompanyConnectionEntryMethod | null>(null)
   const [connectCodeUuidOverride, setConnectCodeUuidOverride] = useState<string | undefined>(undefined)
+  const [companyPropertyUuid, setCompanyPropertyUuid] = useState<string | undefined>(undefined)
   const [blockName, setBlockName] = useState('')
   const [unitName, setUnitName] = useState('')
   const [residentType, setResidentType] = useState<ResidentType>('TENANT')
@@ -87,6 +88,8 @@ export function CompanyConnectionFlow() {
   const handleCodeResolved = (resolved: ResolvedCompanyConnection) => {
     setCompanyOverride(resolved.company)
     setConnectCodeUuidOverride(resolved.connectCodeUuid)
+    setCompanyPropertyUuid(undefined)
+    setBlockName('')
     setEntryMethodOverride('CODE')
     setLinkErrorDismissed(true)
     setStepOverride('unit')
@@ -95,16 +98,20 @@ export function CompanyConnectionFlow() {
   const handleCompanySelectedFromSearch = (company: ConnectableCompany) => {
     setCompanyOverride(company)
     setConnectCodeUuidOverride(undefined)
+    setCompanyPropertyUuid(undefined)
+    setBlockName('')
     setEntryMethodOverride('SEARCH')
     setLinkErrorDismissed(true)
     setStepOverride('unit')
   }
 
   const handleUnitSubmitted = (values: {
+    companyPropertyUuid?: string
     blockName: string
     unitName: string
     residentType: ResidentType
   }) => {
+    setCompanyPropertyUuid(values.companyPropertyUuid)
     setBlockName(values.blockName)
     setUnitName(values.unitName)
     setResidentType(values.residentType)
@@ -116,6 +123,7 @@ export function CompanyConnectionFlow() {
     try {
       await createMutation.mutateAsync({
         companyUuid: selectedCompany.uuid,
+        companyPropertyUuid,
         blockName,
         unitName,
         residentType,
@@ -191,6 +199,7 @@ export function CompanyConnectionFlow() {
         <UnitDetailsStep
           company={selectedCompany}
           defaultValues={{
+            companyPropertyUuid,
             blockName,
             unitName,
             residentType,

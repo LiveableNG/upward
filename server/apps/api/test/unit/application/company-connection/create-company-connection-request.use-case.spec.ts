@@ -69,6 +69,14 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
           expiresAt: null,
         }),
       },
+      upward_company_property: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 77,
+          externalPropertyId: '1842',
+          label: 'Bode Thomas Court',
+          address: '12 Bode Thomas Street, Surulere, Lagos',
+        }),
+      },
       $transaction: jest.fn(async (fn: any) => fn(tx)),
     } as any
 
@@ -84,7 +92,8 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
 
     const result = await useCase.execute('user-uuid-42', {
       companyUuid: 'company-uuid-7',
-      blockName: 'Block C',
+      companyPropertyUuid: 'comp-prop-uuid-77',
+      blockName: 'Bode Thomas Court',
       unitName: 'Flat 4B',
       entryMethod: 'CODE',
       connectCodeUuid: 'code-uuid-99',
@@ -103,15 +112,24 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
           event: 'tenant.created',
           status: 'QUEUED',
           direction: 'OUTGOING',
-          payload: expect.objectContaining({
+          payload: {
             event: 'tenant.created',
-            data: expect.objectContaining({
+            data: {
               goodtenant_company_id: 75,
-              company_id: 75,
+              goodtenant_property_id: 1842,
               upward_user_id: 'user-uuid-42',
-              property_uuid: 'prop-uuid-501',
-            }),
-          }),
+              tenant: {
+                first_name: 'Ada',
+                last_name: 'Okafor',
+                email: 'ada@example.com',
+                phone: '+2348012345678',
+                is_landlord: false,
+              },
+              unit: {
+                name: 'Flat 4B',
+              },
+            },
+          },
         }),
       }),
     )
@@ -281,6 +299,14 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
           platformId: 3,
         }),
       },
+      upward_company_property: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 77,
+          externalPropertyId: '1842',
+          label: 'Bode Thomas Court',
+          address: '12 Bode Thomas Street, Surulere, Lagos',
+        }),
+      },
       $transaction: jest.fn(async (fn: any) => fn(tx)),
     } as any
 
@@ -296,7 +322,8 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
 
     const result = await useCase.execute('user-uuid-42', {
       companyUuid: 'company-uuid-7',
-      blockName: 'Block D',
+      companyPropertyUuid: 'comp-prop-uuid-77',
+      blockName: 'Bode Thomas Court',
       unitName: 'House 8',
       residentType: 'LANDLORD',
       entryMethod: 'SEARCH',
@@ -310,6 +337,8 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
         data: expect.objectContaining({
           residentType: 'LANDLORD',
           rentAmount: 0,
+          companyPropertyId: 77,
+          externalPropertyId: '1842',
         }),
       }),
     )
@@ -317,17 +346,24 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           event: 'tenant.created',
-          payload: expect.objectContaining({
+          payload: {
             event: 'tenant.created',
-            data: expect.objectContaining({
-              resident_type: 'LANDLORD',
-              is_landlord: true,
-              tenant: expect.objectContaining({
-                resident_type: 'LANDLORD',
+            data: {
+              goodtenant_company_id: 75,
+              goodtenant_property_id: 1842,
+              upward_user_id: 'user-uuid-42',
+              tenant: {
+                first_name: 'Ada',
+                last_name: 'Okafor',
+                email: 'ada@example.com',
+                phone: '+2348012345678',
                 is_landlord: true,
-              }),
-            }),
-          }),
+              },
+              unit: {
+                name: 'House 8',
+              },
+            },
+          },
         }),
       }),
     )

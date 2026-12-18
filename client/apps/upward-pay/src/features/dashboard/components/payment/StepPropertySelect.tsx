@@ -39,28 +39,38 @@ export function StepPropertySelect({
     <section className={`pay-flow__section${actionablePending.length > 0 ? ' pay-flow__section--spaced' : ''}`}>
       <p className="pay-flow__section-label">Service Charge &amp; Estate Dues</p>
       <div className="pay-flow__property-list">
-        {gtBills.map((bill) => (
-          <button
-            key={`${bill.propertyUuid}-${bill.id}`}
-            type="button"
-            className="pay-flow__card pay-flow__card--pending"
-            onClick={() => onPayEstateBills?.()}
-          >
-            <div className="pay-flow__card-icon pay-flow__card-icon--primary">
-              <Receipt size={18} />
-            </div>
-            <div className="pay-flow__card-body">
-              <div className="pay-flow__card-top-row">
-                <div className="pay-flow__card-title">{bill.reason || 'Estate Bill'}</div>
-                <span className="pay-flow__rent-pill pay-flow__rent-pill--soon">Due</span>
+        {gtBills.map((bill) => {
+          const proofStatus = bill.proof_status?.toLowerCase()
+          const pillLabel =
+            proofStatus === 'rejected'
+              ? 'Proof rejected'
+              : proofStatus === 'pending' || (Boolean(bill.proof_file) && proofStatus !== 'approved')
+                ? 'In review'
+                : 'Due'
+
+          return (
+            <button
+              key={`${bill.propertyUuid}-${bill.id}`}
+              type="button"
+              className="pay-flow__card pay-flow__card--pending"
+              onClick={() => onPayEstateBills?.()}
+            >
+              <div className="pay-flow__card-icon pay-flow__card-icon--primary">
+                <Receipt size={18} />
               </div>
-              <div className="pay-flow__card-meta">
-                {[bill.unitName || bill.propertyLabel, `₦${bill.amount}`].filter(Boolean).join(' · ')}
+              <div className="pay-flow__card-body">
+                <div className="pay-flow__card-top-row">
+                  <div className="pay-flow__card-title">{bill.reason || 'Estate Bill'}</div>
+                  <span className="pay-flow__rent-pill pay-flow__rent-pill--soon">{pillLabel}</span>
+                </div>
+                <div className="pay-flow__card-meta">
+                  {[bill.unitName || bill.propertyLabel, `₦${bill.amount}`].filter(Boolean).join(' · ')}
+                </div>
               </div>
-            </div>
-            <ChevronRight size={18} className="pay-flow__card-trailing" />
-          </button>
-        ))}
+              <ChevronRight size={18} className="pay-flow__card-trailing" />
+            </button>
+          )
+        })}
       </div>
     </section>
   ) : null
