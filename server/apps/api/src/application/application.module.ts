@@ -102,6 +102,7 @@ import { CreateTenantAdminNoteUseCase } from './use-cases/admin/create-tenant-ad
 import { DeleteTenantAdminNoteUseCase } from './use-cases/admin/delete-tenant-admin-note.use-case'
 import { GetAdminRentHistoryRequestsUseCase } from './use-cases/admin/get-admin-rent-history-requests.use-case'
 import { GetAdminPmDetailUseCase } from './use-cases/admin/get-admin-pm-detail.use-case'
+import { GetAdminCompaniesUseCase } from './use-cases/admin/get-admin-companies.use-case'
 import { UpdateAdminUserUseCase } from './use-cases/admin/update-admin-user.use-case'
 import { UpdateAdminPmUseCase } from './use-cases/admin/update-admin-pm.use-case'
 import { SendAdminNotificationUseCase } from './use-cases/admin/send-admin-notification.use-case'
@@ -497,6 +498,17 @@ import { InvitePmUseCase } from './use-cases/tenant-pm-connection/invite-pm.use-
 import { SubmitUnitRequestUseCase } from './use-cases/tenant-pm-connection/submit-unit-request.use-case'
 import { DiscoverLinkedPropertiesUseCase } from './use-cases/tenant-pm-connection/discover-linked-properties.use-case'
 import { SearchPmUseCase } from './use-cases/tenant-pm-connection/search-pm.use-case'
+import { CodeAttemptRateLimiterService } from './use-cases/company-connection/code-attempt-rate-limiter.service'
+import { CompanyConnectionCacheService } from './use-cases/company-connection/company-connection-cache.service'
+import { ValidateCompanyCodeUseCase } from './use-cases/company-connection/validate-company-code.use-case'
+import { ResolveCompanyLinkUseCase } from './use-cases/company-connection/resolve-company-link.use-case'
+import { SearchConnectableCompaniesUseCase } from './use-cases/company-connection/search-connectable-companies.use-case'
+import { CreateCompanyConnectionRequestUseCase } from './use-cases/company-connection/create-company-connection-request.use-case'
+import { GetCompanyConnectionStatusUseCase } from './use-cases/company-connection/get-company-connection-status.use-case'
+import { HandleGtCompanyEnabledUseCase } from './use-cases/company-connection/handle-gt-company-enabled.use-case'
+import { HandleGtUnitApprovedUseCase } from './use-cases/company-connection/handle-gt-unit-approved.use-case'
+import { HandleGtUnitRejectedUseCase } from './use-cases/company-connection/handle-gt-unit-rejected.use-case'
+import { RejectExternalPropertyUseCase } from './use-cases/external/reject-external-property.use-case'
 import { InitializeUserSequenceUseCase } from './use-cases/whatsapp-sequence/initialize-user-sequence.use-case'
 import { SyncUserSequenceChannelUseCase } from './use-cases/sequence/sync-user-sequence-channel.use-case'
 import { ProcessPendingSequencesUseCase } from './use-cases/whatsapp-sequence/process-pending-sequences.use-case'
@@ -592,6 +604,7 @@ import { ApplyRentDepositToPaymentRequestUseCase } from './use-cases/payments/ap
 import { CreditRentDepositUseCase, RecordRentDepositUseCase } from './use-cases/payments/credit-rent-deposit.use-case'
 import { GenerateRentDepositReceiptPdfUseCase } from './use-cases/payments/generate-rent-deposit-receipt-pdf.use-case'
 import { ProcessHourlySettlementsUseCase } from './use-cases/payments/settlement-cron.use-case'
+import { ApprovePaystackTransferUseCase } from './use-cases/payments/approve-paystack-transfer.use-case'
 import {
   AddManualAccountUseCase,
   UploadProofOfPaymentUseCase,
@@ -790,6 +803,7 @@ const UseCases: any[] = [
   DeleteTenantAdminNoteUseCase,
   GetAdminRentHistoryRequestsUseCase,
   GetAdminPmDetailUseCase,
+  GetAdminCompaniesUseCase,
   GetAppActivityLogsUseCase,
   GetAppActivityStatsUseCase,
   GetRentalExperimentStatsUseCase,
@@ -1144,6 +1158,7 @@ const UseCases: any[] = [
   RecordRentDepositUseCase,
   GenerateRentDepositReceiptPdfUseCase,
   ProcessHourlySettlementsUseCase,
+  ApprovePaystackTransferUseCase,
   AddManualAccountUseCase,
   UploadProofOfPaymentUseCase,
   ReviewManualPaymentUseCase,
@@ -1172,6 +1187,17 @@ const UseCases: any[] = [
   SubmitUnitRequestUseCase,
   DiscoverLinkedPropertiesUseCase,
   SearchPmUseCase,
+  CodeAttemptRateLimiterService,
+  CompanyConnectionCacheService,
+  ValidateCompanyCodeUseCase,
+  ResolveCompanyLinkUseCase,
+  SearchConnectableCompaniesUseCase,
+  CreateCompanyConnectionRequestUseCase,
+  GetCompanyConnectionStatusUseCase,
+  HandleGtCompanyEnabledUseCase,
+  HandleGtUnitApprovedUseCase,
+  HandleGtUnitRejectedUseCase,
+  RejectExternalPropertyUseCase,
   GetPmNotificationsUseCase,
   MarkPmNotificationReadUseCase,
   MarkAllPmNotificationsReadUseCase,

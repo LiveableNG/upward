@@ -94,17 +94,24 @@ export class AddToMarketListUseCase {
     const currentPriceKobo = BigInt(Math.round(Number(offering.price) * 100))
 
     let deliveryDaysOfMonth = offering.vendor.deliveryDaysOfMonth
+    let scheduledDeliveryDates: string[] | undefined
     let cutoffHoursBeforeDelivery = offering.vendor.cutoffHoursBeforeDelivery
     if (dto.deliveryZoneTag && this.zoneRepo) {
       const zone = await this.zoneRepo.findByTag(dto.deliveryZoneTag.trim().toUpperCase())
-      if (zone && zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0) {
+      if (
+        zone &&
+        ((zone.scheduledDeliveryDates && zone.scheduledDeliveryDates.length > 0) ||
+          (zone.deliveryDaysOfMonth && zone.deliveryDaysOfMonth.length > 0))
+      ) {
         deliveryDaysOfMonth = zone.deliveryDaysOfMonth
+        scheduledDeliveryDates = zone.scheduledDeliveryDates
         cutoffHoursBeforeDelivery = zone.cutoffHoursBeforeDelivery ?? 72
       }
     }
 
     const upcomingSlots = MarketCycleResolver.resolveUpcomingSlots({
       deliveryDaysOfMonth,
+      scheduledDeliveryDates,
       cutoffHoursBeforeDelivery,
       now,
     })
@@ -115,6 +122,7 @@ export class AddToMarketListUseCase {
 
     const fallbackCycle = MarketCycleResolver.resolveActiveCycle({
       deliveryDaysOfMonth,
+      scheduledDeliveryDates,
       cutoffHoursBeforeDelivery,
       now,
     })

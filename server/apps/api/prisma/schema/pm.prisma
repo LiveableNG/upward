@@ -466,6 +466,7 @@ model upward_tenant_join_request {
   ownerPmId               Int?
   userId                  Int
   userPropertyId          Int?
+  residentType            String                   @default("TENANT")
   status                  String                   @default("PENDING") // PENDING, PROCESSING, ACCEPTED, REJECTED, DISMISSED
 
   // Tenant Claimed Tenancy Profile

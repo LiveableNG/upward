@@ -284,7 +284,15 @@ export class ProcessPaymentWebhookUseCase {
       return this.handleDvaPayment(payload.data)
     }
 
-    if (['transfer.success', 'transfer.failed', 'transfer.reversed'].includes(payload.event)) {
+    if (
+      [
+        'transfer.success',
+        'transfer.failed',
+        'transfer.reversed',
+        'transfer.rejected',
+        'transfer.blocked',
+      ].includes(payload.event)
+    ) {
       const { reference } = payload.data
       const isSuccess = payload.event === 'transfer.success'
       const status = isSuccess ? 'COMPLETED' : 'FAILED'
@@ -303,7 +311,31 @@ export class ProcessPaymentWebhookUseCase {
             where: { id: batch.id },
             data: { status }
           })
-          if (!isSuccess) {
+          if (isSuccess) {
+            await this.prisma.upward_transaction_settlement_split.updateMany({
+              where: { batchId: batch.id },
+              data: { settlementStatus: 'SETTLED' }
+            })
+            const batchTxs = await this.prisma.upward_transaction.findMany({
+              where: { settlementBatchId: batch.id },
+              select: { id: true }
+            })
+            for (const bt of batchTxs) {
+              const remainingPending = await this.prisma.upward_transaction_settlement_split.count({
+                where: { transactionId: bt.id, settlementStatus: { not: 'SETTLED' } }
+              })
+              if (remainingPending === 0) {
+                await this.prisma.upward_transaction.update({
+                  where: { id: bt.id },
+                  data: { settlementStatus: 'SETTLED' }
+                })
+              }
+            }
+          } else {
+            await this.prisma.upward_transaction_settlement_split.updateMany({
+              where: { batchId: batch.id },
+              data: { settlementStatus: 'PENDING', batchId: null, transferReference: null }
+            })
             await this.prisma.upward_transaction.updateMany({
               where: { settlementBatchId: batch.id },
               data: { settlementStatus: 'VERIFIED', settlementBatchId: null }
@@ -631,14 +663,24 @@ export class ProcessPaymentWebhookUseCase {
     const dynamicFee = rates.transactionFee + activeBenefitsFee
     const expectedTotal = pr.amount + dynamicFee
 
+    const isExternalRequest = Boolean(pr.reference?.startsWith('EXT_'))
+    const autoAcceptExternalUnderpayment =
+      isExternalRequest && process.env.AUTO_ACCEPT_EXTERNAL_UNDERPAYMENTS !== 'false'
+
     let settlementStatus = 'VERIFIED'
     if (!pr.allowPartial && amountPaid < expectedTotal) {
-      this.logger.warn(`Full-Payment Violation: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal}. Marking for refund.`)
-      settlementStatus = 'PENDING_REFUND'
+      if (autoAcceptExternalUnderpayment) {
+        this.logger.warn(
+          `External Underpayment Auto-Accepted: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal} for ${pr.reference}. Accepting as PARTIAL payment (no refund).`,
+        )
+      } else {
+        this.logger.warn(`Full-Payment Violation: User ${pr.user.email} paid ${amountPaid} instead of ${expectedTotal}. Marking for refund.`)
+        settlementStatus = 'PENDING_REFUND'
+      }
     }
 
     const hasNoIntent = !lineItemPayments
-    const sequentialFill = hasNoIntent && pr.allowPartial && !!pr.id
+    const sequentialFill = hasNoIntent && (pr.allowPartial || autoAcceptExternalUnderpayment) && !!pr.id
 
     const result = await this.recordTransaction.execute({
       userId: pr.user.uuid,

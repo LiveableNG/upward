@@ -138,23 +138,8 @@ export class VerifyCommerceWalletFundingUseCase {
 
     const latestWallet = await this.walletRepo.getOrCreateWallet(resolvedUserId)
 
-    // 2b. Award 3 × ₦5,000 order voucher pack once user reaches ≥ ₦10,000 wallet top-up
-    let voucherPackAwarded = false
-    if (this.awardVoucherPackUseCase) {
-      try {
-        const packRes = await this.awardVoucherPackUseCase.execute({
-          userId: resolvedUserId,
-          triggerSource: 'WALLET_TOPUP',
-          reference: dto.reference,
-        })
-        voucherPackAwarded = packRes.awarded
-      } catch (packErr) {
-        this.logger.error(
-          `Failed to evaluate 3×₦5k voucher pack award for user #${resolvedUserId} (ref=${dto.reference})`,
-          packErr,
-        )
-      }
-    }
+    // Order vouchers (4 × ₦5,000) are now provisioned universally for all users, not gated on wallet top-up
+    const voucherPackAwarded = false
 
     // 3. Fire-and-forget Email + Push + In-App notification (idempotent & non-blocking)
     if (!creditRes.alreadyProcessed) {

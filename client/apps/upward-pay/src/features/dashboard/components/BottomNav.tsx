@@ -228,6 +228,12 @@ export function BottomNav() {
       if (!isActive(finalTarget)) {
         haptics.selection()
         router.push(finalTarget)
+      } else if (finalTarget === '/dashboard/lifestyle') {
+        haptics.selection()
+        window.dispatchEvent(new CustomEvent('upward-explore-reset'))
+        if (pathname !== '/dashboard/lifestyle' && pathname !== '/dashboard/lifestyle/') {
+          router.push('/dashboard/lifestyle')
+        }
       }
     } else {
       updateLensToActiveItem()
@@ -296,10 +302,23 @@ export function BottomNav() {
                   if (!active) {
                     haptics.selection()
                     router.push(item.href)
+                  } else if (item.href === '/dashboard/lifestyle') {
+                    haptics.selection()
+                    window.dispatchEvent(new CustomEvent('upward-explore-reset'))
+                    if (pathname !== '/dashboard/lifestyle' && pathname !== '/dashboard/lifestyle/') {
+                      router.push('/dashboard/lifestyle')
+                    }
                   }
                 } else {
                   if (!active) {
                     haptics.selection()
+                  } else if (item.href === '/dashboard/lifestyle') {
+                    e.preventDefault()
+                    haptics.selection()
+                    window.dispatchEvent(new CustomEvent('upward-explore-reset'))
+                    if (pathname !== '/dashboard/lifestyle' && pathname !== '/dashboard/lifestyle/') {
+                      router.push('/dashboard/lifestyle')
+                    }
                   }
                 }
               }}

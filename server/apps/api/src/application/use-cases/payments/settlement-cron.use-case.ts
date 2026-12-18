@@ -304,13 +304,45 @@ export class ProcessHourlySettlementsUseCase {
           if (finalNarration.length > 80) finalNarration = finalNarration.substring(0, 80)
         }
 
-        await this.paymentGateway.initiateTransfer({
+        // Link transactions and splits to the PENDING batch BEFORE initiating transfer
+        // so async Server Approval and transfer webhooks (success/rejected/failed) can reconcile them.
+        await this.prisma.upward_transaction.updateMany({
+          where: {
+            id: { in: txs.map(t => t.id) },
+            settlementStatus: 'PROCESSING'
+          },
+          data: {
+            settlementBatchId: batch.id
+          }
+        });
+
+        for (const it of items) {
+          if (it.split) {
+            await this.prisma.upward_transaction_settlement_split.update({
+              where: { id: it.split.id },
+              data: {
+                batchId: batch.id,
+                transferReference: finalReference,
+              }
+            });
+          }
+        }
+
+        const transferRes = await this.paymentGateway.initiateTransfer({
           amount: totalRentToSettle,
           accountNumber: destination.accountNumber,
           bankCode: destination.bankCode,
           reference: finalReference,
           narration: finalNarration
         });
+
+        const transferStatus = String(transferRes?.data?.status || '').toLowerCase();
+        if (transferStatus === 'received') {
+          this.logger.log(
+            `Settlement Batch ${batch.uuid} received by Paystack (awaiting async Server Approval). Leaving batch PENDING until transfer webhook arrives.`,
+          );
+          continue;
+        }
 
         // Update Transactions, Splits and Batch status
         for (const it of items) {
@@ -357,10 +389,22 @@ export class ProcessHourlySettlementsUseCase {
             settlementStatus: 'PROCESSING'
           },
           data: {
-            settlementStatus: 'VERIFIED'
+            settlementStatus: 'VERIFIED',
+            settlementBatchId: null
           }
         });
         if (batch) {
+          for (const it of items) {
+            if (it.split) {
+              await this.prisma.upward_transaction_settlement_split.update({
+                where: { id: it.split.id },
+                data: {
+                  batchId: null,
+                  transferReference: null,
+                }
+              }).catch(() => {});
+            }
+          }
           await this.prisma.upward_settlement_batch.update({
             where: { id: batch.id },
             data: { status: 'FAILED' }

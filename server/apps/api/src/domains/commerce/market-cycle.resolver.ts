@@ -65,13 +65,34 @@ function makeDeliveryDateUtc(year: number, monthIndex0: number, requestedDay: nu
   }
 }
 
+function parseScheduledDateUtc(isoDate: string): {
+  year: number
+  monthIndex0: number
+  day: number
+  cycleKey: string
+  deliveryAt: Date
+} | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim())
+  if (!match) return null
+  const year = Number(match[1])
+  const monthIndex0 = Number(match[2]) - 1
+  const day = Number(match[3])
+  if (monthIndex0 < 0 || monthIndex0 > 11 || day < 1 || day > daysInMonth(year, monthIndex0)) {
+    return null
+  }
+  const { cycleKey, deliveryAt } = makeDeliveryDateUtc(year, monthIndex0, day)
+  return { year, monthIndex0, day, cycleKey, deliveryAt }
+}
+
 export class MarketCycleResolver {
   /**
    * Resolves the current open delivery cycle (whose cutoffAt > now) and the following cycle.
-   * Defaults to [17, 30] of every month with a 72-hour pre-delivery cutoff if not configured.
+   * When explicit `scheduledDeliveryDates` (YYYY-MM-DD) are provided and have open slots,
+   * those take priority; otherwise falls back to `deliveryDaysOfMonth` (default [17, 30]) with 72h cutoff.
    */
   public static resolveActiveCycle(params: {
     deliveryDaysOfMonth?: number[] | null
+    scheduledDeliveryDates?: string[] | null
     cutoffHoursBeforeDelivery?: number | null
     now?: Date
   }): ResolvedMarketCycle {
@@ -95,6 +116,40 @@ export class MarketCycleResolver {
     ).sort((a, b) => a - b)
 
     const effectiveDays = normalizedDays.length > 0 ? normalizedDays : DEFAULT_DELIVERY_DAYS
+
+    // Priority 1: Explicit scheduledDeliveryDates (YYYY-MM-DD) whose cutoffAt > now
+    if (Array.isArray(params.scheduledDeliveryDates) && params.scheduledDeliveryDates.length > 0) {
+      const explicitCandidates: Array<{ cycleKey: string; deliveryAt: Date; cutoffAt: Date }> = []
+      const seenExplicit = new Set<string>()
+      for (const raw of params.scheduledDeliveryDates) {
+        const parsed = parseScheduledDateUtc(raw)
+        if (!parsed || seenExplicit.has(parsed.cycleKey)) continue
+        seenExplicit.add(parsed.cycleKey)
+        const cutoffAt = new Date(parsed.deliveryAt.getTime() - cutoffHours * 60 * 60 * 1000)
+        if (cutoffAt.getTime() > now.getTime()) {
+          explicitCandidates.push({
+            cycleKey: parsed.cycleKey,
+            deliveryAt: parsed.deliveryAt,
+            cutoffAt,
+          })
+        }
+      }
+      explicitCandidates.sort((a, b) => a.deliveryAt.getTime() - b.deliveryAt.getTime())
+      if (explicitCandidates.length > 0) {
+        const active = explicitCandidates[0]!
+        const next = explicitCandidates[1] ?? active
+        return {
+          cycleKey: active.cycleKey,
+          deliveryAt: active.deliveryAt,
+          cutoffAt: active.cutoffAt,
+          nextCycleKey: next.cycleKey,
+          nextDeliveryAt: next.deliveryAt,
+          nextCutoffAt: next.cutoffAt,
+          cutoffHoursBeforeDelivery: cutoffHours,
+          deliveryDaysOfMonth: effectiveDays,
+        }
+      }
+    }
 
     // Convert `now` into Lagos local calendar date
     const lagosNow = new Date(now.getTime() + LAGOS_OFFSET_MS)
@@ -148,6 +203,7 @@ export class MarketCycleResolver {
    */
   public static resolveUpcomingSlots(params: {
     deliveryDaysOfMonth?: number[] | null
+    scheduledDeliveryDates?: string[] | null
     cutoffHoursBeforeDelivery?: number | null
     now?: Date
   }): UpcomingDeliverySlot[] {
@@ -156,6 +212,34 @@ export class MarketCycleResolver {
       params.cutoffHoursBeforeDelivery && params.cutoffHoursBeforeDelivery > 0
         ? params.cutoffHoursBeforeDelivery
         : DEFAULT_CUTOFF_HOURS
+
+    const lagosNow = new Date(now.getTime() + LAGOS_OFFSET_MS)
+    const currentYear = lagosNow.getUTCFullYear()
+    const currentMonth = lagosNow.getUTCMonth()
+
+    // Priority 1: Explicit scheduledDeliveryDates (YYYY-MM-DD) whose cutoffAt > now
+    if (Array.isArray(params.scheduledDeliveryDates) && params.scheduledDeliveryDates.length > 0) {
+      const explicitSlots: UpcomingDeliverySlot[] = []
+      const seenExplicit = new Set<string>()
+      for (const raw of params.scheduledDeliveryDates) {
+        const parsed = parseScheduledDateUtc(raw)
+        if (!parsed || seenExplicit.has(parsed.cycleKey)) continue
+        seenExplicit.add(parsed.cycleKey)
+        const cutoffAt = new Date(parsed.deliveryAt.getTime() - cutoffHours * 60 * 60 * 1000)
+        if (cutoffAt.getTime() > now.getTime()) {
+          explicitSlots.push({
+            configuredDay: parsed.day,
+            cycleKey: parsed.cycleKey,
+            deliveryAt: parsed.deliveryAt,
+            cutoffAt,
+            isNextMonth: parsed.year !== currentYear || parsed.monthIndex0 !== currentMonth,
+          })
+        }
+      }
+      if (explicitSlots.length > 0) {
+        return explicitSlots.sort((a, b) => a.deliveryAt.getTime() - b.deliveryAt.getTime())
+      }
+    }
 
     const rawDays =
       Array.isArray(params.deliveryDaysOfMonth) && params.deliveryDaysOfMonth.length > 0
@@ -171,9 +255,6 @@ export class MarketCycleResolver {
     ).sort((a, b) => a - b)
 
     const daysToUse = effectiveDays.length > 0 ? effectiveDays : DEFAULT_DELIVERY_DAYS
-    const lagosNow = new Date(now.getTime() + LAGOS_OFFSET_MS)
-    const currentYear = lagosNow.getUTCFullYear()
-    const currentMonth = lagosNow.getUTCMonth()
 
     const slots: UpcomingDeliverySlot[] = []
     const seenCycleKeys = new Set<string>()

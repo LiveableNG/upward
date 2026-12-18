@@ -42,6 +42,11 @@ export interface UserProfile {
     isVerified?: boolean;
     isPmVerified?: boolean;
     isPlatformLinked?: boolean;
+    verificationStatus?: string;
+    rejectionReason?: string | null;
+    blockName?: string;
+    residentType?: 'TENANT' | 'LANDLORD';
+    connectionEntryMethod?: string | null;
     platformId?: number;
     company?: any;
     manager?: any;

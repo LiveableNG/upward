@@ -13,9 +13,14 @@ const STALE_TIME = 2 * 60 * 1000
 export type MyHomeProperty = {
   uuid: string
   label: string
+  companyName?: string
+  blockName?: string
   unitName?: string
+  residentType: 'TENANT' | 'LANDLORD'
+  isApproved?: boolean
   rentStartDate?: string
   rentEndDate?: string
+  rentAmount?: number
   managerDisplayName?: string
   managerEmail?: string
 }
@@ -39,12 +44,31 @@ export function useMyHomeProperties() {
           property.address ||
           'Your home'
 
+        const companyName =
+          property.company?.name || property.companyName || undefined
+        const blockName = property.blockName || undefined
+        const combinedUnit = [blockName, property.unitName]
+          .filter(Boolean)
+          .join(' · ')
+        const verificationUpper = (property.verificationStatus || '').toUpperCase()
+        const isApproved = Boolean(
+          property.isVerified ||
+            verificationUpper === 'VERIFIED' ||
+            verificationUpper === 'APPROVED' ||
+            property.externalUnitId,
+        )
+
         return {
           uuid: (property.uuid || String(property.id || 'demo-property-1')) as string,
           label,
-          unitName: property.unitName || 'Main Unit',
+          companyName,
+          blockName,
+          unitName: combinedUnit || property.unitName || 'Main Unit',
+          residentType: property.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
+          isApproved,
           rentStartDate: property.rentStartDate,
           rentEndDate: property.rentEndDate,
+          rentAmount: property.rentAmount ? Number(property.rentAmount) : undefined,
           managerDisplayName: managerDisplayNameFromProperty(property),
           managerEmail: managerEmailFromProperty(property),
         }

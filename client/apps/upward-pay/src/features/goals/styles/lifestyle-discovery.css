@@ -100,6 +100,162 @@
   flex-shrink: 0;
 }
 
+/* Category Catalog Bar (inline at top of catalog; fixed portal copy glides in on scroll) */
+.lifestyle-discovery__catalog-bar {
+  margin: 0 0 12px;
+  padding: 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lifestyle-discovery__catalog-bar--fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 95;
+  margin: 0;
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px) var(--shell-px, 16px) 10px;
+  background: color-mix(in srgb, var(--shell-page-bg, #faf9f5) 90%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--shell-border, #ebe4da);
+  box-shadow: 0 6px 24px rgba(26, 23, 20, 0.08);
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms ease-out;
+}
+
+.lifestyle-discovery__catalog-bar--fixed.lifestyle-discovery__catalog-bar--visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lifestyle-discovery__catalog-bar-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lifestyle-discovery__catalog-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Matches .orders-hub__back-btn & .offering-detail__back-btn across the app */
+.lifestyle-discovery__back-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-solid, #ece4d9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #5c544b;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.04);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease-out, background-color 150ms ease;
+}
+
+.lifestyle-discovery__back-btn:hover {
+  background: #f5f0e8;
+}
+
+.lifestyle-discovery__back-btn:active {
+  transform: scale(0.95);
+}
+
+.lifestyle-discovery__catalog-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.lifestyle-discovery__catalog-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 36px 0 38px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-solid, #ece4d9);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1a1714);
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.lifestyle-discovery__catalog-search-input::placeholder {
+  color: var(--text-muted, #8a8275);
+}
+
+.lifestyle-discovery__catalog-search-input:focus {
+  border-color: var(--clay, #d97757);
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+}
+
+.lifestyle-discovery__catalog-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 1px;
+}
+
+.lifestyle-discovery__catalog-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.lifestyle-discovery__scroll-top {
+  position: fixed;
+  left: 16px;
+  bottom: calc(92px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  z-index: 88;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface, #ffffff) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid var(--border-solid, #ece4d9);
+  color: #5c544b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 4px 14px rgba(26, 23, 20, 0.12);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease-out, opacity 200ms ease, background-color 150ms ease;
+}
+
+.lifestyle-discovery__scroll-top:hover {
+  background: #f5f0e8;
+}
+
+.lifestyle-discovery__scroll-top:active {
+  transform: scale(0.94);
+}
+
 .lifestyle-discovery__floating-badge {
   display: inline-flex;
   align-items: center;

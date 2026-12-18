@@ -67,17 +67,28 @@ function makeDeliveryDateUtc(year: number, monthIndex0: number, requestedDay: nu
   }
 }
 
+function parseScheduledDateUtc(isoDate: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim())
+  if (!match) return null
+  const year = Number(match[1])
+  const monthIndex0 = Number(match[2]) - 1
+  const day = Number(match[3])
+  if (monthIndex0 < 0 || monthIndex0 > 11 || day < 1 || day > daysInMonth(year, monthIndex0)) {
+    return null
+  }
+  const { cycleKey, deliveryAt } = makeDeliveryDateUtc(year, monthIndex0, day)
+  return { year, monthIndex0, day, cycleKey, deliveryAt }
+}
+
 /**
- * Resolves one upcoming open delivery slot (cutoffAt > now) for each configured day of the month.
- * Handles:
- * - 72h cutoff rollover (e.g. choosing 17th on the 15th -> rolls to next month's 17th)
- * - Short months & leap years (e.g. 30th in Feb -> Feb 28 / Feb 29, 31st in Apr -> Apr 30)
- * - Year rollovers (Dec -> Jan next year)
- * - Deduplication when two configured days clamp to the same date in a short month
+ * Resolves upcoming open delivery slots (cutoffAt > now).
+ * Priority 1: Explicit `scheduledDeliveryDates` (YYYY-MM-DD in Africa/Lagos) when present and open.
+ * Priority 2: Recurring `deliveryDaysOfMonth` (with 72h cutoff rollover, short months, and year rollovers).
  * Sorted chronologically (soonest open delivery date first).
  */
 export function resolveUpcomingEstateSlots(params: {
   deliveryDaysOfMonth?: number[] | null
+  scheduledDeliveryDates?: string[] | null
   cutoffHoursBeforeDelivery?: number | null
   now?: Date
 }): EstateDeliverySlot[] {
@@ -87,12 +98,96 @@ export function resolveUpcomingEstateSlots(params: {
       ? params.cutoffHoursBeforeDelivery
       : DEFAULT_CUTOFF_HOURS
 
-  const normalized = normalizeDays(params.deliveryDaysOfMonth)
-  const effectiveDays = normalized.length > 0 ? normalized : DEFAULT_DELIVERY_DAYS
-
   const lagosNow = new Date(now.getTime() + LAGOS_OFFSET_MS)
   const currentYear = lagosNow.getUTCFullYear()
   const currentMonth = lagosNow.getUTCMonth()
+
+  const buildSlot = (
+    year: number,
+    monthIndex0: number,
+    day: number,
+    cycleKey: string,
+    deliveryAt: Date,
+    cutoffAt: Date,
+  ): EstateDeliverySlot => {
+    const isNextYear = year !== currentYear
+    const isNextMonth = isNextYear || monthIndex0 !== currentMonth
+
+    const shortDateLabel = deliveryAt.toLocaleDateString('en-NG', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      ...(isNextYear ? { year: 'numeric' } : {}),
+      timeZone: 'Africa/Lagos',
+    })
+
+    const compactChipLabel = deliveryAt.toLocaleDateString('en-NG', {
+      month: 'short',
+      day: 'numeric',
+      ...(isNextYear ? { year: 'numeric' } : {}),
+      timeZone: 'Africa/Lagos',
+    })
+
+    const fullDateLabel = deliveryAt.toLocaleDateString('en-NG', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'Africa/Lagos',
+    })
+
+    const cutoffShortLabel = cutoffAt.toLocaleDateString('en-NG', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      ...(cutoffAt.getUTCFullYear() !== currentYear ? { year: 'numeric' } : {}),
+      timeZone: 'Africa/Lagos',
+    })
+
+    return {
+      configuredDay: day,
+      ordinalDay: formatOrdinalDay(day),
+      cycleKey,
+      deliveryAt,
+      cutoffAt,
+      isNextMonth,
+      isNextYear,
+      shortDateLabel,
+      compactChipLabel,
+      fullDateLabel,
+      cutoffShortLabel,
+    }
+  }
+
+  // Priority 1: Explicit scheduledDeliveryDates (YYYY-MM-DD) whose cutoffAt > now
+  if (Array.isArray(params.scheduledDeliveryDates) && params.scheduledDeliveryDates.length > 0) {
+    const explicitSlots: EstateDeliverySlot[] = []
+    const seenExplicit = new Set<string>()
+    for (const raw of params.scheduledDeliveryDates) {
+      const parsed = parseScheduledDateUtc(raw)
+      if (!parsed || seenExplicit.has(parsed.cycleKey)) continue
+      seenExplicit.add(parsed.cycleKey)
+      const cutoffAt = new Date(parsed.deliveryAt.getTime() - cutoffHours * 60 * 60 * 1000)
+      if (cutoffAt.getTime() > now.getTime()) {
+        explicitSlots.push(
+          buildSlot(
+            parsed.year,
+            parsed.monthIndex0,
+            parsed.day,
+            parsed.cycleKey,
+            parsed.deliveryAt,
+            cutoffAt,
+          ),
+        )
+      }
+    }
+    if (explicitSlots.length > 0) {
+      return explicitSlots.sort((a, b) => a.deliveryAt.getTime() - b.deliveryAt.getTime())
+    }
+  }
+
+  const normalized = normalizeDays(params.deliveryDaysOfMonth)
+  const effectiveDays = normalized.length > 0 ? normalized : DEFAULT_DELIVERY_DAYS
 
   const slots: EstateDeliverySlot[] = []
   const seenKeys = new Set<string>()
@@ -108,53 +203,7 @@ export function resolveUpcomingEstateSlots(params: {
       if (cutoffAt.getTime() > now.getTime()) {
         if (!seenKeys.has(cycleKey)) {
           seenKeys.add(cycleKey)
-          const isNextYear = year !== currentYear
-          const isNextMonth = isNextYear || month !== currentMonth
-
-          const shortDateLabel = deliveryAt.toLocaleDateString('en-NG', {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            ...(isNextYear ? { year: 'numeric' } : {}),
-            timeZone: 'Africa/Lagos',
-          })
-
-          const compactChipLabel = deliveryAt.toLocaleDateString('en-NG', {
-            month: 'short',
-            day: 'numeric',
-            ...(isNextYear ? { year: 'numeric' } : {}),
-            timeZone: 'Africa/Lagos',
-          })
-
-          const fullDateLabel = deliveryAt.toLocaleDateString('en-NG', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-            timeZone: 'Africa/Lagos',
-          })
-
-          const cutoffShortLabel = cutoffAt.toLocaleDateString('en-NG', {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            ...(cutoffAt.getUTCFullYear() !== currentYear ? { year: 'numeric' } : {}),
-            timeZone: 'Africa/Lagos',
-          })
-
-          slots.push({
-            configuredDay: day,
-            ordinalDay: formatOrdinalDay(day),
-            cycleKey,
-            deliveryAt,
-            cutoffAt,
-            isNextMonth,
-            isNextYear,
-            shortDateLabel,
-            compactChipLabel,
-            fullDateLabel,
-            cutoffShortLabel,
-          })
+          slots.push(buildSlot(year, month, day, cycleKey, deliveryAt, cutoffAt))
         }
         break
       }

@@ -18,6 +18,7 @@ import { clearSetupDraft } from '@/features/dashboard/setup/setupDraft'
 import { SETUP_RETURN_PATHS, setupAddPropertyPath, setupEditPropertyPath } from '@/features/dashboard/setup/setupPaths'
 import { propertySupportsBankTransfer } from '@/features/dashboard/components/payment/propertyBankAccount'
 import { findProofUnderReviewForProperty, isProofUnderReview } from '@/features/dashboard/components/payment/propertyPayDisplay'
+import { useAllPendingBills } from '@/features/my-home/hooks/useMyHome'
 import { useToast } from '@/components/common/Toast'
 import { isSelfInitiatedPayment } from '@/features/dashboard/components/payment/paymentOrigin'
 
@@ -46,6 +47,7 @@ export default function PayRentPage() {
   const [activePaymentRequest, setActivePaymentRequest] = useState<any | null>(null)
 
   const [authUser, setAuthUser] = useState<any>(null)
+  const { bills: gtBills } = useAllPendingBills()
 
   const handleAddProperty = () => {
     clearSetupDraft()
@@ -322,6 +324,10 @@ export default function PayRentPage() {
     enterPendingInvoiceFlow(p, userProperties)
   }
 
+  const rentProperties = userProperties.filter((p) => p.residentType !== 'LANDLORD')
+  const hasLandlordProperties = userProperties.some((p) => p.residentType === 'LANDLORD')
+  const isLandlordOnly = rentProperties.length === 0 && hasLandlordProperties
+
   const selectedProperty = userProperties.find(p => p.uuid === selectedPropertyUuid)
   const canBankTransfer = propertySupportsBankTransfer(selectedProperty)
   const canCancelPending =
@@ -329,7 +335,7 @@ export default function PayRentPage() {
 
   const stepTitle: Record<PayRentStep, string> = {
     select: 'Pay Rent',
-    'property-select': 'Pay Rent',
+    'property-select': isLandlordOnly ? 'Service Charge & Estate Dues' : 'Pay Rent',
     new: 'Payment details',
     confirm: 'Enter Amount',
     'payment-method': 'Payment method',
@@ -339,7 +345,9 @@ export default function PayRentPage() {
 
   const stepSubtitle: Record<PayRentStep, string | undefined> = {
     select: 'Send payments to your landlord or property manager',
-    'property-select': 'Choose the property you are paying rent for.',
+    'property-select': isLandlordOnly
+      ? 'Pay pending service charges and estate dues for your community.'
+      : 'Choose the property you are paying rent for.',
     new: 'Enter the bank account this rent payment should be sent to.',
     confirm: 'Set the amount and breakdown',
     'payment-method': 'Choose how you want to pay',
@@ -391,8 +399,11 @@ export default function PayRentPage() {
     >
       {step === 'property-select' && (
         <StepPropertySelect
-          properties={userProperties}
+          properties={rentProperties}
           pending={pendingPayments}
+          gtBills={gtBills}
+          isLandlordOnly={isLandlordOnly}
+          onPayEstateBills={() => router.push('/dashboard/my-home/payments')}
           onSelectPending={handleSelectPending}
           onAddProperty={handleAddProperty}
           onSelect={(prop) => handlePropertySelect(prop, pendingPayments)}
