@@ -124,7 +124,7 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
               {orderVoucherItems.map((ticket) => {
                 const isAvail = ticket.status === 'AVAILABLE'
                 const isReserved = ticket.status === 'RESERVED'
@@ -169,9 +169,9 @@ export const VoucherWalletSheet: React.FC<VoucherWalletSheetProps> = ({
               color: '#7c2d12',
             }}
           >
-            <strong>Unlock 3 &times; ₦5,000 Vouchers:</strong> Top up your Shopping Wallet with at
-            least <strong>₦10,000</strong> (or complete ₦10,000+ in orders) to receive three ₦5,000
-            vouchers for 3 separate eligible orders.
+            <strong>₦20,000 in Order Vouchers (4 &times; ₦5,000):</strong> You have four ₦5,000
+            vouchers available to apply at checkout on eligible orders of{' '}
+            <strong>₦10,000 or more</strong> (1 voucher per order).
           </div>
         )}
 

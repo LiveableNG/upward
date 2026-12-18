@@ -559,6 +559,17 @@ export class PaystackGateway implements IPaymentGateway {
         throw new Error(transferData.message || 'Transfer initiation failed')
       }
 
+      const transferStatus = String(transferData.data?.status || '').toLowerCase()
+      const rejectedStatuses = ['otp', 'blocked', 'rejected', 'failed', 'reversed', 'abandoned']
+      if (rejectedStatuses.includes(transferStatus)) {
+        this.logger.error(
+          `Paystack transfer ${data.reference} halted with non-approved status "${transferStatus}"`,
+        )
+        throw new Error(
+          `Transfer was not approved by Paystack (status: ${transferStatus})`,
+        )
+      }
+
       return transferData
     } catch (error) {
       this.logger.error('Paystack initiateTransfer error:', error)

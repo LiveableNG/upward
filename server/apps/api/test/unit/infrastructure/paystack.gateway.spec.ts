@@ -145,4 +145,65 @@ describe('PaystackGateway - DVA Bank Provider & Fallback', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1)
   })
+
+  it('should throw when Paystack returns a non-approved transfer status (e.g. otp or blocked)', async () => {
+    let callCount = 0
+    global.fetch = jest.fn().mockImplementation(() => {
+      callCount++
+      if (callCount === 1) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: true, data: { recipient_code: 'RCP_123' } }),
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: true,
+            message: 'Transfer requires OTP to continue',
+            data: { status: 'otp', transfer_code: 'TRF_123' },
+          }),
+      })
+    })
+
+    await expect(
+      gateway.initiateTransfer({
+        amount: 50000,
+        accountNumber: '0123456789',
+        bankCode: '058',
+        reference: 'BATCH-SETTLE-otp',
+      }),
+    ).rejects.toThrow('Transfer was not approved by Paystack (status: otp)')
+  })
+
+  it('should succeed when Paystack returns pending status for transfer', async () => {
+    let callCount = 0
+    global.fetch = jest.fn().mockImplementation(() => {
+      callCount++
+      if (callCount === 1) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: true, data: { recipient_code: 'RCP_123' } }),
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: true,
+            data: { status: 'pending', transfer_code: 'TRF_456' },
+          }),
+      })
+    })
+
+    const res = await gateway.initiateTransfer({
+      amount: 50000,
+      accountNumber: '0123456789',
+      bankCode: '058',
+      reference: 'BATCH-SETTLE-ok',
+    })
+
+    expect(res.data.status).toBe('pending')
+  })
 })

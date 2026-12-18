@@ -3,8 +3,8 @@
   "version": "1.0.8",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbo -p 3001",
-    "build": "next build",
+  "dev": "next dev --turbo -p 3001",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "cap:sync": "NEXT_OUTPUT=export next build && npx cap sync",

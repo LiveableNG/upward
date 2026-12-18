@@ -592,7 +592,7 @@ export function CommerceCheckoutModal({
       const rawSig = `${effectiveItems
         .map((it) => `${it.offeringId}:${it.quantity}`)
         .sort()
-        .join(',')}|${selectedLocation.zoneTag || 'std'}|${canApplyVoucher && applyVoucher ? 'v1' : 'v0'}|${Math.floor(Date.now() / (5 * 60 * 1000))}`
+        .join(',')}|${selectedLocation.zoneTag || 'std'}|${canApplyVoucher && applyVoucher ? 'v1' : 'v0'}|${canApplyOrderVoucher && applyOrderVoucher ? 'ov1' : 'ov0'}|${Math.floor(Date.now() / (5 * 60 * 1000))}`
       let hash = 2166136261
       for (let i = 0; i < rawSig.length; i++) {
         hash ^= rawSig.charCodeAt(i)
@@ -681,7 +681,7 @@ export function CommerceCheckoutModal({
         if (fundInit.accessCode) {
           try {
             const paidRef = await openPaystackInline(fundInit.accessCode, shortfallNaira)
-            const verifyRes = await verifyWalletFunding.mutateAsync({
+            await verifyWalletFunding.mutateAsync({
               reference: paidRef || fundInit.reference,
               orderUuid: createdOrder.uuid,
             })
@@ -689,9 +689,7 @@ export function CommerceCheckoutModal({
               queryClient.invalidateQueries({ queryKey: MARKET_LIST_QUERY_KEY })
             }
             toast.success(
-              verifyRes?.voucherPackAwarded
-                ? 'Wallet topped up, order paid & 3 × ₦5,000 vouchers unlocked!'
-                : 'Wallet topped up & order paid! Funds are protected in Upward Escrow.',
+              'Wallet topped up & order paid! Funds are protected in Upward Escrow.',
             )
             onSuccess?.()
             onClose()
