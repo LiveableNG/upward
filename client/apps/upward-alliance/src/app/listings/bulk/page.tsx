@@ -196,9 +196,13 @@ export default function BulkUploadListingsPage() {
     }
   }, [units, activeUnitId]);
 
-  // Smoothly scroll the selected item into view inside the left rail (never scrolling the page)
+  // Smoothly scroll the selected unit chip into view inside the horizontal strip
   useEffect(() => {
-    activeQueueItemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    activeQueueItemRef.current?.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
+      behavior: 'smooth',
+    });
   }, [activeUnitId]);
 
   // Poll Redis BullMQ job progress when a batch is queued
@@ -738,8 +742,8 @@ export default function BulkUploadListingsPage() {
             <span>Bulk Multi-Unit Upload</span>
           </h1>
           <p className="page-subtitle">
-            Manage your unit queue on the left and edit one focused unit at a time — photos upload
-            automatically in the background.
+            Switch between units in the strip below and edit one focused unit at a time — photos
+            upload automatically in the background.
           </p>
         </div>
 
@@ -920,24 +924,15 @@ export default function BulkUploadListingsPage() {
         </div>
       )}
 
-      {/* Master-Detail Split Workspace */}
+      {/* Full-Width Workspace: Horizontal Unit Strip + Focused Editor */}
       <div className="bulk-workspace__grid">
-        {/* LEFT RAIL: Unit Queue */}
-        <aside className="bulk-workspace__rail" aria-label="Units queue">
+        {/* TOP STRIP: Horizontal Unit Tabs + Pinned Add Button */}
+        <div className="bulk-workspace__rail" aria-label="Units queue">
           <div className="bulk-workspace__rail-header">
             <div className="bulk-workspace__rail-title">
               <span>Units</span>
               <span className="bulk-workspace__rail-count">{units.length}</span>
             </div>
-            <button
-              type="button"
-              className="bulk-workspace__rail-add-btn"
-              onClick={addUnit}
-              disabled={units.length >= MAX_BATCH_UNITS}
-            >
-              <Plus size={14} />
-              <span>Add Unit</span>
-            </button>
           </div>
 
           <div className="bulk-workspace__rail-list">
@@ -969,7 +964,7 @@ export default function BulkUploadListingsPage() {
                     {cover ? (
                       <img src={cover} alt={unit.title || `Unit #${idx + 1}`} />
                     ) : (
-                      <ImageIcon size={16} />
+                      <ImageIcon size={15} />
                     )}
                   </div>
 
@@ -1026,7 +1021,17 @@ export default function BulkUploadListingsPage() {
               );
             })}
           </div>
-        </aside>
+
+          <button
+            type="button"
+            className="bulk-workspace__rail-add-btn"
+            onClick={addUnit}
+            disabled={units.length >= MAX_BATCH_UNITS}
+          >
+            <Plus size={14} />
+            <span>Add Unit</span>
+          </button>
+        </div>
 
         {/* RIGHT PANE: Focused Single-Unit Editor */}
         <section className="bulk-workspace__editor" aria-label="Unit editor">
