@@ -45,6 +45,7 @@ export function middleware(request: NextRequest) {
     (!!landlordAccessToken && !isLandlordAccessExpired) || (!!landlordRefreshToken && !isLandlordRefreshExpired)
 
   const isPortalPath = pathname.startsWith('/portal')
+  const isSessionExpired = request.nextUrl.searchParams.get('session_expired') === '1'
 
   const isAuthOnlyPath =
     pathname === '/welcome' ||
@@ -65,11 +66,16 @@ export function middleware(request: NextRequest) {
           ? '/signup'
           : '/forgot-password'
 
-    if (isLoggedIn) {
+    if (isLoggedIn && !isSessionExpired) {
       return NextResponse.redirect(new URL('/dashboard', baseUrl))
     }
 
-    return NextResponse.rewrite(new URL(targetPath + search, baseUrl))
+    const res = NextResponse.rewrite(new URL(targetPath + search, baseUrl))
+    if (isSessionExpired) {
+      res.cookies.delete('pm_access_token')
+      res.cookies.delete('pm_refresh')
+    }
+    return res
   }
 
   if (isPortalPath) {
@@ -79,10 +85,15 @@ export function middleware(request: NextRequest) {
       isPortalLoginPath || isPortalSignupPath || pathname.startsWith('/portal/reset-password')
 
     if (isPortalLoginPath || isPortalSignupPath) {
-      if (isLandlordLoggedIn) {
+      if (isLandlordLoggedIn && !isSessionExpired) {
         return NextResponse.redirect(new URL('/portal', baseUrl))
       }
-      return NextResponse.next()
+      const res = NextResponse.next()
+      if (isSessionExpired) {
+        res.cookies.delete('landlord_access_token')
+        res.cookies.delete('landlord_refresh_token')
+      }
+      return res
     }
 
     if (!isPortalPublic && !isLandlordLoggedIn) {
@@ -107,8 +118,16 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/reset-password')
 
   // PM Auth Logic: Auth-only entry pages redirect to dashboard if already logged in
-  if (isAuthOnlyPath && isLoggedIn) {
-    return NextResponse.redirect(new URL('/dashboard', baseUrl))
+  if (isAuthOnlyPath) {
+    if (isLoggedIn && !isSessionExpired) {
+      return NextResponse.redirect(new URL('/dashboard', baseUrl))
+    }
+    if (isSessionExpired) {
+      const res = NextResponse.next()
+      res.cookies.delete('pm_access_token')
+      res.cookies.delete('pm_refresh')
+      return res
+    }
   }
 
   // Root path handling

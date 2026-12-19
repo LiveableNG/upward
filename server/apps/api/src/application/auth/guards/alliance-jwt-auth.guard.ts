@@ -63,14 +63,17 @@ export class AllianceJwtAuthGuard extends JwtAuthGuard {
           return true;
         }
       } catch (err: any) {
-        // If an explicit alliance_access_token cookie was sent and is invalid/expired, reject immediately.
-        if (cookieToken) {
+        // If a valid PM session cookie or Bearer token is also present (e.g. upward-pm
+        // calling /pm/alliance/profile while an old alliance_access_token cookie is expired
+        // on the same host/domain), fall through to JwtAuthGuard instead of rejecting.
+        const hasPmFallbackToken = Boolean(request?.cookies?.['pm_access_token'] || bearerToken);
+        if (cookieToken && !hasPmFallbackToken) {
           if (err?.name === 'TokenExpiredError') {
             throw new UnauthorizedException('Alliance session has expired');
           }
           throw new UnauthorizedException('Invalid Alliance session token');
         }
-        // Otherwise, a Bearer token might be a legacy upward-pm JWT — fall through to JwtAuthGuard.
+        // Otherwise fall through to JwtAuthGuard.
       }
     }
 

@@ -126,7 +126,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
                 window.location.pathname === '/portal/signup'))
 
           if (!isPublicPage) {
-            window.location.href = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}`
+            window.location.href = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}&session_expired=1`
           }
         }
         throw new Error('Unauthorized')
@@ -169,7 +169,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
                   window.location.pathname === '/portal/signup'))
 
             if (!isPublicPage) {
-              window.location.href = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}`
+              window.location.href = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}&session_expired=1`
             }
           }
           throw new Error('Session expired')
@@ -182,7 +182,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
       const errorData = await res.json().catch(() => ({ message: 'An error occurred' }))
 
       if (res.status === 403 && errorData.message === 'REVOKED_ACCESS') {
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && window.location.pathname !== '/dashboard') {
           window.location.href = '/dashboard'
         }
       }
