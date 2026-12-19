@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
@@ -53,6 +53,7 @@ export function FormSelect({
 }: FormSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const [isMobile, setIsMobile] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -88,24 +89,34 @@ export function FormSelect({
       const spaceAbove = rect.top
       const menuHeight = 300
 
-      let top = rect.bottom + window.scrollY + 4
+      let top = rect.bottom + 4
       if (spaceBelow < menuHeight && spaceAbove > spaceBelow) {
-        top = rect.top + window.scrollY - menuHeight - 4
+        top = Math.max(8, rect.top - menuHeight - 4)
       }
 
       setPortalStyle({
-        position: 'absolute',
+        position: 'fixed',
         top,
-        left: rect.left + window.scrollX,
+        left: rect.left,
         width: rect.width,
         zIndex: 9999999,
       })
     }
   }, [])
 
+  useLayoutEffect(() => {
+    if (isOpen && !isMobile) {
+      if (portalOnDesktop) {
+        updatePosition()
+      }
+      if (searchable) {
+        searchInputRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [isOpen, isMobile, portalOnDesktop, searchable, updatePosition])
+
   useEffect(() => {
     if (isOpen && !isMobile && portalOnDesktop) {
-      updatePosition()
       window.addEventListener('scroll', updatePosition, true)
       window.addEventListener('resize', updatePosition)
     }
@@ -150,8 +161,8 @@ export function FormSelect({
         {searchable && (
           <div style={{ padding: '8px 12px', position: 'sticky', top: 0, background: 'white', zIndex: 2, borderBottom: '1px solid var(--border)' }}>
             <input
+              ref={searchInputRef}
               type="text"
-              autoFocus={!isMobile}
               placeholder={searchPlaceholder}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}

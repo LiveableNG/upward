@@ -60,6 +60,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  // Automatically collapse the sidebar when entering the Listing Composer for maximum workspace width
+  useEffect(() => {
+    if (pathname === '/listings/new' || pathname === '/listings/bulk') {
+      setIsCollapsed(true);
+    }
+  }, [pathname]);
+
   const isPublicRoute =
     pathname === '/' ||
     pathname.startsWith('/sso') ||
@@ -184,12 +191,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
       <Link
         key={href}
         href={href}
-        title={isCollapsed ? label : undefined}
         className={`alliance-shell__nav-link ${active ? 'alliance-shell__nav-link--active' : ''}`}
+        style={{ position: 'relative' }}
         onClick={() => setMobileOpen(false)}
       >
         <Icon size={21} strokeWidth={active ? 2 : 1.7} />
         {!isCollapsed && <span>{label}</span>}
+        {isCollapsed && <span className="alliance-shell__tooltip">{label}</span>}
       </Link>
     );
   };
@@ -222,10 +230,16 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             type="button"
             className="alliance-shell__collapse-btn"
             onClick={() => setIsCollapsed((prev) => !prev)}
-            title={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
             aria-label={isCollapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
             <PanelLeft size={20} strokeWidth={1.75} />
+            <span
+              className={`alliance-shell__tooltip ${
+                isCollapsed ? '' : 'alliance-shell__tooltip--bottom'
+              }`}
+            >
+              {isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            </span>
           </button>
 
           <button
@@ -274,12 +288,17 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 className={`alliance-shell__workspace-pill ${openMenu === 'workspace' ? 'alliance-shell__workspace-pill--open' : ''}`}
+                style={{ position: 'relative' }}
                 onClick={() => setOpenMenu((prev) => (prev === 'workspace' ? null : 'workspace'))}
-                title="Workspace & platform options"
                 aria-label="Workspace & platform options"
               >
                 <Building2 size={16} />
                 <MoreVertical size={15} />
+                {openMenu !== 'workspace' && (
+                  <span className="alliance-shell__tooltip alliance-shell__tooltip--bottom">
+                    Workspace &amp; Platform
+                  </span>
+                )}
               </button>
 
               {openMenu === 'workspace' && (
@@ -359,8 +378,8 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 className={`alliance-shell__avatar-ring ${avatarRingClass} ${openMenu === 'account' ? 'alliance-shell__avatar-ring--open' : ''}`}
+                style={{ position: 'relative' }}
                 onClick={() => setOpenMenu((prev) => (prev === 'account' ? null : 'account'))}
-                title={`${displayName} (${tierLabel})`}
                 aria-label="Account menu"
               >
                 <span className="alliance-shell__avatar-inner">
@@ -374,6 +393,11 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                     <span style={{ color: 'var(--forest)', fontWeight: 700, fontSize: 12.5 }}>{initials}</span>
                   )}
                 </span>
+                {openMenu !== 'account' && (
+                  <span className="alliance-shell__tooltip alliance-shell__tooltip--bottom-end">
+                    {displayName} ({tierLabel})
+                  </span>
+                )}
               </button>
 
               {openMenu === 'account' && (

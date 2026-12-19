@@ -39,12 +39,14 @@ body {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  z-index: 60;
   transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .alliance-shell__sidebar--collapsed {
   width: 72px;
   padding: 14px 10px;
+  overflow: visible;
 }
 
 .alliance-shell__sidebar-header {
@@ -99,6 +101,7 @@ body {
 }
 
 .alliance-shell__collapse-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -111,6 +114,94 @@ body {
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+/* Shared Upward PM–style Floating Hover Tooltip Pills (Sidebar Right & Header Bottom) */
+.alliance-shell__tooltip {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%) translateX(8px);
+  background: var(--dark);
+  color: #ffffff;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
+  z-index: 120;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+
+.alliance-shell__tooltip::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-width: 4px 4px 4px 0;
+  border-style: solid;
+  border-color: transparent var(--dark) transparent transparent;
+}
+
+.alliance-shell__tooltip--bottom {
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.alliance-shell__tooltip--bottom::before {
+  left: 50%;
+  top: -4px;
+  transform: translateX(-50%);
+  border-width: 0 4px 4px 4px;
+  border-color: transparent transparent var(--dark) transparent;
+}
+
+.alliance-shell__tooltip--bottom-end {
+  left: auto;
+  right: 0;
+  top: calc(100% + 10px);
+  transform: translateY(-4px);
+}
+
+.alliance-shell__tooltip--bottom-end::before {
+  left: auto;
+  right: 14px;
+  top: -4px;
+  transform: none;
+  border-width: 0 4px 4px 4px;
+  border-color: transparent transparent var(--dark) transparent;
+}
+
+@media (min-width: 1025px) {
+  .alliance-shell__sidebar--collapsed .alliance-shell__nav-link:hover .alliance-shell__tooltip,
+  .alliance-shell__sidebar--collapsed .alliance-shell__collapse-btn:hover .alliance-shell__tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .alliance-shell__sidebar:not(.alliance-shell__sidebar--collapsed) .alliance-shell__collapse-btn:hover .alliance-shell__tooltip--bottom {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .alliance-shell__workspace-pill:hover .alliance-shell__tooltip--bottom,
+  .alliance-shell__avatar-ring:hover .alliance-shell__tooltip--bottom-end {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .alliance-shell__workspace-pill:hover .alliance-shell__tooltip--bottom {
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 .alliance-shell__collapse-btn:hover {

@@ -31,7 +31,7 @@ import {
   Sparkles,
   MapPin,
 } from 'lucide-react';
-import { Modal, useToast } from '@upward/ui';
+import { FormSelect, Modal, useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
 import { compressImageForUpload } from '@/features/alliance/utils/imageCompression';
@@ -1137,10 +1137,26 @@ export function UnifiedListingComposer() {
           <h1 className="page-title bulk-workspace__title-row">
             <Layers size={22} />
             <span>Create Listings</span>
+            {selectedProperty && (
+              <span
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  background: 'var(--forest-faint)',
+                  color: 'var(--forest)',
+                  border: '1px solid rgba(22, 101, 52, 0.16)',
+                }}
+              >
+                {selectedProperty.name}
+              </span>
+            )}
           </h1>
           <p className="page-subtitle">
-            Add 1 unit or multiple units in one fast workspace — photos upload automatically in the
-            background.
+            {selectedProperty
+              ? `Publishing multiple units under ${selectedProperty.name} — switch property below or choose Independent for standalone listings.`
+              : 'Add 1 unit or multiple units in one fast workspace — photos upload automatically in the background.'}
           </p>
         </div>
 
@@ -1219,23 +1235,28 @@ export function UnifiedListingComposer() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 260 }}>
-              <Building2 size={17} color="var(--forest)" style={{ flexShrink: 0 }} />
-              <select
-                className="form-input"
-                value={selectedPropertyUuid}
-                onChange={(e) => handleSelectProperty(e.target.value)}
-                style={{ maxWidth: 380 }}
-                aria-label="Select Upward PM Property"
-              >
-                <option value="">Independent listing (no Upward PM property linked)</option>
-                {properties.map((p) => (
-                  <option key={p.uuid} value={p.uuid}>
-                    {p.name}
-                    {p.area ? ` — ${p.area}` : ''}
-                    {p.vacantUnits.length > 0 ? ` (${p.vacantUnits.length} vacant)` : ''}
-                  </option>
-                ))}
-              </select>
+              <div style={{ flex: 1, maxWidth: 380 }}>
+                <FormSelect
+                  value={selectedPropertyUuid}
+                  onChange={handleSelectProperty}
+                  searchable
+                  portalOnDesktop
+                  searchPlaceholder="Search your properties..."
+                  icon={<Building2 size={16} color="var(--forest)" />}
+                  options={[
+                    {
+                      value: '',
+                      label: 'Independent listing (no property linked)',
+                    },
+                    ...properties.map((p) => ({
+                      value: p.uuid,
+                      label: `${p.name}${p.area ? ` — ${p.area}` : ''}${
+                        p.vacantUnits.length > 0 ? ` (${p.vacantUnits.length} vacant)` : ''
+                      }`,
+                    })),
+                  ]}
+                />
+              </div>
 
               <button
                 type="button"
@@ -1365,56 +1386,47 @@ export function UnifiedListingComposer() {
               <label className="bulk-workspace__label" style={{ margin: 0 }}>
                 Override payout for Unit #{activeIndex + 1}:
               </label>
-              <select
-                className="form-input"
-                style={{ maxWidth: 360 }}
-                value={
-                  activeUnit.splitProfileId
-                    ? `split:${activeUnit.splitProfileId}`
-                    : activeUnit.settlementAccountId
-                      ? `acc:${activeUnit.settlementAccountId}`
-                      : ''
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val.startsWith('split:')) {
-                    updateUnit(activeUnit.id, {
-                      splitProfileId: Number(val.slice(6)),
-                      settlementAccountId: null,
-                    });
-                  } else if (val.startsWith('acc:')) {
-                    updateUnit(activeUnit.id, {
-                      settlementAccountId: Number(val.slice(4)),
-                      splitProfileId: null,
-                    });
-                  } else {
-                    updateUnit(activeUnit.id, {
-                      settlementAccountId: selectedProperty.settlementAccountId,
-                      splitProfileId: selectedProperty.splitProfileId,
-                    });
+              <div style={{ flex: 1, maxWidth: 360 }}>
+                <FormSelect
+                  portalOnDesktop
+                  value={
+                    activeUnit.splitProfileId
+                      ? `split:${activeUnit.splitProfileId}`
+                      : activeUnit.settlementAccountId
+                        ? `acc:${activeUnit.settlementAccountId}`
+                        : ''
                   }
-                }}
-              >
-                <option value="">Inherit from {selectedProperty.name}</option>
-                {splitProfiles.length > 0 && (
-                  <optgroup label="Split Profiles">
-                    {splitProfiles.map((sp) => (
-                      <option key={sp.id} value={`split:${sp.id}`}>
-                        {sp.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {settlementAccounts.length > 0 && (
-                  <optgroup label="Single Settlement Accounts">
-                    {settlementAccounts.map((acc) => (
-                      <option key={acc.id} value={`acc:${acc.id}`}>
-                        {acc.title} — {acc.bankName} (••••{acc.accountNumber.slice(-4)})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                  onChange={(val) => {
+                    if (val.startsWith('split:')) {
+                      updateUnit(activeUnit.id, {
+                        splitProfileId: Number(val.slice(6)),
+                        settlementAccountId: null,
+                      });
+                    } else if (val.startsWith('acc:')) {
+                      updateUnit(activeUnit.id, {
+                        settlementAccountId: Number(val.slice(4)),
+                        splitProfileId: null,
+                      });
+                    } else {
+                      updateUnit(activeUnit.id, {
+                        settlementAccountId: selectedProperty.settlementAccountId,
+                        splitProfileId: selectedProperty.splitProfileId,
+                      });
+                    }
+                  }}
+                  options={[
+                    { value: '', label: `Inherit from ${selectedProperty.name}` },
+                    ...splitProfiles.map((sp) => ({
+                      value: `split:${sp.id}`,
+                      label: `Split: ${sp.name}`,
+                    })),
+                    ...settlementAccounts.map((acc) => ({
+                      value: `acc:${acc.id}`,
+                      label: `${acc.title} — ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -1453,21 +1465,20 @@ export function UnifiedListingComposer() {
                 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--dark)' }}>
                   Rent Settlement Account (Unit #{activeIndex + 1}):
                 </span>
-                <select
-                  className="form-input"
-                  style={{ maxWidth: 340 }}
-                  value={activeUnit.settlementAccountId ?? ''}
-                  onChange={(e) => {
-                    const id = e.target.value ? Number(e.target.value) : null;
-                    updateUnit(activeUnit.id, { settlementAccountId: id });
-                  }}
-                >
-                  {settlementAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.title} — {acc.bankName} (••••{acc.accountNumber.slice(-4)})
-                    </option>
-                  ))}
-                </select>
+                <div style={{ minWidth: 260, maxWidth: 340, flex: 1 }}>
+                  <FormSelect
+                    portalOnDesktop
+                    value={activeUnit.settlementAccountId ? String(activeUnit.settlementAccountId) : ''}
+                    onChange={(val) => {
+                      const id = val ? Number(val) : null;
+                      updateUnit(activeUnit.id, { settlementAccountId: id });
+                    }}
+                    options={settlementAccounts.map((acc) => ({
+                      value: String(acc.id),
+                      label: `${acc.title} — ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
+                    }))}
+                  />
+                </div>
               </>
             )}
           </div>
@@ -1501,24 +1512,25 @@ export function UnifiedListingComposer() {
           {showDefaults && (
             <div className="bulk-workspace__defaults-body">
               <div className="bulk-workspace__defaults-grid">
-                <div>
-                  <label className="bulk-workspace__label bulk-workspace__label--muted">
-                    Listing Type
-                  </label>
-                  <select
-                    className="form-input"
-                    value={sharedDefaults.intent}
-                    onChange={(e) =>
-                      setSharedDefaults((p) => ({
-                        ...p,
-                        intent: e.target.value as 'RENT' | 'SALE',
-                      }))
-                    }
-                  >
-                    <option value="RENT">For Rent</option>
-                    <option value="SALE">For Sale</option>
-                  </select>
-                </div>
+              <div>
+                <label className="bulk-workspace__label bulk-workspace__label--muted">
+                  Listing Type
+                </label>
+                <FormSelect
+                  portalOnDesktop
+                  value={sharedDefaults.intent}
+                  onChange={(val) =>
+                    setSharedDefaults((p) => ({
+                      ...p,
+                      intent: val as 'RENT' | 'SALE',
+                    }))
+                  }
+                  options={[
+                    { value: 'RENT', label: 'For Rent' },
+                    { value: 'SALE', label: 'For Sale' },
+                  ]}
+                />
+              </div>
                 <div>
                   <label className="bulk-workspace__label bulk-workspace__label--muted">
                     City / Area
@@ -2259,33 +2271,24 @@ export function UnifiedListingComposer() {
             </div>
             <div>
               <label className="bulk-workspace__label">Default Payout / Split</label>
-              <select
-                className="form-input"
+              <FormSelect
+                portalOnDesktop
                 value={quickPropForm.payoutSelection}
-                onChange={(e) =>
-                  setQuickPropForm((p) => ({ ...p, payoutSelection: e.target.value }))
+                onChange={(val) =>
+                  setQuickPropForm((p) => ({ ...p, payoutSelection: val }))
                 }
-              >
-                <option value="">Default PM account</option>
-                {splitProfiles.length > 0 && (
-                  <optgroup label="Split Profiles">
-                    {splitProfiles.map((sp) => (
-                      <option key={sp.id} value={`split:${sp.id}`}>
-                        {sp.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {settlementAccounts.length > 0 && (
-                  <optgroup label="Settlement Accounts">
-                    {settlementAccounts.map((acc) => (
-                      <option key={acc.id} value={`acc:${acc.id}`}>
-                        {acc.title} (••••{acc.accountNumber.slice(-4)})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                options={[
+                  { value: '', label: 'Default PM account' },
+                  ...splitProfiles.map((sp) => ({
+                    value: `split:${sp.id}`,
+                    label: `Split: ${sp.name}`,
+                  })),
+                  ...settlementAccounts.map((acc) => ({
+                    value: `acc:${acc.id}`,
+                    label: `${acc.title} (••••${acc.accountNumber.slice(-4)})`,
+                  })),
+                ]}
+              />
             </div>
           </div>
 
