@@ -92,6 +92,7 @@ export interface AllianceListingEntity {
   coBrokerCommissionType?: AllianceCommissionType | null;
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
   createdAt: Date;
   updatedAt: Date;

@@ -32,8 +32,9 @@ export default function EditAllianceListingPage() {
     propertyType: '',
     bedrooms: undefined,
     bathrooms: undefined,
-    coBrokerCommissionRate: '5',
-    subAgentCommissionRate: '5',
+    coBrokerCommissionRate: '',
+    subAgentCommissionRate: '0',
+    includeCommissionInTotal: true,
   })
 
   useEffect(() => {
@@ -55,7 +56,8 @@ export default function EditAllianceListingPage() {
         coBrokerCommissionRate:
           listing.coBrokerCommissionRate != null ? String(listing.coBrokerCommissionRate) : '',
         subAgentCommissionRate:
-          listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '',
+          listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '0',
+        includeCommissionInTotal: listing.includeCommissionInTotal !== false,
       })
     }
   }, [listing])
@@ -89,17 +91,19 @@ export default function EditAllianceListingPage() {
           propertyType: formData.propertyType?.trim() || undefined,
           bedrooms: formData.bedrooms,
           bathrooms: formData.bathrooms,
-          coBrokerCommissionType:
-            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
-              ? 'PERCENTAGE'
-              : undefined,
+          coBrokerCommissionType: 'FIXED',
           coBrokerCommissionRate:
-            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' &&
+            formData.coBrokerCommissionRate !== undefined &&
+            formData.coBrokerCommissionRate.trim() !== ''
               ? Number(formData.coBrokerCommissionRate)
               : undefined,
-          subAgentCommissionRate: formData.subAgentCommissionRate
-            ? Number(formData.subAgentCommissionRate)
-            : undefined,
+          subAgentCommissionRate:
+            formData.subAgentCommissionRate !== undefined &&
+            formData.subAgentCommissionRate.trim() !== ''
+              ? Number(formData.subAgentCommissionRate)
+              : 0,
+          includeCommissionInTotal: formData.includeCommissionInTotal !== false,
         },
       })
 

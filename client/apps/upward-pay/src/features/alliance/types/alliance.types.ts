@@ -57,6 +57,10 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   media: PublicAllianceListingMedia[];
   unitName?: string | null;
   propertyName?: string | null;
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
 }
 
 export interface PublicAllianceReferralContext {

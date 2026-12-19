@@ -156,6 +156,10 @@ export class BulkUnitItemDto {
 
   @IsBoolean()
   @IsOptional()
+  includeCommissionInTotal?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
   shareWithParent?: boolean;
 
   @IsBoolean()

@@ -49,6 +49,7 @@ export class UpdateAllianceListingUseCase {
     if (dto.coBrokerCommissionType !== undefined) updatePayload.coBrokerCommissionType = dto.coBrokerCommissionType;
     if (dto.coBrokerCommissionRate !== undefined) updatePayload.coBrokerCommissionRate = dto.coBrokerCommissionRate;
     if (dto.subAgentCommissionRate !== undefined) updatePayload.subAgentCommissionRate = dto.subAgentCommissionRate;
+    if (dto.includeCommissionInTotal !== undefined) updatePayload.includeCommissionInTotal = dto.includeCommissionInTotal;
     if (dto.shareWithParent !== undefined) updatePayload.shareWithParent = dto.shareWithParent;
 
     const updated = await this.listingRepo.update(listing.id, updatePayload);

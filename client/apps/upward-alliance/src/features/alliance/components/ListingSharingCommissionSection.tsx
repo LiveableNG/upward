@@ -10,6 +10,8 @@ interface ListingSharingCommissionSectionProps {
   onCoBrokerRateChange: (next: string) => void;
   subAgentCommissionRate: string;
   onSubAgentRateChange: (next: string) => void;
+  includeCommissionInTotal: boolean;
+  onIncludeCommissionInTotalChange: (next: boolean) => void;
   price: number;
   intent: 'RENT' | 'SALE';
   disabled?: boolean;
@@ -27,27 +29,31 @@ export function ListingSharingCommissionSection({
   onCoBrokerRateChange,
   subAgentCommissionRate,
   onSubAgentRateChange,
+  includeCommissionInTotal,
+  onIncludeCommissionInTotalChange,
   price,
   intent,
   disabled = false,
 }: ListingSharingCommissionSectionProps) {
   const isPublicToNetwork = visibility === 'ALLIANCE';
 
-  const parsedSubAgentRate =
+  const subAgentFee =
     subAgentCommissionRate.trim() !== '' && Number.isFinite(Number(subAgentCommissionRate))
-      ? Number(subAgentCommissionRate)
+      ? Math.max(0, Number(subAgentCommissionRate))
       : 0;
-  const parsedExternalRate =
-    coBrokerCommissionRate.trim() !== '' && Number.isFinite(Number(coBrokerCommissionRate))
-      ? Number(coBrokerCommissionRate)
-      : 5;
+  const externalFee =
+    isPublicToNetwork &&
+    coBrokerCommissionRate.trim() !== '' &&
+    Number.isFinite(Number(coBrokerCommissionRate))
+      ? Math.max(0, Number(coBrokerCommissionRate))
+      : 0;
 
-  const subAgentPayout = price > 0 ? (price * parsedSubAgentRate) / 100 : 0;
-  const externalPayout = price > 0 ? (price * parsedExternalRate) / 100 : 0;
+  const hasAnyPositiveFee = subAgentFee > 0 || externalFee > 0;
+  const baseLabel = intent === 'SALE' ? 'sale price' : 'first rent';
 
   return (
     <div className="alliance-switch-card">
-      {/* 1. Internal Sub-Agents (Automatic & Compulsory Commission) */}
+      {/* 1. Internal Sub-Agents (Automatic & Compulsory One-Time Fixed Fee) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div
           style={{
@@ -76,27 +82,34 @@ export function ListingSharingCommissionSection({
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)', gap: 12, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)',
+            gap: 12,
+            alignItems: 'center',
+          }}
+        >
           <div>
             <label className="bulk-workspace__label">
-              <span>Sub-Agent Commission (%) *</span>
+              <span>Sub-Agent One-Time Fee (₦) *</span>
             </label>
             <input
               type="number"
               min={0}
-              max={100}
-              step="0.5"
+              step="1000"
               required
               disabled={disabled}
               value={subAgentCommissionRate}
               onChange={(e) => onSubAgentRateChange(e.target.value)}
-              placeholder="e.g. 5"
+              placeholder="e.g. 20000 (or 0)"
               className="form-input"
             />
           </div>
           <p className="alliance-switch-row__desc" style={{ margin: '14px 0 0' }}>
-            Your approved sub-agents automatically see your published listings. Set the % of the{' '}
-            {intent === 'SALE' ? 'sale price' : 'annual rent'} they earn when they close a deal.
+            Your approved sub-agents automatically see your published listings. Set a{' '}
+            <strong>one-time fixed fee</strong> they earn on the client&apos;s {baseLabel} (not
+            recurring). Enter <strong>0</strong> if no fee applies.
           </p>
         </div>
       </div>
@@ -121,10 +134,10 @@ export function ListingSharingCommissionSection({
               <Info size={14} />
               <span className="alliance-info-tip__bubble">
                 <strong>ON:</strong> Other verified agents &amp; PMs outside your team can see this
-                listing in Discover, bring clients, and earn the external commission below.
+                listing in Discover, see the rent and one-time fee breakdown, and share it with
+                their clients.
                 <br />
                 <strong>OFF:</strong> Private to your sub-agents and direct house hunters only.
-                External agents won&apos;t see it.
               </span>
             </span>
           </div>
@@ -148,61 +161,143 @@ export function ListingSharingCommissionSection({
         </button>
       </div>
 
-      {/* Conditional External Co-Broker Commission */}
+      {/* Conditional External Co-Broker Fixed One-Time Fee */}
       {!isPublicToNetwork ? (
         <div className="alliance-commission-note">
           <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
             Only your sub-agents and direct house hunters will see this listing. Turn this switch on
-            anytime if you want outside Alliance agents to help market it too.
+            anytime to let outside Alliance agents market it too.
           </span>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)', gap: 12, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)',
+            gap: 12,
+            alignItems: 'center',
+          }}
+        >
           <div>
             <label className="bulk-workspace__label">
-              <span>External Agent Commission (%)</span>
+              <span>External Agent One-Time Fee (₦)</span>
             </label>
             <input
               type="number"
               min={0}
-              max={100}
-              step="0.5"
+              step="1000"
               disabled={disabled}
               value={coBrokerCommissionRate}
               onChange={(e) => onCoBrokerRateChange(e.target.value)}
-              placeholder="e.g. 5"
+              placeholder="e.g. 20000 (or 0)"
               className="form-input"
             />
           </div>
           <p className="alliance-switch-row__desc" style={{ margin: '14px 0 0' }}>
-            What an outside partner agent earns if they bring the paying client (defaults to 5% if
-            left blank).
+            One-time fixed fee an outside partner agent earns on the client&apos;s {baseLabel}.
+            Shown clearly in Discover so agents know what they earn.
           </p>
         </div>
       )}
 
-      {/* 3. Live Naira Payout Preview */}
+      {/* 3. Include Agent Fee in Client's Total First Payment (only shown when a fee > 0 is set) */}
+      {hasAnyPositiveFee && (
+        <>
+          <div style={{ borderTop: '1px solid var(--border)' }} />
+
+          <div className="alliance-switch-row">
+            <div className="alliance-switch-row__text">
+              <div className="alliance-switch-row__title">
+                <span>Add agent fee to client&apos;s total first payment</span>
+                <span
+                  className="alliance-info-tip"
+                  tabIndex={0}
+                  aria-label="How does adding the agent fee to the first payment work?"
+                >
+                  <Info size={14} />
+                  <span className="alliance-info-tip__bubble">
+                    <strong>ON:</strong> Direct visitors see your base {baseLabel}, while clients
+                    referred by an agent see the total package ({baseLabel} + one-time agent fee).
+                    <br />
+                    <strong>OFF:</strong> All clients see the base {baseLabel}, and you cover the
+                    one-time agent fee from what you receive.
+                  </span>
+                </span>
+              </div>
+              <span className="alliance-switch-row__desc">
+                {includeCommissionInTotal
+                  ? 'Agent-referred clients see the breakdown (base rent + one-time agent fee).'
+                  : 'All clients see the base price only — you absorb the one-time agent fee.'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeCommissionInTotal}
+              aria-label="Add agent fee to client's total first payment"
+              disabled={disabled}
+              className={`alliance-toggle ${includeCommissionInTotal ? 'alliance-toggle--on' : ''}`}
+              onClick={() => onIncludeCommissionInTotalChange(!includeCommissionInTotal)}
+            >
+              <span className="alliance-toggle__thumb" />
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* 4. Live Naira Client & Agent Preview */}
       {price > 0 && (
         <div className="alliance-commission-preview">
-          <div>
-            <strong>Estimated payout at {formatNaira(price)}:</strong>
-          </div>
-          <div>
-            • Your sub-agent closes the deal → Sub-agent earns{' '}
-            <strong>
-              {formatNaira(subAgentPayout)} ({parsedSubAgentRate}%)
-            </strong>
-            .
-          </div>
-          {isPublicToNetwork && (
+          {!hasAnyPositiveFee ? (
             <div>
-              • External Alliance agent closes the deal → Partner agent earns{' '}
-              <strong>
-                {formatNaira(externalPayout)} ({parsedExternalRate}%)
-              </strong>
-              .
+              <strong>Client view:</strong> No agent fee set (₦0) — all visitors and referred
+              clients see <strong>{formatNaira(price)}</strong> with no extra fee breakdown.
             </div>
+          ) : (
+            <>
+              <div>
+                <strong>What clients see:</strong> Direct visitors see{' '}
+                <strong>{formatNaira(price)}</strong>.
+              </div>
+              {subAgentFee > 0 && (
+                <div>
+                  • Via your sub-agent →{' '}
+                  {includeCommissionInTotal ? (
+                    <>
+                      Total first payment{' '}
+                      <strong>{formatNaira(price + subAgentFee)}</strong> ({formatNaira(price)} +{' '}
+                      {formatNaira(subAgentFee)} one-time fee)
+                    </>
+                  ) : (
+                    <>
+                      Client pays <strong>{formatNaira(price)}</strong> (sub-agent earns{' '}
+                      <strong>{formatNaira(subAgentFee)}</strong> one-time)
+                    </>
+                  )}
+                  .
+                </div>
+              )}
+              {isPublicToNetwork && externalFee > 0 && (
+                <div>
+                  • Via external Alliance agent →{' '}
+                  {includeCommissionInTotal ? (
+                    <>
+                      Total first payment{' '}
+                      <strong>{formatNaira(price + externalFee)}</strong> ({formatNaira(price)} +{' '}
+                      {formatNaira(externalFee)} one-time fee)
+                    </>
+                  ) : (
+                    <>
+                      Client pays <strong>{formatNaira(price)}</strong> (partner agent earns{' '}
+                      <strong>{formatNaira(externalFee)}</strong> one-time)
+                    </>
+                  )}
+                  .
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

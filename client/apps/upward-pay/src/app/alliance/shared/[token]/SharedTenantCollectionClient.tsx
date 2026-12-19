@@ -21,6 +21,11 @@ interface SharedCollectionData {
     description?: string | null;
     price: number;
     currency: string;
+    intent?: 'RENT' | 'SALE';
+    coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+    coBrokerCommissionRate?: number | null;
+    subAgentCommissionRate?: number | null;
+    includeCommissionInTotal?: boolean;
     city?: string | null;
     state?: string | null;
     bedrooms?: number | null;
@@ -194,10 +199,47 @@ export function SharedTenantCollectionClient() {
 
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                 <strong style={{ fontSize: 16 }}>{listing.title}</strong>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>
-                  {formatAllianceCurrency(listing.price, listing.currency)}
-                  <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}> / yr</span>
-                </div>
+                {(() => {
+                  const rawFee =
+                    listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
+                  const agentFee =
+                    rawFee > 0
+                      ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                        ? Math.round((listing.price * rawFee) / 100)
+                        : Math.round(rawFee)
+                      : 0;
+                  const showTotal =
+                    agentFee > 0 && listing.includeCommissionInTotal !== false && listing.price > 0;
+                  if (showTotal) {
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <div style={{ fontSize: 18, fontWeight: 700 }}>
+                          {formatAllianceCurrency(listing.price + agentFee, listing.currency)}
+                          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+                            {' '}
+                            total first payment
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {formatAllianceCurrency(listing.price, listing.currency)}{' '}
+                          {listing.intent === 'SALE' ? 'price' : 'rent'} +{' '}
+                          {formatAllianceCurrency(agentFee, listing.currency)} one-time agent fee
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div style={{ fontSize: 18, fontWeight: 700 }}>
+                      {formatAllianceCurrency(listing.price, listing.currency)}
+                      {listing.intent !== 'SALE' && (
+                        <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+                          {' '}
+                          / yr
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' && breakdown.allowFlexibleRent && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

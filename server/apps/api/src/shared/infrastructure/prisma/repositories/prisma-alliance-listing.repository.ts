@@ -54,6 +54,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       coBrokerCommissionType: item.coBrokerCommissionType ?? null,
       coBrokerCommissionRate: item.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: item.subAgentCommissionRate ?? null,
+      includeCommissionInTotal: item.includeCommissionInTotal !== false,
       shareWithParent: item.shareWithParent !== false,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
@@ -164,6 +165,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         coBrokerCommissionType: data.coBrokerCommissionType ?? null,
         coBrokerCommissionRate: data.coBrokerCommissionRate ?? null,
         subAgentCommissionRate: data.subAgentCommissionRate ?? null,
+        includeCommissionInTotal: data.includeCommissionInTotal ?? true,
         shareWithParent: data.shareWithParent ?? true,
       },
       include: {

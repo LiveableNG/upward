@@ -66,6 +66,7 @@ export interface CreateAllianceListingData {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
 }
 
@@ -88,6 +89,7 @@ export interface UpdateAllianceListingData {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;

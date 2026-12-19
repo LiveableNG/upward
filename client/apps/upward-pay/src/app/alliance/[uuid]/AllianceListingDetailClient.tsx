@@ -232,39 +232,89 @@ export function AllianceListingDetailClient() {
 
         {/* Right Sticky Card */}
         <div>
-          <div className="pay-alliance-sticky-card">
-            <span className="pay-alliance-sticky-card__label">
-              {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rental'}
-            </span>
+          {(() => {
+            const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
+            const agentFee =
+              rawFee > 0
+                ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                  ? Math.round(((listing.price || 0) * rawFee) / 100)
+                  : Math.round(rawFee)
+                : 0;
+            const showReferredTotal =
+              Boolean(referringPm) &&
+              agentFee > 0 &&
+              listing.includeCommissionInTotal !== false &&
+              (listing.price || 0) > 0;
+            const totalFirstPayment = (listing.price || 0) + agentFee;
 
-            <div>
-              <span className="pay-alliance-sticky-card__price">
-                {formatPrice(listing.price, listing.currency)}
-              </span>
-              {listing.intent === 'RENT' && (
-                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {' '}
-                  / yr
+            return (
+              <div className="pay-alliance-sticky-card">
+                <span className="pay-alliance-sticky-card__label">
+                  {showReferredTotal
+                    ? 'Total First Payment'
+                    : listing.intent === 'SALE'
+                      ? 'Purchase Price'
+                      : 'Annual Rental'}
                 </span>
-              )}
-            </div>
 
-            <button
-              type="button"
-              onClick={() => setIsInquiryModalOpen(true)}
-              className="pay-alliance-sticky-card__cta"
-            >
-              <MessageSquare size={17} />
-              <span>I'm Interested</span>
-            </button>
+                <div>
+                  <span className="pay-alliance-sticky-card__price">
+                    {formatPrice(
+                      showReferredTotal ? totalFirstPayment : listing.price,
+                      listing.currency,
+                    )}
+                  </span>
+                  {!showReferredTotal && listing.intent === 'RENT' && (
+                    <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                      {' '}
+                      / yr
+                    </span>
+                  )}
+                </div>
 
-            <div className="pay-alliance-sticky-card__footer">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
-                <span>Upward Alliance Protection Active</span>
+                {showReferredTotal && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--bg)',
+                      border: '1px solid var(--border)',
+                      fontSize: '12.5px',
+                      marginTop: '4px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                      <span>{listing.intent === 'SALE' ? 'Asking Price' : 'Annual Rent'}</span>
+                      <strong>{formatPrice(listing.price, listing.currency)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                      <span>One-Time Agent Fee</span>
+                      <strong>{formatPrice(agentFee, listing.currency)}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsInquiryModalOpen(true)}
+                  className="pay-alliance-sticky-card__cta"
+                >
+                  <MessageSquare size={17} />
+                  <span>I&apos;m Interested</span>
+                </button>
+
+                <div className="pay-alliance-sticky-card__footer">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                    <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
+                    <span>Upward Alliance Protection Active</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
       </div>
 

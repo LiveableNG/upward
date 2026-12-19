@@ -24,6 +24,7 @@ export interface ListingFormData {
   bathrooms?: number
   coBrokerCommissionRate?: string
   subAgentCommissionRate?: string
+  includeCommissionInTotal?: boolean
 }
 
 interface ListingBasicsFormProps {
@@ -146,7 +147,7 @@ export function ListingBasicsForm({
         </div>
       </div>
 
-      {/* Agent Sharing Switch & Plain-English Commission Breakdown */}
+      {/* Agent Sharing Switch & Plain-English One-Time Fee Breakdown */}
       <ListingSharingCommissionSection
         visibility={currentVisibility}
         onVisibilityChange={(next) => onChange('visibility', next)}
@@ -154,6 +155,8 @@ export function ListingBasicsForm({
         onCoBrokerRateChange={(next) => onChange('coBrokerCommissionRate', next)}
         subAgentCommissionRate={data.subAgentCommissionRate ?? ''}
         onSubAgentRateChange={(next) => onChange('subAgentCommissionRate', next)}
+        includeCommissionInTotal={data.includeCommissionInTotal !== false}
+        onIncludeCommissionInTotalChange={(next) => onChange('includeCommissionInTotal', next)}
         price={Number(data.price) || 0}
         intent={data.intent}
         disabled={disabled}

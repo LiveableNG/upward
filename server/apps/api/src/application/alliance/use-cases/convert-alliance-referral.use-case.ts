@@ -78,16 +78,19 @@ export class ConvertAllianceReferralUseCase {
       };
     }
 
-    // 4. Calculate deterministic commission amount (respecting per-listing commission rules)
+    // 4. Calculate deterministic one-time commission amount (respecting per-listing fixed or legacy percentage rules)
     const commissionType =
-      dto.commissionType || referral.listing?.coBrokerCommissionType || 'PERCENTAGE';
-    const rate = dto.commissionRate ?? referral.listing?.coBrokerCommissionRate ?? 5.0;
+      dto.commissionType || referral.listing?.coBrokerCommissionType || 'FIXED';
+    const rate =
+      dto.commissionRate ??
+      referral.listing?.coBrokerCommissionRate ??
+      (commissionType === 'FIXED' ? 0 : 5.0);
     let commissionAmount = 0;
 
     if (commissionType === 'PERCENTAGE') {
       commissionAmount = Math.round(dto.sourceAmount * (rate / 100) * 100) / 100;
     } else {
-      commissionAmount = rate;
+      commissionAmount = Math.max(0, Math.round(rate * 100) / 100);
     }
 
     const now = new Date();

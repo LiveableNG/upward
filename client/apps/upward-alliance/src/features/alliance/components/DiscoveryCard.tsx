@@ -162,6 +162,45 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
           )}
         </div>
 
+        {/* One-Time Agent Commission Breakdown (hidden cleanly when fee is 0) */}
+        {(() => {
+          const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0
+          const agentFee =
+            rawFee > 0
+              ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                ? Math.round((listing.price * rawFee) / 100)
+                : Math.round(rawFee)
+              : 0
+          if (agentFee <= 0) return null
+          const includeInTotal = listing.includeCommissionInTotal !== false
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+                padding: '6px 9px',
+                borderRadius: 8,
+                background: 'var(--forest-faint)',
+                border: '1px solid rgba(22, 101, 52, 0.16)',
+                fontSize: 11.5,
+                marginTop: 2,
+              }}
+            >
+              <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
+                Earn {formatPrice(agentFee, listing.currency)} one-time
+              </span>
+              {includeInTotal && listing.price > 0 && (
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+                  Client total: {formatPrice(listing.price + agentFee, listing.currency)}
+                </span>
+              )}
+            </div>
+          )
+        })()}
+
         {/* Title */}
         <h3 className="alliance-discovery-card__title" title={listing.title}>
           {listing.title}

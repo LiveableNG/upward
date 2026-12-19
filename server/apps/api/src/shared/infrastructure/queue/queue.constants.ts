@@ -41,6 +41,7 @@ export interface BulkAllianceListingUnitInput {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
+  includeCommissionInTotal?: boolean
   shareWithParent?: boolean
   publishImmediately?: boolean
   media?: BulkAllianceListingMediaInput[]

@@ -106,6 +106,7 @@ export interface AllianceListing {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null
   coBrokerCommissionRate?: number | null
   subAgentCommissionRate?: number | null
+  includeCommissionInTotal?: boolean
   createdAt: string
   updatedAt: string
   publishedAt: string | null
@@ -189,6 +190,7 @@ export interface CreateAllianceListingPayload {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
+  includeCommissionInTotal?: boolean
 }
 
 export interface UpdateAllianceListingPayload {
@@ -208,6 +210,7 @@ export interface UpdateAllianceListingPayload {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
+  includeCommissionInTotal?: boolean
 }
 
 export interface ListAllianceListingsParams {
@@ -266,6 +269,10 @@ export interface AllianceDiscoveredListingSummary {
   bathrooms?: number | null
   toilets?: number | null
   visibility: AllianceListingVisibility
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null
+  coBrokerCommissionRate?: number | null
+  subAgentCommissionRate?: number | null
+  includeCommissionInTotal?: boolean
   publishedAt?: string | null
   primaryMedia?: {
     uuid: string

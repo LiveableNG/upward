@@ -235,11 +235,12 @@ model upward_alliance_listing {
   allowFlexibleRent      Boolean                          @default(false)
   allowedPaymentPlans    String[]                         @default(["ANNUAL"])
 
-  // Per-Listing Revenue Sharing / Commission Rules
-  coBrokerCommissionType UpwardAllianceCommissionType?
-  coBrokerCommissionRate Float?
-  subAgentCommissionRate Float?
-  shareWithParent        Boolean                          @default(true)
+  // Per-Listing Revenue Sharing / Commission Rules (One-Time Fixed Fees)
+  coBrokerCommissionType   UpwardAllianceCommissionType?
+  coBrokerCommissionRate   Float?
+  subAgentCommissionRate   Float?
+  includeCommissionInTotal Boolean                          @default(true)
+  shareWithParent          Boolean                          @default(true)
 
   // Timestamps
   createdAt              DateTime                         @default(now())

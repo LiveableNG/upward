@@ -59,6 +59,7 @@ interface BulkUnitDraft {
   allowBiannual: boolean;
   coBrokerCommissionRate: string;
   subAgentCommissionRate: string;
+  includeCommissionInTotal: boolean;
   media: UploadedMediaItem[];
 }
 
@@ -70,6 +71,7 @@ interface SharedDefaults {
   visibility: 'ALLIANCE' | 'PRIVATE';
   coBrokerCommissionRate: string;
   subAgentCommissionRate: string;
+  includeCommissionInTotal: boolean;
 }
 
 interface BulkJobError {
@@ -123,8 +125,9 @@ function createEmptyUnit(defaults?: Partial<SharedDefaults>): BulkUnitDraft {
     allowFlexibleRent: FLEXIBLE_RENT_ENABLED,
     allowQuarterly: FLEXIBLE_RENT_ENABLED,
     allowBiannual: FLEXIBLE_RENT_ENABLED,
-    coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '5',
-    subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '5',
+    coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '',
+    subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '0',
+    includeCommissionInTotal: defaults?.includeCommissionInTotal ?? true,
     media: [],
   };
 }
@@ -154,8 +157,9 @@ export default function BulkUploadListingsPage() {
     state: 'Lagos',
     address: '',
     visibility: 'PRIVATE',
-    coBrokerCommissionRate: '5',
-    subAgentCommissionRate: '5',
+    coBrokerCommissionRate: '',
+    subAgentCommissionRate: '0',
+    includeCommissionInTotal: true,
   });
   const [showDefaults, setShowDefaults] = useState(false);
 
@@ -346,6 +350,7 @@ export default function BulkUploadListingsPage() {
           sharedDefaults.subAgentCommissionRate !== ''
             ? sharedDefaults.subAgentCommissionRate
             : u.subAgentCommissionRate,
+        includeCommissionInTotal: sharedDefaults.includeCommissionInTotal,
       })),
     );
     toast.success(`Applied shared defaults to all ${units.length} unit${units.length === 1 ? '' : 's'}`);
@@ -492,15 +497,16 @@ export default function BulkUploadListingsPage() {
             bathrooms: u.bathrooms ? Number(u.bathrooms) : undefined,
             allowFlexibleRent: isRent ? u.allowFlexibleRent : false,
             allowedPaymentPlans: isRent ? plans : ['ANNUAL'],
-            coBrokerCommissionType:
-              isShared && u.coBrokerCommissionRate ? ('PERCENTAGE' as const) : undefined,
+            coBrokerCommissionType: 'FIXED' as const,
             coBrokerCommissionRate:
-              isShared && u.coBrokerCommissionRate
+              isShared && u.coBrokerCommissionRate.trim() !== ''
                 ? Number(u.coBrokerCommissionRate)
                 : undefined,
-            subAgentCommissionRate: u.subAgentCommissionRate
-              ? Number(u.subAgentCommissionRate)
-              : undefined,
+            subAgentCommissionRate:
+              u.subAgentCommissionRate.trim() !== ''
+                ? Number(u.subAgentCommissionRate)
+                : 0,
+            includeCommissionInTotal: u.includeCommissionInTotal,
             publishImmediately,
             media: u.media
               .filter((m) => m.status === 'uploaded' && m.storageKey && m.publicUrl)
@@ -864,13 +870,12 @@ export default function BulkUploadListingsPage() {
               </div>
               <div>
                 <label className="bulk-workspace__label bulk-workspace__label--muted">
-                  Sub-Agent Commission (%)
+                  Sub-Agent One-Time Fee (₦)
                 </label>
                 <input
                   type="number"
                   min={0}
-                  max={100}
-                  step="0.5"
+                  step="1000"
                   className="form-input"
                   value={sharedDefaults.subAgentCommissionRate}
                   onChange={(e) =>
@@ -879,7 +884,7 @@ export default function BulkUploadListingsPage() {
                       subAgentCommissionRate: e.target.value,
                     }))
                   }
-                  placeholder="5"
+                  placeholder="e.g. 20000"
                 />
               </div>
             </div>
@@ -1329,7 +1334,7 @@ export default function BulkUploadListingsPage() {
                 </div>
               )}
 
-              {/* Agent Sharing Switch & Plain-English Commission Preview */}
+              {/* Agent Sharing Switch & Plain-English One-Time Fee Preview */}
               <ListingSharingCommissionSection
                 visibility={activeUnit.visibility}
                 onVisibilityChange={(next) => updateUnit(activeUnit.id, { visibility: next })}
@@ -1340,6 +1345,10 @@ export default function BulkUploadListingsPage() {
                 subAgentCommissionRate={activeUnit.subAgentCommissionRate}
                 onSubAgentRateChange={(next) =>
                   updateUnit(activeUnit.id, { subAgentCommissionRate: next })
+                }
+                includeCommissionInTotal={activeUnit.includeCommissionInTotal}
+                onIncludeCommissionInTotalChange={(next) =>
+                  updateUnit(activeUnit.id, { includeCommissionInTotal: next })
                 }
                 price={Number(activeUnit.price) || 0}
                 intent={activeUnit.intent}

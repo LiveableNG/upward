@@ -127,6 +127,10 @@ export class CreateAllianceListingDto {
 
   @IsBoolean()
   @IsOptional()
+  includeCommissionInTotal?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
   shareWithParent?: boolean;
 }
 
@@ -217,6 +221,10 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   subAgentCommissionRate?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  includeCommissionInTotal?: boolean;
 
   @IsBoolean()
   @IsOptional()

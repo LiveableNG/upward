@@ -43,9 +43,10 @@ export async function createSingleAllianceBulkListing(
       bathrooms: unit.bathrooms ?? null,
       allowFlexibleRent: Boolean(unit.allowFlexibleRent),
       allowedPaymentPlans: plans,
-      coBrokerCommissionType: unit.coBrokerCommissionType ?? null,
+      coBrokerCommissionType: unit.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: unit.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
+      includeCommissionInTotal: unit.includeCommissionInTotal ?? true,
       shareWithParent: unit.shareWithParent ?? true,
       publishedAt: shouldPublish ? now : null,
       media: unit.media?.length

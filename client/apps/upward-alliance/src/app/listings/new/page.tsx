@@ -72,8 +72,9 @@ export default function CreateAllianceListingPage() {
     propertyType: '',
     bedrooms: undefined,
     bathrooms: undefined,
-    coBrokerCommissionRate: '5',
-    subAgentCommissionRate: '5',
+    coBrokerCommissionRate: '',
+    subAgentCommissionRate: '0',
+    includeCommissionInTotal: true,
   })
 
   // Prefill when canonical inventory is selected
@@ -214,17 +215,19 @@ export default function CreateAllianceListingPage() {
         propertyType: formData.propertyType?.trim() || undefined,
         bedrooms: formData.bedrooms,
         bathrooms: formData.bathrooms,
-        coBrokerCommissionType:
-          (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
-            ? 'PERCENTAGE'
-            : undefined,
+        coBrokerCommissionType: 'FIXED',
         coBrokerCommissionRate:
-          (formData.visibility || 'ALLIANCE') === 'ALLIANCE' && formData.coBrokerCommissionRate
+          (formData.visibility || 'PRIVATE') === 'ALLIANCE' &&
+          formData.coBrokerCommissionRate !== undefined &&
+          formData.coBrokerCommissionRate.trim() !== ''
             ? Number(formData.coBrokerCommissionRate)
             : undefined,
-        subAgentCommissionRate: formData.subAgentCommissionRate
-          ? Number(formData.subAgentCommissionRate)
-          : undefined,
+        subAgentCommissionRate:
+          formData.subAgentCommissionRate !== undefined &&
+          formData.subAgentCommissionRate.trim() !== ''
+            ? Number(formData.subAgentCommissionRate)
+            : 0,
+        includeCommissionInTotal: formData.includeCommissionInTotal !== false,
       })
 
       const listingUuid = created?.uuid || (created as any)?.data?.uuid
