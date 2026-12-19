@@ -6,6 +6,7 @@ model upward_settlement_account {
   externalCompanyId  Int?
   isPrimary          Boolean                  @default(false)
   title              String?
+  origin             String                   @default("UPWARD_PM") @db.VarChar(30)
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 
@@ -15,8 +16,10 @@ model upward_settlement_account {
   pmProperties       upward_pm_property[]
   pmPaymentRequests  upward_pm_payment_request[]
   paymentRequests    upward_payment_request[]
+  allianceListings   upward_alliance_listing[]
 
   @@index([pmId])
   @@index([externalCompanyId])
   @@index([manualAccountId])
+  @@index([origin])
 }

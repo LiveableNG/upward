@@ -242,6 +242,10 @@ model upward_alliance_listing {
   includeCommissionInTotal Boolean                          @default(true)
   shareWithParent          Boolean                          @default(true)
 
+  // Rent Settlement / Payout Account Binding (inherited from PM property or selected by GT/Principal)
+  settlementAccountId      Int?
+  splitProfileId           Int?
+
   // Timestamps
   createdAt              DateTime                         @default(now())
   updatedAt              DateTime                         @updatedAt
@@ -253,6 +257,8 @@ model upward_alliance_listing {
   pm                     upward_property_manager          @relation(fields: [pmId], references: [id], onDelete: Cascade)
   targetProperty         upward_pm_property?              @relation(fields: [targetPropertyId], references: [id], onDelete: SetNull)
   targetUnit             upward_pm_unit?                  @relation(fields: [targetUnitId], references: [id], onDelete: SetNull)
+  settlementAccount      upward_settlement_account?       @relation(fields: [settlementAccountId], references: [id], onDelete: SetNull)
+  splitProfile           upward_pm_split_profile?         @relation(fields: [splitProfileId], references: [id], onDelete: SetNull)
   media                  upward_alliance_listing_media[]
   trackers               upward_alliance_listing_tracker[]
   referrals              upward_alliance_referral[]
@@ -267,6 +273,8 @@ model upward_alliance_listing {
   @@index([targetType])
   @@index([targetPropertyId])
   @@index([targetUnitId])
+  @@index([settlementAccountId])
+  @@index([splitProfileId])
   @@index([createdAt])
 }
 

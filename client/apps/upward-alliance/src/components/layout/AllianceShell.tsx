@@ -30,7 +30,7 @@ import { CompleteProfileGateModal } from '@/components/auth/CompleteProfileGateM
 const MARKETPLACE_NAV = [
   { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/listings', label: 'My Listings', icon: Building2 },
-  { href: '/listings/bulk', label: 'Bulk Upload', icon: Layers },
+  { href: '/listings/new', label: 'Create Listings', icon: Layers },
 ];
 
 const BROKERAGE_NAV = [
@@ -176,7 +176,9 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
     const active =
       href === '/listings'
         ? pathname === '/listings' ||
-          (pathname.startsWith('/listings/') && !pathname.startsWith('/listings/bulk'))
+          (pathname.startsWith('/listings/') &&
+            !pathname.startsWith('/listings/new') &&
+            !pathname.startsWith('/listings/bulk'))
         : pathname === href || pathname.startsWith(`${href}/`);
     return (
       <Link

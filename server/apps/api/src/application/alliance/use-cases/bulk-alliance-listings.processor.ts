@@ -22,11 +22,83 @@ export async function createSingleAllianceBulkListing(
       ? Array.from(new Set(['ANNUAL', ...unit.allowedPaymentPlans]))
       : ['ANNUAL'];
 
-  return prisma.upward_alliance_listing.create({
+  let sourceType: 'LINKED_INVENTORY' | 'INDEPENDENT' = 'INDEPENDENT';
+  let targetPropertyId: number | null = null;
+  let targetUnitId: number | null = null;
+  let resolvedAddress = unit.address?.trim() || null;
+  let resolvedCity = unit.city?.trim() || null;
+  let resolvedState = unit.state?.trim() || null;
+  let resolvedCountry = unit.country?.trim() || 'Nigeria';
+  let resolvedPropertyType = unit.propertyType?.trim() || null;
+  let resolvedSettlementAccountId: number | null = unit.settlementAccountId ?? null;
+  let resolvedSplitProfileId: number | null = unit.splitProfileId ?? null;
+
+  // Canonical Upward PM sync: if targetPropertyUuid is provided, inherit property metadata
+  // and either link an existing vacant unit OR atomically create the canonical upward_pm_unit
+  // so tenant onboarding into Upward PM is seamless with zero duplicate data entry.
+  if (unit.targetPropertyUuid) {
+    const property = await (prisma as any).upward_pm_property.findFirst({
+      where: { uuid: unit.targetPropertyUuid, pmId },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        area: true,
+        state: true,
+        country: true,
+        propertyType: true,
+        settlementAccountId: true,
+        splitProfileId: true,
+      },
+    });
+
+    if (property) {
+      sourceType = 'LINKED_INVENTORY';
+      targetPropertyId = property.id;
+      resolvedAddress = resolvedAddress || property.address || null;
+      resolvedCity = resolvedCity || property.area || null;
+      resolvedState = resolvedState || property.state || null;
+      resolvedCountry = resolvedCountry || property.country || 'Nigeria';
+      resolvedPropertyType = resolvedPropertyType || property.propertyType || null;
+
+      // Inherit property payout config if unit didn't explicitly override
+      if (resolvedSettlementAccountId === null && resolvedSplitProfileId === null) {
+        resolvedSettlementAccountId = property.settlementAccountId ?? null;
+        resolvedSplitProfileId = property.splitProfileId ?? null;
+      }
+
+      if (unit.targetUnitUuid) {
+        const existingUnit = await (prisma as any).upward_pm_unit.findFirst({
+          where: { uuid: unit.targetUnitUuid, propertyId: property.id },
+          select: { id: true },
+        });
+        if (existingUnit) {
+          targetUnitId = existingUnit.id;
+        }
+      } else {
+        // Atomically create the canonical upward_pm_unit under this property
+        const createdPmUnit = await (prisma as any).upward_pm_unit.create({
+          data: {
+            propertyId: property.id,
+            unitName: unit.title.trim().slice(0, 120),
+            unitType: resolvedPropertyType || 'Apartment',
+            rentAmount: unit.price ?? 0,
+            status: 'VACANT',
+          },
+          select: { id: true },
+        });
+        targetUnitId = createdPmUnit.id;
+      }
+    }
+  }
+
+  return (prisma as any).upward_alliance_listing.create({
     data: {
       pmId,
-      sourceType: 'INDEPENDENT',
+      sourceType,
       targetType: unit.targetType || 'UNIT',
+      targetPropertyId,
+      targetUnitId,
       intent: unit.intent || 'RENT',
       status: shouldPublish ? 'PUBLISHED' : 'DRAFT',
       visibility: unit.visibility || 'ALLIANCE',
@@ -34,11 +106,11 @@ export async function createSingleAllianceBulkListing(
       description: unit.description?.trim() || null,
       currency: unit.currency || 'NGN',
       price: unit.price ?? 0,
-      address: unit.address?.trim() || null,
-      city: unit.city?.trim() || null,
-      state: unit.state?.trim() || null,
-      country: unit.country?.trim() || 'Nigeria',
-      propertyType: unit.propertyType?.trim() || null,
+      address: resolvedAddress,
+      city: resolvedCity,
+      state: resolvedState,
+      country: resolvedCountry,
+      propertyType: resolvedPropertyType,
       bedrooms: unit.bedrooms ?? null,
       bathrooms: unit.bathrooms ?? null,
       allowFlexibleRent: Boolean(unit.allowFlexibleRent),
@@ -48,6 +120,8 @@ export async function createSingleAllianceBulkListing(
       subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
       includeCommissionInTotal: unit.includeCommissionInTotal ?? true,
       shareWithParent: unit.shareWithParent ?? true,
+      settlementAccountId: resolvedSettlementAccountId,
+      splitProfileId: resolvedSplitProfileId,
       publishedAt: shouldPublish ? now : null,
       media: unit.media?.length
         ? {

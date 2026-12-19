@@ -241,6 +241,15 @@ export class ExchangeAllianceSsoTokenUseCase {
         companyName: claims.companyName?.trim() || profile.companyName,
         avatarUrl: claims.avatarUrl?.trim() || profile.avatarUrl,
       });
+
+      // Good Tenants PMs are treated as approved Principals (can publish and own sub-agents)
+      await (this.prisma as any).upward_alliance_pm_profile.update({
+        where: { pmId },
+        data: {
+          verificationStatus: 'VERIFIED',
+          verificationMethod: 'ADMIN_OVERRIDE',
+        },
+      });
     } else {
       // Create a lightweight federated identity row in upward_property_manager so all existing
       // Alliance foreign keys (listings, referrals, trackers, ratings, commissions) work seamlessly.
@@ -288,6 +297,15 @@ export class ExchangeAllianceSsoTokenUseCase {
         avatarUrl: claims.avatarUrl?.trim() || null,
         isEnabled: true,
         enabledAt: new Date(),
+      });
+
+      // Good Tenants PMs are treated as approved Principals (can publish and own sub-agents)
+      await (this.prisma as any).upward_alliance_pm_profile.update({
+        where: { pmId },
+        data: {
+          verificationStatus: 'VERIFIED',
+          verificationMethod: 'ADMIN_OVERRIDE',
+        },
       });
 
       this.logger.log(

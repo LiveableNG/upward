@@ -41,6 +41,11 @@ export interface BulkAllianceListingUnitInput {
   coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED'
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
+  sourceType?: 'LINKED_INVENTORY' | 'INDEPENDENT'
+  targetPropertyUuid?: string
+  targetUnitUuid?: string
+  settlementAccountId?: number | null
+  splitProfileId?: number | null
   includeCommissionInTotal?: boolean
   shareWithParent?: boolean
   publishImmediately?: boolean

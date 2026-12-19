@@ -721,6 +721,9 @@ import { UploadTempAllianceMediaUseCase } from './alliance/use-cases/upload-temp
 import { BulkCreateAllianceListingsUseCase } from './alliance/use-cases/bulk-create-alliance-listings.use-case'
 import { BulkAllianceListingsProcessor } from './alliance/use-cases/bulk-alliance-listings.processor'
 import { GetBulkAllianceListingsJobUseCase } from './alliance/use-cases/get-bulk-alliance-listings-job.use-case'
+import { GetAllianceComposerContextUseCase } from './alliance/use-cases/get-alliance-composer-context.use-case'
+import { QuickCreateAlliancePropertyUseCase } from './alliance/use-cases/quick-create-alliance-property.use-case'
+import { CreateAllianceSettlementAccountUseCase } from './alliance/use-cases/create-alliance-settlement-account.use-case'
 import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/create-alliance-share-collection.use-case'
 import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
 import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
@@ -814,6 +817,9 @@ const UseCases: any[] = [
   BulkCreateAllianceListingsUseCase,
   BulkAllianceListingsProcessor,
   GetBulkAllianceListingsJobUseCase,
+  GetAllianceComposerContextUseCase,
+  QuickCreateAlliancePropertyUseCase,
+  CreateAllianceSettlementAccountUseCase,
   CreateAllianceShareCollectionUseCase,
   ListAllianceShareCollectionsUseCase,
   ResolveAllianceShareCollectionUseCase,

@@ -15,6 +15,7 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceListingDto } from '../dtos/alliance-listing.dto';
+import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class CreateAllianceListingUseCase {
@@ -30,11 +31,12 @@ export class CreateAllianceListingUseCase {
   async execute(dto: CreateAllianceListingDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify Alliance enablement for the PM
+    // 1. Verify Alliance enablement & actor publishing policy
     const profile = await this.profileRepo.findByPmId(pmId);
     if (!profile || !profile.isEnabled) {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
+    const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
     let targetPropertyId: number | null = null;
     let targetUnitId: number | null = null;

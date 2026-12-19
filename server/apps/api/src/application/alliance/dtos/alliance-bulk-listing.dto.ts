@@ -154,6 +154,28 @@ export class BulkUnitItemDto {
   @Type(() => Number)
   subAgentCommissionRate?: number;
 
+  @IsEnum(['LINKED_INVENTORY', 'INDEPENDENT'] as const)
+  @IsOptional()
+  sourceType?: 'LINKED_INVENTORY' | 'INDEPENDENT';
+
+  @IsString()
+  @IsOptional()
+  targetPropertyUuid?: string;
+
+  @IsString()
+  @IsOptional()
+  targetUnitUuid?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  settlementAccountId?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  splitProfileId?: number;
+
   @IsBoolean()
   @IsOptional()
   includeCommissionInTotal?: boolean;
@@ -180,4 +202,62 @@ export class BulkCreateAllianceListingsDto {
   @ValidateNested({ each: true })
   @Type(() => BulkUnitItemDto)
   units!: BulkUnitItemDto[];
+}
+
+export class QuickCreateAlliancePropertyDto {
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
+
+  @IsString()
+  @IsOptional()
+  address?: string;
+
+  @IsString()
+  @IsOptional()
+  area?: string;
+
+  @IsString()
+  @IsOptional()
+  state?: string;
+
+  @IsString()
+  @IsOptional()
+  propertyType?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  settlementAccountId?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  splitProfileId?: number;
+}
+
+export class CreateAllianceSettlementAccountDto {
+  @IsString()
+  @IsNotEmpty()
+  bankName!: string;
+
+  @IsString()
+  @IsOptional()
+  bankCode?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  accountNumber!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  accountName!: string;
+
+  @IsString()
+  @IsOptional()
+  title?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  isPrimary?: boolean;
 }

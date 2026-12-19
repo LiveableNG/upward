@@ -21,6 +21,7 @@ import {
 } from '../../../shared/infrastructure/queue/queue.constants';
 import { BulkCreateAllianceListingsDto } from '../dtos/alliance-bulk-listing.dto';
 import { createSingleAllianceBulkListing } from './bulk-alliance-listings.processor';
+import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
 
 const MAX_BULK_UNITS = 100;
 const REDIS_ENQUEUE_TIMEOUT_MS = 2_000;
@@ -56,12 +57,7 @@ export class BulkCreateAllianceListingsUseCase {
 
   async execute(dto: BulkCreateAllianceListingsDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException(
-        'Property manager is not enabled for Upward Alliance',
-      );
-    }
+    const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
     if (!dto.units || dto.units.length === 0 || dto.units.length > MAX_BULK_UNITS) {
       throw new BadRequestException(
@@ -69,7 +65,25 @@ export class BulkCreateAllianceListingsUseCase {
       );
     }
 
-    const total = dto.units.length;
+    // Enforce Principal-locked settlement account for supervised sub-agents
+    // and strip LINKED_INVENTORY attempts from non-Upward-PM accounts.
+    const normalizedUnits = dto.units.map((u) => {
+      const canLink = policy.source === 'UPWARD_PM' && !policy.isSupervisedSubAgent;
+      return {
+        ...u,
+        sourceType: canLink ? u.sourceType : ('INDEPENDENT' as const),
+        targetPropertyUuid: canLink ? u.targetPropertyUuid : undefined,
+        targetUnitUuid: canLink ? u.targetUnitUuid : undefined,
+        settlementAccountId: policy.isSupervisedSubAgent
+          ? policy.lockedSettlementAccountId
+          : (u.settlementAccountId ?? null),
+        splitProfileId: policy.isSupervisedSubAgent
+          ? null
+          : (u.splitProfileId ?? null),
+      };
+    });
+
+    const total = normalizedUnits.length;
 
     // Enqueue onto Redis BullMQ worker so large batches never block HTTP or time out.
     // Falls back gracefully to synchronous processing if Redis is unreachable in local dev.
@@ -77,7 +91,7 @@ export class BulkCreateAllianceListingsUseCase {
       const job = await withTimeout(
         this.bulkQueue.add(
           ALLIANCE_BULK_LISTINGS_JOBS.CREATE_BATCH,
-          { pmId, units: dto.units },
+          { pmId, units: normalizedUnits },
           {
             attempts: 1, // Avoid duplicating listings on retry; per-unit errors are captured cleanly
             removeOnComplete: { age: 3600, count: 500 },
@@ -108,8 +122,8 @@ export class BulkCreateAllianceListingsUseCase {
     const createdUuids: string[] = [];
     const errors: BulkAllianceListingsJobError[] = [];
 
-    for (let i = 0; i < dto.units.length; i++) {
-      const unit = dto.units[i]!;
+    for (let i = 0; i < normalizedUnits.length; i++) {
+      const unit = normalizedUnits[i]!;
       try {
         const listing = await createSingleAllianceBulkListing(
           this.prisma,

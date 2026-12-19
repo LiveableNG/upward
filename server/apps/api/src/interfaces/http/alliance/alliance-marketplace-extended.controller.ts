@@ -27,7 +27,9 @@ import {
 } from '../../../application/alliance/dtos/alliance-onboarding.dto';
 import {
   BulkCreateAllianceListingsDto,
+  CreateAllianceSettlementAccountDto,
   PresignTempAllianceMediaDto,
+  QuickCreateAlliancePropertyDto,
   UploadTempAllianceMediaDto,
 } from '../../../application/alliance/dtos/alliance-bulk-listing.dto';
 import {
@@ -46,6 +48,9 @@ import { PresignTempAllianceMediaUseCase } from '../../../application/alliance/u
 import { UploadTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/upload-temp-alliance-media.use-case';
 import { BulkCreateAllianceListingsUseCase } from '../../../application/alliance/use-cases/bulk-create-alliance-listings.use-case';
 import { GetBulkAllianceListingsJobUseCase } from '../../../application/alliance/use-cases/get-bulk-alliance-listings-job.use-case';
+import { GetAllianceComposerContextUseCase } from '../../../application/alliance/use-cases/get-alliance-composer-context.use-case';
+import { QuickCreateAlliancePropertyUseCase } from '../../../application/alliance/use-cases/quick-create-alliance-property.use-case';
+import { CreateAllianceSettlementAccountUseCase } from '../../../application/alliance/use-cases/create-alliance-settlement-account.use-case';
 import { CreateAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/create-alliance-share-collection.use-case';
 import { ListAllianceShareCollectionsUseCase } from '../../../application/alliance/use-cases/list-alliance-share-collections.use-case';
 import { ResolveAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/resolve-alliance-share-collection.use-case';
@@ -68,6 +73,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly uploadTempMediaUc: UploadTempAllianceMediaUseCase,
     private readonly bulkCreateListingsUc: BulkCreateAllianceListingsUseCase,
     private readonly getBulkListingsJobUc: GetBulkAllianceListingsJobUseCase,
+    private readonly getComposerContextUc: GetAllianceComposerContextUseCase,
+    private readonly quickCreatePropertyUc: QuickCreateAlliancePropertyUseCase,
+    private readonly createSettlementAccountUc: CreateAllianceSettlementAccountUseCase,
     private readonly createShareUc: CreateAllianceShareCollectionUseCase,
     private readonly listSharesUc: ListAllianceShareCollectionsUseCase,
     private readonly resolveShareUc: ResolveAllianceShareCollectionUseCase,
@@ -182,6 +190,35 @@ export class AllianceMarketplaceExtendedController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.getBulkListingsJobUc.execute(jobId, actor);
+    return { data };
+  }
+
+  @Get('pm/alliance/composer-context')
+  @UseGuards(AllianceJwtAuthGuard)
+  async getComposerContext(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.getComposerContextUc.execute(actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/inventory/properties')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async quickCreateProperty(
+    @Body() dto: QuickCreateAlliancePropertyDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.quickCreatePropertyUc.execute(dto, actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/settlement-accounts')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async createSettlementAccount(
+    @Body() dto: CreateAllianceSettlementAccountDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.createSettlementAccountUc.execute(dto, actor);
     return { data };
   }
 
