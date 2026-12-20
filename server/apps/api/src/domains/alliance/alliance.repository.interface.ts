@@ -127,6 +127,7 @@ export interface IAllianceListingRepository {
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
       allowPrivateForPmIds?: number[];
+      excludePmIds?: number[];
       skip?: number;
       take?: number;
     },

@@ -46,6 +46,24 @@ export class DiscoverAllianceListingsUseCase {
       : [];
     const agencyTeamSet = new Set(agencyTeamPmIds);
 
+    // If the viewer is a Principal, exclude their own approved sub-agents' listings from Discover
+    // (Principals manage their sub-agents' listings in My Listings -> Team Listings).
+    let ownSubAgentPmIds: number[] = [];
+    if (this.prisma && agencyTeamPmIds.length === 0) {
+      const ownProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId },
+        select: {
+          subAgents: {
+            where: { subAgentStatus: 'APPROVED' },
+            select: { pmId: true },
+          },
+        },
+      });
+      if (ownProfile?.subAgents?.length) {
+        ownSubAgentPmIds = ownProfile.subAgents.map((s: any) => s.pmId);
+      }
+    }
+
     const page = query.page && query.page > 0 ? query.page : 1;
     const limit = query.limit && query.limit > 0 ? Math.min(query.limit, 100) : 20;
     const skip = (page - 1) * limit;
@@ -59,6 +77,7 @@ export class DiscoverAllianceListingsUseCase {
       city: query.city,
       sortBy: query.sortBy,
       allowPrivateForPmIds: agencyTeamPmIds.length > 0 ? agencyTeamPmIds : undefined,
+      excludePmIds: ownSubAgentPmIds.length > 0 ? ownSubAgentPmIds : undefined,
       skip,
       take: limit,
     });

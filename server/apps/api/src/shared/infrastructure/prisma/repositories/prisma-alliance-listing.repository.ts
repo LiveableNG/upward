@@ -101,35 +101,57 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           }))
         : [],
       pm: item.pm
-        ? {
-            id: item.pm.id,
-            uuid: item.pm.uuid,
-            name:
-              (item.pm.businessName ? this.encryption.decrypt(item.pm.businessName) : '') ||
-              `${item.pm.firstName ? this.encryption.decrypt(item.pm.firstName) : ''} ${item.pm.lastName ? this.encryption.decrypt(item.pm.lastName) : ''}`.trim() ||
-              'Property Manager',
-            companyName: item.pm.businessName ? this.encryption.decrypt(item.pm.businessName) : null,
-            allianceProfile: item.pm.allianceProfile
-              ? {
-                  pmTitle: item.pm.allianceProfile.pmTitle,
-                  bio: item.pm.allianceProfile.bio,
-                  isEnabled: item.pm.allianceProfile.isEnabled,
-                }
-              : null,
-            qualifications: (item.pm.allianceQualifications || item.pm.qualifications)
-              ? (item.pm.allianceQualifications || item.pm.qualifications)
-                  .filter((q: any) => q.qualification?.isActive)
-                  .map((q: any) => ({
-                    qualification: {
-                      id: q.qualification.id,
-                      uuid: q.qualification.uuid,
-                      name: q.qualification.name,
-                      slug: q.qualification.slug,
-                      isActive: q.qualification.isActive,
-                    },
-                  }))
-              : [],
-          }
+        ? (() => {
+            const parentProfile =
+              item.pm.allianceProfile?.subAgentStatus === 'APPROVED'
+                ? item.pm.allianceProfile?.parentProfile
+                : null;
+            const agencyName = parentProfile
+              ? parentProfile.companyName || parentProfile.displayName || null
+              : null;
+
+            const ownQuals = item.pm.allianceQualifications || item.pm.qualifications || [];
+            const parentQuals = parentProfile?.pm?.allianceQualifications || [];
+            const mergedQualsMap = new Map<number, any>();
+            for (const q of [...ownQuals, ...parentQuals]) {
+              if (q?.qualification?.isActive && !mergedQualsMap.has(q.qualification.id)) {
+                mergedQualsMap.set(q.qualification.id, {
+                  qualification: {
+                    id: q.qualification.id,
+                    uuid: q.qualification.uuid,
+                    name: q.qualification.name,
+                    slug: q.qualification.slug,
+                    isActive: q.qualification.isActive,
+                  },
+                });
+              }
+            }
+
+            const baseTitle = item.pm.allianceProfile?.pmTitle || null;
+            const resolvedTitle = agencyName
+              ? baseTitle
+                ? `${baseTitle} • ${agencyName}`
+                : `Agent via ${agencyName}`
+              : baseTitle;
+
+            return {
+              id: item.pm.id,
+              uuid: item.pm.uuid,
+              name:
+                (item.pm.businessName ? this.encryption.decrypt(item.pm.businessName) : '') ||
+                `${item.pm.firstName ? this.encryption.decrypt(item.pm.firstName) : ''} ${item.pm.lastName ? this.encryption.decrypt(item.pm.lastName) : ''}`.trim() ||
+                'Property Manager',
+              companyName: item.pm.businessName ? this.encryption.decrypt(item.pm.businessName) : null,
+              allianceProfile: item.pm.allianceProfile
+                ? {
+                    pmTitle: resolvedTitle,
+                    bio: item.pm.allianceProfile.bio,
+                    isEnabled: item.pm.allianceProfile.isEnabled,
+                  }
+                : null,
+              qualifications: Array.from(mergedQualsMap.values()),
+            };
+          })()
         : undefined,
       trackerCount: item._count?.trackers !== undefined ? item._count.trackers : undefined,
       isTrackedByCurrentPm: item.trackers !== undefined ? item.trackers.length > 0 : undefined,
@@ -364,14 +386,18 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
       allowPrivateForPmIds?: number[];
+      excludePmIds?: number[];
       skip?: number;
       take?: number;
     },
   ): Promise<{ items: AllianceListingEntity[]; total: number }> {
+    const excludedIds = Array.from(
+      new Set([excludePmId, ...(options?.excludePmIds || [])]),
+    );
     const where: any = {
       status: 'PUBLISHED',
       isSourceDeleted: false,
-      pmId: { not: excludePmId },
+      pmId: excludedIds.length > 1 ? { notIn: excludedIds } : { not: excludePmId },
       pm: {
         allianceProfile: {
           isEnabled: true,
@@ -468,6 +494,20 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                   pmTitle: true,
                   bio: true,
                   isEnabled: true,
+                  subAgentStatus: true,
+                  parentProfile: {
+                    select: {
+                      companyName: true,
+                      displayName: true,
+                      pm: {
+                        select: {
+                          allianceQualifications: {
+                            include: { qualification: true },
+                          },
+                        },
+                      },
+                    },
+                  },
                 },
               },
               allianceQualifications: {
@@ -552,6 +592,20 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 pmTitle: true,
                 bio: true,
                 isEnabled: true,
+                subAgentStatus: true,
+                parentProfile: {
+                  select: {
+                    companyName: true,
+                    displayName: true,
+                    pm: {
+                      select: {
+                        allianceQualifications: {
+                          include: { qualification: true },
+                        },
+                      },
+                    },
+                  },
+                },
               },
             },
             allianceQualifications: {
@@ -670,6 +724,20 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                   pmTitle: true,
                   bio: true,
                   isEnabled: true,
+                  subAgentStatus: true,
+                  parentProfile: {
+                    select: {
+                      companyName: true,
+                      displayName: true,
+                      pm: {
+                        select: {
+                          allianceQualifications: {
+                            include: { qualification: true },
+                          },
+                        },
+                      },
+                    },
+                  },
                 },
               },
               allianceQualifications: {
@@ -729,6 +797,20 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 pmTitle: true,
                 bio: true,
                 isEnabled: true,
+                subAgentStatus: true,
+                parentProfile: {
+                  select: {
+                    companyName: true,
+                    displayName: true,
+                    pm: {
+                      select: {
+                        allianceQualifications: {
+                          include: { qualification: true },
+                        },
+                      },
+                    },
+                  },
+                },
               },
             },
             allianceQualifications: {
