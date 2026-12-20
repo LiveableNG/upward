@@ -268,10 +268,15 @@ describe('Alliance Profile Use Cases (Stage 1A)', () => {
     let useCase: UpdatePmAllianceProfileUseCase;
 
     beforeEach(() => {
+      const mockEncryption = {
+        encrypt: jest.fn((v: string) => v),
+        decrypt: jest.fn((v: string) => v),
+      } as any;
       useCase = new UpdatePmAllianceProfileUseCase(
         mockProfileRepo,
         mockPmRepo,
         mockPrisma,
+        mockEncryption,
       );
     });
 

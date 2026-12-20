@@ -1,12 +1,17 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceSettlementAccountDto } from '../dtos/alliance-bulk-listing.dto';
 import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+import { queuePendingAgentCommissionSplits } from '../utils/alliance-settlement-splits.util';
 
 @Injectable()
 export class CreateAllianceSettlementAccountUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly encryption: EncryptionService,
+  ) {}
 
   async execute(dto: CreateAllianceSettlementAccountDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
@@ -71,6 +76,17 @@ export class CreateAllianceSettlementAccountUseCase {
       return settlement;
     });
 
+    const resolvedBankCode = created.manualAccount?.bankCode || dto.bankCode?.trim() || null;
+    if (resolvedBankCode) {
+      await queuePendingAgentCommissionSplits(this.prisma, this.encryption, pmId, {
+        manualAccountId: created.manualAccountId ?? null,
+        bankName: created.manualAccount?.bankName || dto.bankName.trim(),
+        bankCode: resolvedBankCode,
+        accountNumber,
+        accountName: created.manualAccount?.accountName || dto.accountName.trim(),
+      }).catch(() => undefined);
+    }
+
     return {
       id: created.id,
       uuid: created.uuid,
@@ -78,7 +94,7 @@ export class CreateAllianceSettlementAccountUseCase {
       origin: created.origin,
       isPrimary: created.isPrimary,
       bankName: created.manualAccount?.bankName || dto.bankName.trim(),
-      bankCode: created.manualAccount?.bankCode || dto.bankCode?.trim() || null,
+      bankCode: resolvedBankCode,
       accountNumber: created.manualAccount?.accountNumber || accountNumber,
       accountName: created.manualAccount?.accountName || dto.accountName.trim(),
     };

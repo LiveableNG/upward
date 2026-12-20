@@ -37,6 +37,14 @@ function safeDecrypt(encryption: EncryptionService, value?: string | null): stri
   }
 }
 
+function safeEncrypt(encryption: EncryptionService, value?: string | null): string {
+  if (!value) return '';
+  const trimmed = String(value).trim();
+  if (!trimmed) return '';
+  if (trimmed.includes(':')) return trimmed;
+  return encryption.encrypt(trimmed);
+}
+
 function extractManualAccount(
   encryption: EncryptionService,
   acc: any,
@@ -157,7 +165,7 @@ export async function buildAllianceTotalPackageSplits(
     totalPackageAmount: number;
     baseRent: number;
     commissionAmount: number;
-    offerItems: Array<{ label: string; amount: number; type: string }>;
+    offerItems: Array<{ label: string; amount: number; category?: string | null; type?: string | null }>;
   },
 ): Promise<{
   splits: AllianceSplitRowInput[];
@@ -169,7 +177,7 @@ export async function buildAllianceTotalPackageSplits(
   const baseRent = Math.max(0, Math.round(Number(params.baseRent || 0)));
   const commissionAmount = Math.max(0, Math.round(Number(params.commissionAmount || 0)));
 
-  // Look up property-level fallback routing if linked to an Upward PM property
+  // Look up property-level fallback routing if linked to Upward PM inventory
   let propertySettlementAccountId: number | null = null;
   let propertySplitProfileId: number | null = null;
   if (params.targetPropertyId) {
@@ -248,8 +256,8 @@ export async function buildAllianceTotalPackageSplits(
           splits.push({
             uuid: randomUUID(),
             manualAccountId: rule.account.manualAccountId,
-            accountNumber: rule.account.accountNumber,
-            accountName: rule.account.accountName,
+            accountNumber: safeEncrypt(encryption, rule.account.accountNumber),
+            accountName: safeEncrypt(encryption, rule.account.accountName),
             bankName: rule.account.bankName,
             bankCode: rule.account.bankCode,
             title: `Alliance Rent Split — ${rule.account.title}`,
@@ -264,8 +272,8 @@ export async function buildAllianceTotalPackageSplits(
       splits.push({
         uuid: randomUUID(),
         manualAccountId: principalAccount.manualAccountId,
-        accountNumber: principalAccount.accountNumber,
-        accountName: principalAccount.accountName,
+        accountNumber: safeEncrypt(encryption, principalAccount.accountNumber),
+        accountName: safeEncrypt(encryption, principalAccount.accountName),
         bankName: principalAccount.bankName,
         bankCode: principalAccount.bankCode,
         title: `Alliance Base Rent — ${principalAccount.title}`,
@@ -280,9 +288,15 @@ export async function buildAllianceTotalPackageSplits(
   }
 
   // ── 2. OTHER CUSTOM LINE ITEMS (Caution, Service Charge, Legal, etc.) -> 100% to Principal ──
-  const customItems = (params.offerItems || []).filter(
-    (item) => item.type !== 'BASE_RENT' && item.type !== 'COMMISSION' && Number(item.amount) > 0,
-  );
+  const customItems = (params.offerItems || []).filter((item) => {
+    const kind = String(item.category || item.type || '').toUpperCase();
+    return (
+      kind !== 'RENT' &&
+      kind !== 'BASE_RENT' &&
+      kind !== 'COMMISSION' &&
+      Number(item.amount) > 0
+    );
+  });
   const customFeesTotal = Math.round(
     customItems.reduce((sum, item) => sum + Number(item.amount || 0), 0),
   );
@@ -298,8 +312,8 @@ export async function buildAllianceTotalPackageSplits(
       splits.push({
         uuid: randomUUID(),
         manualAccountId: principalAccount.manualAccountId,
-        accountNumber: principalAccount.accountNumber,
-        accountName: principalAccount.accountName,
+        accountNumber: safeEncrypt(encryption, principalAccount.accountNumber),
+        accountName: safeEncrypt(encryption, principalAccount.accountName),
         bankName: principalAccount.bankName,
         bankCode: principalAccount.bankCode,
         title: `Principal Package Fees — ${principalAccount.title}`,
@@ -327,8 +341,8 @@ export async function buildAllianceTotalPackageSplits(
       splits.push({
         uuid: randomUUID(),
         manualAccountId: agentAccount.manualAccountId,
-        accountNumber: agentAccount.accountNumber,
-        accountName: agentAccount.accountName,
+        accountNumber: safeEncrypt(encryption, agentAccount.accountNumber),
+        accountName: safeEncrypt(encryption, agentAccount.accountName),
         bankName: agentAccount.bankName,
         bankCode: agentAccount.bankCode,
         title: `Alliance Commission — ${agentLabel}`,
@@ -342,6 +356,15 @@ export async function buildAllianceTotalPackageSplits(
     }
   }
 
+  // Hard invariant guard: never allow total queued settlement splits to exceed the paid package amount
+  const totalAllocated = splits.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+  const maxAllowed = Math.round(Number(params.totalPackageAmount || 0));
+  if (totalAllocated > maxAllowed) {
+    throw new Error(
+      `Settlement split over-allocation detected: allocated ${totalAllocated} exceeds total package ${maxAllowed}`,
+    );
+  }
+
   return { splits, agentPayoutMissing, principalPayoutMissing };
 }
 
@@ -352,8 +375,10 @@ export async function buildAllianceTotalPackageSplits(
  */
 export async function queuePendingAgentCommissionSplits(
   prisma: any,
+  encryption: EncryptionService,
   agentPmId: number,
   bank: {
+    manualAccountId?: number | null;
     bankName: string;
     bankCode: string;
     accountNumber: string;
@@ -406,9 +431,9 @@ export async function queuePendingAgentCommissionSplits(
         data: {
           uuid: randomUUID(),
           transactionId: tx.id,
-          manualAccountId: null,
-          accountNumber: bank.accountNumber.trim(),
-          accountName: bank.accountName.trim(),
+          manualAccountId: bank.manualAccountId ?? null,
+          accountNumber: safeEncrypt(encryption, bank.accountNumber),
+          accountName: safeEncrypt(encryption, bank.accountName),
           bankName: bank.bankName.trim(),
           bankCode: bank.bankCode.trim(),
           title: `Alliance Commission — ${agentLabel}`,

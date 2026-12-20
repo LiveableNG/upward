@@ -186,14 +186,49 @@ export class ProcessHourlySettlementsUseCase {
     for (const [destKey, { destination, items }] of groups.entries()) {
       let batch: any = null;
       const txs = Array.from(new Set(items.map(it => it.tx)));
+      const splitItems = items.filter(it => Boolean(it.split));
+      const nonSplitTxs = Array.from(new Set(items.filter(it => !it.split).map(it => it.tx)));
+      const splitIds = splitItems.map(it => it.split.id);
+      const nonSplitTxIds = nonSplitTxs.map(t => t.id);
+
+      const revertLocks = async () => {
+        if (splitIds.length > 0) {
+          await this.prisma.upward_transaction_settlement_split.updateMany({
+            where: {
+              id: { in: splitIds },
+              settlementStatus: 'PROCESSING',
+            },
+            data: {
+              settlementStatus: 'PENDING',
+            },
+          });
+        }
+        if (nonSplitTxIds.length > 0) {
+          await this.prisma.upward_transaction.updateMany({
+            where: {
+              id: { in: nonSplitTxIds },
+              settlementStatus: 'PROCESSING',
+            },
+            data: {
+              settlementStatus: 'VERIFIED',
+            },
+          });
+        }
+      };
+
       try {
         const totalRentToSettle = items.reduce((sum, it) => sum + it.amount, 0);
 
         if (totalRentToSettle <= 0) continue;
 
-        // Generate a deterministic reference based on sorted transaction IDs to ensure gateway idempotency
-        const sortedTxIds = txs.map(t => t.id).sort().join(',');
-        const hash = crypto.createHash('md5').update(sortedTxIds).digest('hex').substring(0, 16);
+        // Generate a deterministic reference per destination & split set (keeps legacy non-split references backward-compatible)
+        const sortedTxIds = txs.map(t => t.id).sort((a, b) => a - b).join(',');
+        const sortedSplitIds = [...splitIds].sort((a, b) => a - b).join(',');
+        const hashSeed =
+          splitIds.length > 0
+            ? `${destKey}|splits:${sortedSplitIds}|txs:${sortedTxIds}`
+            : sortedTxIds;
+        const hash = crypto.createHash('md5').update(hashSeed).digest('hex').substring(0, 16);
         const transferReference = `BATCH-SETTLE-${hash}`;
         let finalReference = transferReference;
 
@@ -204,14 +239,47 @@ export class ProcessHourlySettlementsUseCase {
 
         if (existingBatch) {
           if (existingBatch.status === 'COMPLETED') {
-            this.logger.warn(`Batch for reference ${transferReference} was already COMPLETED. Updating transactions to SETTLED and skipping.`);
-            await this.prisma.upward_transaction.updateMany({
-              where: { id: { in: txs.map(t => t.id) } },
-              data: {
-                settlementStatus: 'SETTLED',
-                settlementBatchId: existingBatch.id
+            this.logger.warn(`Batch for reference ${transferReference} was already COMPLETED. Reconciling status and skipping transfer.`);
+            for (const it of splitItems) {
+              await this.prisma.upward_transaction_settlement_split.update({
+                where: { id: it.split.id },
+                data: {
+                  settlementStatus: 'SETTLED',
+                  batchId: existingBatch.id,
+                  transferReference: existingBatch.transferReference,
+                },
+              });
+              if (
+                typeof it.split.lineItemName === 'string' &&
+                it.split.lineItemName.startsWith('Alliance Commission')
+              ) {
+                await (this.prisma as any).upward_alliance_commission.updateMany({
+                  where: {
+                    sourceTransactionId: it.tx.id,
+                    status: 'EARNED',
+                  },
+                  data: {
+                    status: 'PAID',
+                    paidAt: new Date(),
+                    notes: `Auto-settled via hourly payout batch (${existingBatch.transferReference})`,
+                  },
+                });
               }
-            });
+            }
+            for (const t of txs) {
+              const remainingPending = await this.prisma.upward_transaction_settlement_split.count({
+                where: { transactionId: t.id, settlementStatus: { not: 'SETTLED' } },
+              });
+              if (remainingPending === 0) {
+                await this.prisma.upward_transaction.update({
+                  where: { id: t.id },
+                  data: {
+                    settlementStatus: 'SETTLED',
+                    settlementBatchId: existingBatch.id,
+                  },
+                });
+              }
+            }
             continue;
           }
 
@@ -224,34 +292,46 @@ export class ProcessHourlySettlementsUseCase {
           finalReference = `${transferReference}${retrySuffix}`;
         }
 
-        // Atomically lock transactions by changing status to 'PROCESSING'
-        const lockResult = await this.prisma.upward_transaction.updateMany({
-          where: {
-            id: { in: txs.map(t => t.id) },
-            settlementStatus: 'VERIFIED'
-          },
-          data: {
-            settlementStatus: 'PROCESSING'
-          }
-        });
+        // Atomically lock split rows (for split-based payouts) and/or parent transactions (for legacy non-split payouts)
+        // Locking at the split level allows multiple destinations on the same transaction to settle in the same run.
+        if (splitIds.length > 0) {
+          const splitLockResult = await this.prisma.upward_transaction_settlement_split.updateMany({
+            where: {
+              id: { in: splitIds },
+              settlementStatus: 'PENDING',
+            },
+            data: {
+              settlementStatus: 'PROCESSING',
+            },
+          });
 
-        if (lockResult.count !== txs.length) {
-          this.logger.warn(
-            `Could not lock all transactions for destination ${destKey}. Expected: ${txs.length}, Got: ${lockResult.count}. Skipping.`
-          );
-          if (lockResult.count > 0) {
-            // Revert the ones we did lock
-            await this.prisma.upward_transaction.updateMany({
-              where: {
-                id: { in: txs.map(t => t.id) },
-                settlementStatus: 'PROCESSING'
-              },
-              data: {
-                settlementStatus: 'VERIFIED'
-              }
-            });
+          if (splitLockResult.count !== splitIds.length) {
+            this.logger.warn(
+              `Could not lock all settlement splits for destination ${destKey}. Expected: ${splitIds.length}, Got: ${splitLockResult.count}. Skipping.`,
+            );
+            await revertLocks();
+            continue;
           }
-          continue;
+        }
+
+        if (nonSplitTxIds.length > 0) {
+          const lockResult = await this.prisma.upward_transaction.updateMany({
+            where: {
+              id: { in: nonSplitTxIds },
+              settlementStatus: 'VERIFIED'
+            },
+            data: {
+              settlementStatus: 'PROCESSING'
+            }
+          });
+
+          if (lockResult.count !== nonSplitTxIds.length) {
+            this.logger.warn(
+              `Could not lock all transactions for destination ${destKey}. Expected: ${nonSplitTxIds.length}, Got: ${lockResult.count}. Skipping.`
+            );
+            await revertLocks();
+            continue;
+          }
         }
 
         // Create Batch Record
@@ -268,16 +348,7 @@ export class ProcessHourlySettlementsUseCase {
           this.logger.error(
             `Failed to create settlement batch record for ${destKey} (possible duplicate): ${dbError.message}`
           );
-          // Revert transactions to VERIFIED
-          await this.prisma.upward_transaction.updateMany({
-            where: {
-              id: { in: txs.map(t => t.id) },
-              settlementStatus: 'PROCESSING'
-            },
-            data: {
-              settlementStatus: 'VERIFIED'
-            }
-          });
+          await revertLocks();
           continue;
         }
 
@@ -368,16 +439,8 @@ export class ProcessHourlySettlementsUseCase {
         
       } catch (e: any) {
         this.logger.error(`Failed to process settlement for ${destKey}: ${e.message}`);
-        // Revert transactions to VERIFIED if locked
-        await this.prisma.upward_transaction.updateMany({
-          where: {
-            id: { in: txs.map(t => t.id) },
-            settlementStatus: 'PROCESSING'
-          },
-          data: {
-            settlementStatus: 'VERIFIED'
-          }
-        });
+        // Revert locked splits / transactions so they retry cleanly on the next run
+        await revertLocks();
         if (batch) {
           await this.prisma.upward_settlement_batch.update({
             where: { id: batch.id },

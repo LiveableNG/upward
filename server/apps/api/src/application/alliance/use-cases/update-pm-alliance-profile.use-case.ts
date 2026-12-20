@@ -15,6 +15,7 @@ import {
 } from '../../../domains/pm/property-manager.repository';
 import { UpdatePmAllianceProfileDto } from '../dtos/alliance.dto';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { queuePendingAgentCommissionSplits } from '../utils/alliance-settlement-splits.util';
 
 @Injectable()
@@ -25,6 +26,7 @@ export class UpdatePmAllianceProfileUseCase {
     @Inject(PROPERTY_MANAGER_REPOSITORY)
     private readonly pmRepo: PropertyManagerRepository,
     private readonly prisma: PrismaService,
+    private readonly encryption: EncryptionService,
   ) {}
 
   async execute(pmId: number, dto: UpdatePmAllianceProfileDto) {
@@ -72,7 +74,7 @@ export class UpdatePmAllianceProfileUseCase {
       });
 
       // Automatically queue any previously EARNED commissions awaiting a payout account
-      await queuePendingAgentCommissionSplits(this.prisma, pmId, {
+      await queuePendingAgentCommissionSplits(this.prisma, this.encryption, pmId, {
         bankName,
         bankCode,
         accountNumber,

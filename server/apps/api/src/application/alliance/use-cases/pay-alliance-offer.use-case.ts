@@ -374,7 +374,7 @@ export class PayAllianceOfferUseCase {
         offerItems: (offer.items || []).map((item: any) => ({
           label: item.label,
           amount: Number(item.amount),
-          type: item.type,
+          category: item.category,
         })),
       });
 
@@ -401,7 +401,7 @@ export class PayAllianceOfferUseCase {
             lineItems: (offer.items || []).map((item: any) => ({
               name: item.label,
               amount: Number(item.amount),
-              type: item.type,
+              category: item.category,
             })),
             rentStartDate,
             rentEndDate,
