@@ -53,6 +53,11 @@ export class CreateAllianceTotalPackageOfferUseCase {
     if (referral.status === 'CONVERTED' || referral.stage === 'CONVERTED') {
       throw new BadRequestException('This lead has already been converted');
     }
+    if (referral.stage === 'NEW') {
+      throw new BadRequestException(
+        'Wait for the prospect to accept the recommendation or express interest before sending a Total Package offer.',
+      );
+    }
 
     const listingOwnerPmId: number = referral.listing.pmId;
     const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({

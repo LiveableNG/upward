@@ -121,9 +121,9 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
         ? {
             id: item.matchedUser.id,
             uuid: item.matchedUser.uuid,
-            firstName: this.safeDecrypt(item.matchedUser.firstName),
-            lastName: this.safeDecrypt(item.matchedUser.lastName),
-            email: this.safeDecrypt(item.matchedUser.email),
+            firstName: this.safeDecrypt(item.matchedUser.firstName) ?? '',
+            lastName: this.safeDecrypt(item.matchedUser.lastName) ?? '',
+            email: this.safeDecrypt(item.matchedUser.email) ?? '',
             phone: this.safeDecrypt(item.matchedUser.phone),
           }
         : null,

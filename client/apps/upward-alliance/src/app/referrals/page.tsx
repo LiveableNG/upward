@@ -7,6 +7,7 @@ import {
   Users,
   Copy,
   Check,
+  CheckCircle2,
   Building2,
   Phone,
   Mail,
@@ -262,6 +263,23 @@ function StageDropdown({
   const menuRef = useRef<HTMLDivElement>(null)
 
   const currentStageObj = STAGES.find((s) => s.value === currentStage) || STAGES[0]
+  const isConverted = currentStage === 'CONVERTED'
+  const isTerminal = isClosed || isConverted || currentStage === 'LOST'
+
+  // Manual stage transitions allowed in the dropdown (CONVERTED is system-driven; NEW cannot jump straight to APPLICATION)
+  const selectableStages = STAGES.filter((s) => {
+    if (s.value === 'CONVERTED') return false
+    if (currentStage === 'NEW' && s.value === 'APPLICATION') return false
+    return true
+  })
+
+  // Only show fast-advance arrow for active CRM progression (never from NEW or APPLICATION -> CONVERTED)
+  const canFastAdvance =
+    !isTerminal &&
+    Boolean(currentStageObj.next) &&
+    currentStage !== 'NEW' &&
+    currentStageObj.next !== 'CONVERTED' &&
+    Boolean(onAdvance)
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -300,12 +318,34 @@ function StageDropdown({
     }
   }, [isOpen])
 
+  if (isTerminal) {
+    return (
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '5px',
+          padding: '5px 10px',
+          borderRadius: '999px',
+          fontSize: '12px',
+          fontWeight: 700,
+          background: isConverted ? 'rgba(22, 163, 74, 0.12)' : 'rgba(100, 116, 139, 0.12)',
+          color: isConverted ? '#15803d' : '#64748b',
+        }}
+        title={isConverted ? 'Deal finalized and locked' : 'Lead closed'}
+      >
+        {isConverted && <CheckCircle2 size={13} />}
+        <span>{isConverted ? 'Converted' : 'Lost'}</span>
+      </span>
+    )
+  }
+
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
       <button
         ref={triggerRef}
         type="button"
-        disabled={isClosed}
+        disabled={isTerminal}
         onClick={handleToggle}
         className="alliance-stage-selector"
         title="Change pipeline stage"
@@ -314,8 +354,8 @@ function StageDropdown({
         <ChevronDown size={12} color="#8a8a8a" />
       </button>
 
-      {/* Fast Advance Stage Arrow */}
-      {!isClosed && currentStageObj.next && onAdvance && (
+      {/* Fast Advance Stage Arrow (only active CRM steps, never terminal) */}
+      {canFastAdvance && onAdvance && (
         <button
           type="button"
           onClick={(e) => {
@@ -359,7 +399,7 @@ function StageDropdown({
             >
               Move Stage
             </div>
-            {STAGES.map((s) => (
+            {selectableStages.map((s) => (
               <button
                 key={s.value}
                 type="button"
@@ -873,36 +913,39 @@ export default function AllianceReferralsPage() {
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {referral.status !== 'CLOSED' && (
-                          <button
-                            type="button"
-                            onClick={() => setOfferReferralUuid(referral.uuid)}
-                            className={
-                              referral.stage === 'CONVERTED'
-                                ? 'btn btn--secondary'
-                                : 'btn btn--primary'
-                            }
-                            style={{
-                              height: '32px',
-                              padding: '0 10px',
-                              fontSize: '12px',
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                            title={
-                              referral.stage === 'CONVERTED'
-                                ? 'View Signed Agreement & Proof'
-                                : 'Define Total Package & Tenancy Contract'
-                            }
-                          >
-                            <DollarSign size={13} />
-                            <span>
-                              {referral.stage === 'CONVERTED' ? 'Signed Proof' : 'Total Package'}
-                            </span>
-                          </button>
-                        )}
+                        {!isClosed &&
+                          ['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                            referralStage,
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => setOfferReferralUuid(referral.uuid)}
+                              className={
+                                referralStage === 'CONVERTED'
+                                  ? 'btn btn--secondary'
+                                  : 'btn btn--primary'
+                              }
+                              style={{
+                                height: '32px',
+                                padding: '0 10px',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                              title={
+                                referralStage === 'CONVERTED'
+                                  ? 'View Signed Agreement & Proof'
+                                  : 'Define Total Package & Tenancy Contract'
+                              }
+                            >
+                              <DollarSign size={13} />
+                              <span>
+                                {referralStage === 'CONVERTED' ? 'Signed Proof' : 'Total Package'}
+                              </span>
+                            </button>
+                          )}
                         <button
                           type="button"
                           onClick={() => handleCopyLink(referral)}

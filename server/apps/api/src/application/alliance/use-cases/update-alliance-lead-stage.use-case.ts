@@ -21,6 +21,8 @@ import {
 } from '../../../domains/alliance/alliance.entity';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 import {
   attachReferralShareUrl,
   buildAllianceReferralPath,
@@ -39,6 +41,8 @@ export class UpdateAllianceLeadStageUseCase {
     private readonly activityLogService?: ActivityLogService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(uuid: string, dto: UpdateAllianceLeadStageDto, actor: PmActorContext) {
@@ -56,15 +60,29 @@ export class UpdateAllianceLeadStageUseCase {
       throw new NotFoundException('Alliance referral not found');
     }
 
-    // 3. Verify ownership: Referring PM or Listing Owner PM can update lead stage
+    // 3. Verify ownership: Referring PM, Listing Owner PM, or Principal of a sub-agent listing owner
     const isReferringPm = referral.referringPmId === pmId;
     const isListingOwnerPm = referral.listing?.pmId === pmId;
-    if (!isReferringPm && !isListingOwnerPm) {
+    const isPrincipalOwner =
+      !isReferringPm &&
+      !isListingOwnerPm &&
+      this.prisma &&
+      referral.listing?.pmId
+        ? await isPrincipalOfListingOwner(this.prisma, pmId, referral.listing.pmId)
+        : false;
+    if (!isReferringPm && !isListingOwnerPm && !isPrincipalOwner) {
       throw new ForbiddenException('You do not have permission to update this referral');
     }
 
-    if (referral.status === 'CLOSED') {
-      throw new BadRequestException('Cannot update stage of a closed referral');
+    // 3b. Terminal states are strictly immutable
+    if (referral.status === 'CONVERTED' || referral.stage === 'CONVERTED') {
+      throw new BadRequestException(
+        'A converted deal is finalized and cannot be moved to another stage.',
+      );
+    }
+
+    if (referral.status === 'CLOSED' || referral.status === 'LOST' || referral.stage === 'LOST') {
+      throw new BadRequestException('Cannot update stage of a closed or lost referral.');
     }
 
     // 4. Idempotency Check: If stage and notes are unchanged, return without creating duplicate logs
@@ -75,20 +93,39 @@ export class UpdateAllianceLeadStageUseCase {
     const previousStage = referral.stage;
     const newStage: AllianceLeadStage = dto.stage;
 
+    // 4b. State machine guards
+    if (newStage === 'CONVERTED') {
+      throw new BadRequestException(
+        'Deals are marked Converted automatically upon verified payment or via Confirm Offline Payment.',
+      );
+    }
+
+    if (previousStage === 'NEW' && newStage === 'APPLICATION') {
+      throw new BadRequestException(
+        'Wait for the prospect to express interest before moving this lead to Application.',
+      );
+    }
+
+    if (this.prisma && newStage !== 'APPLICATION' && newStage !== 'LOST') {
+      const signedOffer = await (this.prisma as any).upward_alliance_offer.findFirst({
+        where: { referralId: referral.id, status: 'SIGNED' },
+        select: { id: true },
+      });
+      if (signedOffer) {
+        throw new BadRequestException(
+          'The tenant has already signed the tenancy agreement; the stage cannot be moved backward.',
+        );
+      }
+    }
+
     // Determine status update
     let newStatus: AllianceReferralStatus = referral.status;
-    let convertedAt = referral.convertedAt;
+    const convertedAt = referral.convertedAt;
     let closedAt = referral.closedAt;
 
-    if (newStage === 'CONVERTED') {
-      newStatus = 'CONVERTED';
-      convertedAt = new Date();
-    } else if (newStage === 'LOST') {
-      newStatus = 'LOST';
+    if (newStage === 'LOST') {
+      newStatus = 'CLOSED';
       closedAt = new Date();
-    } else if (referral.status === 'CONVERTED' || referral.status === 'LOST') {
-      // Transitioning back to active in-progress stage
-      newStatus = 'ACTIVE';
     }
 
     // 5. Update referral in database
@@ -126,7 +163,7 @@ export class UpdateAllianceLeadStageUseCase {
     if (
       referral.matchedUserId &&
       this.notificationService &&
-      (newStage === 'VIEWING' || newStage === 'APPLICATION' || newStage === 'CONVERTED')
+      (newStage === 'VIEWING' || newStage === 'APPLICATION')
     ) {
       try {
         await this.notificationService.notifyUser(referral.matchedUserId, {

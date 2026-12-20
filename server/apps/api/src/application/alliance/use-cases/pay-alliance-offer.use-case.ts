@@ -321,7 +321,7 @@ export class PayAllianceOfferUseCase {
               select: {
                 name: true,
                 address: true,
-                city: true,
+                area: true,
                 state: true,
               },
             },
@@ -331,7 +331,7 @@ export class PayAllianceOfferUseCase {
         propertyAddressLabel =
           [
             updatedUnit.property?.address || updatedUnit.property?.name,
-            updatedUnit.property?.city,
+            updatedUnit.property?.area,
             updatedUnit.property?.state,
           ]
             .filter(Boolean)
