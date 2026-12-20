@@ -96,16 +96,35 @@ export default function SharedCollectionViewerPage() {
 
   if (isLoading) {
     return (
-      <div className="alliance-shell__loading">
+      <div
+        style={{
+          minHeight: 'calc(100vh - 140px)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+        }}
+      >
         <div className="alliance-shell__spinner" />
-        <p>Loading shared portfolio...</p>
+        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
+          Loading shared portfolio...
+        </p>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="alliance-shell__unauth">
+      <div
+        style={{
+          minHeight: 'calc(100vh - 140px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+        }}
+      >
         <div className="alliance-shell__unauth-card">
           <h1>Link Unavailable</h1>
           <p>{error || 'This shared property link is no longer active.'}</p>
