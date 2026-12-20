@@ -139,6 +139,12 @@ export function DashboardHeader({
                     pathname.startsWith('/dashboard/lifestyle/')
                   )
                 }
+                if (href === '/dashboard/alliance') {
+                  return (
+                    pathname === '/dashboard/alliance' ||
+                    pathname.startsWith('/dashboard/alliance/')
+                  )
+                }
                 const normalizedPath = pathname.endsWith('/') ? pathname : `${pathname}/`
                 const normalizedHref = href.endsWith('/') ? href : `${href}/`
                 return normalizedPath === normalizedHref
@@ -163,10 +169,8 @@ export function DashboardHeader({
                     <Link href="/dashboard/my-home" className={isActive('/dashboard/my-home') ? 'active' : ''}>My Home</Link>
                   ) : null}
                   <Link href="/dashboard/lifestyle" className={isActive('/dashboard/lifestyle') ? 'active' : ''}>Explore</Link>
+                  <Link href="/dashboard/alliance" className={isActive('/dashboard/alliance') ? 'active' : ''}>Listings</Link>
                   <Link href="/dashboard/pay-rent" className={isActive('/dashboard/pay-rent') ? 'active' : ''}>Pay Rent</Link>
-                  {showMarketplace && (
-                    <Link href="/dashboard/alliance" className={isActive('/dashboard/alliance') ? 'active' : ''}>Marketplace</Link>
-                  )}
                   <Link href="/dashboard/transactions" className={isActive('/dashboard/transactions') ? 'active' : ''}>Transactions</Link>
                   <Link href="/dashboard/me" className={isActive('/dashboard/me') ? 'active' : ''}>Profile</Link>
                 </>

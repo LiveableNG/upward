@@ -338,14 +338,21 @@ pnpm --filter upward-pay run dev         # Upward Pay (:3001)
   2. `20261220001000_alliance_settlement_origin_and_listing_payouts` — adds `origin` (`UPWARD_PM | GOOD_TENANTS | ALLIANCE_DIRECT`) on `upward_settlement_account` and `settlementAccountId` / `splitProfileId` on `upward_alliance_listing`.
   3. `20261220013000_fix_alliance_property_published_unique_index` — scopes `upward_alliance_listing_targetPropertyId_published_idx` strictly to `targetType = 'PROPERTY'`.
 
+- [x] **Shared Links & Identity Overhaul:** `Created by Me | Shared with Me` tabs with `@upward/ui` `DataTable`, searchable Published-only `+ Create Share Link` modal (audience-based visibility: `For Agents` = `ALLIANCE`-public only; `For Clients` = all published including agency pool with auto-referral attribution), signed S3 media + `DiscoveryCard` on `/shared/[token]` inside `AllianceShell`, `?shareToken=` detail & referral access, server-side 15m/5m activity cooldown + self-view exclusion, Upward PM OTP prefill/gating, and in-place GoodTenants SSO account promotion.
+
 ---
 
 ### 9.3 Next Implementation Queue (Pick Up Here in Next Conversation)
 
-1. **GT / Verified Independent Multi-Settlement Account UI in `/settings`:** Wire an **"Add Settlement Account"** modal to the already-built `POST /api/v1/pm/alliance/settlement-accounts` endpoint (which tags `origin: 'GOOD_TENANTS' | 'ALLIANCE_DIRECT'`).
-2. **Release 3 (`R3.1`) — In-App Contracts, Payment & Verified Closing:** Connect `PmDocumentController` / digital signature vault and payment webhooks so Total Package payment automatically settles rent + commission, onboards into the linked Upward PM unit (or marks GT handover pending), and closes the listing.
-3. **Commit & 5-Flow E2E QA Pass:** Commit all current work on `feat/multi-listing-feature` and run through Section 8.3's E2E checklist.
-4. **On Hold / Deferred:** Flexible Rent (`NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false`, pending Imperial Banking terms) and Good Tenants post-conversion onboarding API.
+1. **Upward Pay Tenant Listings UI/UX Redesign (`client/apps/upward-pay`):** First-class `Listings` nav item (following Lifestyle `ROOT_NAV_PATHS` rules), warm `upward-pay` theme (`--clay` / `--skin-primary`, `--shell-page-bg`, Plus Jakarta Sans), 1-row Search + `BottomSheetModal` Filters, single-row quick chips, Airbnb/Zillow-grade detail page with `--shell-px` padding, sticky bottom CTA bar, portaled fullscreen swipe/zoom gallery + optional room labels.
+2. **Referral, Lead & Tenant Closing Gaps (Logged for Next Pass):**
+   - **Sub-Agent vs. External Agent Commission on Conversion (`convert-alliance-referral.use-case.ts`):** Must check if `referringPmId` is an approved sub-agent of the listing owner and use `subAgentCommissionRate` instead of always using `coBrokerCommissionRate`.
+   - **Conversion Authorization (`convert-alliance-referral.use-case.ts`):** Restrict manual conversion confirmation to the listing owner (or automated payment webhook) so an external referring agent cannot self-award a commission.
+   - **Private Listings on Direct Client Share Inquiry (`submit-alliance-inquiry.use-case.ts` & `get-public-alliance-listing-detail.use-case.ts`):** Allow clients arriving via a valid `For Clients` share/referral token (`?ref=`) to view and inquire on `PRIVATE` listings without hitting a `404`.
+3. **GT / Verified Independent Multi-Settlement Account UI in `/settings`:** Wire an **"Add Settlement Account"** modal to the already-built `POST /api/v1/pm/alliance/settlement-accounts` endpoint (which tags `origin: 'GOOD_TENANTS' | 'ALLIANCE_DIRECT'`).
+4. **Release 3 (`R3.1`) — In-App Contracts, Payment & Verified Closing:** Connect `PmDocumentController` / digital signature vault and payment webhooks so Total Package payment automatically settles rent + commission, onboards into the linked Upward PM unit (or marks GT handover pending), and closes the listing.
+5. **Commit & 5-Flow E2E QA Pass:** Commit all current work on `feat/multi-listing-feature` and run through Section 8.3's E2E checklist.
+6. **On Hold / Deferred:** Flexible Rent (`NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false`, pending Imperial Banking terms) and Good Tenants post-conversion onboarding API.
 
 
 

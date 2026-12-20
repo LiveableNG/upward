@@ -207,6 +207,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const ROOT_NAV_PATHS = new Set([
     '/dashboard',
     '/dashboard/lifestyle',
+    '/dashboard/alliance',
     '/dashboard/pay-rent',
     '/dashboard/transactions',
     '/dashboard/me',

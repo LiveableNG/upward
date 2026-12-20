@@ -21,31 +21,19 @@ export const AlliancePmProfileCard: React.FC<AlliancePmProfileCardProps> = ({
 
   return (
     <div className="pay-alliance-pm-card">
-      {/* Header */}
-      <div className="pay-alliance-pm-card__header">
-        <div className="pay-alliance-pm-card__profile">
-          {/* Avatar Icon */}
-          <div className="pay-alliance-pm-card__avatar">
-            <Building2 size={24} />
-          </div>
+      {/* Top Meta Row: Role Label + Rating / Verified Pill (Full-width, never squeezes name) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+        }}
+      >
+        <span className="pay-alliance-pm-card__role" style={{ margin: 0 }}>
+          {roleLabel}
+        </span>
 
-          <div>
-            <span className="pay-alliance-pm-card__role">{roleLabel}</span>
-            <div className="pay-alliance-pm-card__name">
-              <span>{pm.displayName}</span>
-              {hasQualifications && (
-                <span title="Verified Alliance Member" style={{ display: 'inline-flex' }}>
-                  <ShieldCheck size={16} style={{ color: '#16a34a' }} />
-                </span>
-              )}
-            </div>
-            {pm.pmTitle && (
-              <p className="pay-alliance-pm-card__title">{pm.pmTitle}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Rating Score */}
         {totalRatings > 0 && ratingScore ? (
           <div className="pay-alliance-pm-card__rating-pill">
             <Star size={13} style={{ fill: '#d97706', color: '#d97706' }} />
@@ -57,17 +45,50 @@ export const AlliancePmProfileCard: React.FC<AlliancePmProfileCardProps> = ({
         ) : (
           <span
             style={{
-              padding: '4px 10px',
+              padding: '3px 10px',
               borderRadius: '9999px',
               background: 'rgba(22, 163, 74, 0.1)',
               color: '#16a34a',
               fontSize: '11px',
               fontWeight: 700,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
             Verified Partner
           </span>
         )}
+      </div>
+
+      {/* Full-Width Identity Row (Zero awkward text wrapping) */}
+      <div className="pay-alliance-pm-card__profile" style={{ alignItems: 'center' }}>
+        <div className="pay-alliance-pm-card__avatar" style={{ flexShrink: 0 }}>
+          <Building2 size={22} />
+        </div>
+
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="pay-alliance-pm-card__name" style={{ flexWrap: 'nowrap' }}>
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {pm.displayName}
+            </span>
+            {hasQualifications && (
+              <span title="Verified Alliance Member" style={{ display: 'inline-flex', flexShrink: 0 }}>
+                <ShieldCheck size={15} style={{ color: '#16a34a' }} />
+              </span>
+            )}
+          </div>
+          {pm.pmTitle && (
+            <p className="pay-alliance-pm-card__title" style={{ marginTop: 2 }}>
+              {pm.pmTitle}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Bio */}
