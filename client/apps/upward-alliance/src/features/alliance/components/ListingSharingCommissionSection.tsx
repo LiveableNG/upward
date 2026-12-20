@@ -209,7 +209,7 @@ export function ListingSharingCommissionSection({
           <div className="alliance-switch-row">
             <div className="alliance-switch-row__text">
               <div className="alliance-switch-row__title">
-                <span>Add agent fee to client&apos;s total first payment</span>
+                <span>Add agent fee to client&apos;s total package</span>
                 <span
                   className="alliance-info-tip"
                   tabIndex={0}
@@ -266,7 +266,7 @@ export function ListingSharingCommissionSection({
                   • Via your sub-agent →{' '}
                   {includeCommissionInTotal ? (
                     <>
-                      Total first payment{' '}
+                      Total package{' '}
                       <strong>{formatNaira(price + subAgentFee)}</strong> ({formatNaira(price)} +{' '}
                       {formatNaira(subAgentFee)} one-time fee)
                     </>
@@ -284,7 +284,7 @@ export function ListingSharingCommissionSection({
                   • Via external Alliance agent →{' '}
                   {includeCommissionInTotal ? (
                     <>
-                      Total first payment{' '}
+                      Total package{' '}
                       <strong>{formatNaira(price + externalFee)}</strong> ({formatNaira(price)} +{' '}
                       {formatNaira(externalFee)} one-time fee)
                     </>

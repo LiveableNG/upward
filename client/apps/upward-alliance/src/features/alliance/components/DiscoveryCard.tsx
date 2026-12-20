@@ -194,7 +194,7 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
               </span>
               {includeInTotal && listing.price > 0 && (
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-                  Client total: {formatPrice(listing.price + agentFee, listing.currency)}
+                  Total package: {formatPrice(listing.price + agentFee, listing.currency)}
                 </span>
               )}
             </div>

@@ -251,7 +251,7 @@ export function AllianceListingDetailClient() {
               <div className="pay-alliance-sticky-card">
                 <span className="pay-alliance-sticky-card__label">
                   {showReferredTotal
-                    ? 'Total First Payment'
+                    ? 'Total Package'
                     : listing.intent === 'SALE'
                       ? 'Purchase Price'
                       : 'Annual Rental'}

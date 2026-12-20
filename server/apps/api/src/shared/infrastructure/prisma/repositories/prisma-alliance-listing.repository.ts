@@ -238,6 +238,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     const item = await (this.prisma as any).upward_alliance_listing.findFirst({
       where: {
         targetPropertyId,
+        targetType: 'PROPERTY',
         status: 'PUBLISHED',
       },
       include: {

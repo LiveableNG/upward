@@ -403,12 +403,86 @@ export default function DiscoveredListingDetailPage() {
 
         {/* Right Sticky Action & Context Rail */}
         <div className="alliance-marketplace-rail">
-          {/* 1. Refer a client Action Card */}
+          {/* 1. Refer a client Action Card + One-Time Commission Breakdown */}
           <div className="alliance-action-card">
             <div className="alliance-action-card__header">
               <Share2 size={18} color="var(--forest)" />
               <h2 className="alliance-action-card__title">Refer a client</h2>
             </div>
+
+            {(() => {
+              const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0
+              const agentFee =
+                rawFee > 0
+                  ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                    ? Math.round(((listing.price || 0) * rawFee) / 100)
+                    : Math.round(rawFee)
+                  : 0
+              const includeInTotal = listing.includeCommissionInTotal !== false
+
+              if (agentFee <= 0) {
+                return (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--bg)',
+                      border: '1px solid var(--border)',
+                      fontSize: '12.5px',
+                      color: 'var(--text-muted)',
+                      marginBottom: '12px',
+                    }}
+                  >
+                    No one-time agent commission fee set by owner (₦0).
+                  </div>
+                )
+              }
+
+              return (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: 'var(--forest-faint)',
+                    border: '1px solid rgba(22, 101, 52, 0.2)',
+                    marginBottom: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
+                    Earn {formatPrice(agentFee, listing.currency)} one-time
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    <span>{listing.intent === 'SALE' ? 'Asking Price' : 'Annual Rent'}</span>
+                    <strong>{formatPrice(listing.price, listing.currency)}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    <span>One-Time Agent Fee</span>
+                    <strong>{formatPrice(agentFee, listing.currency)}</strong>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '12.5px',
+                      color: 'var(--dark)',
+                      paddingTop: '6px',
+                      borderTop: '1px solid rgba(22, 101, 52, 0.16)',
+                    }}
+                  >
+                    <span>Total Package</span>
+                    <strong>
+                      {formatPrice(
+                        includeInTotal ? (listing.price || 0) + agentFee : listing.price,
+                        listing.currency,
+                      )}
+                    </strong>
+                  </div>
+                </div>
+              )
+            })()}
 
             <p className="alliance-action-card__text">
               Share this listing with a client and create a referral relationship for this opportunity.

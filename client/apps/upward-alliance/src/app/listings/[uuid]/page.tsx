@@ -451,6 +451,76 @@ export default function AllianceListingDetailPage() {
               </div>
             </div>
 
+            {/* Agent Fees & Sharing Card */}
+            {(() => {
+              const isPublic = listing.visibility === 'ALLIANCE'
+              const subFee =
+                listing.subAgentCommissionRate != null && listing.subAgentCommissionRate > 0
+                  ? Math.round(listing.subAgentCommissionRate)
+                  : 0
+              const extRaw =
+                listing.coBrokerCommissionRate != null && listing.coBrokerCommissionRate > 0
+                  ? listing.coBrokerCommissionRate
+                  : 0
+              const extFee =
+                isPublic && extRaw > 0
+                  ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                    ? Math.round(((listing.price || 0) * extRaw) / 100)
+                    : Math.round(extRaw)
+                  : 0
+              const includeInTotal = listing.includeCommissionInTotal !== false
+              const hasAnyFee = subFee > 0 || extFee > 0
+
+              return (
+                <div className="alliance-detail-card" style={{ padding: '18px' }}>
+                  <div className="alliance-detail-card__header" style={{ marginBottom: '12px', paddingBottom: '10px' }}>
+                    <h2 className="alliance-detail-card__title" style={{ fontSize: '13.5px' }}>
+                      Agent Fees &amp; Sharing
+                    </h2>
+                  </div>
+
+                  <div className="alliance-meta-list">
+                    <div className="alliance-meta-item">
+                      <span className="alliance-meta-item__label">Alliance Network</span>
+                      <span
+                        className="alliance-meta-item__value"
+                        style={{ color: isPublic ? 'var(--forest)' : 'var(--text-muted)' }}
+                      >
+                        {isPublic ? 'Open to External Agents' : 'Private (Sub-Agents Only)'}
+                      </span>
+                    </div>
+
+                    <div className="alliance-meta-item">
+                      <span className="alliance-meta-item__label">Sub-Agent Fee</span>
+                      <span className="alliance-meta-item__value">
+                        {subFee > 0 ? `${formatPrice(subFee, listing.currency)} (one-time)` : 'None (₦0)'}
+                      </span>
+                    </div>
+
+                    {isPublic && (
+                      <div className="alliance-meta-item">
+                        <span className="alliance-meta-item__label">External Agent Fee</span>
+                        <span className="alliance-meta-item__value" style={{ color: extFee > 0 ? 'var(--forest)' : 'inherit' }}>
+                          {extFee > 0 ? `${formatPrice(extFee, listing.currency)} (one-time)` : 'None (₦0)'}
+                        </span>
+                      </div>
+                    )}
+
+                    {hasAnyFee && (
+                      <div className="alliance-meta-item" style={{ alignItems: 'flex-start' }}>
+                        <span className="alliance-meta-item__label">Total Package</span>
+                        <span className="alliance-meta-item__value" style={{ maxWidth: '180px', textAlign: 'right', fontSize: '12px', lineHeight: 1.4 }}>
+                          {includeInTotal
+                            ? `${formatPrice((listing.price || 0) + (extFee || subFee), listing.currency)} (fee added on top)`
+                            : `${formatPrice(listing.price, listing.currency)} (fee absorbed)`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+
             {/* Canonical Reference Card (If Linked) */}
             {listing.sourceType === 'LINKED_INVENTORY' && (
               <div className="alliance-detail-card" style={{ padding: '16px', background: 'rgba(22, 101, 52, 0.03)', borderColor: 'rgba(22, 101, 52, 0.2)' }}>

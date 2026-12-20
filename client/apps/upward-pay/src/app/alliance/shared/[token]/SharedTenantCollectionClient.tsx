@@ -217,7 +217,7 @@ export function SharedTenantCollectionClient() {
                           {formatAllianceCurrency(listing.price + agentFee, listing.currency)}
                           <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
                             {' '}
-                            total first payment
+                            total package
                           </span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
