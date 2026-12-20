@@ -4,15 +4,18 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class DeclineUserAllianceOfferUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -38,6 +41,7 @@ export class DeclineUserAllianceOfferUseCase {
     const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
       where: { uuid: referralUuid },
       include: {
+        listing: { select: { title: true, pmId: true } },
         offers: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
@@ -69,10 +73,41 @@ export class DeclineUserAllianceOfferUseCase {
         .catch(() => undefined);
     }
 
-    return (this.prisma as any).upward_alliance_offer.update({
+    const declined = await (this.prisma as any).upward_alliance_offer.update({
       where: { id: offer.id },
       data: { status: 'DECLINED' },
       select: { uuid: true, status: true },
     });
+
+    if (this.allianceNotifications) {
+      const listingTitle = referral.listing?.title || 'your listing';
+      const clientLabel = referral.clientName || 'The tenant';
+      const recipients = Array.from(
+        new Set(
+          [offer.principalPmId, referral.listing?.pmId, referral.referringPmId].filter(
+            Boolean,
+          ) as number[],
+        ),
+      );
+      await Promise.all(
+        recipients.map((recipientPmId) =>
+          this.allianceNotifications!.notifyPm(recipientPmId, {
+            title: 'Total Package Offer Declined',
+            message: `${clientLabel} declined the Total Package offer for ${listingTitle}.`,
+            type: 'ALLIANCE_OFFER_DECLINED',
+            url: '/referrals',
+            email: {
+              subject: `Offer Declined: ${listingTitle}`,
+              heading: 'Total Package Offer Declined',
+              bodyHtml: `<p><strong>${clientLabel}</strong> declined the Total Package offer for <strong>${listingTitle}</strong>.</p><p>You can revise the terms and send an updated offer from Referrals &amp; Leads.</p>`,
+              ctaLabel: 'Review Lead',
+              ctaUrl: '/referrals',
+            },
+          }),
+        ),
+      );
+    }
+
+    return declined;
   }
 }

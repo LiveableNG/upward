@@ -1,12 +1,21 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service';
 
+export type NotificationScope = 'pm' | 'alliance';
+
+function buildScopeFilter(scope: NotificationScope) {
+  if (scope === 'alliance') {
+    return { type: { startsWith: 'ALLIANCE_' } };
+  }
+  return { NOT: { type: { startsWith: 'ALLIANCE_' } } };
+}
+
 @Injectable()
 export class GetPmNotificationsUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
-    const whereClause: any = { pmId };
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
+    const whereClause: any = { pmId, ...buildScopeFilter(scope) };
     if (employeeId !== undefined) {
       whereClause.employeeId = employeeId;
     } else {
@@ -62,8 +71,8 @@ export class MarkPmNotificationReadUseCase {
 export class MarkAllPmNotificationsReadUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
-    const whereClause: any = { pmId, isRead: false };
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
+    const whereClause: any = { pmId, isRead: false, ...buildScopeFilter(scope) };
     if (employeeId !== undefined) {
       whereClause.employeeId = employeeId;
     } else {
@@ -82,11 +91,12 @@ export class MarkAllPmNotificationsReadUseCase {
 export class GetUnreadPmPopupsUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
     const whereClause: any = {
       pmId,
       isPopup: true,
       popupSeen: false,
+      ...buildScopeFilter(scope),
     };
     if (employeeId !== undefined) {
       whereClause.employeeId = employeeId;

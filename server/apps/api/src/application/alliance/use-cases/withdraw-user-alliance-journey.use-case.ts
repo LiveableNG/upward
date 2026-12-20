@@ -4,15 +4,18 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class WithdrawUserAllianceJourneyUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -43,11 +46,14 @@ export class WithdrawUserAllianceJourneyUseCase {
         id: true,
         uuid: true,
         matchedUserId: true,
+        referringPmId: true,
+        clientName: true,
         clientNormalizedEmail: true,
         clientNormalizedPhone: true,
         status: true,
         stage: true,
         notes: true,
+        listing: { select: { title: true, pmId: true } },
       },
     });
 
@@ -84,6 +90,24 @@ export class WithdrawUserAllianceJourneyUseCase {
       },
       select: { uuid: true, status: true, stage: true },
     });
+
+    if (this.allianceNotifications) {
+      const listingTitle = referral.listing?.title || 'a listing';
+      const clientLabel = referral.clientName || 'A prospect';
+      const recipients = Array.from(
+        new Set([referral.listing?.pmId, referral.referringPmId].filter(Boolean) as number[]),
+      );
+      await Promise.all(
+        recipients.map((recipientPmId) =>
+          this.allianceNotifications!.notifyPm(recipientPmId, {
+            title: 'Prospect Withdrew Inquiry',
+            message: `${clientLabel} is no longer interested in ${listingTitle}.`,
+            type: 'ALLIANCE_LEAD_WITHDRAWN',
+            url: '/referrals',
+          }),
+        ),
+      );
+    }
 
     return updated;
   }

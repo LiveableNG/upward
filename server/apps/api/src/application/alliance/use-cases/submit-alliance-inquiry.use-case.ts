@@ -90,7 +90,7 @@ export class SubmitAllianceInquiryUseCase {
             message: notificationMessage,
             type: 'ALLIANCE_INQUIRY',
             isPopup: false,
-            url: '/alliance/referrals',
+            url: '/referrals',
           },
         });
       } catch (err) {

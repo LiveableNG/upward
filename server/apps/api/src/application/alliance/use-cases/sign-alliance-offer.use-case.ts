@@ -4,17 +4,19 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { SignAllianceOfferDto } from '../dtos/alliance-offer.dto';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class SignAllianceOfferUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -44,7 +46,7 @@ export class SignAllianceOfferUseCase {
     const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
       where: { uuid: referralUuid },
       include: {
-        listing: { select: { title: true } },
+        listing: { select: { title: true, pmId: true } },
         offers: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -92,6 +94,52 @@ export class SignAllianceOfferUseCase {
         items: { orderBy: { sortOrder: 'asc' } },
       },
     });
+
+    if (this.allianceNotifications) {
+      const listingTitle = referral.listing?.title || 'your listing';
+      const signerName = dto.signedByName.trim() || referral.clientName || 'The tenant';
+      const totalFormatted = this.allianceNotifications.formatNaira(offer.totalPackageAmount);
+      const recipients = Array.from(
+        new Set(
+          [offer.principalPmId, referral.listing?.pmId, referral.referringPmId].filter(
+            Boolean,
+          ) as number[],
+        ),
+      );
+      await Promise.all([
+        ...recipients.map((recipientPmId) =>
+          this.allianceNotifications!.notifyPm(recipientPmId, {
+            title: 'Tenancy Agreement Signed',
+            message: `${signerName} signed the Total Package agreement (${totalFormatted}) for ${listingTitle}.`,
+            type: 'ALLIANCE_OFFER_SIGNED',
+            url: '/referrals',
+            isPopup: true,
+            email: {
+              subject: `Agreement Signed: ${listingTitle}`,
+              heading: 'Tenancy Agreement Electronically Signed',
+              bodyHtml: `<p><strong>${signerName}</strong> has signed the tenancy agreement for <strong>${listingTitle}</strong> (${totalFormatted}).</p><p>They can now complete checkout via Paystack to finalize onboarding.</p>`,
+              ctaLabel: 'View Deal in Referrals',
+              ctaUrl: '/referrals',
+            },
+          }),
+        ),
+        this.allianceNotifications.notifyTenant({
+          userId: user.id,
+          title: 'Agreement Signed — Ready to Pay',
+          message: `You signed the agreement for ${listingTitle}. Complete your ${totalFormatted} payment to move in.`,
+          type: 'ALLIANCE_CONTRACT',
+          url: '/dashboard/listings?tab=deals',
+          push: false,
+          email: {
+            subject: `Agreement Signed: ${listingTitle}`,
+            heading: 'Your Tenancy Agreement Is Signed',
+            bodyHtml: `<p>Hi <strong>${signerName}</strong>,</p><p>Your electronic signature for <strong>${listingTitle}</strong> has been recorded. Your Total Package of <strong>${totalFormatted}</strong> is ready for payment.</p>`,
+            ctaLabel: 'Complete Payment in Upward Pay',
+            ctaUrl: '/dashboard/listings?tab=deals',
+          },
+        }),
+      ]);
+    }
 
     return updated;
   }

@@ -676,6 +676,7 @@ import { RemovePmQualificationUseCase } from './alliance/use-cases/remove-pm-qua
 import { GetPmAssignedQualificationsUseCase } from './alliance/use-cases/get-pm-assigned-qualifications.use-case'
 import { GetPmAllianceProfileUseCase } from './alliance/use-cases/get-pm-alliance-profile.use-case'
 import { UpdatePmAllianceProfileUseCase } from './alliance/use-cases/update-pm-alliance-profile.use-case'
+import { AllianceNotificationService } from './alliance/services/alliance-notification.service'
 import { CreateAllianceListingUseCase } from './alliance/use-cases/create-alliance-listing.use-case'
 import { GetAllianceListingUseCase } from './alliance/use-cases/get-alliance-listing.use-case'
 import { UpdateAllianceListingUseCase } from './alliance/use-cases/update-alliance-listing.use-case'
@@ -785,6 +786,7 @@ const UseCases: any[] = [
   GetPmAssignedQualificationsUseCase,
   GetPmAllianceProfileUseCase,
   UpdatePmAllianceProfileUseCase,
+  AllianceNotificationService,
   CreateAllianceListingUseCase,
   GetAllianceListingUseCase,
   UpdateAllianceListingUseCase,

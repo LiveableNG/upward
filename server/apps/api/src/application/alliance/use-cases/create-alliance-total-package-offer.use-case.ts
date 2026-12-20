@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
@@ -13,10 +14,14 @@ import {
   isPrincipalOfListingOwner,
   resolveAlliancePublishPolicy,
 } from '../utils/alliance-actor-policy';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class CreateAllianceTotalPackageOfferUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+  ) {}
 
   async execute(
     referralUuid: string,
@@ -238,8 +243,44 @@ export class CreateAllianceTotalPackageOfferUseCase {
       return created;
     });
 
-    // Notify tenant in-app if matched
-    if (referral.matchedUserId) {
+    // Notify tenant (in-app + push + branded email) and notify counterpart PM/agent in Alliance
+    if (this.allianceNotifications) {
+      const totalFormatted = this.allianceNotifications.formatNaira(totalPackageAmount);
+      const listingTitle = referral.listing.title || 'your selected property';
+      const counterpartPmId =
+        pmId === principalPmId
+          ? referral.referringPmId && referral.referringPmId !== principalPmId
+            ? referral.referringPmId
+            : null
+          : principalPmId;
+
+      await Promise.all([
+        this.allianceNotifications.notifyTenant({
+          userId: referral.matchedUserId,
+          guestEmail: referral.clientEmail,
+          title: 'Your Total Package Offer Is Ready',
+          message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
+          type: 'ALLIANCE_OFFER',
+          url: '/dashboard/listings?tab=deals',
+          push: true,
+          email: {
+            subject: `Total Package Offer Ready: ${listingTitle}`,
+            heading: 'Your Total Package Offer Is Ready',
+            bodyHtml: `<p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> is ready for review and electronic signature.</p><p>Sign the agreement and complete payment directly in Upward Pay to secure your home.</p>`,
+            ctaLabel: 'Review & Sign Offer',
+            ctaUrl: '/dashboard/listings?tab=deals',
+          },
+        }),
+        counterpartPmId
+          ? this.allianceNotifications.notifyPm(counterpartPmId, {
+              title: 'Total Package Offer Sent',
+              message: `A Total Package offer of ${totalFormatted} was sent to ${referral.clientName || 'the prospect'} for ${listingTitle}.`,
+              type: 'ALLIANCE_OFFER_SENT',
+              url: '/referrals',
+            })
+          : Promise.resolve(),
+      ]);
+    } else if (referral.matchedUserId) {
       await (this.prisma as any).upward_notification
         ?.create({
           data: {

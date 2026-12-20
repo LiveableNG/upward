@@ -4,14 +4,19 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { RequestJoinPrincipalDto } from '../dtos/alliance-sub-agent.dto';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class RequestJoinPrincipalUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+  ) {}
 
   async execute(dto: RequestJoinPrincipalDto, actor: PmActorContext) {
     const [requester, principal] = await Promise.all([
@@ -55,7 +60,7 @@ export class RequestJoinPrincipalUseCase {
       throw new ForbiddenException('Target agent is not a Verified Principal');
     }
 
-    return (this.prisma as any).upward_alliance_pm_profile.update({
+    const updated = await (this.prisma as any).upward_alliance_pm_profile.update({
       where: { id: requester.id },
       data: {
         parentProfileId: principal.id,
@@ -74,5 +79,24 @@ export class RequestJoinPrincipalUseCase {
         },
       },
     });
+
+    if (this.allianceNotifications && principal.pmId) {
+      const agentName = requester.displayName || requester.email || 'An agent';
+      await this.allianceNotifications.notifyPm(principal.pmId, {
+        title: 'New Sub-Agent Request',
+        message: `${agentName} requested to join your team as a supervised sub-agent.`,
+        type: 'ALLIANCE_SUB_AGENT_REQUEST',
+        url: '/team',
+        email: {
+          subject: `New Sub-Agent Join Request: ${agentName}`,
+          heading: 'New Sub-Agent Request for Your Review',
+          bodyHtml: `<p><strong>${agentName}</strong> has requested to join your agency team on Upward Alliance under your supervision.</p><p>Review and approve or decline their request from your Team page.</p>`,
+          ctaLabel: 'Review Team Requests',
+          ctaUrl: '/team',
+        },
+      });
+    }
+
+    return updated;
   }
 }

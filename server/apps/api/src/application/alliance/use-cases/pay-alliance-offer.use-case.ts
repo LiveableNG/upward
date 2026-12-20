@@ -19,6 +19,7 @@ import {
 import { SyncUnitToUpwardUseCase } from '../../pm/use-cases/units/sync-unit.use-case';
 import { buildAllianceTotalPackageSplits } from '../utils/alliance-settlement-splits.util';
 import { PayAllianceOfferDto } from '../dtos/alliance-offer.dto';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class PayAllianceOfferUseCase {
@@ -32,6 +33,8 @@ export class PayAllianceOfferUseCase {
     private readonly syncUnitToUpwardUseCase: SyncUnitToUpwardUseCase,
     @Optional()
     private readonly s3Service?: S3Service,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private isS3DocumentKey(content?: string | null): boolean {
@@ -509,6 +512,7 @@ export class PayAllianceOfferUseCase {
         handoverStatus,
         targetUnitUuid,
         transactionId: sourceTx.id,
+        agentPayoutMissing: splitResult.agentPayoutMissing,
       };
     });
 
@@ -551,6 +555,82 @@ export class PayAllianceOfferUseCase {
           `Failed to save signed agreement to tenant upward_user_contract vault: ${docErr?.message}`,
         );
       }
+    }
+
+    // 10. Dispatch branded notifications to Principal, Referring Agent, and Tenant
+    if (this.allianceNotifications) {
+      const listingTitle = referral.listing.title || 'your listing';
+      const tenantDisplay = `${firstName} ${lastName}`.trim() || referral.clientName || 'Tenant';
+      const totalFormatted = this.allianceNotifications.formatNaira(offer.totalPackageAmount);
+      const commissionFormatted = this.allianceNotifications.formatNaira(offer.commissionAmount);
+      const didSyncUnit = Boolean(!isGoodTenants && result.targetUnitUuid);
+
+      const tasks: Promise<void>[] = [
+        this.allianceNotifications.notifyPm(offer.principalPmId, {
+          title: 'Total Package Paid & Deal Converted',
+          message: `${tenantDisplay} paid ${totalFormatted} for ${listingTitle}. Settlement is queued for the next hourly payout.`,
+          type: 'ALLIANCE_DEAL_CONVERTED',
+          url: '/referrals',
+          isPopup: true,
+          email: {
+            subject: `Payment Confirmed: ${listingTitle} (${totalFormatted})`,
+            heading: 'Total Package Payment Received',
+            bodyHtml: `<p><strong>${tenantDisplay}</strong> has completed payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your rent split and package fees have been queued for the next automated settlement run.</p>`,
+            ctaLabel: 'View Converted Deal',
+            ctaUrl: '/referrals',
+          },
+        }),
+        this.allianceNotifications.notifyTenant({
+          userId: user.id,
+          title: 'Payment Confirmed — Welcome Home!',
+          message: `Your ${totalFormatted} payment for ${listingTitle} is confirmed. Your agreement and receipt are in Upward Pay.`,
+          type: 'PAYMENT',
+          url: '/dashboard/home',
+          // SyncUnitToUpwardUseCase already sends an in-app + push alert when unit sync runs
+          inApp: !didSyncUnit,
+          push: !didSyncUnit,
+          email: {
+            subject: `Payment Receipt & Welcome Home: ${listingTitle}`,
+            heading: 'Payment Confirmed — Welcome Home!',
+            bodyHtml: `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>We have received your Total Package payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your signed tenancy agreement is saved in your Upward Pay Documents vault and your new home is ready in <strong>My Home</strong>.</p>`,
+            ctaLabel: 'Open My Home',
+            ctaUrl: '/dashboard/home',
+          },
+        }),
+      ];
+
+      if (referral.referringPmId && referral.referringPmId !== offer.principalPmId) {
+        tasks.push(
+          this.allianceNotifications.notifyPm(referral.referringPmId, {
+            title: result.agentPayoutMissing
+              ? 'Commission Earned — Add Payout Bank Account'
+              : 'Commission Earned & Queued for Payout',
+            message: result.agentPayoutMissing
+              ? `You earned ${commissionFormatted} on ${listingTitle}! Add your bank account in Settings to receive your payout.`
+              : `You earned ${commissionFormatted} on ${listingTitle}! Payout is queued for the next hourly settlement run.`,
+            type: result.agentPayoutMissing
+              ? 'ALLIANCE_COMMISSION_MISSING_PAYOUT'
+              : 'ALLIANCE_COMMISSION_EARNED',
+            url: result.agentPayoutMissing ? '/settings' : '/commissions',
+            isPopup: true,
+            email: {
+              subject: result.agentPayoutMissing
+                ? `Action Required: Claim Your ${commissionFormatted} Commission`
+                : `Commission Earned: ${commissionFormatted} (${listingTitle})`,
+              heading: result.agentPayoutMissing
+                ? 'Add Your Payout Account to Claim Commission'
+                : 'You Earned a Commission!',
+              bodyHtml: result.agentPayoutMissing
+                ? `<p>Congratulations! <strong>${tenantDisplay}</strong> completed payment for <strong>${listingTitle}</strong>, earning you <strong>${commissionFormatted}</strong>.</p><p>Please add a verified bank account in Alliance Settings so our automated payout engine can remit your commission immediately.</p>`
+                : `<p>Congratulations! <strong>${tenantDisplay}</strong> completed payment for <strong>${listingTitle}</strong>, earning you <strong>${commissionFormatted}</strong>.</p><p>Your payout has been queued for the next hourly settlement run.</p>`,
+              ctaLabel: result.agentPayoutMissing ? 'Add Payout Bank Account' : 'View Commissions',
+              ctaUrl: result.agentPayoutMissing ? '/settings' : '/commissions',
+            },
+          }),
+        );
+      }
+
+      await Promise.all(tasks);
     }
 
     this.logger.log(

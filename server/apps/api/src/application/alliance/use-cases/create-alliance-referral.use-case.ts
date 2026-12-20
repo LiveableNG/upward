@@ -29,6 +29,7 @@ import {
   buildAllianceReferralPath,
   buildAllianceReferralUrl,
 } from '../utils/alliance-url.util';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class CreateAllianceReferralUseCase {
@@ -51,6 +52,8 @@ export class CreateAllianceReferralUseCase {
     private readonly activityLogService?: ActivityLogService,
     @Optional()
     private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private normalizeEmail(email?: string): string | null {
@@ -214,19 +217,36 @@ export class CreateAllianceReferralUseCase {
       const targetUserId = matchedUser.id;
       try {
         await this.notificationService.notifyUser(targetUserId, {
-          title: 'New Property Shared With You',
-          message: `A property manager shared an Alliance opportunity with you: "${listing.title}"`,
-          type: 'SYSTEM',
-          url: referralPath,
+          title: 'New Property Recommended for You',
+          message: `An agent recommended "${listing.title}" for you on Upward Pay.`,
+          type: 'ALLIANCE_DEAL',
+          url: '/dashboard/listings?tab=deals',
           data: {
             referralUuid: createdReferral.uuid,
             listingUuid: listing.uuid,
             shareToken,
+            referralPath,
           },
         });
       } catch (err) {
         this.logger.error(`Failed to dispatch in-app notification to user ${targetUserId}`, err);
       }
+    }
+
+    if (this.allianceNotifications && listing.pmId && listing.pmId !== pmId) {
+      await this.allianceNotifications.notifyPm(listing.pmId, {
+        title: 'New Referred Lead on Your Listing',
+        message: `${dto.clientName.trim()} was referred to "${listing.title}" via Upward Alliance.`,
+        type: 'ALLIANCE_LEAD_REFERRED',
+        url: '/referrals',
+        email: {
+          subject: `New Referred Lead: ${listing.title}`,
+          heading: 'A New Lead Was Referred to Your Listing',
+          bodyHtml: `<p><strong>${dto.clientName.trim()}</strong> has been referred to <strong>${listing.title}</strong>.</p><p>You'll be notified as soon as they express interest so you can proceed with inspection or a Total Package offer.</p>`,
+          ctaLabel: 'View Referrals & Leads',
+          ctaUrl: '/referrals',
+        },
+      });
     }
 
     if (normalizedEmail && this.emailService) {

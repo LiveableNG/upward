@@ -27,6 +27,7 @@ import {
   attachReferralShareUrl,
   buildAllianceReferralPath,
 } from '../utils/alliance-url.util';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class UpdateAllianceLeadStageUseCase {
@@ -43,6 +44,8 @@ export class UpdateAllianceLeadStageUseCase {
     private readonly notificationService?: NotificationService,
     @Optional()
     private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   async execute(uuid: string, dto: UpdateAllianceLeadStageDto, actor: PmActorContext) {
@@ -159,7 +162,7 @@ export class UpdateAllianceLeadStageUseCase {
       }
     }
 
-    // 7. Notify client if matched Upward user on material advancement
+    // 7. Notify client if matched Upward user on material advancement & notify referring agent in Alliance
     if (
       referral.matchedUserId &&
       this.notificationService &&
@@ -167,18 +170,32 @@ export class UpdateAllianceLeadStageUseCase {
     ) {
       try {
         await this.notificationService.notifyUser(referral.matchedUserId, {
-          title: 'Referral Status Updated',
-          message: `Your property inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
-          type: 'SYSTEM',
-          url: buildAllianceReferralPath(referral.shareToken),
+          title: 'Property Deal Stage Updated',
+          message: `Your inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
+          type: 'ALLIANCE_DEAL',
+          url: '/dashboard/listings?tab=deals',
           data: {
             referralUuid: referral.uuid,
             stage: newStage,
+            shareUrl: buildAllianceReferralPath(referral.shareToken),
           },
         });
       } catch (err) {
         this.logger.error(`Failed to send stage update notification to user ${referral.matchedUserId}`, err);
       }
+    }
+
+    if (
+      this.allianceNotifications &&
+      referral.referringPmId &&
+      referral.referringPmId !== pmId
+    ) {
+      await this.allianceNotifications.notifyPm(referral.referringPmId, {
+        title: 'Lead Stage Updated',
+        message: `${referral.clientName || 'Your referred client'} moved to ${newStage} for ${referral.listing?.title || 'the listing'}.`,
+        type: 'ALLIANCE_LEAD_STAGE_UPDATED',
+        url: '/referrals',
+      });
     }
 
     return attachReferralShareUrl(updatedReferral);

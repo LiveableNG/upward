@@ -3,10 +3,18 @@ export type NotificationTab = 'Transactions' | 'Services' | 'Activities'
 export const NOTIFICATION_TABS: NotificationTab[] = ['Transactions', 'Services', 'Activities']
 
 export function getNotificationTab(type: string): NotificationTab | null {
-  if (type === 'PAYMENT') return 'Transactions'
-  if (type === 'SUPPORT' || type === 'SYSTEM') return 'Services'
-  if (type === 'RENT_REMINDER') return 'Activities'
-  return null
+  const upper = (type || '').toUpperCase()
+  if (upper === 'PAYMENT') return 'Transactions'
+  if (upper === 'SUPPORT' || upper === 'SYSTEM') return 'Services'
+  if (
+    upper === 'RENT_REMINDER' ||
+    upper === 'VAULT_DOCUMENT' ||
+    upper === 'CREDIBILITY' ||
+    upper.startsWith('ALLIANCE_')
+  ) {
+    return 'Activities'
+  }
+  return 'Activities'
 }
 
 export function getTabUnreadCounts(

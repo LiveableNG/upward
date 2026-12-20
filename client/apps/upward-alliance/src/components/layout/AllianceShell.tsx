@@ -23,9 +23,14 @@ import {
   BadgeCheck,
   Sparkles,
 } from 'lucide-react';
-import { UpwardLogo } from '@upward/ui';
+import { UpwardLogo, NotificationsMenu, NotificationPopup } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 import { CompleteProfileGateModal } from '@/components/auth/CompleteProfileGateModal';
+import {
+  useAllianceNotificationActions,
+  useAllianceNotificationPopups,
+  useAllianceNotifications,
+} from '@/features/alliance/hooks/useAllianceNotifications';
 
 const MARKETPLACE_NAV = [
   { href: '/discover', label: 'Discover', icon: Compass },
@@ -49,6 +54,10 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null);
   const headerMenusRef = useRef<HTMLDivElement>(null);
+
+  const { data: notifData } = useAllianceNotifications(isAuthenticated);
+  const { data: notifPopups = [], refetch: refetchPopups } = useAllianceNotificationPopups(isAuthenticated);
+  const { markRead: markNotifRead, markAllRead: markAllNotifsRead } = useAllianceNotificationActions();
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -283,6 +292,15 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               <span>New Listing</span>
             </Link>
 
+            <NotificationsMenu
+              notifications={notifData?.notifications ?? []}
+              unreadCount={notifData?.unreadCount ?? 0}
+              onMarkRead={(uuid) => markNotifRead.mutate(uuid)}
+              onMarkAllRead={() => markAllNotifsRead.mutate()}
+              onNavigate={(url) => router.push(url)}
+              viewAllHref="/notifications"
+            />
+
             {/* Workspace / Platform Switcher Pill ([Building2 ⋮]) */}
             <div className="alliance-shell__menu-wrap">
               <button
@@ -448,6 +466,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         <main className="alliance-shell__content">{children}</main>
       </div>
       <CompleteProfileGateModal />
+      <NotificationPopup
+        popups={notifPopups}
+        defaultUrl="/referrals"
+        onMarkRead={(uuid) => markNotifRead.mutate(uuid, { onSettled: () => refetchPopups() })}
+        onMarkAllRead={() => markAllNotifsRead.mutate(undefined, { onSettled: () => refetchPopups() })}
+        onNavigate={(url) => router.push(url)}
+      />
     </div>
   );
 }

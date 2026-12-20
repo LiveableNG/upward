@@ -109,6 +109,7 @@ import { HomeRequestAdminController } from './admin/home-request-admin.controlle
 import { AdminAllianceController } from './admin/admin-alliance.controller'
 import { AdminExperimentController } from './admin/admin-experiment.controller'
 import { PmAllianceProfileController } from './pm/pm-alliance-profile.controller'
+import { PmAllianceNotificationController } from './alliance/pm-alliance-notification.controller'
 import { PmAllianceListingController } from './pm/pm-alliance-listing.controller'
 import { PmAllianceDiscoverController } from './pm/pm-alliance-discover.controller'
 import { PmAllianceReferralController } from './pm/pm-alliance-referral.controller'
@@ -234,6 +235,7 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     HomeRequestAdminController,
     AdminAllianceController,
     PmAllianceProfileController,
+    PmAllianceNotificationController,
     PmAllianceListingController,
     PmAllianceDiscoverController,
     PmAllianceReferralController,

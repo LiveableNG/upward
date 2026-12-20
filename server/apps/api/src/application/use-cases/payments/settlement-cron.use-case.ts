@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { IPaymentGateway, PAYMENT_GATEWAY } from '../../../domains/payments/payment.repository';
 import { ConfigService } from '@nestjs/config';
 import { PaymentConfigurationService } from '../../../shared/infrastructure/common/payment-config.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { AllianceNotificationService } from '../../alliance/services/alliance-notification.service';
 import * as crypto from 'crypto';
 
 export interface ResolvedSettlementDestination {
@@ -26,6 +27,7 @@ export class ProcessHourlySettlementsUseCase {
     private readonly configService: ConfigService,
     private readonly paymentConfig: PaymentConfigurationService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   async execute() {
@@ -400,17 +402,43 @@ export class ProcessHourlySettlementsUseCase {
               typeof it.split.lineItemName === 'string' &&
               it.split.lineItemName.startsWith('Alliance Commission')
             ) {
-              await (this.prisma as any).upward_alliance_commission.updateMany({
+              const earnedComms = await (this.prisma as any).upward_alliance_commission.findMany({
                 where: {
                   sourceTransactionId: it.tx.id,
                   status: 'EARNED',
                 },
-                data: {
-                  status: 'PAID',
-                  paidAt: new Date(),
-                  notes: `Auto-settled via hourly payout batch (${finalReference})`,
-                },
+                select: { id: true, referringPmId: true, commissionAmount: true },
               });
+              if (earnedComms.length > 0) {
+                await (this.prisma as any).upward_alliance_commission.updateMany({
+                  where: {
+                    id: { in: earnedComms.map((c: any) => c.id) },
+                  },
+                  data: {
+                    status: 'PAID',
+                    paidAt: new Date(),
+                    notes: `Auto-settled via hourly payout batch (${finalReference})`,
+                  },
+                });
+                if (this.allianceNotifications) {
+                  for (const comm of earnedComms) {
+                    const amtFormatted = this.allianceNotifications.formatNaira(comm.commissionAmount);
+                    await this.allianceNotifications.notifyPm(comm.referringPmId, {
+                      title: 'Commission Paid Out',
+                      message: `Your ${amtFormatted} Alliance commission has been remitted to your bank account (Ref: ${finalReference}).`,
+                      type: 'ALLIANCE_COMMISSION_PAID',
+                      url: '/commissions',
+                      email: {
+                        subject: `Commission Paid: ${amtFormatted}`,
+                        heading: 'Your Commission Payout Has Been Sent',
+                        bodyHtml: `<p>Your Alliance commission of <strong>${amtFormatted}</strong> has been transferred to your verified bank account.</p><p><strong>Transfer Reference:</strong> <code>${finalReference}</code></p>`,
+                        ctaLabel: 'View Commission Ledger',
+                        ctaUrl: '/commissions',
+                      },
+                    });
+                  }
+                }
+              }
             }
           }
         }

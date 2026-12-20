@@ -1,12 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ReviewSubAgentDto } from '../dtos/alliance-sub-agent.dto';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class ReviewSubAgentUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+  ) {}
 
   async execute(subAgentProfileUuid: string, dto: ReviewSubAgentDto, actor: PmActorContext) {
     const [principal, subAgent] = await Promise.all([
@@ -28,7 +32,7 @@ export class ReviewSubAgentUseCase {
     const isApproved = dto.decision === 'APPROVED';
 
     // PRD rule: Approving a sub-agent automatically verifies them under the Principal's supervision
-    return (this.prisma as any).upward_alliance_pm_profile.update({
+    const updated = await (this.prisma as any).upward_alliance_pm_profile.update({
       where: { id: subAgent.id },
       data: {
         subAgentStatus: dto.decision,
@@ -42,5 +46,31 @@ export class ReviewSubAgentUseCase {
         verifiedAt: isApproved ? new Date() : null,
       },
     });
+
+    if (this.allianceNotifications && subAgent.pmId) {
+      const principalName = principal.companyName || principal.displayName || 'your Principal';
+      await this.allianceNotifications.notifyPm(subAgent.pmId, {
+        title: isApproved ? 'Sub-Agent Membership Approved' : 'Sub-Agent Request Declined',
+        message: isApproved
+          ? `${principalName} approved your sub-agent request. You can now market team listings and earn commissions.`
+          : `${principalName} declined your request to join their team.`,
+        type: isApproved ? 'ALLIANCE_SUB_AGENT_APPROVED' : 'ALLIANCE_SUB_AGENT_REJECTED',
+        url: isApproved ? '/discover' : '/verify',
+        isPopup: isApproved,
+        email: {
+          subject: isApproved
+            ? `Approved: You're Now on ${principalName}'s Team`
+            : `Update on Your Sub-Agent Request`,
+          heading: isApproved ? 'Welcome to the Team!' : 'Sub-Agent Request Update',
+          bodyHtml: isApproved
+            ? `<p><strong>${principalName}</strong> has approved your request to join as a supervised sub-agent on Upward Alliance.</p><p>You can now share their listings, refer tenants, and earn commissions automatically.</p>`
+            : `<p><strong>${principalName}</strong> was unable to approve your sub-agent request at this time. You can still browse Discover or submit independent verification.</p>`,
+          ctaLabel: isApproved ? 'Explore Listings' : 'View Verification Options',
+          ctaUrl: isApproved ? '/discover' : '/verify',
+        },
+      });
+    }
+
+    return updated;
   }
 }

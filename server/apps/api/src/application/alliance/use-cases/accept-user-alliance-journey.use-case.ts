@@ -4,15 +4,18 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class AcceptUserAllianceJourneyUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -44,10 +47,13 @@ export class AcceptUserAllianceJourneyUseCase {
         id: true,
         uuid: true,
         matchedUserId: true,
+        referringPmId: true,
+        clientName: true,
         clientNormalizedEmail: true,
         clientNormalizedPhone: true,
         status: true,
         stage: true,
+        listing: { select: { title: true, pmId: true } },
       },
     });
 
@@ -83,6 +89,31 @@ export class AcceptUserAllianceJourneyUseCase {
       },
       select: { uuid: true, status: true, stage: true },
     });
+
+    if (this.allianceNotifications) {
+      const listingTitle = referral.listing?.title || 'your listing';
+      const clientLabel = referral.clientName || 'A prospective tenant';
+      const recipients = Array.from(
+        new Set([referral.listing?.pmId, referral.referringPmId].filter(Boolean) as number[]),
+      );
+      await Promise.all(
+        recipients.map((recipientPmId) =>
+          this.allianceNotifications!.notifyPm(recipientPmId, {
+            title: 'Prospect Expressed Interest',
+            message: `${clientLabel} accepted the recommendation for ${listingTitle}.`,
+            type: 'ALLIANCE_LEAD_INTERESTED',
+            url: '/referrals',
+            email: {
+              subject: `New Interest: ${listingTitle}`,
+              heading: 'A Prospect Is Interested in Your Listing',
+              bodyHtml: `<p><strong>${clientLabel}</strong> accepted the recommendation for <strong>${listingTitle}</strong> and moved to the <strong>Interested</strong> stage.</p><p>You can now follow up, schedule an inspection, or draft a Total Package offer.</p>`,
+              ctaLabel: 'Open Referrals & Leads',
+              ctaUrl: '/referrals',
+            },
+          }),
+        ),
+      );
+    }
 
     return updated;
   }
