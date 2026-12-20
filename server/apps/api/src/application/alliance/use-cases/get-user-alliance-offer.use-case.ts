@@ -1,14 +1,27 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 
 @Injectable()
 export class GetUserAllianceOfferUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional()
+    private readonly s3Service?: S3Service,
   ) {}
+
+  private isS3DocumentKey(content?: string | null): boolean {
+    if (!content) return false;
+    const trimmed = content.trim();
+    return (
+      !trimmed.includes('\n') &&
+      !trimmed.startsWith('<') &&
+      (trimmed.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(trimmed))
+    );
+  }
 
   private safeDecrypt(value?: string | null): string | null {
     if (!value) return null;
@@ -58,7 +71,19 @@ export class GetUserAllianceOfferUseCase {
       throw new ForbiddenException('You do not have permission to view this offer');
     }
 
-    const offer = referral.offers?.[0] || null;
+    const rawOffer = referral.offers?.[0] || null;
+    let offer = rawOffer;
+    if (rawOffer && this.isS3DocumentKey(rawOffer.contractContent)) {
+      const contractPreviewUrl = this.s3Service
+        ? await this.s3Service.getDownloadUrl(rawOffer.contractContent).catch(() => null)
+        : null;
+      offer = {
+        ...rawOffer,
+        contractPreviewUrl,
+        isExternalDocument: true,
+      };
+    }
+
     return {
       referralUuid: referral.uuid,
       listing: referral.listing,

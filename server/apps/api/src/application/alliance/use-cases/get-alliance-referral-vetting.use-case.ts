@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
   getAgencyTeamPmIdsForSubAgent,
@@ -25,7 +26,21 @@ function maskPhone(phone?: string | null): string | null {
 
 @Injectable()
 export class GetAllianceReferralVettingUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly s3Service?: S3Service,
+  ) {}
+
+  private isS3DocumentKey(content?: string | null): boolean {
+    if (!content) return false;
+    const trimmed = content.trim();
+    return (
+      !trimmed.includes('\n') &&
+      !trimmed.startsWith('<') &&
+      (trimmed.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(trimmed))
+    );
+  }
 
   async execute(referralUuid: string, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
@@ -169,12 +184,33 @@ export class GetAllianceReferralVettingUseCase {
       !isExternalAgentLead ||
       Boolean(latestOffer && ['SENT', 'SIGNED', 'PAID'].includes(latestOffer.status));
 
-    // Fetch Principal's existing Upward PM / Alliance document templates
-    const availableTemplates = await (this.prisma as any).upward_pm_document_template.findMany({
-      where: { pmId: principalPmId },
-      orderBy: { updatedAt: 'desc' },
-      select: { id: true, uuid: true, name: true, type: true, updatedAt: true },
-    });
+    // Fetch Principal's source & existing Upward PM / Alliance document templates
+    const [principalProfile, rawTemplates] = await Promise.all([
+      (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId: principalPmId },
+        select: { source: true },
+      }),
+      (this.prisma as any).upward_pm_document_template.findMany({
+        where: { pmId: principalPmId },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, uuid: true, name: true, type: true, content: true, updatedAt: true },
+      }),
+    ]);
+
+    const availableTemplates = await Promise.all(
+      rawTemplates.map(async (tpl: any) => {
+        const isS3Key = this.isS3DocumentKey(tpl.content);
+        const previewUrl =
+          isS3Key && this.s3Service
+            ? await this.s3Service.getDownloadUrl(tpl.content).catch(() => null)
+            : null;
+        return {
+          ...tpl,
+          content: isS3Key ? null : tpl.content,
+          previewUrl,
+        };
+      }),
+    );
 
     return {
       referralUuid: referral.uuid,
@@ -186,6 +222,10 @@ export class GetAllianceReferralVettingUseCase {
       lockedCommissionAmount,
       canCreateOffer,
       canCreateTemplate,
+      principalSource: (principalProfile?.source || 'UPWARD_PM') as
+        | 'UPWARD_PM'
+        | 'GOOD_TENANTS'
+        | 'ALLIANCE_DIRECT',
       isExternalAgentLead,
       tenantVetting: {
         displayName: referral.clientName,

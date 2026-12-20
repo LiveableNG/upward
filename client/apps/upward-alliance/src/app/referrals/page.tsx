@@ -43,6 +43,7 @@ import { ControlBar } from '@upward/ui'
 import { SearchInput } from '@upward/ui'
 import { FilterGroup } from '@upward/ui'
 import { FilterDropdown } from '@upward/ui'
+import { useAllianceAuth } from '@/features/auth/AllianceAuthContext'
 
 type LeadPotential = 'HIGH' | 'MEDIUM' | 'LOW'
 
@@ -395,6 +396,7 @@ function StageDropdown({
 
 export default function AllianceReferralsPage() {
   const toast = useToast()
+  const { profile } = useAllianceAuth()
   const [search, setSearch] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<AllianceReferralStatus | 'ALL'>('ALL')
   const [selectedStage, setSelectedStage] = useState<AllianceLeadStage | 'ALL'>('ALL')
@@ -467,6 +469,10 @@ export default function AllianceReferralsPage() {
   }
 
   const handleStageChange = async (referral: AllianceReferral, newStage: AllianceLeadStage) => {
+    if (newStage === 'APPLICATION') {
+      setOfferReferralUuid(referral.uuid)
+      return
+    }
     if (newStage === 'CONVERTED') {
       setConvertReferral(referral)
       return
@@ -816,7 +822,11 @@ export default function AllianceReferralsPage() {
                       {referral.listing ? (
                         <div>
                           <Link
-                            href={`/discover/${referral.listing.uuid}`}
+                            href={
+                              referral.listing.pmId === profile?.pmId
+                                ? `/listings/${referral.listing.uuid}`
+                                : `/discover/${referral.listing.uuid}`
+                            }
                             onClick={(e) => e.stopPropagation()}
                             className="alliance-lead-prop-title"
                           >
@@ -862,6 +872,26 @@ export default function AllianceReferralsPage() {
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {referral.status !== 'CLOSED' && referral.stage !== 'CONVERTED' && (
+                          <button
+                            type="button"
+                            onClick={() => setOfferReferralUuid(referral.uuid)}
+                            className="btn btn--primary"
+                            style={{
+                              height: '32px',
+                              padding: '0 10px',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                            title="Define Total Package & Tenancy Contract"
+                          >
+                            <DollarSign size={13} />
+                            <span>Total Package</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCopyLink(referral)}

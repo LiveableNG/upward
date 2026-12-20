@@ -2,18 +2,11 @@
 
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  X,
-  CheckCircle2,
-  DollarSign,
-  AlertCircle,
-  FileCheck,
-  ShieldCheck,
-  Calculator,
-} from 'lucide-react'
+import { X, CheckCircle2, AlertCircle, ShieldCheck, Lock } from 'lucide-react'
 import { useConvertAllianceReferral } from '../hooks/useAlliance'
 import { AllianceReferral } from '../types/alliance.types'
 import { useToast } from '@upward/ui'
+import { request } from '@/lib/api-client'
 
 interface ConvertReferralModalProps {
   isOpen: boolean
@@ -33,7 +26,7 @@ export function ConvertReferralModal({
   const [sourceAmount, setSourceAmount] = useState<string>(
     referral.listing?.price ? String(referral.listing.price) : '0',
   )
-  const [commissionRate, setCommissionRate] = useState<string>('5.0')
+  const [lockedCommission, setLockedCommission] = useState<number | null>(null)
   const [transactionReference, setTransactionReference] = useState<string>('')
   const [notes, setNotes] = useState<string>('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -42,11 +35,30 @@ export function ConvertReferralModal({
     setMounted(true)
   }, [])
 
+  useEffect(() => {
+    if (!isOpen || !referral?.uuid) return
+    let active = true
+    request<{ data: { lockedCommissionAmount: number; lockedBaseRent: number } }>(
+      `/pm/alliance/referrals/${referral.uuid}/offer-context`,
+    )
+      .then((res) => {
+        if (!active) return
+        setLockedCommission(res.data?.lockedCommissionAmount ?? 0)
+        if (res.data?.lockedBaseRent) {
+          setSourceAmount(String(res.data.lockedBaseRent))
+        }
+      })
+      .catch(() => {
+        if (active) setLockedCommission(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen, referral?.uuid])
+
   if (!isOpen || !mounted) return null
 
   const numAmount = parseFloat(sourceAmount) || 0
-  const numRate = parseFloat(commissionRate) || 0
-  const calculatedCommission = Math.round(numAmount * (numRate / 100) * 100) / 100
 
   const handleReset = () => {
     setFormError(null)
@@ -58,24 +70,25 @@ export function ConvertReferralModal({
     setFormError(null)
 
     if (numAmount <= 0) {
-      setFormError('Please enter a valid qualifying transaction amount greater than 0.')
+      setFormError('Please enter a valid payment amount greater than 0.')
       return
     }
 
     try {
+      // Omit commissionRate so the backend applies the exact locked policy
+      // (₦0 for direct Principal leads, subAgentCommissionRate for sub-agents, coBrokerCommissionRate for external agents)
       await convertMutation.mutateAsync({
         uuid: referral.uuid,
         payload: {
           sourceAmount: numAmount,
-          commissionRate: numRate,
           transactionReference: transactionReference.trim() || undefined,
-          notes: notes.trim() || undefined,
+          notes: notes.trim() || 'Offline payment confirmed by manager',
         },
       })
-      toast.success('Referral successfully converted and commission earned!')
+      toast.success('Offline payment confirmed and deal marked as Converted!')
       handleReset()
     } catch (err: any) {
-      const message = err.message || 'Failed to convert referral.'
+      const message = err.message || 'Failed to confirm deal conversion.'
       setFormError(message)
       toast.error(message)
     }
@@ -97,7 +110,7 @@ export function ConvertReferralModal({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backgroundColor: 'rgba(0, 0, 0, 0.55)',
         backdropFilter: 'blur(4px)',
         display: 'flex',
         alignItems: 'center',
@@ -113,7 +126,7 @@ export function ConvertReferralModal({
           border: '1px solid var(--border)',
           borderRadius: '16px',
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '500px',
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.12)',
           overflow: 'hidden',
           display: 'flex',
@@ -131,266 +144,174 @@ export function ConvertReferralModal({
             justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                background: 'rgba(22, 101, 52, 0.12)',
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: 'var(--forest-faint)',
                 color: 'var(--forest)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <CheckCircle2 size={18} />
+              <CheckCircle2 size={20} />
             </div>
             <div>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text)' }}>
-                Record Conversion & Earn Commission
-              </h3>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-                Confirm client lease/purchase on this Alliance listing
+              <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
+                Confirm Offline Payment &amp; Close Deal
+              </h2>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                Mark this lead as paid when the tenant settled outside Upward Pay
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleReset}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--text-muted)',
-              padding: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '6px',
-            }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Listing & Client Context */}
+        {/* Listing Summary */}
         <div
           style={{
             padding: '12px 20px',
             background: 'var(--bg)',
             borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: '13px',
+            fontSize: 13,
           }}
         >
-          <div>
-            <div style={{ fontWeight: 600, color: 'var(--text)' }}>
-              {referral.listing?.title || 'Alliance Listing'}
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              Client: <strong>{referral.clientName || referral.clientEmail || 'Client'}</strong>
-            </div>
-          </div>
+          <strong style={{ display: 'block' }}>{referral.listing?.title}</strong>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Client: {referral.clientName}
+          </span>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           {formError && (
             <div
               style={{
-                padding: '12px 14px',
-                borderRadius: '8px',
-                background: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.25)',
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: 12.5,
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
-                color: 'var(--danger)',
-                fontSize: '13px',
+                gap: 8,
               }}
             >
-              <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              <AlertCircle size={15} />
               <span>{formError}</span>
             </div>
           )}
 
-          {/* Source Transaction Amount & Commission Rate */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                <DollarSign size={14} color="var(--text-muted)" />
-                Total Transaction Amount (NGN)
-              </label>
-              <input
-                type="number"
-                min="1"
-                step="any"
-                value={sourceAmount}
-                onChange={(e) => setSourceAmount(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  fontSize: '13px',
-                }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                Commission Rate (%)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                value={commissionRate}
-                onChange={(e) => setCommissionRate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  fontSize: '13px',
-                }}
-              />
-            </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              Rent / Deal Amount Received ({referral.listing?.currency || 'NGN'})
+            </label>
+            <input
+              type="number"
+              min={1}
+              required
+              value={sourceAmount}
+              onChange={(e) => setSourceAmount(e.target.value)}
+              className="form-input"
+            />
           </div>
 
-          {/* Commission Calculation Preview */}
+          {/* Locked Commission Preview (0 for Direct Principal Lead, Fixed Fee for Agent Lead) */}
           <div
             style={{
-              padding: '14px 16px',
-              borderRadius: '12px',
-              background: 'rgba(22, 101, 52, 0.08)',
-              border: '1px solid rgba(22, 101, 52, 0.2)',
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--forest-faint)',
+              border: '1px solid rgba(13, 107, 68, 0.18)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              fontSize: 13,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Calculator size={18} color="var(--forest)" />
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                Earned Commission ({numRate}%):
-              </div>
-            </div>
-            <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--forest)' }}>
-              {formatPrice(calculatedCommission, referral.listing?.currency || 'NGN')}
-            </div>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
+              <Lock size={13} />
+              <span>
+                {lockedCommission === 0
+                  ? 'Direct Lead (No Agent Commission)'
+                  : 'Locked One-Time Agent Commission'}
+              </span>
+            </span>
+            <strong style={{ color: 'var(--forest)' }}>
+              {lockedCommission === null
+                ? '...'
+                : formatPrice(lockedCommission, referral.listing?.currency || 'NGN')}
+            </strong>
           </div>
 
-          {/* Optional Transaction Reference */}
           <div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-              <FileCheck size={14} color="var(--text-muted)" />
-              Payment / Transaction Reference <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              Bank Transfer / Receipt Reference (optional)
             </label>
             <input
               type="text"
-              placeholder="e.g. TX_UPW_2026_0929"
               value={transactionReference}
               onChange={(e) => setTransactionReference(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: '13px',
-              }}
+              placeholder="e.g., NIP-2026-88412 or Cash Receipt #14"
+              className="form-input"
             />
           </div>
 
-          {/* Notes */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-              Notes
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              Notes (optional)
             </label>
             <textarea
               rows={2}
-              placeholder="e.g. 1-year lease signed and verified"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--border)',
-                background: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: '13px',
-                resize: 'vertical',
-              }}
+              placeholder="e.g., Paid via direct bank transfer, keys handed over"
+              className="form-input"
             />
           </div>
 
           <div
             style={{
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
-              gap: '8px',
-              padding: '10px 12px',
-              borderRadius: '8px',
-              background: 'rgba(22, 101, 52, 0.05)',
-              border: '1px solid rgba(22, 101, 52, 0.15)',
-              fontSize: '11px',
-              color: 'var(--text-secondary)',
+              gap: 6,
             }}
           >
-            <ShieldCheck size={16} color="var(--forest)" style={{ flexShrink: 0 }} />
-            <span>
-              Commission attribution is immutable and strictly allocated to the referring PM.
-            </span>
+            <ShieldCheck size={14} color="var(--forest)" />
+            <span>Commission rules are strictly enforced by the server based on lead attribution.</span>
           </div>
 
-          {/* Form Action Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: '10px',
-              marginTop: '6px',
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleReset}
-              className="btn btn--secondary"
-              disabled={convertMutation.isPending}
-              style={{ height: '38px', padding: '0 16px' }}
-            >
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+            <button type="button" className="btn btn--secondary" onClick={handleReset}>
               Cancel
             </button>
             <button
               type="submit"
               className="btn btn--primary"
               disabled={convertMutation.isPending}
-              style={{
-                height: '38px',
-                padding: '0 20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <CheckCircle2 size={16} />
-              <span>{convertMutation.isPending ? 'Recording Conversion...' : 'Confirm & Earn Commission'}</span>
+              <CheckCircle2 size={15} />
+              <span>
+                {convertMutation.isPending ? 'Confirming...' : 'Confirm Payment & Close Deal'}
+              </span>
             </button>
           </div>
         </form>
       </div>
     </div>,
-    document.body
+    document.body,
   )
 }

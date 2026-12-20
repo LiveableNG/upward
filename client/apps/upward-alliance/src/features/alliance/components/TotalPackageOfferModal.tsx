@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   Send,
   AlertCircle,
+  ExternalLink,
+  Eye,
 } from 'lucide-react';
-import { Modal, useToast } from '@upward/ui';
+import { Modal, FormSelect, useToast } from '@upward/ui';
 import { formatAllianceCurrency } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
 
@@ -26,6 +28,7 @@ interface OfferContextData {
   lockedCommissionAmount: number;
   canCreateOffer: boolean;
   canCreateTemplate: boolean;
+  principalSource?: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
   isExternalAgentLead: boolean;
   tenantVetting: {
     displayName: string;
@@ -41,6 +44,8 @@ interface OfferContextData {
     uuid: string;
     name: string;
     type: string;
+    content?: string | null;
+    previewUrl?: string | null;
   }>;
   latestOffer?: {
     uuid: string;
@@ -91,7 +96,7 @@ export function TotalPackageOfferModal({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [notes, setNotes] = useState('');
 
-  // Quick-create template (Principal only)
+  // Quick-create template (non-Upward-PM Principals)
   const [showNewTemplate, setShowNewTemplate] = useState(false);
   const [newTplName, setNewTplName] = useState('');
   const [newTplContent, setNewTplContent] = useState('');
@@ -107,6 +112,20 @@ export function TotalPackageOfferModal({
       setContext(res.data);
       if (res.data?.availableTemplates?.length && !selectedTemplateId) {
         setSelectedTemplateId(String(res.data.availableTemplates[0].id));
+      }
+      // Pre-populate custom fees from latestOffer if editing/resending
+      if (res.data?.latestOffer?.items?.length) {
+        const existingCustom = res.data.latestOffer.items
+          .filter((i) => !i.isLocked && i.category !== 'RENT' && i.category !== 'COMMISSION')
+          .map((i) => ({
+            id: String(i.id),
+            label: i.label,
+            category: (['SERVICE_CHARGE', 'CAUTION', 'LEGAL', 'OTHER'].includes(i.category)
+              ? i.category
+              : 'OTHER') as CustomFeeRow['category'],
+            amount: String(i.amount),
+          }));
+        setCustomFees(existingCustom);
       }
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load Total Package details');
@@ -170,6 +189,23 @@ export function TotalPackageOfferModal({
       toast.error(err?.message || 'Failed to create template');
     } finally {
       setIsSavingTpl(false);
+    }
+  };
+
+  const handleOpenTemplatePreview = () => {
+    const selectedTpl = context?.availableTemplates.find(
+      (t) => String(t.id) === selectedTemplateId,
+    );
+    if (!selectedTpl) return;
+    if (selectedTpl.previewUrl) {
+      window.open(selectedTpl.previewUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (selectedTpl.content) {
+      const blob = new Blob([selectedTpl.content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
   };
 
@@ -334,34 +370,6 @@ export function TotalPackageOfferModal({
             )}
           </div>
 
-          {/* Latest Offer Status Banner (if already sent) */}
-          {context.latestOffer && (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 10,
-                background: '#ecfdf5',
-                border: '1px solid #a7f3d0',
-                fontSize: 12.5,
-                color: '#065f46',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={15} />
-                <span>
-                  Latest Offer: <strong>{context.latestOffer.status}</strong> (
-                  {formatAllianceCurrency(context.latestOffer.totalPackageAmount, context.currency)})
-                </span>
-              </span>
-              {context.latestOffer.contractTitle && (
-                <span style={{ fontSize: 11 }}>{context.latestOffer.contractTitle}</span>
-              )}
-            </div>
-          )}
-
           {!context.canCreateOffer ? (
             <div
               style={{
@@ -393,7 +401,31 @@ export function TotalPackageOfferModal({
             <>
               {/* Itemized Total Package Builder */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <strong style={{ fontSize: 13 }}>Total Package Breakdown</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong style={{ fontSize: 13 }}>Total Package Breakdown</strong>
+                  {context.latestOffer && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: 'var(--forest-faint)',
+                        color: 'var(--forest)',
+                      }}
+                    >
+                      <CheckCircle2 size={12} />
+                      <span>
+                        {context.latestOffer.status.charAt(0) +
+                          context.latestOffer.status.slice(1).toLowerCase()}{' '}
+                        · {formatAllianceCurrency(context.latestOffer.totalPackageAmount, context.currency)}
+                      </span>
+                    </span>
+                  )}
+                </div>
 
                 {/* Locked Base Rent */}
                 <div
@@ -508,29 +540,71 @@ export function TotalPackageOfferModal({
                 )}
               </div>
 
-              {/* Contract Template Picker (Imported from Principal's Upward PM Templates) */}
+              {/* Contract Template Picker (Shared FormSelect + Read-Only Preview + Edit in Upward PM) */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <strong style={{ fontSize: 13 }}>Tenancy Agreement Template</strong>
-                  {context.canCreateTemplate && (
-                    <button
-                      type="button"
-                      onClick={() => setShowNewTemplate((s) => !s)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--forest)',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {showNewTemplate ? 'Cancel' : '+ New Template'}
-                    </button>
-                  )}
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    {selectedTemplateId && (
+                      <button
+                        type="button"
+                        onClick={handleOpenTemplatePreview}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <Eye size={13} />
+                        <span>Preview</span>
+                        <ExternalLink size={11} />
+                      </button>
+                    )}
+
+                    {context.canCreateTemplate && context.principalSource === 'UPWARD_PM' ? (
+                      <a
+                        href={`${process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002'}/dashboard/documents`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          color: 'var(--forest)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <span>Edit in Upward PM</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    ) : context.canCreateTemplate ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowNewTemplate((s) => !s)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--forest)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {showNewTemplate ? 'Cancel' : '+ New Template'}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
-                {showNewTemplate && context.canCreateTemplate ? (
+                {showNewTemplate && context.canCreateTemplate && context.principalSource !== 'UPWARD_PM' ? (
                   <div
                     style={{
                       padding: 12,
@@ -567,18 +641,18 @@ export function TotalPackageOfferModal({
                     </button>
                   </div>
                 ) : (
-                  <select
+                  <FormSelect
                     value={selectedTemplateId}
-                    onChange={(e) => setSelectedTemplateId(e.target.value)}
-                    className="form-input"
-                  >
-                    <option value="">No contract attached (Offer breakdown only)</option>
-                    {context.availableTemplates.map((tpl) => (
-                      <option key={tpl.id} value={String(tpl.id)}>
-                        {tpl.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setSelectedTemplateId(val)}
+                    placeholder="Select a tenancy agreement template..."
+                    options={[
+                      { value: '', label: 'No contract attached (Offer breakdown only)' },
+                      ...context.availableTemplates.map((tpl) => ({
+                        value: String(tpl.id),
+                        label: tpl.name,
+                      })),
+                    ]}
+                  />
                 )}
 
                 {!context.canCreateTemplate && context.availableTemplates.length === 0 && (

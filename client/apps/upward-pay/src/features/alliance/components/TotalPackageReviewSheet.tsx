@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, FileText, ShieldCheck, CreditCard } from 'lucide-react';
+import { CheckCircle2, FileText, ShieldCheck, CreditCard, ExternalLink } from 'lucide-react';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { useToast } from '@/components/common/Toast';
 import { request } from '@/lib/api-client';
@@ -32,6 +32,8 @@ interface TenantOfferData {
     currency: string;
     contractTitle?: string | null;
     contractContent?: string | null;
+    contractPreviewUrl?: string | null;
+    isExternalDocument?: boolean;
     signedByName?: string | null;
     signedAt?: string | null;
     paidAt?: string | null;
@@ -348,22 +350,56 @@ export function TotalPackageReviewSheet({
                 )}
               </div>
 
-              <div
-                style={{
-                  maxHeight: 160,
-                  overflowY: 'auto',
-                  padding: 12,
-                  borderRadius: 12,
-                  border: '1px solid var(--shell-border, var(--border-solid))',
-                  background: 'var(--bg)',
-                  fontSize: 12.5,
-                  lineHeight: 1.6,
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                {offer.contractContent}
-              </div>
+              {offer.contractPreviewUrl ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <iframe
+                    src={offer.contractPreviewUrl}
+                    title={offer.contractTitle || 'Tenancy Agreement'}
+                    style={{
+                      width: '100%',
+                      height: 220,
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: '#ffffff',
+                    }}
+                  />
+                  <a
+                    href={offer.contractPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'var(--skin-primary, var(--clay))',
+                      textDecoration: 'none',
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    <span>Open Full Agreement</span>
+                    <ExternalLink size={13} />
+                  </a>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    maxHeight: 160,
+                    overflowY: 'auto',
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '1px solid var(--shell-border, var(--border-solid))',
+                    background: 'var(--bg)',
+                    fontSize: 12.5,
+                    lineHeight: 1.6,
+                    color: 'var(--text-secondary)',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {offer.contractContent}
+                </div>
+              )}
 
               {needsSignature && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
