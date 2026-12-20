@@ -60,6 +60,15 @@ export class DeclineUserAllianceOfferUseCase {
       throw new BadRequestException('A paid offer cannot be declined');
     }
 
+    if (offer.paymentRequestId) {
+      await (this.prisma as any).upward_payment_request
+        .updateMany({
+          where: { id: offer.paymentRequestId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        })
+        .catch(() => undefined);
+    }
+
     return (this.prisma as any).upward_alliance_offer.update({
       where: { id: offer.id },
       data: { status: 'DECLINED' },

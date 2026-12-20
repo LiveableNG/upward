@@ -568,6 +568,11 @@ model upward_alliance_offer {
   signedSignatureData String?                    @db.Text
   signedAt            DateTime?
 
+  // Tenancy Period & Payment Request Link
+  moveInDate            DateTime?
+  tenancyDurationMonths Int                        @default(12)
+  paymentRequestId      Int?
+
   // Payment & Onboarding metadata
   status              UpwardAllianceOfferStatus  @default(SENT)
   paymentReference    String?                    @db.VarChar(255)

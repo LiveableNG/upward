@@ -89,7 +89,6 @@ export function ShareReferralModal({
           clientEmail: trimmedEmail || undefined,
           clientPhone: trimmedPhone || undefined,
           notes: clientNotes.trim() || undefined,
-          clientNotes: clientNotes.trim() || undefined,
         },
       })
       setCreatedReferral(res)

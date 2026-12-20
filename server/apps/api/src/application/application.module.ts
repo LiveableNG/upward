@@ -718,6 +718,7 @@ import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-allia
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
 import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
 import { PayAllianceOfferUseCase } from './alliance/use-cases/pay-alliance-offer.use-case'
+import { InitializeAllianceOfferPaymentUseCase } from './alliance/use-cases/initialize-alliance-offer-payment.use-case'
 import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
 import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
 import { RequestAllianceOtpUseCase } from './alliance/use-cases/request-alliance-otp.use-case'
@@ -826,6 +827,7 @@ const UseCases: any[] = [
   SignAllianceOfferUseCase,
   DeclineUserAllianceOfferUseCase,
   PayAllianceOfferUseCase,
+  InitializeAllianceOfferPaymentUseCase,
   IssueUpwardPmAllianceSsoTokenUseCase,
   ExchangeAllianceSsoTokenUseCase,
   RequestAllianceOtpUseCase,

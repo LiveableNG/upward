@@ -16,6 +16,8 @@ import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { useToast } from '@/components/common/Toast';
 import { request } from '@/lib/api-client';
 import { useAuth } from '@/features/auth/AuthContext';
+import { openPaystackInline } from '@/features/goals/utils/paystackInline';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface OfferItem {
   id: number;
@@ -44,6 +46,8 @@ interface TenantOfferData {
     contractContent?: string | null;
     contractPreviewUrl?: string | null;
     isExternalDocument?: boolean;
+    moveInDate?: string | null;
+    tenancyDurationMonths?: number | null;
     signedByName?: string | null;
     signedSignatureData?: string | null;
     signedAt?: string | null;
@@ -71,6 +75,7 @@ export function TotalPackageReviewSheet({
 }: TotalPackageReviewSheetProps) {
   const toast = useToast();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const [data, setData] = useState<TenantOfferData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -251,18 +256,44 @@ export function TotalPackageReviewSheet({
   };
 
   const handlePay = async () => {
-    if (!referralUuid) return;
+    if (!referralUuid || !offer) return;
     setIsPaying(true);
     try {
+      // 1. Initialize real Paystack transaction (supports Bank Transfer, Card, Bank, USSD)
+      const initRes = await request<{
+        data: { accessCode?: string; authorizationUrl?: string; reference: string; amount: number };
+      }>(`/user/alliance/journeys/${referralUuid}/offer/pay/initialize`, {
+        method: 'POST',
+      });
+      const init = initRes.data;
+      if (!init?.accessCode) {
+        throw new Error('Unable to initialize Paystack checkout. Please try again.');
+      }
+
+      // 2. Open Paystack Inline Popup (no mock!)
+      const verifiedRef = await openPaystackInline(init.accessCode, init.amount);
+
+      // 3. Verify with backend Paystack gateway & execute full Upward PM + My Home onboarding
       await request(`/user/alliance/journeys/${referralUuid}/offer/pay`, {
         method: 'POST',
-        body: JSON.stringify({ paymentMethod: 'WALLET' }),
+        body: JSON.stringify({
+          paymentReference: verifiedRef || init.reference,
+          paymentMethod: 'TRANSFER',
+        }),
       });
-      toast.success('Total Package paid! Your home has been secured.');
+
+      queryClient.invalidateQueries({ queryKey: ['user-alliance-journeys'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-counts'] });
+      queryClient.invalidateQueries({ queryKey: ['my-home'] });
+      toast.success('Total Package paid! Your new home is now live in My Home.');
       await loadOffer();
       onCompleted?.();
     } catch (err: any) {
-      toast.error(err?.message || 'Payment failed');
+      if (err?.message === 'Payment cancelled') {
+        toast.info('Payment cancelled. Your pending Total Package remains in your Activity Center.');
+      } else {
+        toast.error(err?.message || 'Payment verification failed');
+      }
     } finally {
       setIsPaying(false);
     }
@@ -425,6 +456,29 @@ export function TotalPackageReviewSheet({
               <strong style={{ fontSize: 14, color: 'var(--text)' }}>Total Package</strong>
               <strong style={{ fontSize: 19, color: 'var(--skin-primary, var(--clay))' }}>
                 {formatMoney(offer.totalPackageAmount, offer.currency)}
+              </strong>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 12,
+                color: 'var(--shell-ink-muted, var(--text-muted))',
+                paddingTop: 4,
+              }}
+            >
+              <span>Tenancy Period</span>
+              <strong style={{ color: 'var(--text-secondary)' }}>
+                {offer.moveInDate
+                  ? (() => {
+                      const start = new Date(offer.moveInDate);
+                      const end = new Date(start);
+                      end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
+                      return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+                    })()
+                  : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
               </strong>
             </div>
           </div>

@@ -823,7 +823,8 @@ export default function AllianceReferralsPage() {
                         <div>
                           <Link
                             href={
-                              referral.listing.pmId === profile?.pmId
+                              (referral.listing as any).pmId === profile?.pmId ||
+                              (referral.listing.pm as any)?.id === profile?.pmId
                                 ? `/listings/${referral.listing.uuid}`
                                 : `/discover/${referral.listing.uuid}`
                             }

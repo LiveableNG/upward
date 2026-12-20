@@ -50,6 +50,16 @@ export class CreateAllianceTotalPackageOfferDto {
   @Min(1)
   @Max(60)
   expiresInDays?: number;
+
+  @IsOptional()
+  @IsString()
+  moveInDate?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  tenancyDurationMonths?: number;
 }
 
 export class CreateAllianceDocumentTemplateDto {

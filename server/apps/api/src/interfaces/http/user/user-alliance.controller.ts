@@ -17,6 +17,7 @@ import { GetUserAllianceOfferUseCase } from '../../../application/alliance/use-c
 import { SignAllianceOfferUseCase } from '../../../application/alliance/use-cases/sign-alliance-offer.use-case';
 import { DeclineUserAllianceOfferUseCase } from '../../../application/alliance/use-cases/decline-user-alliance-offer.use-case';
 import { PayAllianceOfferUseCase } from '../../../application/alliance/use-cases/pay-alliance-offer.use-case';
+import { InitializeAllianceOfferPaymentUseCase } from '../../../application/alliance/use-cases/initialize-alliance-offer-payment.use-case';
 import {
   PayAllianceOfferDto,
   SignAllianceOfferDto,
@@ -35,6 +36,7 @@ export class UserAllianceController {
     private readonly signOfferUc: SignAllianceOfferUseCase,
     private readonly declineOfferUc: DeclineUserAllianceOfferUseCase,
     private readonly payOfferUc: PayAllianceOfferUseCase,
+    private readonly initOfferPaymentUc: InitializeAllianceOfferPaymentUseCase,
   ) {}
 
   @Get('journeys')
@@ -101,6 +103,16 @@ export class UserAllianceController {
   ) {
     const userIdentifier = req.user?.id || req.user?.sub;
     const data = await this.declineOfferUc.execute(referralUuid, userIdentifier);
+    return { success: true, data };
+  }
+
+  @Post('journeys/:referralUuid/offer/pay/initialize')
+  async initializeOfferPayment(
+    @Param('referralUuid') referralUuid: string,
+    @Req() req: any,
+  ) {
+    const userIdentifier = req.user?.id || req.user?.sub;
+    const data = await this.initOfferPaymentUc.execute(referralUuid, userIdentifier);
     return { success: true, data };
   }
 

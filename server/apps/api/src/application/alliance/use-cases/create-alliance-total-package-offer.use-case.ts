@@ -171,8 +171,25 @@ export class CreateAllianceTotalPackageOfferUseCase {
     }
 
     const expiresAt = new Date(Date.now() + (dto.expiresInDays || 14) * 24 * 60 * 60 * 1000);
+    const parsedMoveInDate = dto.moveInDate ? new Date(dto.moveInDate) : null;
+    const validMoveInDate =
+      parsedMoveInDate && !Number.isNaN(parsedMoveInDate.getTime()) ? parsedMoveInDate : null;
+    const tenancyDurationMonths = dto.tenancyDurationMonths || 12;
 
     const offer = await this.prisma.$transaction(async (tx: any) => {
+      // Cancel any pending upward_payment_request tied to superseded offers
+      const prevOffers = await tx.upward_alliance_offer.findMany({
+        where: { referralId: referral.id, status: { in: ['SENT', 'SIGNED'] }, paymentRequestId: { not: null } },
+        select: { paymentRequestId: true },
+      });
+      const prevPrIds = prevOffers.map((o: any) => o.paymentRequestId).filter(Boolean);
+      if (prevPrIds.length > 0) {
+        await tx.upward_payment_request.updateMany({
+          where: { id: { in: prevPrIds }, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
+
       // Expire any previous open offers on this referral
       await tx.upward_alliance_offer.updateMany({
         where: { referralId: referral.id, status: { in: ['SENT', 'SIGNED'] } },
@@ -193,6 +210,8 @@ export class CreateAllianceTotalPackageOfferUseCase {
           documentTemplateId: dto.documentTemplateId ?? null,
           contractTitle,
           contractContent,
+          moveInDate: validMoveInDate,
+          tenancyDurationMonths,
           status: 'SENT',
           notes: dto.notes?.trim() || null,
           expiresAt,

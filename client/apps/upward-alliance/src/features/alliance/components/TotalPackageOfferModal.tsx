@@ -54,6 +54,8 @@ interface OfferContextData {
     baseRent: number;
     commissionAmount: number;
     documentTemplateId?: number | null;
+    moveInDate?: string | null;
+    tenancyDurationMonths?: number | null;
     notes?: string | null;
     contractTitle?: string | null;
     contractContent?: string | null;
@@ -101,6 +103,8 @@ export function TotalPackageOfferModal({
 
   const [customFees, setCustomFees] = useState<CustomFeeRow[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [moveInDate, setMoveInDate] = useState<string>('');
+  const [tenancyDurationMonths, setTenancyDurationMonths] = useState<string>('12');
   const [notes, setNotes] = useState('');
   const [initialSnapshot, setInitialSnapshot] = useState<string>('');
 
@@ -140,8 +144,14 @@ export function TotalPackageOfferModal({
             }))
         : [];
       const existingNotes = latest?.notes || '';
+      const existingMoveIn = latest?.moveInDate
+        ? new Date(latest.moveInDate).toISOString().slice(0, 10)
+        : '';
+      const existingDuration = String(latest?.tenancyDurationMonths || 12);
       setCustomFees(existingCustom);
       setNotes(existingNotes);
+      setMoveInDate(existingMoveIn);
+      setTenancyDurationMonths(existingDuration);
       setInitialSnapshot(
         JSON.stringify({
           fees: existingCustom.map((f) => ({
@@ -150,6 +160,8 @@ export function TotalPackageOfferModal({
             amount: Number(f.amount) || 0,
           })),
           tpl: defaultTplId,
+          moveInDate: existingMoveIn,
+          duration: existingDuration,
           notes: existingNotes.trim(),
         }),
       );
@@ -251,6 +263,8 @@ export function TotalPackageOfferModal({
         amount: Number(f.amount) || 0,
       })),
     tpl: selectedTemplateId,
+    moveInDate,
+    duration: tenancyDurationMonths,
     notes: notes.trim(),
   });
   const hasChanges = !initialSnapshot || currentSnapshot !== initialSnapshot;
@@ -271,6 +285,8 @@ export function TotalPackageOfferModal({
               amount: Number(f.amount),
             })),
           documentTemplateId: selectedTemplateId ? Number(selectedTemplateId) : undefined,
+          moveInDate: moveInDate || undefined,
+          tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
           notes: notes.trim() || undefined,
         }),
       });
@@ -808,6 +824,36 @@ export function TotalPackageOfferModal({
                     itemized Total Package offer.
                   </p>
                 )}
+              </div>
+
+              {/* Tenancy Start / Move-In Date & Duration */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    Move-In / Start Date (optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={moveInDate}
+                    onChange={(e) => setMoveInDate(e.target.value)}
+                    className="form-input"
+                    style={{ fontSize: 13 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    Tenancy Duration
+                  </label>
+                  <FormSelect
+                    value={tenancyDurationMonths}
+                    onChange={(val) => setTenancyDurationMonths(val)}
+                    options={[
+                      { value: '12', label: '12 Months (1 Year)' },
+                      { value: '6', label: '6 Months' },
+                      { value: '24', label: '24 Months (2 Years)' },
+                    ]}
+                  />
+                </div>
               </div>
 
               {/* Optional Notes */}

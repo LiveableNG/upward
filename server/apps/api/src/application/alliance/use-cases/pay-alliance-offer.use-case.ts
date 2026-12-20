@@ -2,13 +2,18 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import {
+  IPaymentGateway,
+  PAYMENT_GATEWAY,
+} from '../../../domains/payments/payment.repository';
 import { PayAllianceOfferDto } from '../dtos/alliance-offer.dto';
 
 @Injectable()
@@ -18,6 +23,8 @@ export class PayAllianceOfferUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Inject(PAYMENT_GATEWAY)
+    private readonly paymentGateway: IPaymentGateway,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -34,14 +41,13 @@ export class PayAllianceOfferUseCase {
   }
 
   /**
-   * Completes Total Package payment for an Alliance Offer (idempotent):
-   * 1. Marks offer PAID & referral CONVERTED.
-   * 2. Creates immutable upward_alliance_commission (EARNED) strictly for referringPmId.
-   * 3. For Upward PM listings with a canonical targetUnitId: auto-onboards tenant into
-   *    upward_pm_tenant + upward_pm_unit (setting pure baseRent, status: OCCUPIED) and
-   *    archives signed contract into upward_pm_sent_document vault.
-   * 4. For GoodTenants listings: sets handoverStatus = 'GT_PENDING'.
-   * 5. Auto-unpublishes/closes the filled Alliance listing.
+   * Verifies real Paystack Total Package payment and atomically executes full Upward PM onboarding:
+   * 1. Verifies Paystack transaction reference (`status === 'success'` and amount >= totalPackageAmount).
+   * 2. Creates upward_user_property (so home appears in tenant's `My Home` & enables future permanent DVA).
+   * 3. Creates/links upward_pm_tenant & flips upward_pm_unit VACANT -> OCCUPIED with pure baseRent + moveInDate.
+   * 4. Marks upward_payment_request PAID, upward_alliance_offer PAID, upward_alliance_referral CONVERTED.
+   * 5. Archives signed contract into upward_pm_sent_document vault & credits immutable EARNED commission.
+   * 6. Auto-archives the filled Alliance listing.
    */
   async execute(
     referralUuid: string,
@@ -122,16 +128,39 @@ export class PayAllianceOfferUseCase {
       );
     }
 
+    const paymentReference = dto.paymentReference?.trim();
+    if (!paymentReference) {
+      throw new BadRequestException(
+        'Payment reference is required. Complete Paystack checkout first.',
+      );
+    }
+
+    // Verify real payment with Paystack gateway (never mock!)
+    const verification = await this.paymentGateway.verifyTransaction(paymentReference);
+    if (!verification || !verification.status) {
+      throw new BadRequestException(
+        'Payment has not been confirmed by Paystack yet. Please complete transfer or try again.',
+      );
+    }
+    if (Number(verification.amount || 0) + 1 < Number(offer.totalPackageAmount)) {
+      throw new BadRequestException(
+        `Verified payment amount (${verification.amount}) is less than the Total Package (${offer.totalPackageAmount}). Partial payments are not allowed.`,
+      );
+    }
+
     const principalProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: offer.principalPmId },
       select: { source: true },
     });
     const isGoodTenants = principalProfile?.source === 'GOOD_TENANTS';
-    const paymentReference = dto.paymentReference?.trim() || `ALP-${randomUUID().slice(0, 12).toUpperCase()}`;
     const now = new Date();
-    const rentDueDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const rentStartDate = offer.moveInDate ? new Date(offer.moveInDate) : now;
+    const durationMonths = Number(offer.tenancyDurationMonths || 12);
+    const rentEndDate = new Date(rentStartDate);
+    rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
 
-    const firstName = this.safeDecrypt(user.firstName) || referral.clientName.split(' ')[0] || 'Tenant';
+    const firstName =
+      this.safeDecrypt(user.firstName) || referral.clientName.split(' ')[0] || 'Tenant';
     const lastName =
       this.safeDecrypt(user.lastName) ||
       referral.clientName.split(' ').slice(1).join(' ') ||
@@ -139,11 +168,36 @@ export class PayAllianceOfferUseCase {
 
     const result = await this.prisma.$transaction(async (tx: any) => {
       let onboardedTenantId: number | null = null;
+      let userPropertyId: number | null = null;
       let sentDocumentId: number | null = null;
       let handoverStatus: string = isGoodTenants ? 'GT_PENDING' : 'ONBOARDED';
 
-      // Auto-onboard into Upward PM canonical unit if linked (using pure baseRent!)
+      // Full Upward PM Auto-Onboarding: upward_user_property + upward_pm_tenant + upward_pm_unit
       if (!isGoodTenants && referral.listing.targetUnitId) {
+        // 1. Create upward_user_property so home immediately appears in tenant's `My Home`
+        const userProp = await tx.upward_user_property.create({
+          data: {
+            userId: user.id,
+            pmId: offer.principalPmId,
+            pmUnitId: referral.listing.targetUnitId,
+            rentAmount: offer.baseRent,
+            currency: offer.currency || 'NGN',
+            rentStartDate,
+            rentEndDate,
+            isVerified: true,
+            verificationStatus: 'VERIFIED',
+            amountPaid: offer.baseRent,
+            amountRemaining: 0,
+            isFirstRent: true,
+            initialAmountPaid: offer.baseRent,
+            leaseYears: Math.max(1, Math.round(durationMonths / 12)),
+            rentType: durationMonths === 6 ? 'Biannually' : 'Annually',
+          },
+          select: { id: true, uuid: true },
+        });
+        userPropertyId = userProp.id;
+
+        // 2. Create or find upward_pm_tenant
         const emailHash = userEmail ? this.hashLower(userEmail) : null;
         let pmTenant = emailHash
           ? await tx.upward_pm_tenant.findFirst({
@@ -172,22 +226,38 @@ export class PayAllianceOfferUseCase {
         }
         onboardedTenantId = pmTenant.id;
 
-        // Attach tenant to canonical unit with PURE baseRent (never polluted with one-time fees)
+        // 3. Flip upward_pm_unit VACANT -> OCCUPIED with pure baseRent + synced userPropertyUuid
         await tx.upward_pm_unit.update({
           where: { id: referral.listing.targetUnitId },
           data: {
             tenantId: pmTenant.id,
+            userPropertyUuid: userProp.uuid,
+            isSynced: true,
             status: 'OCCUPIED',
             rentAmount: offer.baseRent,
-            rentStartDate: now,
-            rentDueDate,
+            rentStartDate,
+            rentDueDate: rentEndDate,
           },
         });
       } else if (!isGoodTenants) {
         handoverStatus = 'MANUAL_ONBOARDING_PENDING';
       }
 
-      // Archive signed tenancy agreement into Upward PM document vault
+      // 4. Mark linked upward_payment_request PAID (syncs Activity Center)
+      if (offer.paymentRequestId) {
+        await tx.upward_payment_request.update({
+          where: { id: offer.paymentRequestId },
+          data: {
+            status: 'PAID',
+            amountPaid: offer.totalPackageAmount,
+            paidAt: now,
+            reference: paymentReference,
+            ...(userPropertyId ? { userPropertyId } : {}),
+          },
+        });
+      }
+
+      // 5. Archive signed tenancy agreement into Upward PM document vault
       if (offer.contractContent) {
         const signedDoc = await tx.upward_pm_sent_document.create({
           data: {
@@ -207,7 +277,7 @@ export class PayAllianceOfferUseCase {
         sentDocumentId = signedDoc.id;
       }
 
-      // Update offer to PAID
+      // 6. Update offer to PAID
       const updatedOffer = await tx.upward_alliance_offer.update({
         where: { id: offer.id },
         data: {
@@ -220,7 +290,7 @@ export class PayAllianceOfferUseCase {
         include: { items: { orderBy: { sortOrder: 'asc' } } },
       });
 
-      // Mark referral CONVERTED
+      // 7. Mark referral CONVERTED
       await tx.upward_alliance_referral.update({
         where: { id: referral.id },
         data: {
@@ -231,7 +301,7 @@ export class PayAllianceOfferUseCase {
         },
       });
 
-      // Create immutable Commission record strictly for referringPmId (if commission > 0)
+      // 8. Create immutable Commission record strictly for referringPmId (if commission > 0)
       let commission = null;
       if (offer.commissionAmount > 0 && referral.referringPmId) {
         commission = await tx.upward_alliance_commission.create({
@@ -246,13 +316,13 @@ export class PayAllianceOfferUseCase {
             commissionAmount: offer.commissionAmount,
             currency: offer.currency || 'NGN',
             status: 'EARNED',
-            notes: `Auto-settled from Total Package payment (${paymentReference})`,
+            notes: `Auto-settled from Paystack Total Package payment (${paymentReference})`,
             earnedAt: now,
           },
         });
       }
 
-      // Auto-unpublish/close the filled Alliance listing
+      // 9. Auto-archive the filled Alliance listing
       await tx.upward_alliance_listing.update({
         where: { id: referral.listing.id },
         data: {
@@ -260,11 +330,11 @@ export class PayAllianceOfferUseCase {
         },
       });
 
-      return { offer: updatedOffer, commission, handoverStatus };
+      return { offer: updatedOffer, commission, handoverStatus, userPropertyId };
     });
 
     this.logger.log(
-      `Total Package paid (${paymentReference}) for referral=${referralUuid}, handover=${result.handoverStatus}`,
+      `Verified Paystack Total Package (${paymentReference}) for referral=${referralUuid}, handover=${result.handoverStatus}`,
     );
 
     return {
