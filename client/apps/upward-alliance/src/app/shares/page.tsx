@@ -182,17 +182,32 @@ export default function AllianceSharesPage() {
     );
   };
 
+  const audienceEligibleListings = useMemo(() => {
+    if (audience === 'PM') {
+      return eligibleListings.filter((l) => l.visibility === 'ALLIANCE');
+    }
+    return eligibleListings;
+  }, [eligibleListings, audience]);
+
+  // If user switches to Partner Agents / PMs, automatically drop any previously selected PRIVATE listings
+  useEffect(() => {
+    if (audience === 'PM') {
+      const allowedSet = new Set(audienceEligibleListings.map((l) => l.uuid));
+      setSelectedUuids((prev) => prev.filter((id) => allowedSet.has(id)));
+    }
+  }, [audience, audienceEligibleListings]);
+
   const filteredEligibleListings = useMemo(() => {
     const q = listingSearch.trim().toLowerCase();
-    if (!q) return eligibleListings;
-    return eligibleListings.filter(
+    if (!q) return audienceEligibleListings;
+    return audienceEligibleListings.filter(
       (l) =>
         l.title.toLowerCase().includes(q) ||
         (l.city || '').toLowerCase().includes(q) ||
         (l.state || '').toLowerCase().includes(q) ||
         (l.ownerName || '').toLowerCase().includes(q),
     );
-  }, [eligibleListings, listingSearch]);
+  }, [audienceEligibleListings, listingSearch]);
 
   const handleCreateShare = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -888,6 +903,13 @@ export default function AllianceSharesPage() {
               )}
             </div>
 
+            {audience === 'PM' && (
+              <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                Only listings open to the Alliance network can be shared with partner agents. Switch
+                to <strong>Clients / House Hunters</strong> to include private listings.
+              </p>
+            )}
+
             <div style={{ position: 'relative', marginBottom: 8 }}>
               <Search
                 size={14}
@@ -928,8 +950,10 @@ export default function AllianceSharesPage() {
                 </div>
               ) : filteredEligibleListings.length === 0 ? (
                 <div style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-                  {eligibleListings.length === 0
-                    ? 'No published listings available yet. Publish a listing first to share it.'
+                  {audienceEligibleListings.length === 0
+                    ? audience === 'PM'
+                      ? 'No published listings are currently open to the Alliance network. Turn on "Open to other agents in the Alliance network" on a listing, or switch audience to Clients / House Hunters.'
+                      : 'No published listings available yet. Publish a listing first to share it.'
                     : 'No listings match your search.'}
                 </div>
               ) : (

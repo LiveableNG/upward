@@ -10,7 +10,7 @@ export class TrackAllianceShareEventUseCase {
   async execute(token: string, dto: TrackAllianceShareEventDto, viewerPmId?: number) {
     const collection = await (this.prisma as any).upward_alliance_share_collection.findUnique({
       where: { token },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, creatorProfileId: true },
     });
     if (!collection || !collection.isActive) {
       throw new NotFoundException('Shared property link not found');
@@ -31,6 +31,27 @@ export class TrackAllianceShareEventUseCase {
         where: { pmId: viewerPmId },
         select: { id: true, displayName: true, email: true },
       });
+    }
+
+    // Never count the creator's own previews/clicks as recipient activity
+    if (viewerProfile?.id && viewerProfile.id === collection.creatorProfileId) {
+      return { skipped: true };
+    }
+
+    // Deduplicate identical viewer + eventType + listing within a 5-minute window
+    const cooldownSince = new Date(Date.now() - 5 * 60 * 1000);
+    const existingRecent = await (this.prisma as any).upward_alliance_share_event.findFirst({
+      where: {
+        collectionId: collection.id,
+        eventType: dto.eventType,
+        listingId,
+        viewerProfileId: viewerProfile?.id ?? null,
+        createdAt: { gte: cooldownSince },
+      },
+      select: { id: true },
+    });
+    if (existingRecent) {
+      return existingRecent;
     }
 
     return (this.prisma as any).upward_alliance_share_event.create({

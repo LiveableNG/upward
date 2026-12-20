@@ -123,11 +123,20 @@ export default function SharedCollectionViewerPage() {
     return (
       <div className="alliance-shell__unauth">
         <div className="alliance-shell__unauth-card">
-          <div className="alliance-shell__brand alliance-shell__brand--centered">
-            <UpwardLogo size={30} color="var(--forest)" />
+          <div
+            className="alliance-shell__brand alliance-shell__brand--centered"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            <UpwardLogo size={28} color="var(--forest)" />
             <span className="alliance-shell__badge">Alliance</span>
+            <Lock size={18} color="var(--forest)" />
           </div>
-          <Lock size={28} color="var(--forest)" style={{ margin: '0 auto 12px' }} />
           <h1>{data.preview.title}</h1>
           <p>
             Shared by <strong>{data.preview.sharedBy}</strong> ({data.preview.listingCount} listing

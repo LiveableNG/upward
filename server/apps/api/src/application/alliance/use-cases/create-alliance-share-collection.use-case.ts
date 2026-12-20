@@ -42,11 +42,17 @@ export class CreateAllianceShareCollectionUseCase {
 
     const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, actor.ownerPmId);
 
-    // Authorization check for non-owned listings:
-    // - ALLIANCE-visible published listings can be shared by any enabled agent
-    // - PRIVATE listings can be shared by their owner, by approved sub-agents in the same agency pool,
-    //   or by the Principal who supervises the listing owner.
+    // Audience & authorization rules:
+    // - For Partner Agents / PMs (audience === 'PM'): only ALLIANCE-public listings are eligible,
+    //   so private/internal-only listings (with no external agent fee) are never leaked to outside agents.
+    // - For Clients / House Hunters (audience === 'TENANT'): PRIVATE listings are allowed for the
+    //   owner, approved sub-agents in the same agency pool, or the Principal who supervises the owner.
     for (const l of listings) {
+      if (dto.audience === 'PM' && l.visibility !== 'ALLIANCE') {
+        throw new BadRequestException(
+          'Only listings open to the Alliance network can be shared with partner agents. Switch audience to Clients / House Hunters to share private listings.',
+        );
+      }
       if (l.pmId === actor.ownerPmId) continue;
       if (l.visibility === 'ALLIANCE') continue;
       if (agencyTeamPmIds.includes(l.pmId)) continue;

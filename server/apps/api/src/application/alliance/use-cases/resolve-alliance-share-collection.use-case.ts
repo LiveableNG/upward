@@ -66,7 +66,8 @@ export class ResolveAllianceShareCollectionUseCase {
       };
     }
 
-    // Log LINK_OPENED event automatically
+    // Log LINK_OPENED event automatically (skip creator self-views & deduplicate within 15 minutes
+    // so React StrictMode double-mounts and Back-button navigation never inflate counts)
     let viewerProfile: any = null;
     if (viewerPmId) {
       viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
@@ -75,17 +76,37 @@ export class ResolveAllianceShareCollectionUseCase {
       });
     }
 
-    await (this.prisma as any).upward_alliance_share_event
-      .create({
-        data: {
-          collectionId: collection.id,
-          eventType: 'LINK_OPENED',
-          viewerProfileId: viewerProfile?.id ?? null,
-          viewerName: viewerProfile?.displayName ?? null,
-          viewerEmail: viewerProfile?.email ?? null,
-        },
-      })
-      .catch(() => undefined);
+    const isCreatorSelfView = Boolean(
+      viewerProfile?.id && viewerProfile.id === collection.creatorProfileId,
+    );
+    if (!isCreatorSelfView) {
+      const cooldownSince = new Date(Date.now() - 15 * 60 * 1000);
+      const existingRecentOpen = await (this.prisma as any).upward_alliance_share_event
+        .findFirst({
+          where: {
+            collectionId: collection.id,
+            eventType: 'LINK_OPENED',
+            viewerProfileId: viewerProfile?.id ?? null,
+            createdAt: { gte: cooldownSince },
+          },
+          select: { id: true },
+        })
+        .catch(() => null);
+
+      if (!existingRecentOpen) {
+        await (this.prisma as any).upward_alliance_share_event
+          .create({
+            data: {
+              collectionId: collection.id,
+              eventType: 'LINK_OPENED',
+              viewerProfileId: viewerProfile?.id ?? null,
+              viewerName: viewerProfile?.displayName ?? null,
+              viewerEmail: viewerProfile?.email ?? null,
+            },
+          })
+          .catch(() => undefined);
+      }
+    }
 
     const activeListings = collection.items
       .map((item: any) => item.listing)

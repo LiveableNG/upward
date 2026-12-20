@@ -172,8 +172,12 @@ export default function DiscoveredListingDetailPage() {
             {(error as any)?.message ||
               'This Alliance listing is no longer discoverable. It may have been unpublished, marked private, or the owner’s network access may have changed.'}
           </p>
-          <Link href="/discover" className="btn btn--primary" style={{ marginTop: '8px', height: '40px', padding: '0 20px' }}>
-            Back to Network Discovery
+          <Link
+            href={shareToken ? `/shared/${shareToken}` : '/discover'}
+            className="btn btn--primary"
+            style={{ marginTop: '8px', height: '40px', padding: '0 20px' }}
+          >
+            {shareToken ? 'Back to Shared Portfolio' : 'Back to Network Discovery'}
           </Link>
         </div>
       </div>
@@ -188,10 +192,10 @@ export default function DiscoveredListingDetailPage() {
       <div className="alliance-marketplace-nav">
         <button
           type="button"
-          onClick={() => router.push('/discover')}
+          onClick={() => router.push(shareToken ? `/shared/${shareToken}` : '/discover')}
           className="alliance-marketplace-back-btn"
         >
-          <ArrowLeft size={16} /> Back to Network Discovery
+          <ArrowLeft size={16} /> {shareToken ? 'Back to Shared Portfolio' : 'Back to Network Discovery'}
         </button>
       </div>
 

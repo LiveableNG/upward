@@ -65,10 +65,14 @@ export class GetDiscoveredAllianceListingDetailUseCase {
             OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
           },
         },
-        select: { listing: { select: { uuid: true } } },
+        select: { listing: { select: { uuid: true, pmId: true } } },
       });
-      if (sharedItem) {
-        listing = await this.listingRepo.findByUuid(listingUuid);
+      if (sharedItem?.listing?.pmId) {
+        listing = await this.listingRepo.findDiscoverableByUuid(
+          listingUuid,
+          pmId,
+          [sharedItem.listing.pmId],
+        );
       }
     }
 
