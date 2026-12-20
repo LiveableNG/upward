@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Copy,
@@ -11,8 +11,19 @@ import {
   Building2,
   ExternalLink,
   UserPlus,
+  MapPin,
+  ArrowUpDown,
 } from 'lucide-react';
-import { ConfirmationModal, DataTable, type Column, useToast } from '@upward/ui';
+import {
+  ConfirmationModal,
+  ControlBar,
+  DataTable,
+  FilterDropdown,
+  FilterGroup,
+  SearchInput,
+  type Column,
+  useToast,
+} from '@upward/ui';
 import { formatAllianceCurrency } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
 
@@ -103,6 +114,44 @@ export default function AllianceTeamPage() {
     agent: SubAgentRow;
     decision: 'APPROVED' | 'REVOKED';
   } | null>(null);
+  const [listingSearch, setListingSearch] = useState('');
+  const [listingLocationFilter, setListingLocationFilter] = useState('ALL');
+  const [listingSort, setListingSort] = useState<'default' | 'price_asc' | 'price_desc'>('default');
+
+  const principalListings = overview?.principalListings || [];
+
+  const availableLocations = useMemo(() => {
+    const locs = new Set<string>();
+    principalListings.forEach((l) => {
+      const label = [l.city, l.state].filter(Boolean).join(', ');
+      if (label) locs.add(label);
+    });
+    return Array.from(locs).sort();
+  }, [principalListings]);
+
+  const filteredPrincipalListings = useMemo(() => {
+    const q = listingSearch.trim().toLowerCase();
+    const list = principalListings.filter((row) => {
+      const loc = [row.city, row.state].filter(Boolean).join(', ');
+      if (listingLocationFilter !== 'ALL' && loc !== listingLocationFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        row.title.toLowerCase().includes(q) ||
+        loc.toLowerCase().includes(q) ||
+        String(row.price).includes(q)
+      );
+    });
+
+    if (listingSort === 'price_asc') {
+      return [...list].sort((a, b) => (a.price || 0) - (b.price || 0));
+    }
+    if (listingSort === 'price_desc') {
+      return [...list].sort((a, b) => (b.price || 0) - (a.price || 0));
+    }
+    return list;
+  }, [principalListings, listingSearch, listingLocationFilter, listingSort]);
 
   const loadOverview = async () => {
     setIsLoading(true);
@@ -464,23 +513,74 @@ export default function AllianceTeamPage() {
           )}
 
           {overview.subAgentStatus === 'APPROVED' && (
-            <DataTable
-              columns={listingColumns}
-              data={overview.principalListings}
-              keyExtractor={(row) => row.uuid}
-              pageSize={10}
-              emptyMessage={
-                <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <Building2 size={26} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
-                  <div style={{ fontWeight: 600, color: 'var(--dark)', marginBottom: 4 }}>
-                    No shared listings yet
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    Listings published by {agencyName} will appear here automatically.
-                  </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div style={{ flex: '1 1 280px', maxWidth: 420 }}>
+                  <SearchInput
+                    value={listingSearch}
+                    onChange={setListingSearch}
+                    placeholder="Search shared listings by title or location..."
+                  />
                 </div>
-              }
-            />
+                <FilterGroup>
+                  {availableLocations.length > 1 && (
+                    <FilterDropdown
+                      icon={MapPin}
+                      label="Location"
+                      value={listingLocationFilter}
+                      onChange={setListingLocationFilter}
+                      options={[
+                        { value: 'ALL', label: 'All Locations' },
+                        ...availableLocations.map((loc) => ({ value: loc, label: loc })),
+                      ]}
+                    />
+                  )}
+                  <FilterDropdown
+                    icon={ArrowUpDown}
+                    label="Sort"
+                    value={listingSort}
+                    onChange={(val) =>
+                      setListingSort(val as 'default' | 'price_asc' | 'price_desc')
+                    }
+                    options={[
+                      { value: 'default', label: 'Default Order' },
+                      { value: 'price_asc', label: 'Price: Low to High' },
+                      { value: 'price_desc', label: 'Price: High to Low' },
+                    ]}
+                  />
+                </FilterGroup>
+              </div>
+
+              <DataTable
+                columns={listingColumns}
+                data={filteredPrincipalListings}
+                keyExtractor={(row) => row.uuid}
+                pageSize={10}
+                emptyMessage={
+                  <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    <Building2 size={26} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+                    <div style={{ fontWeight: 600, color: 'var(--dark)', marginBottom: 4 }}>
+                      {listingSearch || listingLocationFilter !== 'ALL'
+                        ? 'No matching listings found'
+                        : 'No shared listings yet'}
+                    </div>
+                    <div style={{ fontSize: 13 }}>
+                      {listingSearch || listingLocationFilter !== 'ALL'
+                        ? 'Try adjusting your search or location filter.'
+                        : `Listings published by ${agencyName} will appear here automatically.`}
+                    </div>
+                  </div>
+                }
+              />
+            </div>
           )}
         </>
       )}

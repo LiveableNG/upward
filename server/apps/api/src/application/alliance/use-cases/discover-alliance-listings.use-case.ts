@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
@@ -13,6 +14,7 @@ import {
 } from '../../../domains/alliance/alliance.repository.interface';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { DiscoverAllianceListingsQueryDto } from '../dtos/alliance-listing.dto';
 
 @Injectable()
@@ -25,6 +27,8 @@ export class DiscoverAllianceListingsUseCase {
     @Inject(ALLIANCE_RATING_REPOSITORY)
     private readonly ratingRepo: IAllianceRatingRepository,
     private readonly s3Service: S3Service,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(query: DiscoverAllianceListingsQueryDto, actor: PmActorContext) {
@@ -34,6 +38,25 @@ export class DiscoverAllianceListingsUseCase {
     const profile = await this.profileRepo.findByPmId(pmId);
     if (!profile || !profile.isEnabled) {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
+    }
+
+    let principalPmId: number | undefined;
+    if (this.prisma) {
+      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId },
+        select: {
+          parentProfileId: true,
+          subAgentStatus: true,
+          parentProfile: { select: { pmId: true } },
+        },
+      });
+      if (
+        viewerProfile?.parentProfileId &&
+        viewerProfile?.subAgentStatus === 'APPROVED' &&
+        viewerProfile?.parentProfile?.pmId
+      ) {
+        principalPmId = viewerProfile.parentProfile.pmId;
+      }
     }
 
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -48,6 +71,7 @@ export class DiscoverAllianceListingsUseCase {
       state: query.state,
       city: query.city,
       sortBy: query.sortBy,
+      allowPrivateForPmId: principalPmId,
       skip,
       take: limit,
     });
@@ -87,6 +111,10 @@ export class DiscoverAllianceListingsUseCase {
 
         return {
           ...item,
+          viewerRoleForListing:
+            principalPmId && item.pmId === principalPmId
+              ? ('SUB_AGENT' as const)
+              : ('EXTERNAL_AGENT' as const),
           pm: item.pm
             ? {
                 ...item.pm,

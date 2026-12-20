@@ -39,12 +39,22 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
 
   return (
     <div style={{ marginBottom: '20px' }}>
-      <ControlBar>
-        <SearchInput
-          value={filters.search || ''}
-          onChange={handleSearchChange}
-          placeholder="Search by title, location, or property type..."
-        />
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
+        }}
+      >
+        <div style={{ flex: '1 1 280px', maxWidth: '420px' }}>
+          <SearchInput
+            value={filters.search || ''}
+            onChange={handleSearchChange}
+            placeholder="Search by title, location, or property type..."
+          />
+        </div>
 
         <FilterGroup>
           <FilterDropdown
@@ -83,7 +93,7 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
             onChange={handleSortChange}
           />
         </FilterGroup>
-      </ControlBar>
+      </div>
     </div>
   )
 }

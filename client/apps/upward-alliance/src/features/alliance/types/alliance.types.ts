@@ -273,6 +273,7 @@ export interface AllianceDiscoveredListingSummary {
   coBrokerCommissionRate?: number | null
   subAgentCommissionRate?: number | null
   includeCommissionInTotal?: boolean
+  viewerRoleForListing?: 'SUB_AGENT' | 'EXTERNAL_AGENT'
   publishedAt?: string | null
   primaryMedia?: {
     uuid: string

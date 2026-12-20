@@ -2,6 +2,7 @@
 
 import React from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   Building2,
   Home,
@@ -26,6 +27,7 @@ interface DiscoveryCardProps {
 }
 
 export function DiscoveryCard({ listing }: DiscoveryCardProps) {
+  const router = useRouter()
   const toast = useToast()
   const trackMutation = useTrackAllianceListing()
   const untrackMutation = useUntrackAllianceListing()
@@ -74,8 +76,24 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
       ?.map((q) => q.qualification)
       ?.filter((q) => q.isActive) || []
 
+  const handleCardClick = () => {
+    router.push(`/discover/${listing.uuid}`)
+  }
+
   return (
-    <div className="alliance-discovery-card">
+    <div
+      className="alliance-discovery-card"
+      role="link"
+      tabIndex={0}
+      style={{ cursor: 'pointer' }}
+      onClick={handleCardClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          handleCardClick()
+        }
+      }}
+    >
       {/* Media Cover Image */}
       <div className="alliance-discovery-card__media">
         <img
@@ -162,16 +180,19 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
           )}
         </div>
 
-        {/* One-Time Agent Commission Breakdown (hidden cleanly when fee is 0) */}
+        {/* Commission Fee Breakdown (unified label; small Sub-Agent pill for Principal's listings) */}
         {(() => {
-          const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0
+          const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
+          const rawFee = isSubAgentViewer
+            ? (listing.subAgentCommissionRate ?? 0)
+            : (listing.coBrokerCommissionRate ?? 0)
           const agentFee =
             rawFee > 0
-              ? listing.coBrokerCommissionType === 'PERCENTAGE'
+              ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
                 ? Math.round((listing.price * rawFee) / 100)
                 : Math.round(rawFee)
               : 0
-          if (agentFee <= 0) return null
+          if (agentFee <= 0 && !isSubAgentViewer) return null
           const includeInTotal = listing.includeCommissionInTotal !== false
           return (
             <div
@@ -189,10 +210,33 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
                 marginTop: 2,
               }}
             >
-              <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
-                Earn {formatPrice(agentFee, listing.currency)} one-time
-              </span>
-              {includeInTotal && listing.price > 0 && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {agentFee > 0 ? (
+                  <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
+                    Commission Fee: {formatPrice(agentFee, listing.currency)}
+                  </span>
+                ) : (
+                  <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
+                    Agency Listing
+                  </span>
+                )}
+                {isSubAgentViewer && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      background: '#ffffff',
+                      color: 'var(--forest)',
+                      border: '1px solid rgba(22, 101, 52, 0.22)',
+                    }}
+                  >
+                    Sub-Agent
+                  </span>
+                )}
+              </div>
+              {agentFee > 0 && includeInTotal && listing.price > 0 && (
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
                   Total package: {formatPrice(listing.price + agentFee, listing.currency)}
                 </span>
@@ -347,38 +391,27 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
           )}
         </div>
 
-        {/* Action Button Row */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '6px', marginTop: '8px' }}>
+        {/* Action Button Row (clicking anywhere else on card opens details) */}
+        <div
+          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <Link
-            href={`/discover/${listing.uuid}`}
+            href={`/discover/${listing.uuid}?action=refer`}
             className="btn btn--secondary"
             style={{
-              height: '34px',
+              height: '36px',
+              padding: '0 12px',
               fontSize: '12.5px',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              textDecoration: 'none',
-              padding: '0 12px',
-            }}
-          >
-            View Details
-          </Link>
-          <Link
-            href={`/discover/${listing.uuid}?action=refer`}
-            className="btn btn--secondary"
-            style={{
-              height: '34px',
-              padding: '0 10px',
-              fontSize: '12px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
+              gap: '6px',
               color: 'var(--forest)',
               textDecoration: 'none',
             }}
+            onClick={(e) => e.stopPropagation()}
             title="Refer Client / Share Listing"
           >
             <Share2 size={13} />
@@ -390,8 +423,9 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
             disabled={isPending}
             className={`btn ${isTracked ? 'btn--primary' : 'btn--secondary'}`}
             style={{
-              height: '34px',
-              padding: '0 10px',
+              height: '36px',
+              padding: '0 12px',
+              justifyContent: 'center',
               fontSize: '12px',
               fontWeight: 600,
               display: 'flex',

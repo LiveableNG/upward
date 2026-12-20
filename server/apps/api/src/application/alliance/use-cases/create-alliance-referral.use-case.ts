@@ -22,6 +22,7 @@ import { CreateAllianceReferralDto } from '../dtos/alliance-referral.dto';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import {
   attachReferralShareUrl,
   buildAllianceReferralPath,
@@ -47,6 +48,8 @@ export class CreateAllianceReferralUseCase {
     private readonly emailService?: EmailService,
     @Optional()
     private readonly activityLogService?: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   private normalizeEmail(email?: string): string | null {
@@ -93,9 +96,27 @@ export class CreateAllianceReferralUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
+    let isApprovedSubAgentOfOwner = false;
+    if (this.prisma && listing.pmId !== pmId) {
+      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId },
+        select: {
+          parentProfileId: true,
+          subAgentStatus: true,
+          parentProfile: { select: { pmId: true } },
+        },
+      });
+      isApprovedSubAgentOfOwner = Boolean(
+        viewerProfile?.parentProfileId &&
+          viewerProfile?.subAgentStatus === 'APPROVED' &&
+          viewerProfile?.parentProfile?.pmId === listing.pmId,
+      );
+    }
+
+    const canReferPrivate = listing.pmId === pmId || isApprovedSubAgentOfOwner;
     if (
       listing.status !== 'PUBLISHED' ||
-      listing.visibility !== 'ALLIANCE' ||
+      (listing.visibility !== 'ALLIANCE' && !canReferPrivate) ||
       listing.isSourceDeleted
     ) {
       throw new BadRequestException('Listing is not eligible for referrals');

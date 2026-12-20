@@ -3,6 +3,7 @@ import {
   Injectable,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
@@ -14,6 +15,7 @@ import {
 } from '../../../domains/alliance/alliance.repository.interface';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 
 @Injectable()
 export class GetDiscoveredAllianceListingDetailUseCase {
@@ -25,6 +27,8 @@ export class GetDiscoveredAllianceListingDetailUseCase {
     @Inject(ALLIANCE_RATING_REPOSITORY)
     private readonly ratingRepo: IAllianceRatingRepository,
     private readonly s3Service: S3Service,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, actor: PmActorContext) {
@@ -36,10 +40,37 @@ export class GetDiscoveredAllianceListingDetailUseCase {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
 
-    const listing = await this.listingRepo.findDiscoverableByUuid(listingUuid, pmId);
+    // Check if viewer is an approved sub-agent under a Principal so they can also view
+    // their Principal's PRIVATE listings and see their dedicated sub-agent fee breakdown.
+    let principalPmId: number | undefined;
+    if (this.prisma) {
+      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId },
+        select: {
+          parentProfileId: true,
+          subAgentStatus: true,
+          parentProfile: { select: { pmId: true } },
+        },
+      });
+      if (
+        viewerProfile?.parentProfileId &&
+        viewerProfile?.subAgentStatus === 'APPROVED' &&
+        viewerProfile?.parentProfile?.pmId
+      ) {
+        principalPmId = viewerProfile.parentProfile.pmId;
+      }
+    }
+
+    const listing = await this.listingRepo.findDiscoverableByUuid(
+      listingUuid,
+      pmId,
+      principalPmId,
+    );
     if (!listing) {
       throw new NotFoundException('Alliance listing not found or is no longer discoverable');
     }
+
+    const isPrincipalListing = Boolean(principalPmId && listing.pmId === principalPmId);
 
     let ratingSummary = { averageScore: 0, totalRatings: 0 };
     if (listing.pmId) {
@@ -74,6 +105,7 @@ export class GetDiscoveredAllianceListingDetailUseCase {
 
     return {
       ...listing,
+      viewerRoleForListing: isPrincipalListing ? ('SUB_AGENT' as const) : ('EXTERNAL_AGENT' as const),
       primaryMedia,
       mediaCount: sortedMedia.length,
       media: sortedMedia,

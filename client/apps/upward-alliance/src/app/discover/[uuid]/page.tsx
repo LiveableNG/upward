@@ -411,10 +411,13 @@ export default function DiscoveredListingDetailPage() {
             </div>
 
             {(() => {
-              const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0
+              const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
+              const rawFee = isSubAgentViewer
+                ? (listing.subAgentCommissionRate ?? 0)
+                : (listing.coBrokerCommissionRate ?? 0)
               const agentFee =
                 rawFee > 0
-                  ? listing.coBrokerCommissionType === 'PERCENTAGE'
+                  ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
                     ? Math.round(((listing.price || 0) * rawFee) / 100)
                     : Math.round(rawFee)
                   : 0
@@ -431,9 +434,28 @@ export default function DiscoveredListingDetailPage() {
                       fontSize: '12.5px',
                       color: 'var(--text-muted)',
                       marginBottom: '12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
                     }}
                   >
-                    No one-time agent commission fee set by owner (₦0).
+                    <span>No commission fee set on this listing (₦0).</span>
+                    {isSubAgentViewer && (
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: 'var(--forest-faint)',
+                          color: 'var(--forest)',
+                          border: '1px solid rgba(22, 101, 52, 0.2)',
+                        }}
+                      >
+                        Sub-Agent
+                      </span>
+                    )}
                   </div>
                 )
               }
@@ -451,15 +473,32 @@ export default function DiscoveredListingDetailPage() {
                     gap: '6px',
                   }}
                 >
-                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
-                    Earn {formatPrice(agentFee, listing.currency)} one-time
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
+                      Commission Fee: {formatPrice(agentFee, listing.currency)}
+                    </span>
+                    {isSubAgentViewer && (
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: '#ffffff',
+                          color: 'var(--forest)',
+                          border: '1px solid rgba(22, 101, 52, 0.2)',
+                        }}
+                      >
+                        Sub-Agent
+                      </span>
+                    )}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
                     <span>{listing.intent === 'SALE' ? 'Asking Price' : 'Annual Rent'}</span>
                     <strong>{formatPrice(listing.price, listing.currency)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <span>One-Time Agent Fee</span>
+                    <span>Commission Fee</span>
                     <strong>{formatPrice(agentFee, listing.currency)}</strong>
                   </div>
                   <div

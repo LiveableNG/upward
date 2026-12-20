@@ -363,13 +363,13 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       state?: string;
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
+      allowPrivateForPmId?: number;
       skip?: number;
       take?: number;
     },
   ): Promise<{ items: AllianceListingEntity[]; total: number }> {
     const where: any = {
       status: 'PUBLISHED',
-      visibility: 'ALLIANCE',
       isSourceDeleted: false,
       pmId: { not: excludePmId },
       pm: {
@@ -378,6 +378,18 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         },
       },
     };
+
+    const andConditions: any[] = [];
+    if (options?.allowPrivateForPmId) {
+      andConditions.push({
+        OR: [
+          { visibility: 'ALLIANCE' },
+          { visibility: 'PRIVATE', pmId: options.allowPrivateForPmId },
+        ],
+      });
+    } else {
+      where.visibility = 'ALLIANCE';
+    }
 
     if (options?.intent) {
       where.intent = options.intent;
@@ -396,14 +408,20 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     }
     if (options?.search && options.search.trim().length > 0) {
       const s = options.search.trim();
-      where.OR = [
-        { title: { contains: s, mode: 'insensitive' } },
-        { description: { contains: s, mode: 'insensitive' } },
-        { city: { contains: s, mode: 'insensitive' } },
-        { state: { contains: s, mode: 'insensitive' } },
-        { address: { contains: s, mode: 'insensitive' } },
-        { propertyType: { contains: s, mode: 'insensitive' } },
-      ];
+      andConditions.push({
+        OR: [
+          { title: { contains: s, mode: 'insensitive' } },
+          { description: { contains: s, mode: 'insensitive' } },
+          { city: { contains: s, mode: 'insensitive' } },
+          { state: { contains: s, mode: 'insensitive' } },
+          { address: { contains: s, mode: 'insensitive' } },
+          { propertyType: { contains: s, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     let orderBy: any = [{ publishedAt: 'desc' }, { createdAt: 'desc' }];
@@ -470,11 +488,14 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
   }
 
-  async findDiscoverableByUuid(uuid: string, excludePmId?: number): Promise<AllianceListingEntity | null> {
+  async findDiscoverableByUuid(
+    uuid: string,
+    excludePmId?: number,
+    allowPrivateForPmId?: number,
+  ): Promise<AllianceListingEntity | null> {
     const where: any = {
       uuid,
       status: 'PUBLISHED',
-      visibility: 'ALLIANCE',
       isSourceDeleted: false,
       pm: {
         allianceProfile: {
@@ -482,6 +503,15 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         },
       },
     };
+
+    if (allowPrivateForPmId) {
+      where.OR = [
+        { visibility: 'ALLIANCE' },
+        { visibility: 'PRIVATE', pmId: allowPrivateForPmId },
+      ];
+    } else {
+      where.visibility = 'ALLIANCE';
+    }
 
     if (excludePmId) {
       where.pmId = { not: excludePmId };

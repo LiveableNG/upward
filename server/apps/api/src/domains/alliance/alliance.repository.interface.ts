@@ -126,11 +126,16 @@ export interface IAllianceListingRepository {
       state?: string;
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
+      allowPrivateForPmId?: number;
       skip?: number;
       take?: number;
     },
   ): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findDiscoverableByUuid(uuid: string, excludePmId?: number): Promise<AllianceListingEntity | null>;
+  findDiscoverableByUuid(
+    uuid: string,
+    excludePmId?: number,
+    allowPrivateForPmId?: number,
+  ): Promise<AllianceListingEntity | null>;
   findPublicMarketplaceListings(options?: {
     intent?: AllianceListingIntent;
     targetType?: AllianceTargetType;
