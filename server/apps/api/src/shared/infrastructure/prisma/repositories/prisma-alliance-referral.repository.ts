@@ -19,6 +19,15 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
     private readonly encryption: EncryptionService,
   ) {}
 
+  private safeDecrypt(value?: string | null): string | null {
+    if (!value) return null;
+    try {
+      return this.encryption.decrypt(value);
+    } catch {
+      return value;
+    }
+  }
+
   private mapToEntity(item: any): AllianceReferralEntity {
     return {
       id: item.id,
@@ -112,10 +121,10 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
         ? {
             id: item.matchedUser.id,
             uuid: item.matchedUser.uuid,
-            firstName: item.matchedUser.firstName,
-            lastName: item.matchedUser.lastName,
-            email: item.matchedUser.email,
-            phone: item.matchedUser.phone,
+            firstName: this.safeDecrypt(item.matchedUser.firstName),
+            lastName: this.safeDecrypt(item.matchedUser.lastName),
+            email: this.safeDecrypt(item.matchedUser.email),
+            phone: this.safeDecrypt(item.matchedUser.phone),
           }
         : null,
     };

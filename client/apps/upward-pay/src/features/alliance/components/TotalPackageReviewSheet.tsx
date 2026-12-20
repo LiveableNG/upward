@@ -74,7 +74,7 @@ export function TotalPackageReviewSheet({
   onCompleted,
 }: TotalPackageReviewSheetProps) {
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const queryClient = useQueryClient();
 
   const [data, setData] = useState<TenantOfferData | null>(null);
@@ -287,9 +287,12 @@ export function TotalPackageReviewSheet({
         }),
       });
 
+      await refreshUser();
       queryClient.invalidateQueries({ queryKey: ['user-alliance-journeys'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-counts'] });
       queryClient.invalidateQueries({ queryKey: ['my-home'] });
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Total Package paid! Your new home is now live in My Home.');
       await loadOffer();
       onCompleted?.();
