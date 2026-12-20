@@ -530,7 +530,7 @@ export default function AllianceTeamPage() {
                     placeholder="Search shared listings by title or location..."
                   />
                 </div>
-                <FilterGroup>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   {availableLocations.length > 1 && (
                     <FilterDropdown
                       icon={MapPin}
@@ -556,7 +556,7 @@ export default function AllianceTeamPage() {
                       { value: 'price_desc', label: 'Price: High to Low' },
                     ]}
                   />
-                </FilterGroup>
+                </div>
               </div>
 
               <DataTable

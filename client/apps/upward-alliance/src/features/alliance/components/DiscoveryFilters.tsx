@@ -56,7 +56,7 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
           />
         </div>
 
-        <FilterGroup>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <FilterDropdown
             label="Intent"
             value={filters.intent || 'ALL'}
@@ -92,7 +92,7 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
             ]}
             onChange={handleSortChange}
           />
-        </FilterGroup>
+        </div>
       </div>
     </div>
   )
