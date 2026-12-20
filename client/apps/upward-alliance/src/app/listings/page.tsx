@@ -1,8 +1,8 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Plus, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Plus, AlertCircle, ChevronLeft, ChevronRight, Users, Building2 } from 'lucide-react'
 import {
   useAllianceProfile,
   useAllianceListings,
@@ -26,11 +26,21 @@ import { useToast } from '@upward/ui'
 export default function AllianceListingsPage() {
   const toast = useToast()
 
-  // Filter & Pagination state
+  // Scope, Filter & Pagination state
+  const [scope, setScope] = useState<'MINE' | 'TEAM'>('MINE')
   const [status, setStatus] = useState<AllianceListingStatus | undefined>(undefined)
   const [targetType, setTargetType] = useState<AllianceTargetType | undefined>(undefined)
   const [sourceType, setSourceType] = useState<AllianceSourceType | undefined>(undefined)
   const [page, setPage] = useState<number>(1)
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('tab') === 'team') {
+        setScope('TEAM')
+      }
+    }
+  }, [])
 
   // Active modals state
   const [reviewListing, setReviewListing] = useState<AllianceListing | null>(null)
@@ -41,6 +51,7 @@ export default function AllianceListingsPage() {
   // Data fetching
   const { data: profile } = useAllianceProfile()
   const { data: listingsData, isLoading: loadingListings } = useAllianceListings({
+    scope,
     status,
     targetType,
     sourceType,
@@ -94,10 +105,75 @@ export default function AllianceListingsPage() {
   }
 
   const listings = listingsData?.items || []
-  const meta = listingsData?.meta || { page: 1, total: 0, totalPages: 1 }
+  const meta = listingsData?.meta || { page: 1, total: 0, totalPages: 1, hasSubAgents: false }
+  const showTeamTab = Boolean(meta.hasSubAgents || scope === 'TEAM')
 
   return (
     <div>
+      {/* Segregated Principal Tabs: My Listings | Team Listings */}
+      {showTeamTab && (
+        <div
+          style={{
+            display: 'inline-flex',
+            gap: '4px',
+            padding: '4px',
+            borderRadius: '10px',
+            background: 'var(--ivory-dim)',
+            border: '1px solid var(--border)',
+            marginBottom: '16px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setScope('MINE')
+              setPage(1)
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              borderRadius: '7px',
+              border: 'none',
+              background: scope === 'MINE' ? 'var(--surface)' : 'transparent',
+              color: scope === 'MINE' ? 'var(--forest)' : 'var(--text-secondary)',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              boxShadow: scope === 'MINE' ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+            }}
+          >
+            <Building2 size={14} />
+            <span>My Listings</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setScope('TEAM')
+              setPage(1)
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              borderRadius: '7px',
+              border: 'none',
+              background: scope === 'TEAM' ? 'var(--surface)' : 'transparent',
+              color: scope === 'TEAM' ? 'var(--forest)' : 'var(--text-secondary)',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              boxShadow: scope === 'TEAM' ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+            }}
+          >
+            <Users size={14} />
+            <span>Team Listings</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Action Bar & Filters */}
       <div
         style={{

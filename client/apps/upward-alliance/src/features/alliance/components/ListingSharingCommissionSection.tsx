@@ -14,6 +14,8 @@ interface ListingSharingCommissionSectionProps {
   onIncludeCommissionInTotalChange: (next: boolean) => void;
   price: number;
   intent: 'RENT' | 'SALE';
+  isSubAgent?: boolean;
+  principalName?: string | null;
   disabled?: boolean;
 }
 
@@ -33,9 +35,12 @@ export function ListingSharingCommissionSection({
   onIncludeCommissionInTotalChange,
   price,
   intent,
+  isSubAgent = false,
+  principalName,
   disabled = false,
 }: ListingSharingCommissionSectionProps) {
   const isPublicToNetwork = visibility === 'ALLIANCE';
+  const agencyLabel = principalName || 'your agency';
 
   const subAgentFee =
     subAgentCommissionRate.trim() !== '' && Number.isFinite(Number(subAgentCommissionRate))
@@ -66,7 +71,7 @@ export function ListingSharingCommissionSection({
         >
           <div className="alliance-switch-row__title">
             <ShieldCheck size={15} color="var(--forest)" />
-            <span>Your Sub-Agents (Automatic)</span>
+            <span>{isSubAgent ? 'Agency Sharing (Automatic)' : 'Your Sub-Agents (Automatic)'}</span>
           </div>
           <span
             style={{
@@ -78,7 +83,7 @@ export function ListingSharingCommissionSection({
               color: 'var(--forest)',
             }}
           >
-            Always shared with your team
+            {isSubAgent ? `Shared with ${agencyLabel} & team` : 'Always shared with your team'}
           </span>
         </div>
 
@@ -92,7 +97,7 @@ export function ListingSharingCommissionSection({
         >
           <div>
             <label className="bulk-workspace__label">
-              <span>Sub-Agent One-Time Fee (₦) *</span>
+              <span>{isSubAgent ? 'Commission Fee (₦) *' : 'Sub-Agent One-Time Fee (₦) *'}</span>
             </label>
             <input
               type="number"
@@ -107,9 +112,20 @@ export function ListingSharingCommissionSection({
             />
           </div>
           <p className="alliance-switch-row__desc" style={{ margin: '14px 0 0' }}>
-            Your approved sub-agents automatically see your published listings. Set a{' '}
-            <strong>one-time fixed fee</strong> they earn on the client&apos;s {baseLabel} (not
-            recurring). Enter <strong>0</strong> if no fee applies.
+            {isSubAgent ? (
+              <>
+                This listing is automatically shared with <strong>{agencyLabel}</strong> and fellow
+                sub-agents on your team. Set a <strong>one-time fixed fee</strong> earned on the
+                client&apos;s {baseLabel} (not recurring). Enter <strong>0</strong> if no fee
+                applies.
+              </>
+            ) : (
+              <>
+                Your approved sub-agents automatically see your published listings. Set a{' '}
+                <strong>one-time fixed fee</strong> they earn on the client&apos;s {baseLabel} (not
+                recurring). Enter <strong>0</strong> if no fee applies.
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -137,14 +153,19 @@ export function ListingSharingCommissionSection({
                 listing in Discover, see the rent and one-time fee breakdown, and share it with
                 their clients.
                 <br />
-                <strong>OFF:</strong> Private to your sub-agents and direct house hunters only.
+                <strong>OFF:</strong>{' '}
+                {isSubAgent
+                  ? `Visible to ${agencyLabel}, fellow sub-agents on your team, and direct house hunters only.`
+                  : 'Private to your sub-agents and direct house hunters only.'}
               </span>
             </span>
           </div>
           <span className="alliance-switch-row__desc">
             {isPublicToNetwork
               ? 'Public to verified partner agents across Upward Alliance and direct house hunters.'
-              : 'Optional — currently private to your sub-agents and direct house hunters only.'}
+              : isSubAgent
+                ? `Optional — currently visible to ${agencyLabel}, fellow sub-agents, and direct house hunters only.`
+                : 'Optional — currently private to your sub-agents and direct house hunters only.'}
           </span>
         </div>
 
@@ -166,8 +187,9 @@ export function ListingSharingCommissionSection({
         <div className="alliance-commission-note">
           <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            Only your sub-agents and direct house hunters will see this listing. Turn this switch on
-            anytime to let outside Alliance agents market it too.
+            {isSubAgent
+              ? `Only ${agencyLabel}, fellow sub-agents on your team, and direct house hunters will see this listing. Turn this switch on anytime to let outside Alliance agents market it too.`
+              : 'Only your sub-agents and direct house hunters will see this listing. Turn this switch on anytime to let outside Alliance agents market it too.'}
           </span>
         </div>
       ) : (
@@ -263,7 +285,7 @@ export function ListingSharingCommissionSection({
               </div>
               {subAgentFee > 0 && (
                 <div>
-                  • Via your sub-agent →{' '}
+                  • {isSubAgent ? `Via ${agencyLabel} team` : 'Via your sub-agent'} →{' '}
                   {includeCommissionInTotal ? (
                     <>
                       Total package{' '}
@@ -272,7 +294,8 @@ export function ListingSharingCommissionSection({
                     </>
                   ) : (
                     <>
-                      Client pays <strong>{formatNaira(price)}</strong> (sub-agent earns{' '}
+                      Client pays <strong>{formatNaira(price)}</strong> (
+                      {isSubAgent ? 'agency agent earns' : 'sub-agent earns'}{' '}
                       <strong>{formatNaira(subAgentFee)}</strong> one-time)
                     </>
                   )}

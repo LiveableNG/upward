@@ -7,9 +7,78 @@ export interface ResolvedAlliancePublishPolicy {
   isVerifiedPrincipal: boolean;
   isSupervisedSubAgent: boolean;
   principalPmId: number | null;
+  principalSource: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT' | null;
   principalDisplayName: string | null;
-  /** When set (supervised sub-agent), rent settlement is strictly locked to this account */
+  /** When set (supervised sub-agent), rent settlement defaults to this Principal account */
   lockedSettlementAccountId: number | null;
+}
+
+/**
+ * Checks whether `actorPmId` is the approved Principal of `listingOwnerPmId`.
+ */
+export async function isPrincipalOfListingOwner(
+  prisma: PrismaService,
+  actorPmId: number,
+  listingOwnerPmId: number,
+): Promise<boolean> {
+  if (actorPmId === listingOwnerPmId) return false;
+  const subProfile = await (prisma as any).upward_alliance_pm_profile.findUnique({
+    where: { pmId: listingOwnerPmId },
+    select: {
+      parentProfileId: true,
+      subAgentStatus: true,
+      parentProfile: { select: { pmId: true } },
+    },
+  });
+  return Boolean(
+    subProfile?.parentProfileId &&
+      subProfile?.subAgentStatus === 'APPROVED' &&
+      subProfile?.parentProfile?.pmId === actorPmId,
+  );
+}
+
+/**
+ * If `pmId` is an approved sub-agent under a Principal, returns the PM IDs of all other
+ * members in the same agency pool (the Principal + all other approved sibling sub-agents).
+ * Returns [] if the user is not an approved sub-agent.
+ */
+export async function getAgencyTeamPmIdsForSubAgent(
+  prisma: PrismaService,
+  pmId: number,
+): Promise<number[]> {
+  const viewerProfile = await (prisma as any).upward_alliance_pm_profile.findUnique({
+    where: { pmId },
+    select: {
+      parentProfileId: true,
+      subAgentStatus: true,
+      parentProfile: {
+        select: {
+          pmId: true,
+          subAgents: {
+            where: { subAgentStatus: 'APPROVED' },
+            select: { pmId: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (
+    !viewerProfile?.parentProfileId ||
+    viewerProfile?.subAgentStatus !== 'APPROVED' ||
+    !viewerProfile?.parentProfile?.pmId
+  ) {
+    return [];
+  }
+
+  const ids = new Set<number>([viewerProfile.parentProfile.pmId]);
+  for (const sibling of viewerProfile.parentProfile.subAgents || []) {
+    if (sibling.pmId && sibling.pmId !== pmId) {
+      ids.add(sibling.pmId);
+    }
+  }
+  ids.delete(pmId);
+  return Array.from(ids);
 }
 
 /**
@@ -39,6 +108,7 @@ export async function resolveAlliancePublishPolicy(
         select: {
           id: true,
           pmId: true,
+          source: true,
           displayName: true,
           companyName: true,
         },
@@ -76,6 +146,10 @@ export async function resolveAlliancePublishPolicy(
       isVerifiedPrincipal: false,
       isSupervisedSubAgent: true,
       principalPmId,
+      principalSource: (profile.parentProfile.source || 'UPWARD_PM') as
+        | 'UPWARD_PM'
+        | 'GOOD_TENANTS'
+        | 'ALLIANCE_DIRECT',
       principalDisplayName:
         profile.parentProfile.companyName || profile.parentProfile.displayName || null,
       lockedSettlementAccountId: principalAccount?.id ?? null,
@@ -99,6 +173,7 @@ export async function resolveAlliancePublishPolicy(
     isVerifiedPrincipal: true,
     isSupervisedSubAgent: false,
     principalPmId: null,
+    principalSource: null,
     principalDisplayName: null,
     lockedSettlementAccountId: null,
   };

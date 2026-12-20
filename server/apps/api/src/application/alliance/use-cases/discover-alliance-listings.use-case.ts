@@ -16,6 +16,7 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { DiscoverAllianceListingsQueryDto } from '../dtos/alliance-listing.dto';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class DiscoverAllianceListingsUseCase {
@@ -40,24 +41,10 @@ export class DiscoverAllianceListingsUseCase {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
 
-    let principalPmId: number | undefined;
-    if (this.prisma) {
-      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
-        where: { pmId },
-        select: {
-          parentProfileId: true,
-          subAgentStatus: true,
-          parentProfile: { select: { pmId: true } },
-        },
-      });
-      if (
-        viewerProfile?.parentProfileId &&
-        viewerProfile?.subAgentStatus === 'APPROVED' &&
-        viewerProfile?.parentProfile?.pmId
-      ) {
-        principalPmId = viewerProfile.parentProfile.pmId;
-      }
-    }
+    const agencyTeamPmIds = this.prisma
+      ? await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId)
+      : [];
+    const agencyTeamSet = new Set(agencyTeamPmIds);
 
     const page = query.page && query.page > 0 ? query.page : 1;
     const limit = query.limit && query.limit > 0 ? Math.min(query.limit, 100) : 20;
@@ -71,7 +58,7 @@ export class DiscoverAllianceListingsUseCase {
       state: query.state,
       city: query.city,
       sortBy: query.sortBy,
-      allowPrivateForPmId: principalPmId,
+      allowPrivateForPmIds: agencyTeamPmIds.length > 0 ? agencyTeamPmIds : undefined,
       skip,
       take: limit,
     });
@@ -111,10 +98,9 @@ export class DiscoverAllianceListingsUseCase {
 
         return {
           ...item,
-          viewerRoleForListing:
-            principalPmId && item.pmId === principalPmId
-              ? ('SUB_AGENT' as const)
-              : ('EXTERNAL_AGENT' as const),
+          viewerRoleForListing: agencyTeamSet.has(item.pmId)
+            ? ('SUB_AGENT' as const)
+            : ('EXTERNAL_AGENT' as const),
           pm: item.pm
             ? {
                 ...item.pm,

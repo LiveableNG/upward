@@ -47,6 +47,7 @@ export async function verifyAllianceBankAccount(
 
 export async function listAllianceListings(params?: ListAllianceListingsParams): Promise<ListAllianceListingsResponse> {
   const searchParams = new URLSearchParams()
+  if (params?.scope) searchParams.set('scope', params.scope)
   if (params?.status) searchParams.set('status', params.status)
   if (params?.targetType) searchParams.set('targetType', params.targetType)
   if (params?.sourceType) searchParams.set('sourceType', params.sourceType)

@@ -375,6 +375,14 @@ export default function AllianceTeamPage() {
 
             {overview.inviteUrl && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Link
+                  href="/listings?tab=team"
+                  className="btn btn--secondary"
+                  style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Building2 size={14} />
+                  <span>Team Listings</span>
+                </Link>
                 <span
                   style={{
                     fontSize: 12.5,
@@ -422,20 +430,6 @@ export default function AllianceTeamPage() {
               </div>
             }
           />
-
-          {overview.subAgentSharedListings.length > 0 && (
-            <div style={{ marginTop: 32 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--dark)', margin: '0 0 8px 0' }}>
-                Units Shared by Your Team ({overview.subAgentSharedListings.length})
-              </h2>
-              <DataTable
-                columns={listingColumns}
-                data={overview.subAgentSharedListings}
-                keyExtractor={(row) => row.uuid}
-                pageSize={10}
-              />
-            </div>
-          )}
         </>
       )}
 

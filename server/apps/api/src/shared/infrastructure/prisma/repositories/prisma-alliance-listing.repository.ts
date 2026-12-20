@@ -363,7 +363,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       state?: string;
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
-      allowPrivateForPmId?: number;
+      allowPrivateForPmIds?: number[];
       skip?: number;
       take?: number;
     },
@@ -380,11 +380,11 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
 
     const andConditions: any[] = [];
-    if (options?.allowPrivateForPmId) {
+    if (options?.allowPrivateForPmIds && options.allowPrivateForPmIds.length > 0) {
       andConditions.push({
         OR: [
           { visibility: 'ALLIANCE' },
-          { visibility: 'PRIVATE', pmId: options.allowPrivateForPmId },
+          { visibility: 'PRIVATE', pmId: { in: options.allowPrivateForPmIds } },
         ],
       });
     } else {
@@ -491,7 +491,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
   async findDiscoverableByUuid(
     uuid: string,
     excludePmId?: number,
-    allowPrivateForPmId?: number,
+    allowPrivateForPmIds?: number[],
   ): Promise<AllianceListingEntity | null> {
     const where: any = {
       uuid,
@@ -504,10 +504,10 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       },
     };
 
-    if (allowPrivateForPmId) {
+    if (allowPrivateForPmIds && allowPrivateForPmIds.length > 0) {
       where.OR = [
         { visibility: 'ALLIANCE' },
-        { visibility: 'PRIVATE', pmId: allowPrivateForPmId },
+        { visibility: 'PRIVATE', pmId: { in: allowPrivateForPmIds } },
       ];
     } else {
       where.visibility = 'ALLIANCE';

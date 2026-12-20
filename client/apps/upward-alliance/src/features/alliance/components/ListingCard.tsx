@@ -163,6 +163,24 @@ export function ListingCard({
               {listing.targetType === 'PROPERTY' ? 'Property' : 'Unit'}
             </span>
 
+            {listing.postedBy?.name && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  background: 'var(--forest-faint)',
+                  color: 'var(--forest)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  border: '1px solid rgba(22, 101, 52, 0.18)',
+                }}
+              >
+                Posted by {listing.postedBy.name}
+              </span>
+            )}
+
             <span
               style={{
                 display: 'inline-flex',

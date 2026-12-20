@@ -126,7 +126,7 @@ export interface IAllianceListingRepository {
       state?: string;
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
-      allowPrivateForPmId?: number;
+      allowPrivateForPmIds?: number[];
       skip?: number;
       take?: number;
     },
@@ -134,7 +134,7 @@ export interface IAllianceListingRepository {
   findDiscoverableByUuid(
     uuid: string,
     excludePmId?: number,
-    allowPrivateForPmId?: number,
+    allowPrivateForPmIds?: number[],
   ): Promise<AllianceListingEntity | null>;
   findPublicMarketplaceListings(options?: {
     intent?: AllianceListingIntent;

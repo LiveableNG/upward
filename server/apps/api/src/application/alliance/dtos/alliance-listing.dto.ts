@@ -232,6 +232,10 @@ export class UpdateAllianceListingDto {
 }
 
 export class ListAllianceListingsQueryDto {
+  @IsEnum(['MINE', 'TEAM'] as const)
+  @IsOptional()
+  scope?: 'MINE' | 'TEAM';
+
   @IsEnum(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED'] as const)
   @IsOptional()
   status?: AllianceListingStatus;

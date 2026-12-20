@@ -23,6 +23,7 @@ import { NotificationService } from '../../../shared/infrastructure/common/notif
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import {
   attachReferralShareUrl,
   buildAllianceReferralPath,
@@ -96,24 +97,13 @@ export class CreateAllianceReferralUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
-    let isApprovedSubAgentOfOwner = false;
+    let isAgencyTeamMember = false;
     if (this.prisma && listing.pmId !== pmId) {
-      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
-        where: { pmId },
-        select: {
-          parentProfileId: true,
-          subAgentStatus: true,
-          parentProfile: { select: { pmId: true } },
-        },
-      });
-      isApprovedSubAgentOfOwner = Boolean(
-        viewerProfile?.parentProfileId &&
-          viewerProfile?.subAgentStatus === 'APPROVED' &&
-          viewerProfile?.parentProfile?.pmId === listing.pmId,
-      );
+      const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId);
+      isAgencyTeamMember = agencyTeamPmIds.includes(listing.pmId);
     }
 
-    const canReferPrivate = listing.pmId === pmId || isApprovedSubAgentOfOwner;
+    const canReferPrivate = listing.pmId === pmId || isAgencyTeamMember;
     if (
       listing.status !== 'PUBLISHED' ||
       (listing.visibility !== 'ALLIANCE' && !canReferPrivate) ||

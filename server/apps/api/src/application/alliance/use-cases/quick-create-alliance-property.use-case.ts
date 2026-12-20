@@ -12,9 +12,14 @@ export class QuickCreateAlliancePropertyUseCase {
     const pmId = actor.ownerPmId;
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
-    if (policy.source !== 'UPWARD_PM' || policy.isSupervisedSubAgent) {
+    const effectiveOwnerPmId = policy.isSupervisedSubAgent ? policy.principalPmId : pmId;
+    const effectiveOwnerSource = policy.isSupervisedSubAgent
+      ? policy.principalSource
+      : policy.source;
+
+    if (!effectiveOwnerPmId || effectiveOwnerSource !== 'UPWARD_PM') {
       throw new ForbiddenException(
-        'Only Upward PM Principals can quick-create canonical Upward PM properties',
+        'Only Upward PM Principals and their approved sub-agents can quick-create Upward PM properties',
       );
     }
 
@@ -23,17 +28,43 @@ export class QuickCreateAlliancePropertyUseCase {
       throw new BadRequestException('Property name is required');
     }
 
+    // Strictly validate that any chosen settlementAccountId or splitProfileId belongs to effectiveOwnerPmId
+    let validatedSettlementAccountId: number | null = null;
+    let validatedSplitProfileId: number | null = null;
+
+    if (dto.splitProfileId) {
+      const sp = await (this.prisma as any).upward_pm_split_profile.findFirst({
+        where: { id: dto.splitProfileId, pmId: effectiveOwnerPmId },
+        select: { id: true },
+      });
+      if (!sp) {
+        throw new ForbiddenException('Selected split profile does not belong to this agency');
+      }
+      validatedSplitProfileId = sp.id;
+    } else if (dto.settlementAccountId) {
+      const acc = await (this.prisma as any).upward_settlement_account.findFirst({
+        where: { id: dto.settlementAccountId, pmId: effectiveOwnerPmId },
+        select: { id: true },
+      });
+      if (!acc) {
+        throw new ForbiddenException('Selected settlement account does not belong to this agency');
+      }
+      validatedSettlementAccountId = acc.id;
+    } else if (policy.isSupervisedSubAgent && policy.lockedSettlementAccountId) {
+      validatedSettlementAccountId = policy.lockedSettlementAccountId;
+    }
+
     const created = await (this.prisma as any).upward_pm_property.create({
       data: {
-        pmId,
+        pmId: effectiveOwnerPmId,
         name,
         address: dto.address?.trim() || null,
         area: dto.area?.trim() || null,
         state: dto.state?.trim() || 'Lagos',
         country: 'Nigeria',
         propertyType: dto.propertyType?.trim() || 'Apartment',
-        settlementAccountId: dto.settlementAccountId ?? null,
-        splitProfileId: dto.splitProfileId ?? null,
+        settlementAccountId: validatedSettlementAccountId,
+        splitProfileId: validatedSplitProfileId,
       },
       select: {
         id: true,

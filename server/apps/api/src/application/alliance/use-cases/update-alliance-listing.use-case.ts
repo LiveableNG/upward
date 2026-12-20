@@ -3,14 +3,17 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
   IAllianceListingRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { UpdateAllianceListingDto } from '../dtos/alliance-listing.dto';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class UpdateAllianceListingUseCase {
@@ -18,11 +21,21 @@ export class UpdateAllianceListingUseCase {
     @Inject(ALLIANCE_LISTING_REPOSITORY)
     private readonly listingRepo: IAllianceListingRepository,
     private readonly activityLog: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, dto: UpdateAllianceListingDto, actor: PmActorContext) {
     const listing = await this.listingRepo.findByUuid(listingUuid);
-    if (!listing || listing.pmId !== actor.ownerPmId) {
+    if (!listing) {
+      throw new NotFoundException('Alliance listing not found');
+    }
+    const isOwner = listing.pmId === actor.ownerPmId;
+    const isPrincipalModerator =
+      !isOwner &&
+      this.prisma &&
+      (await isPrincipalOfListingOwner(this.prisma, actor.ownerPmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
     }
 

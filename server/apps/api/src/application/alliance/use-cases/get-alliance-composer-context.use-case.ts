@@ -23,6 +23,7 @@ export class GetAllianceComposerContextUseCase {
           select: {
             id: true,
             pmId: true,
+            source: true,
             displayName: true,
             companyName: true,
           },
@@ -49,20 +50,31 @@ export class GetAllianceComposerContextUseCase {
       !isSupervisedSubAgent && (isApprovedHostPm || verificationStatus === 'VERIFIED');
     const canPublish = isVerifiedPrincipal || isSupervisedSubAgent;
 
+    const effectiveInventoryPmId = isSupervisedSubAgent
+      ? (profile.parentProfile.pmId as number)
+      : pmId;
+    const effectiveInventorySource = isSupervisedSubAgent
+      ? ((profile.parentProfile.source || 'UPWARD_PM') as
+          | 'UPWARD_PM'
+          | 'GOOD_TENANTS'
+          | 'ALLIANCE_DIRECT')
+      : source;
+    const canLinkInventory = canPublish && effectiveInventorySource === 'UPWARD_PM';
+
     const policy = {
       source,
       verificationStatus,
       isVerifiedPrincipal,
       isSupervisedSubAgent,
       canPublish,
-      canLinkInventory: source === 'UPWARD_PM' && !isSupervisedSubAgent,
+      canLinkInventory,
       principalDisplayName: isSupervisedSubAgent
         ? profile.parentProfile?.companyName || profile.parentProfile?.displayName || 'Your Principal'
         : null,
     };
 
-    // Unverified independent agents & supervised sub-agents do not configure rent settlement accounts
-    if (!isVerifiedPrincipal) {
+    // Unverified independent agents cannot publish or view inventory/payout accounts
+    if (!canPublish) {
       return {
         policy,
         settlementAccounts: [],
@@ -72,7 +84,7 @@ export class GetAllianceComposerContextUseCase {
     }
 
     const rawAccounts = await (this.prisma as any).upward_settlement_account.findMany({
-      where: { pmId },
+      where: { pmId: effectiveInventoryPmId },
       orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
       include: {
         manualAccount: {
@@ -98,7 +110,7 @@ export class GetAllianceComposerContextUseCase {
       accountName: acc.manualAccount?.accountName || '',
     }));
 
-    if (source !== 'UPWARD_PM') {
+    if (effectiveInventorySource !== 'UPWARD_PM') {
       return {
         policy,
         settlementAccounts,
@@ -107,10 +119,10 @@ export class GetAllianceComposerContextUseCase {
       };
     }
 
-    // Upward PM: load split profiles + canonical properties + vacant unlisted units
+    // Upward PM (or sub-agent under an Upward PM Principal): load split profiles + canonical properties + vacant unlisted units
     const [rawSplits, rawProperties] = await Promise.all([
       (this.prisma as any).upward_pm_split_profile.findMany({
-        where: { pmId },
+        where: { pmId: effectiveInventoryPmId },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
         include: {
           items: {
@@ -123,7 +135,7 @@ export class GetAllianceComposerContextUseCase {
         },
       }),
       (this.prisma as any).upward_pm_property.findMany({
-        where: { pmId },
+        where: { pmId: effectiveInventoryPmId },
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,

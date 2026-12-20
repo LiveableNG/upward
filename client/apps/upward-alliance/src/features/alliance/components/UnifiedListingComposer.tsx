@@ -1289,21 +1289,23 @@ export function UnifiedListingComposer() {
                   <Landmark size={13} color="var(--forest)" />
                   <strong>{payoutSummaryLabel}</strong>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPayoutOverride((v) => !v)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--forest)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  {showPayoutOverride ? 'Hide override' : 'Override payout'}
-                </button>
+                {!policy.isSupervisedSubAgent && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPayoutOverride((v) => !v)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--forest)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {showPayoutOverride ? 'Hide override' : 'Override payout'}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1432,8 +1434,8 @@ export function UnifiedListingComposer() {
         </div>
       )}
 
-      {/* 3. Good Tenants PM & Verified Independent Principal Settlement Selector */}
-      {policy?.isVerifiedPrincipal && !policy.canLinkInventory && (
+      {/* 3. Good Tenants PM, Verified Independent Principal, or Sub-Agent under non-Upward-PM Principal */}
+      {policy && !policy.canLinkInventory && (policy.isVerifiedPrincipal || policy.isSupervisedSubAgent) && (
         <div
           className="bulk-workspace__defaults"
           style={{
@@ -1449,10 +1451,19 @@ export function UnifiedListingComposer() {
             <Landmark size={16} color="var(--forest)" />
             {settlementAccounts.length === 0 ? (
               <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                No rent settlement account added yet.{' '}
-                <Link href="/settings" style={{ color: 'var(--forest)', fontWeight: 600 }}>
-                  Add one in Settings
-                </Link>
+                {policy.isSupervisedSubAgent ? (
+                  <>
+                    Rent settles to <strong>{policy.principalDisplayName}</strong>&apos;s default
+                    account.
+                  </>
+                ) : (
+                  <>
+                    No rent settlement account added yet.{' '}
+                    <Link href="/settings" style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                      Add one in Settings
+                    </Link>
+                  </>
+                )}
               </span>
             ) : settlementAccounts.length === 1 ? (
               <span style={{ fontSize: 13, color: 'var(--dark)' }}>
@@ -1463,7 +1474,9 @@ export function UnifiedListingComposer() {
             ) : (
               <>
                 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--dark)' }}>
-                  Rent Settlement Account (Unit #{activeIndex + 1}):
+                  {policy.isSupervisedSubAgent
+                    ? `${policy.principalDisplayName} Settlement Account (Unit #${activeIndex + 1}):`
+                    : `Rent Settlement Account (Unit #${activeIndex + 1}):`}
                 </span>
                 <div style={{ minWidth: 260, maxWidth: 340, flex: 1 }}>
                   <FormSelect
@@ -1482,12 +1495,14 @@ export function UnifiedListingComposer() {
               </>
             )}
           </div>
-          <Link
-            href="/settings"
-            style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--forest)', textDecoration: 'none' }}
-          >
-            Manage Accounts →
-          </Link>
+          {!policy.isSupervisedSubAgent && (
+            <Link
+              href="/settings"
+              style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--forest)', textDecoration: 'none' }}
+            >
+              Manage Accounts →
+            </Link>
+          )}
         </div>
       )}
 
@@ -2076,6 +2091,8 @@ export function UnifiedListingComposer() {
                 }
                 price={Number(activeUnit.price) || 0}
                 intent={activeUnit.intent}
+                isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
+                principalName={policy?.principalDisplayName}
               />
             </div>
 

@@ -44,6 +44,8 @@ export interface BulkAllianceListingUnitInput {
   sourceType?: 'LINKED_INVENTORY' | 'INDEPENDENT'
   targetPropertyUuid?: string
   targetUnitUuid?: string
+  /** When a sub-agent links/creates under their Principal's Upward PM property */
+  inventoryOwnerPmId?: number
   settlementAccountId?: number | null
   splitProfileId?: number | null
   includeCommissionInTotal?: boolean

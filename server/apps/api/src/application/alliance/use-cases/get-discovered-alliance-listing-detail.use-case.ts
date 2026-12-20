@@ -16,6 +16,7 @@ import {
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class GetDiscoveredAllianceListingDetailUseCase {
@@ -40,37 +41,22 @@ export class GetDiscoveredAllianceListingDetailUseCase {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
 
-    // Check if viewer is an approved sub-agent under a Principal so they can also view
-    // their Principal's PRIVATE listings and see their dedicated sub-agent fee breakdown.
-    let principalPmId: number | undefined;
-    if (this.prisma) {
-      const viewerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
-        where: { pmId },
-        select: {
-          parentProfileId: true,
-          subAgentStatus: true,
-          parentProfile: { select: { pmId: true } },
-        },
-      });
-      if (
-        viewerProfile?.parentProfileId &&
-        viewerProfile?.subAgentStatus === 'APPROVED' &&
-        viewerProfile?.parentProfile?.pmId
-      ) {
-        principalPmId = viewerProfile.parentProfile.pmId;
-      }
-    }
+    // Check if viewer is an approved sub-agent under a Principal so they can view all
+    // agency listings (both Principal's and sibling sub-agents', including PRIVATE ones).
+    const agencyTeamPmIds = this.prisma
+      ? await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId)
+      : [];
 
     const listing = await this.listingRepo.findDiscoverableByUuid(
       listingUuid,
       pmId,
-      principalPmId,
+      agencyTeamPmIds.length > 0 ? agencyTeamPmIds : undefined,
     );
     if (!listing) {
       throw new NotFoundException('Alliance listing not found or is no longer discoverable');
     }
 
-    const isPrincipalListing = Boolean(principalPmId && listing.pmId === principalPmId);
+    const isAgencyTeamListing = agencyTeamPmIds.includes(listing.pmId);
 
     let ratingSummary = { averageScore: 0, totalRatings: 0 };
     if (listing.pmId) {
@@ -105,7 +91,7 @@ export class GetDiscoveredAllianceListingDetailUseCase {
 
     return {
       ...listing,
-      viewerRoleForListing: isPrincipalListing ? ('SUB_AGENT' as const) : ('EXTERNAL_AGENT' as const),
+      viewerRoleForListing: isAgencyTeamListing ? ('SUB_AGENT' as const) : ('EXTERNAL_AGENT' as const),
       primaryMedia,
       mediaCount: sortedMedia.length,
       media: sortedMedia,

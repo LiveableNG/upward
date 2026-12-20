@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
@@ -17,6 +18,8 @@ import {
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 import {
   UploadAllianceListingMediaDto,
   MAX_ALLIANCE_MEDIA_SIZE_BYTES,
@@ -34,6 +37,8 @@ export class UploadAllianceListingMediaUseCase {
     private readonly mediaRepo: IAllianceListingMediaRepository,
     private readonly s3Service: S3Service,
     private readonly activityLog: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, dto: UploadAllianceListingMediaDto, actor: PmActorContext) {
@@ -49,7 +54,12 @@ export class UploadAllianceListingMediaUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
-    if (listing.pmId !== pmId) {
+    const isOwner = listing.pmId === pmId;
+    const isPrincipalModerator =
+      !isOwner &&
+      this.prisma &&
+      (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new ForbiddenException('You do not have permission to manage media for this listing');
     }
 

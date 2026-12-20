@@ -65,21 +65,55 @@ export class BulkCreateAllianceListingsUseCase {
       );
     }
 
-    // Enforce Principal-locked settlement account for supervised sub-agents
-    // and strip LINKED_INVENTORY attempts from non-Upward-PM accounts.
+    // Allow Upward PM Principals AND approved sub-agents under an Upward PM Principal to link
+    // canonical properties. For sub-agents, strictly validate any settlementAccountId against
+    // their Principal's accounts (and never allow overriding a Principal's property payout).
+    const effectiveInventoryPmId = policy.isSupervisedSubAgent
+      ? (policy.principalPmId as number)
+      : pmId;
+    const effectiveInventorySource = policy.isSupervisedSubAgent
+      ? policy.principalSource
+      : policy.source;
+    const canLink = effectiveInventorySource === 'UPWARD_PM';
+
+    let principalValidAccountIds: Set<number> | null = null;
+    if (policy.isSupervisedSubAgent && policy.principalPmId) {
+      const principalAccounts = await (this.prisma as any).upward_settlement_account.findMany({
+        where: { pmId: policy.principalPmId },
+        select: { id: true },
+      });
+      principalValidAccountIds = new Set(principalAccounts.map((a: any) => a.id as number));
+    }
+
     const normalizedUnits = dto.units.map((u) => {
-      const canLink = policy.source === 'UPWARD_PM' && !policy.isSupervisedSubAgent;
+      let resolvedSettlementAccountId: number | null = u.settlementAccountId ?? null;
+      let resolvedSplitProfileId: number | null = u.splitProfileId ?? null;
+
+      if (policy.isSupervisedSubAgent) {
+        // Sub-agents linking an existing Principal property inherit its payout config cleanly;
+        // for independent listings they can only pick from their Principal's accounts.
+        if (canLink && u.targetPropertyUuid) {
+          resolvedSettlementAccountId = null;
+          resolvedSplitProfileId = null;
+        } else if (
+          resolvedSettlementAccountId &&
+          principalValidAccountIds?.has(resolvedSettlementAccountId)
+        ) {
+          resolvedSplitProfileId = null;
+        } else {
+          resolvedSettlementAccountId = policy.lockedSettlementAccountId;
+          resolvedSplitProfileId = null;
+        }
+      }
+
       return {
         ...u,
         sourceType: canLink ? u.sourceType : ('INDEPENDENT' as const),
         targetPropertyUuid: canLink ? u.targetPropertyUuid : undefined,
         targetUnitUuid: canLink ? u.targetUnitUuid : undefined,
-        settlementAccountId: policy.isSupervisedSubAgent
-          ? policy.lockedSettlementAccountId
-          : (u.settlementAccountId ?? null),
-        splitProfileId: policy.isSupervisedSubAgent
-          ? null
-          : (u.splitProfileId ?? null),
+        inventoryOwnerPmId: canLink ? effectiveInventoryPmId : undefined,
+        settlementAccountId: resolvedSettlementAccountId,
+        splitProfileId: resolvedSplitProfileId,
       };
     });
 

@@ -37,8 +37,9 @@ export async function createSingleAllianceBulkListing(
   // and either link an existing vacant unit OR atomically create the canonical upward_pm_unit
   // so tenant onboarding into Upward PM is seamless with zero duplicate data entry.
   if (unit.targetPropertyUuid) {
+    const propertyOwnerPmId = unit.inventoryOwnerPmId || pmId;
     const property = await (prisma as any).upward_pm_property.findFirst({
-      where: { uuid: unit.targetPropertyUuid, pmId },
+      where: { uuid: unit.targetPropertyUuid, pmId: propertyOwnerPmId },
       select: {
         id: true,
         name: true,

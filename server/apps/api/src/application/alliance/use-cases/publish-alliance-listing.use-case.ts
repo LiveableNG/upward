@@ -15,7 +15,10 @@ import {
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
-import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+import {
+  isPrincipalOfListingOwner,
+  resolveAlliancePublishPolicy,
+} from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class PublishAllianceListingUseCase {
@@ -38,9 +41,15 @@ export class PublishAllianceListingUseCase {
     }
     await resolveAlliancePublishPolicy(this.prisma, pmId);
 
-    // 2. Find listing
+    // 2. Find listing (owner OR their approved Principal can publish)
     const listing = await this.listingRepo.findByUuid(listingUuid);
-    if (!listing || listing.pmId !== pmId) {
+    if (!listing) {
+      throw new NotFoundException('Alliance listing not found');
+    }
+    const isOwner = listing.pmId === pmId;
+    const isPrincipalModerator =
+      !isOwner && (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
     }
 

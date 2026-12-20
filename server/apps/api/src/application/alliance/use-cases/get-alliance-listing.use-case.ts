@@ -11,6 +11,7 @@ import {
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class GetAllianceListingUseCase {
@@ -23,7 +24,13 @@ export class GetAllianceListingUseCase {
 
   async execute(listingUuid: string, actor: PmActorContext) {
     const listing = await this.listingRepo.findByUuid(listingUuid);
-    if (!listing || listing.pmId !== actor.ownerPmId) {
+    if (!listing) {
+      throw new NotFoundException('Alliance listing not found');
+    }
+    const isOwner = listing.pmId === actor.ownerPmId;
+    const isPrincipalModerator =
+      !isOwner && (await isPrincipalOfListingOwner(this.prisma, actor.ownerPmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
     }
 

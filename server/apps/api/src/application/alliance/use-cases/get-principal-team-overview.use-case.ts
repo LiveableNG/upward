@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { getAllianceAppBaseUrl } from './issue-upward-pm-alliance-sso-token.use-case';
 
 @Injectable()
@@ -104,21 +105,25 @@ export class GetPrincipalTeamOverviewUseCase {
       });
     }
 
-    // Sub-agent view: automatically surface all published listings from their approved Principal
+    // Sub-agent view: automatically surface all published listings from their agency pool
+    // (their Principal + any approved sibling sub-agents under the same Principal)
     let principalListings: any[] = [];
     if (isSubAgent && profile.subAgentStatus === 'APPROVED' && profile.parentProfile?.pmId) {
-      principalListings = await (this.prisma as any).upward_alliance_listing.findMany({
-        where: {
-          pmId: profile.parentProfile.pmId,
-          status: 'PUBLISHED',
-          isSourceDeleted: false,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-        include: {
-          media: { orderBy: { sortOrder: 'asc' }, take: 1 },
-        },
-      });
+      const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, actor.ownerPmId);
+      if (agencyTeamPmIds.length > 0) {
+        principalListings = await (this.prisma as any).upward_alliance_listing.findMany({
+          where: {
+            pmId: { in: agencyTeamPmIds },
+            status: 'PUBLISHED',
+            isSourceDeleted: false,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          include: {
+            media: { orderBy: { sortOrder: 'asc' }, take: 1 },
+          },
+        });
+      }
     }
 
     // Principal view: surface sub-agent listings where shareWithParent = true

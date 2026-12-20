@@ -133,6 +133,10 @@ export interface AllianceListing {
   } | null
   media?: AllianceListingMedia[]
   trackerCount?: number
+  postedBy?: {
+    name: string
+    email?: string | null
+  }
 }
 
 export interface AllianceListingMedia {
@@ -214,6 +218,7 @@ export interface UpdateAllianceListingPayload {
 }
 
 export interface ListAllianceListingsParams {
+  scope?: 'MINE' | 'TEAM'
   status?: AllianceListingStatus
   targetType?: AllianceTargetType
   sourceType?: AllianceSourceType
@@ -228,6 +233,7 @@ export interface ListAllianceListingsResponse {
     limit: number
     total: number
     totalPages: number
+    hasSubAgents?: boolean
   }
 }
 
