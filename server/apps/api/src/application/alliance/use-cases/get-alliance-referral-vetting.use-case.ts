@@ -177,7 +177,17 @@ export class GetAllianceReferralVettingUseCase {
 
     // Anti-stealing protection: for an external agent's lead, mask raw email/phone from the
     // Principal until a Total Package offer has been sent/signed/paid.
-    const latestOffer = referral.offers?.[0] || null;
+    const rawLatestOffer = referral.offers?.[0] || null;
+    let latestOffer = rawLatestOffer;
+    if (rawLatestOffer && this.isS3DocumentKey(rawLatestOffer.contractContent)) {
+      const contractPreviewUrl = this.s3Service
+        ? await this.s3Service.getDownloadUrl(rawLatestOffer.contractContent).catch(() => null)
+        : null;
+      latestOffer = {
+        ...rawLatestOffer,
+        contractPreviewUrl,
+      };
+    }
     const isExternalAgentLead = !isSubAgentReferrer && !isDirectPrincipalLead;
     const contactsRevealed =
       isReferringAgent ||

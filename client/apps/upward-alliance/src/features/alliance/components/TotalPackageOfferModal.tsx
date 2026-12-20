@@ -53,9 +53,16 @@ interface OfferContextData {
     totalPackageAmount: number;
     baseRent: number;
     commissionAmount: number;
+    documentTemplateId?: number | null;
+    notes?: string | null;
     contractTitle?: string | null;
+    contractContent?: string | null;
+    contractPreviewUrl?: string | null;
+    signedByName?: string | null;
+    signedSignatureData?: string | null;
     signedAt?: string | null;
     paidAt?: string | null;
+    paymentReference?: string | null;
     items: Array<{ id: number; label: string; category: string; amount: number; isLocked: boolean }>;
   } | null;
 }
@@ -95,6 +102,7 @@ export function TotalPackageOfferModal({
   const [customFees, setCustomFees] = useState<CustomFeeRow[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [notes, setNotes] = useState('');
+  const [initialSnapshot, setInitialSnapshot] = useState<string>('');
 
   // Quick-create template (non-Upward-PM Principals)
   const [showNewTemplate, setShowNewTemplate] = useState(false);
@@ -110,23 +118,41 @@ export function TotalPackageOfferModal({
         `/pm/alliance/referrals/${referralUuid}/offer-context`,
       );
       setContext(res.data);
-      if (res.data?.availableTemplates?.length && !selectedTemplateId) {
-        setSelectedTemplateId(String(res.data.availableTemplates[0].id));
-      }
-      // Pre-populate custom fees from latestOffer if editing/resending
-      if (res.data?.latestOffer?.items?.length) {
-        const existingCustom = res.data.latestOffer.items
-          .filter((i) => !i.isLocked && i.category !== 'RENT' && i.category !== 'COMMISSION')
-          .map((i) => ({
-            id: String(i.id),
-            label: i.label,
-            category: (['SERVICE_CHARGE', 'CAUTION', 'LEGAL', 'OTHER'].includes(i.category)
-              ? i.category
-              : 'OTHER') as CustomFeeRow['category'],
-            amount: String(i.amount),
-          }));
-        setCustomFees(existingCustom);
-      }
+      const latest = res.data?.latestOffer;
+      const defaultTplId = latest?.documentTemplateId
+        ? String(latest.documentTemplateId)
+        : res.data?.availableTemplates?.length
+          ? String(res.data.availableTemplates[0].id)
+          : '';
+      setSelectedTemplateId(defaultTplId);
+
+      // Pre-populate custom fees & notes from latestOffer if editing/resending
+      const existingCustom: CustomFeeRow[] = latest?.items?.length
+        ? latest.items
+            .filter((i) => !i.isLocked && i.category !== 'RENT' && i.category !== 'COMMISSION')
+            .map((i) => ({
+              id: String(i.id),
+              label: i.label,
+              category: (['SERVICE_CHARGE', 'CAUTION', 'LEGAL', 'OTHER'].includes(i.category)
+                ? i.category
+                : 'OTHER') as CustomFeeRow['category'],
+              amount: String(i.amount),
+            }))
+        : [];
+      const existingNotes = latest?.notes || '';
+      setCustomFees(existingCustom);
+      setNotes(existingNotes);
+      setInitialSnapshot(
+        JSON.stringify({
+          fees: existingCustom.map((f) => ({
+            label: f.label.trim(),
+            category: f.category,
+            amount: Number(f.amount) || 0,
+          })),
+          tpl: defaultTplId,
+          notes: existingNotes.trim(),
+        }),
+      );
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load Total Package details');
       onClose();
@@ -213,6 +239,23 @@ export function TotalPackageOfferModal({
   const totalPackage =
     (context?.lockedBaseRent || 0) + (context?.lockedCommissionAmount || 0) + otherFeesTotal;
 
+  const latestStatus = context?.latestOffer?.status;
+  const isOfferPaid = latestStatus === 'PAID';
+  const hasSentOrSignedOffer = latestStatus === 'SENT' || latestStatus === 'SIGNED';
+  const currentSnapshot = JSON.stringify({
+    fees: customFees
+      .filter((f) => f.label.trim() && Number(f.amount) > 0)
+      .map((f) => ({
+        label: f.label.trim(),
+        category: f.category,
+        amount: Number(f.amount) || 0,
+      })),
+    tpl: selectedTemplateId,
+    notes: notes.trim(),
+  });
+  const hasChanges = !initialSnapshot || currentSnapshot !== initialSnapshot;
+  const isSubmitDisabled = isSubmitting || (hasSentOrSignedOffer && !hasChanges);
+
   const handleSendOffer = async () => {
     if (!referralUuid || !context) return;
     setIsSubmitting(true);
@@ -250,7 +293,7 @@ export function TotalPackageOfferModal({
       icon={FileText}
       maxWidth={640}
       footer={
-        context?.canCreateOffer ? (
+        context?.canCreateOffer && !isOfferPaid ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
             <div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Total Package</div>
@@ -265,12 +308,25 @@ export function TotalPackageOfferModal({
               <button
                 type="button"
                 className="btn btn--primary"
-                disabled={isSubmitting}
+                disabled={isSubmitDisabled}
                 onClick={() => void handleSendOffer()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  ...(isSubmitDisabled ? { opacity: 0.42, cursor: 'not-allowed' } : {}),
+                }}
               >
                 <Send size={14} />
-                <span>{isSubmitting ? 'Sending...' : 'Send Total Package'}</span>
+                <span>
+                  {isSubmitting
+                    ? hasSentOrSignedOffer
+                      ? 'Updating...'
+                      : 'Sending...'
+                    : hasSentOrSignedOffer
+                      ? 'Edit Total Package'
+                      : 'Send Total Package'}
+                </span>
               </button>
             </div>
           </div>
@@ -369,6 +425,97 @@ export function TotalPackageOfferModal({
               </span>
             )}
           </div>
+
+          {/* Signed Agreement Proof Card (shown once tenant has e-signed or paid) */}
+          {context.latestOffer?.signedAt && (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 10,
+                background: 'var(--bg)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: 'var(--forest)',
+                  }}
+                >
+                  <ShieldCheck size={14} />
+                  <span>Signed by {context.latestOffer.signedByName || context.tenantVetting.displayName}</span>
+                </div>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  {new Date(context.latestOffer.signedAt).toLocaleString()}
+                  {context.latestOffer.paymentReference
+                    ? ` · Ref: ${context.latestOffer.paymentReference}`
+                    : ''}
+                </span>
+                {context.latestOffer.contractPreviewUrl && (
+                  <a
+                    href={context.latestOffer.contractPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: 'var(--forest)',
+                      textDecoration: 'none',
+                      marginTop: 2,
+                    }}
+                  >
+                    <span>View Agreement</span>
+                    <ExternalLink size={11} />
+                  </a>
+                )}
+              </div>
+
+              {context.latestOffer.signedSignatureData && (
+                <div
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    background: '#ffffff',
+                    border: '1px solid var(--border)',
+                    minWidth: 120,
+                    textAlign: 'center',
+                  }}
+                >
+                  {context.latestOffer.signedSignatureData.startsWith('data:image/') ? (
+                    <img
+                      src={context.latestOffer.signedSignatureData}
+                      alt="Tenant signature"
+                      style={{ maxHeight: 42, maxWidth: 150, objectFit: 'contain', display: 'block', margin: '0 auto' }}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        fontFamily: 'Georgia, "Times New Roman", serif',
+                        fontStyle: 'italic',
+                        fontSize: 16,
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {context.latestOffer.signedSignatureData.replace(/^TYPED:/, '')}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {!context.canCreateOffer ? (
             <div

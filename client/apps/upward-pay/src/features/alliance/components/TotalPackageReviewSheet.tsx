@@ -1,7 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, FileText, ShieldCheck, CreditCard, ExternalLink } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  FileText,
+  ShieldCheck,
+  CreditCard,
+  ExternalLink,
+  PenTool,
+  Type as TypeIcon,
+  Upload,
+  RotateCcw,
+} from 'lucide-react';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { useToast } from '@/components/common/Toast';
 import { request } from '@/lib/api-client';
@@ -35,6 +45,7 @@ interface TenantOfferData {
     contractPreviewUrl?: string | null;
     isExternalDocument?: boolean;
     signedByName?: string | null;
+    signedSignatureData?: string | null;
     signedAt?: string | null;
     paidAt?: string | null;
     paymentReference?: string | null;
@@ -50,6 +61,8 @@ interface TotalPackageReviewSheetProps {
   onCompleted?: () => void;
 }
 
+type SignMode = 'draw' | 'type' | 'upload';
+
 export function TotalPackageReviewSheet({
   isOpen,
   onClose,
@@ -61,11 +74,20 @@ export function TotalPackageReviewSheet({
 
   const [data, setData] = useState<TenantOfferData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  // E-Signature state (Draw | Type | Upload)
+  const [signMode, setSignMode] = useState<SignMode>('draw');
   const [signerName, setSignerName] = useState('');
+  const [hasDrawnStroke, setHasDrawnStroke] = useState(false);
+  const [uploadedSigDataUrl, setUploadedSigDataUrl] = useState<string | null>(null);
   const [agreedTerms, setAgreedTerms] = useState(false);
+
   const [isSigning, setIsSigning] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
 
   const defaultFullName = user
     ? `${user.firstName || ''} ${user.lastName || ''}`.trim()
@@ -79,8 +101,8 @@ export function TotalPackageReviewSheet({
         `/user/alliance/journeys/${referralUuid}/offer`,
       );
       setData(res.data);
-      if (!signerName && defaultFullName) {
-        setSignerName(defaultFullName);
+      if (defaultFullName) {
+        setSignerName((prev) => prev || defaultFullName);
       }
     } catch (err: any) {
       toast.error(err?.message || 'Unable to load Total Package offer');
@@ -93,9 +115,87 @@ export function TotalPackageReviewSheet({
   useEffect(() => {
     if (isOpen && referralUuid) {
       setAgreedTerms(false);
+      setHasDrawnStroke(false);
+      setUploadedSigDataUrl(null);
+      setSignMode('draw');
       void loadOffer();
     }
   }, [isOpen, referralUuid]);
+
+  // Initialize high-DPI canvas context when Draw mode is active
+  useEffect(() => {
+    if (signMode !== 'draw' || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = canvas.offsetWidth || 320;
+    const height = 110;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    ctx.scale(ratio, ratio);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#0a0a0f';
+  }, [signMode, isOpen, data?.offer?.uuid]);
+
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    canvas.setPointerCapture(e.pointerId);
+    isDrawingRef.current = true;
+    const { x, y } = getCanvasPoint(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getCanvasPoint(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    if (!hasDrawnStroke) setHasDrawnStroke(true);
+  };
+
+  const handlePointerUp = () => {
+    isDrawingRef.current = false;
+  };
+
+  const handleClearCanvas = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasDrawnStroke(false);
+  };
+
+  const handleUploadSignature = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please upload a PNG or JPG image of your signature');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setUploadedSigDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const formatMoney = (amount: number, currency = 'NGN') => {
     const sym = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦';
@@ -104,22 +204,41 @@ export function TotalPackageReviewSheet({
 
   const offer = data?.offer;
   const needsSignature = Boolean(offer?.contractContent && offer?.status === 'SENT');
-  const canPay = Boolean(offer && (offer.status === 'SIGNED' || (!offer.contractContent && offer.status === 'SENT')));
+  const canPay = Boolean(
+    offer && (offer.status === 'SIGNED' || (!offer.contractContent && offer.status === 'SENT')),
+  );
+
+  const hasValidSignature =
+    signMode === 'draw'
+      ? hasDrawnStroke
+      : signMode === 'type'
+        ? signerName.trim().length >= 2
+        : Boolean(uploadedSigDataUrl);
+
+  const canSubmitSign = Boolean(needsSignature && agreedTerms && hasValidSignature && !isSigning);
 
   const handleSign = async () => {
-    if (!referralUuid || !signerName.trim()) {
-      toast.error('Please enter your full name to sign');
-      return;
+    if (!referralUuid || !canSubmitSign) return;
+
+    let signatureData: string | undefined;
+    if (signMode === 'draw' && canvasRef.current) {
+      signatureData = canvasRef.current.toDataURL('image/png');
+    } else if (signMode === 'upload' && uploadedSigDataUrl) {
+      signatureData = uploadedSigDataUrl;
+    } else if (signMode === 'type') {
+      signatureData = `TYPED:${signerName.trim()}`;
     }
-    if (!agreedTerms) {
-      toast.error('Please confirm you have read and agree to the tenancy terms');
-      return;
-    }
+
+    const effectiveName = signerName.trim() || defaultFullName || 'Tenant';
+
     setIsSigning(true);
     try {
       await request(`/user/alliance/journeys/${referralUuid}/offer/sign`, {
         method: 'POST',
-        body: JSON.stringify({ signedByName: signerName.trim() }),
+        body: JSON.stringify({
+          signedByName: effectiveName,
+          signatureData,
+        }),
       });
       toast.success('Agreement signed! You can now complete your Total Package payment.');
       await loadOffer();
@@ -189,7 +308,7 @@ export function TotalPackageReviewSheet({
               <button
                 type="button"
                 onClick={() => void handleSign()}
-                disabled={isSigning || !agreedTerms || !signerName.trim()}
+                disabled={!canSubmitSign}
                 className="pay-alliance-sheet__btn pay-alliance-sheet__btn--primary"
               >
                 {isSigning ? 'Signing...' : 'Sign Agreement'}
@@ -316,7 +435,7 @@ export function TotalPackageReviewSheet({
             </p>
           )}
 
-          {/* Tenancy Agreement E-Signature Box */}
+          {/* Tenancy Agreement & 3-Mode E-Signature Pad */}
           {offer.contractContent && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -357,7 +476,7 @@ export function TotalPackageReviewSheet({
                     title={offer.contractTitle || 'Tenancy Agreement'}
                     style={{
                       width: '100%',
-                      height: 220,
+                      height: 200,
                       borderRadius: 12,
                       border: '1px solid var(--shell-border, var(--border-solid))',
                       background: '#ffffff',
@@ -402,29 +521,233 @@ export function TotalPackageReviewSheet({
               )}
 
               {needsSignature && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <input
-                    type="text"
-                    value={signerName}
-                    onChange={(e) => setSignerName(e.target.value)}
-                    placeholder="Type your full legal name to sign"
-                    style={{
-                      width: '100%',
-                      height: 44,
-                      padding: '0 14px',
-                      borderRadius: 12,
-                      border: '1px solid var(--shell-border, var(--border-solid))',
-                      background: 'var(--bg)',
-                      fontSize: 14,
-                      fontFamily: 'var(--font)',
-                    }}
-                  />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    padding: 12,
+                    borderRadius: 14,
+                    border: '1px solid var(--shell-border, var(--border-solid))',
+                    background: 'var(--shell-page-bg, var(--surface))',
+                  }}
+                >
+                  {/* 3-Mode E-Sign Switcher: Draw | Type | Upload */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                    {(
+                      [
+                        { id: 'draw', label: 'Draw', icon: PenTool },
+                        { id: 'type', label: 'Type', icon: TypeIcon },
+                        { id: 'upload', label: 'Upload', icon: Upload },
+                      ] as const
+                    ).map((tab) => {
+                      const Icon = tab.icon;
+                      const active = signMode === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSignMode(tab.id)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            height: 34,
+                            borderRadius: 9,
+                            border: active
+                              ? '1.5px solid var(--skin-primary, var(--clay))'
+                              : '1px solid var(--shell-border, var(--border-solid))',
+                            background: active ? 'var(--shell-tint, #fbede5)' : 'var(--bg)',
+                            color: active
+                              ? 'var(--skin-primary, var(--clay))'
+                              : 'var(--text-secondary)',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Icon size={13} />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {signMode === 'draw' && (
+                    <div style={{ position: 'relative' }}>
+                      <canvas
+                        ref={canvasRef}
+                        onPointerDown={handlePointerDown}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={handlePointerUp}
+                        onPointerLeave={handlePointerUp}
+                        style={{
+                          width: '100%',
+                          height: 110,
+                          borderRadius: 10,
+                          border: '1.5px dashed var(--shell-border, var(--border-solid))',
+                          background: '#ffffff',
+                          touchAction: 'none',
+                          display: 'block',
+                          cursor: 'crosshair',
+                        }}
+                      />
+                      {!hasDrawnStroke && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            pointerEvents: 'none',
+                            fontSize: 12,
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          Draw your signature here
+                        </span>
+                      )}
+                      {hasDrawnStroke && (
+                        <button
+                          type="button"
+                          onClick={handleClearCanvas}
+                          style={{
+                            position: 'absolute',
+                            top: 6,
+                            right: 6,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '4px 8px',
+                            borderRadius: 8,
+                            border: '1px solid var(--shell-border, var(--border-solid))',
+                            background: 'rgba(255,255,255,0.9)',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: 'var(--text-secondary)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <RotateCcw size={11} />
+                          <span>Clear</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {signMode === 'type' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <input
+                        type="text"
+                        value={signerName}
+                        onChange={(e) => setSignerName(e.target.value)}
+                        placeholder="Type your full legal name"
+                        style={{
+                          width: '100%',
+                          height: 42,
+                          padding: '0 12px',
+                          borderRadius: 10,
+                          border: '1px solid var(--shell-border, var(--border-solid))',
+                          background: '#ffffff',
+                          fontSize: 14,
+                          fontFamily: 'var(--font)',
+                        }}
+                      />
+                      {signerName.trim() && (
+                        <div
+                          style={{
+                            padding: '10px 14px',
+                            borderRadius: 10,
+                            background: '#ffffff',
+                            border: '1px solid var(--shell-border, var(--border-solid))',
+                            fontFamily: 'Georgia, "Times New Roman", serif',
+                            fontStyle: 'italic',
+                            fontSize: 22,
+                            color: 'var(--text)',
+                            textAlign: 'center',
+                          }}
+                        >
+                          {signerName}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {signMode === 'upload' && (
+                    <div>
+                      {uploadedSigDataUrl ? (
+                        <div
+                          style={{
+                            position: 'relative',
+                            padding: 10,
+                            borderRadius: 10,
+                            background: '#ffffff',
+                            border: '1px solid var(--shell-border, var(--border-solid))',
+                            textAlign: 'center',
+                          }}
+                        >
+                          <img
+                            src={uploadedSigDataUrl}
+                            alt="Uploaded signature"
+                            style={{ maxHeight: 86, maxWidth: '100%', objectFit: 'contain' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setUploadedSigDataUrl(null)}
+                            style={{
+                              position: 'absolute',
+                              top: 6,
+                              right: 6,
+                              padding: '4px 8px',
+                              borderRadius: 8,
+                              border: '1px solid var(--shell-border, var(--border-solid))',
+                              background: '#ffffff',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ) : (
+                        <label
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            height: 96,
+                            borderRadius: 10,
+                            border: '1.5px dashed var(--shell-border, var(--border-solid))',
+                            background: '#ffffff',
+                            color: 'var(--text-muted)',
+                            fontSize: 12.5,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Upload size={18} style={{ color: 'var(--clay)' }} />
+                          <span>Tap to upload signature image (PNG / JPG)</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={handleUploadSignature}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+
                   <label
                     style={{
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: 8,
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: 'var(--text-secondary)',
                       cursor: 'pointer',
                     }}
@@ -433,7 +756,7 @@ export function TotalPackageReviewSheet({
                       type="checkbox"
                       checked={agreedTerms}
                       onChange={(e) => setAgreedTerms(e.target.checked)}
-                      style={{ marginTop: 3 }}
+                      style={{ marginTop: 2 }}
                     />
                     <span>
                       I have read and agree to the tenancy agreement and itemized Total Package

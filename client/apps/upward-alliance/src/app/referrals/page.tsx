@@ -872,11 +872,15 @@ export default function AllianceReferralsPage() {
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {referral.status !== 'CLOSED' && referral.stage !== 'CONVERTED' && (
+                        {referral.status !== 'CLOSED' && (
                           <button
                             type="button"
                             onClick={() => setOfferReferralUuid(referral.uuid)}
-                            className="btn btn--primary"
+                            className={
+                              referral.stage === 'CONVERTED'
+                                ? 'btn btn--secondary'
+                                : 'btn btn--primary'
+                            }
                             style={{
                               height: '32px',
                               padding: '0 10px',
@@ -886,10 +890,16 @@ export default function AllianceReferralsPage() {
                               alignItems: 'center',
                               gap: '4px',
                             }}
-                            title="Define Total Package & Tenancy Contract"
+                            title={
+                              referral.stage === 'CONVERTED'
+                                ? 'View Signed Agreement & Proof'
+                                : 'Define Total Package & Tenancy Contract'
+                            }
                           >
                             <DollarSign size={13} />
-                            <span>Total Package</span>
+                            <span>
+                              {referral.stage === 'CONVERTED' ? 'Signed Proof' : 'Total Package'}
+                            </span>
                           </button>
                         )}
                         <button
