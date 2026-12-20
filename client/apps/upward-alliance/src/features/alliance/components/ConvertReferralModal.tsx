@@ -85,7 +85,7 @@ export function ConvertReferralModal({
           notes: notes.trim() || 'Offline payment confirmed by manager',
         },
       })
-      toast.success('Offline payment confirmed and deal marked as Converted!')
+      toast.success('Offline payment confirmed — tenant onboarded and listing archived!')
       handleReset()
     } catch (err: any) {
       const message = err.message || 'Failed to confirm deal conversion.'
@@ -285,12 +285,16 @@ export function ConvertReferralModal({
               fontSize: 11.5,
               color: 'var(--text-muted)',
               display: 'flex',
-              alignItems: 'center',
+              alignItems: 'flex-start',
               gap: 6,
+              lineHeight: 1.45,
             }}
           >
-            <ShieldCheck size={14} color="var(--forest)" />
-            <span>Commission rules are strictly enforced by the server based on lead attribution.</span>
+            <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              Confirming marks this deal Converted, onboards the tenant into Upward PM, archives the
+              listing, and logs the agent commission for direct offline settlement.
+            </span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
