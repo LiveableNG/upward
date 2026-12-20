@@ -180,12 +180,12 @@ export function useDiscoverAllianceListings(params?: import('../types/alliance.t
   })
 }
 
-export function useDiscoveredAllianceListing(uuid?: string) {
+export function useDiscoveredAllianceListing(uuid?: string, shareToken?: string) {
   return useQuery<import('../types/alliance.types').AllianceDiscoveredListingDetail>({
-    queryKey: ['alliance-discovered-listing', uuid],
+    queryKey: ['alliance-discovered-listing', uuid, shareToken || null],
     queryFn: () => {
       if (!uuid) throw new Error('Listing UUID required')
-      return allianceService.getDiscoveredListing(uuid)
+      return allianceService.getDiscoveredListing(uuid, shareToken)
     },
     enabled: Boolean(uuid),
   })

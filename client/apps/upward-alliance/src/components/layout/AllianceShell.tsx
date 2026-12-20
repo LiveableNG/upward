@@ -71,8 +71,8 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
     pathname === '/' ||
     pathname.startsWith('/sso') ||
     pathname.startsWith('/login') ||
-    pathname.startsWith('/shared') ||
-    pathname.startsWith('/join');
+    pathname.startsWith('/join') ||
+    (pathname.startsWith('/shared') && !isAuthenticated);
   if (isPublicRoute) {
     return (
       <>

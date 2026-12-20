@@ -726,6 +726,9 @@ import { QuickCreateAlliancePropertyUseCase } from './alliance/use-cases/quick-c
 import { CreateAllianceSettlementAccountUseCase } from './alliance/use-cases/create-alliance-settlement-account.use-case'
 import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/create-alliance-share-collection.use-case'
 import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
+import { ListReceivedAllianceShareCollectionsUseCase } from './alliance/use-cases/list-received-alliance-share-collections.use-case'
+import { RevokeAllianceShareCollectionUseCase } from './alliance/use-cases/revoke-alliance-share-collection.use-case'
+import { ListShareableAllianceListingsUseCase } from './alliance/use-cases/list-shareable-alliance-listings.use-case'
 import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
 import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
 import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
@@ -822,6 +825,9 @@ const UseCases: any[] = [
   CreateAllianceSettlementAccountUseCase,
   CreateAllianceShareCollectionUseCase,
   ListAllianceShareCollectionsUseCase,
+  ListReceivedAllianceShareCollectionsUseCase,
+  RevokeAllianceShareCollectionUseCase,
+  ListShareableAllianceListingsUseCase,
   ResolveAllianceShareCollectionUseCase,
   TrackAllianceShareEventUseCase,
   PresignAllianceVerificationDocUseCase,

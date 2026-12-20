@@ -32,7 +32,7 @@ export class GetDiscoveredAllianceListingDetailUseCase {
     private readonly prisma?: PrismaService,
   ) {}
 
-  async execute(listingUuid: string, actor: PmActorContext) {
+  async execute(listingUuid: string, actor: PmActorContext, shareToken?: string) {
     const pmId = actor.ownerPmId;
 
     // Verify requesting actor's PM has Alliance access enabled
@@ -47,11 +47,31 @@ export class GetDiscoveredAllianceListingDetailUseCase {
       ? await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId)
       : [];
 
-    const listing = await this.listingRepo.findDiscoverableByUuid(
+    let listing = await this.listingRepo.findDiscoverableByUuid(
       listingUuid,
       pmId,
       agencyTeamPmIds.length > 0 ? agencyTeamPmIds : undefined,
     );
+
+    // If not publicly discoverable (e.g. PRIVATE listing) but accessed via a valid active shareToken
+    // that includes this listing, allow viewing it.
+    if (!listing && shareToken && this.prisma) {
+      const sharedItem = await (this.prisma as any).upward_alliance_share_collection_item.findFirst({
+        where: {
+          listing: { uuid: listingUuid, status: 'PUBLISHED', isSourceDeleted: false },
+          collection: {
+            token: shareToken,
+            isActive: true,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+        },
+        select: { listing: { select: { uuid: true } } },
+      });
+      if (sharedItem) {
+        listing = await this.listingRepo.findByUuid(listingUuid);
+      }
+    }
+
     if (!listing) {
       throw new NotFoundException('Alliance listing not found or is no longer discoverable');
     }

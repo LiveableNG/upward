@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Lock, Building2, MapPin, ShieldCheck, Bookmark } from 'lucide-react';
-import { UpwardLogo, useToast } from '@upward/ui';
-import { calculateFlexibleRentPlans, formatAllianceCurrency } from '@upward/client-shared';
+import { Lock, ShieldCheck, ArrowLeft, Inbox, Link2 } from 'lucide-react';
+import { UpwardLogo } from '@upward/ui';
 import { request } from '@/lib/api-client';
+import { DiscoveryCard } from '@/features/alliance/components/DiscoveryCard';
+import { AllianceDiscoveredListingSummary } from '@/features/alliance/types/alliance.types';
 
 interface SharedCollectionResponse {
   requiresAuth: boolean;
@@ -32,20 +33,34 @@ interface SharedCollectionResponse {
     description?: string | null;
     price: number;
     currency: string;
+    intent?: 'RENT' | 'SALE';
+    targetType?: 'UNIT' | 'PROPERTY';
+    propertyType?: string | null;
+    address?: string | null;
     city?: string | null;
     state?: string | null;
     bedrooms?: number | null;
     bathrooms?: number | null;
-    allowFlexibleRent?: boolean;
-    allowedPaymentPlans?: string[];
+    coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
     coBrokerCommissionRate?: number | null;
-    media?: Array<{ publicUrl: string }>;
+    subAgentCommissionRate?: number | null;
+    includeCommissionInTotal?: boolean;
+    viewerRoleForListing?: 'SUB_AGENT' | 'EXTERNAL_AGENT' | 'OWNER';
+    primaryMedia?: { uuid: string; publicUrl: string; mimeType?: string; sortOrder: number } | null;
+    mediaCount?: number;
+    media?: Array<{ uuid: string; publicUrl: string; mimeType?: string; sortOrder: number }>;
+    pm?: {
+      displayName?: string | null;
+      companyName?: string | null;
+      pmTitle?: string | null;
+      avatarUrl?: string | null;
+      qualifications?: Array<{ id?: number; label: string; code?: string }>;
+    } | null;
   }>;
 }
 
 export default function SharedCollectionViewerPage() {
   const params = useParams();
-  const toast = useToast();
   const token = params?.token as string;
 
   const [data, setData] = useState<SharedCollectionResponse | null>(null);
@@ -72,25 +87,18 @@ export default function SharedCollectionViewerPage() {
     };
   }, [token]);
 
-  const trackAction = async (eventType: 'LISTING_VIEWED' | 'SAVED', listingUuid: string) => {
-    try {
-      await request(`/public/alliance/shares/${token}/events`, {
-        method: 'POST',
-        body: JSON.stringify({ eventType, listingUuid }),
-      });
-      if (eventType === 'SAVED') {
-        toast.success('Saved! The listing manager has been notified.');
-      }
-    } catch {
-      // ignore tracking errors
-    }
+  const trackView = (listingUuid: string) => {
+    void request(`/public/alliance/shares/${token}/events`, {
+      method: 'POST',
+      body: JSON.stringify({ eventType: 'LISTING_VIEWED', listingUuid }),
+    }).catch(() => undefined);
   };
 
   if (isLoading) {
     return (
       <div className="alliance-shell__loading">
         <div className="alliance-shell__spinner" />
-        <p>Loading shared properties...</p>
+        <p>Loading shared portfolio...</p>
       </div>
     );
   }
@@ -101,6 +109,11 @@ export default function SharedCollectionViewerPage() {
         <div className="alliance-shell__unauth-card">
           <h1>Link Unavailable</h1>
           <p>{error || 'This shared property link is no longer active.'}</p>
+          <div className="alliance-shell__unauth-actions">
+            <Link href="/shares" className="btn btn--primary">
+              Go to Shared Links
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -117,12 +130,15 @@ export default function SharedCollectionViewerPage() {
           <Lock size={28} color="var(--forest)" style={{ margin: '0 auto 12px' }} />
           <h1>{data.preview.title}</h1>
           <p>
-            Shared by <strong>{data.preview.sharedBy}</strong> ({data.preview.listingCount} propert
-            {data.preview.listingCount === 1 ? 'y' : 'ies'}). Sign in quickly on the web — no app
-            download needed — to view full details.
+            Shared by <strong>{data.preview.sharedBy}</strong> ({data.preview.listingCount} listing
+            {data.preview.listingCount === 1 ? '' : 's'}). Sign in quickly with your email code to
+            inspect details and earn commission.
           </p>
           <div className="alliance-shell__unauth-actions">
-            <Link href={`/login?next=${encodeURIComponent(`/shared/${token}`)}`} className="btn btn--primary">
+            <Link
+              href={`/login?next=${encodeURIComponent(`/shared/${token}`)}`}
+              className="btn btn--primary"
+            >
               Sign in with Email Code
             </Link>
           </div>
@@ -131,118 +147,163 @@ export default function SharedCollectionViewerPage() {
     );
   }
 
+  const mappedListings: AllianceDiscoveredListingSummary[] = (data.listings || []).map((l) => ({
+    uuid: l.uuid,
+    title: l.title,
+    description: l.description || undefined,
+    price: l.price,
+    currency: l.currency || 'NGN',
+    intent: l.intent || 'RENT',
+    targetType: l.targetType || 'UNIT',
+    propertyType: l.propertyType || undefined,
+    address: l.address || undefined,
+    city: l.city || undefined,
+    state: l.state || undefined,
+    bedrooms: l.bedrooms ?? undefined,
+    bathrooms: l.bathrooms ?? undefined,
+    coBrokerCommissionType: l.coBrokerCommissionType || 'FIXED',
+    coBrokerCommissionRate: l.coBrokerCommissionRate ?? undefined,
+    subAgentCommissionRate: l.subAgentCommissionRate ?? undefined,
+    includeCommissionInTotal: l.includeCommissionInTotal ?? true,
+    viewerRoleForListing:
+      l.viewerRoleForListing === 'SUB_AGENT' ? 'SUB_AGENT' : 'EXTERNAL_AGENT',
+    primaryMedia: l.primaryMedia
+      ? {
+          uuid: l.primaryMedia.uuid,
+          publicUrl: l.primaryMedia.publicUrl,
+          mimeType: l.primaryMedia.mimeType || 'image/jpeg',
+          sortOrder: l.primaryMedia.sortOrder ?? 0,
+        }
+      : undefined,
+    mediaCount: l.mediaCount ?? l.media?.length ?? 0,
+    media: (l.media || []).map((m) => ({
+      uuid: m.uuid,
+      publicUrl: m.publicUrl,
+      mimeType: m.mimeType || 'image/jpeg',
+      sortOrder: m.sortOrder ?? 0,
+    })),
+    pm: l.pm
+      ? {
+          name: l.pm.displayName || 'Verified Manager',
+          companyName: l.pm.displayName || l.pm.companyName || undefined,
+          allianceProfile: {
+            pmTitle: l.pm.pmTitle || undefined,
+          },
+          qualifications: (l.pm.qualifications || []).map((q, idx) => ({
+            qualification: {
+              id: q.id ?? idx,
+              name: q.label,
+              slug: q.code || q.label,
+              isActive: true,
+            },
+          })),
+        }
+      : undefined,
+  })) as unknown as AllianceDiscoveredListingSummary[];
+
   return (
-    <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 20px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <UpwardLogo size={30} color="var(--forest)" />
-          <span className="alliance-shell__badge">Alliance Shared Portfolio</span>
+    <div className="alliance-page">
+      {/* Breadcrumb back into app */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        <Link
+          href="/shares"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 13,
+            fontWeight: 500,
+            color: 'var(--text-muted)',
+            textDecoration: 'none',
+          }}
+        >
+          <ArrowLeft size={15} />
+          <span>Back to Shared Links</span>
+        </Link>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 500,
+              padding: '5px 10px',
+              borderRadius: 999,
+              background: 'var(--forest-faint)',
+              color: 'var(--forest)',
+            }}
+          >
+            <Inbox size={13} />
+            <span>Saved in Shared with Me</span>
+          </span>
+
+          {data.viewerVerificationStatus === 'UNVERIFIED' && (
+            <Link
+              href="/verify"
+              className="btn btn--primary"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                padding: '6px 12px',
+                textDecoration: 'none',
+              }}
+            >
+              <ShieldCheck size={14} />
+              <span>Verify to Publish</span>
+            </Link>
+          )}
         </div>
-        {data.viewerVerificationStatus === 'UNVERIFIED' && (
-          <Link href="/verify" className="btn btn--primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-            <ShieldCheck size={15} />
-            <span>Verify Account to Co-Broke & Publish</span>
-          </Link>
-        )}
       </div>
 
+      {/* Collection Header */}
       <div className="alliance-card" style={{ padding: 20, marginBottom: 24 }}>
-        <h1 style={{ fontSize: 22, marginBottom: 6 }}>
-          {data.title || 'Shared Properties'}
-        </h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <Link2 size={18} color="var(--forest)" />
+          <h1 style={{ fontSize: 21, margin: 0 }}>
+            {data.title || `${mappedListings.length} Shared Listing${mappedListings.length === 1 ? '' : 's'}`}
+          </h1>
+        </div>
         <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
           Shared by{' '}
-          <strong>
-            {data.sharedBy?.companyName || data.sharedBy?.displayName || 'Verified Property Manager'}
+          <strong style={{ color: 'var(--text)' }}>
+            {data.sharedBy?.companyName || data.sharedBy?.displayName || 'Verified Partner'}
           </strong>
+          {' • '}
+          {mappedListings.length} listing{mappedListings.length === 1 ? '' : 's'}
           {data.note ? ` — "${data.note}"` : ''}
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-        {(data.listings || []).map((listing) => {
-          const breakdown = calculateFlexibleRentPlans(
-            listing.price,
-            listing.currency,
-            listing.allowedPaymentPlans || ['ANNUAL'],
-            Boolean(listing.allowFlexibleRent),
-          );
-          const cover = listing.media?.[0]?.publicUrl;
-
-          return (
-            <div key={listing.uuid} className="alliance-card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              {cover ? (
-                <img src={cover} alt={listing.title} style={{ width: '100%', height: 200, objectFit: 'cover' }} />
-              ) : (
-                <div style={{ height: 200, background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                  <Building2 size={32} />
-                </div>
-              )}
-
-              <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-                <strong style={{ fontSize: 16 }}>{listing.title}</strong>
-                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--forest)' }}>
-                  {formatAllianceCurrency(listing.price, listing.currency)}/yr
-                </div>
-
-                {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' && breakdown.allowFlexibleRent && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {breakdown.options
-                      .filter((o) => o.plan !== 'ANNUAL')
-                      .map((opt) => (
-                        <span
-                          key={opt.plan}
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            background: '#ecfdf5',
-                            color: '#065f46',
-                          }}
-                        >
-                          {opt.formattedInstallment}
-                          {opt.periodSuffix}
-                        </span>
-                      ))}
-                  </div>
-                )}
-
-                {listing.coBrokerCommissionRate ? (
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#1d4ed8' }}>
-                    Co-Broker Split: {listing.coBrokerCommissionRate}%
-                  </span>
-                ) : null}
-
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MapPin size={13} />
-                  <span>{[listing.city, listing.state].filter(Boolean).join(', ') || 'Location on request'}</span>
-                </div>
-
-                <div style={{ marginTop: 'auto', display: 'flex', gap: 8, paddingTop: 10 }}>
-                  <Link
-                    href={`/discover/${listing.uuid}`}
-                    onClick={() => void trackAction('LISTING_VIEWED', listing.uuid)}
-                    className="btn btn--primary"
-                    style={{ flex: 1, textAlign: 'center', textDecoration: 'none', fontSize: 13 }}
-                  >
-                    Inspect Listing
-                  </Link>
-                  <button
-                    type="button"
-                    className="btn btn--secondary"
-                    onClick={() => void trackAction('SAVED', listing.uuid)}
-                    title="Save listing"
-                    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '8px 12px' }}
-                  >
-                    <Bookmark size={15} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* Reuse our polished DiscoveryCard grid */}
+      {mappedListings.length === 0 ? (
+        <div className="alliance-card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
+          No active listings remain in this shared portfolio.
+        </div>
+      ) : (
+        <div className="alliance-discovery-grid">
+          {mappedListings.map((listing) => (
+            <DiscoveryCard
+              key={listing.uuid}
+              listing={listing}
+              shareToken={token}
+              onInspect={trackView}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -32,6 +32,15 @@ export class RequestAllianceOtpUseCase {
     return { firstName: parts[0]!, lastName: parts.slice(1).join(' ') };
   }
 
+  private safeDecrypt(value?: string | null): string | null {
+    if (!value) return null;
+    try {
+      return this.encryption.decrypt(value);
+    } catch {
+      return value;
+    }
+  }
+
   async execute(dto: RequestAllianceOtpDto) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const displayName = dto.name?.trim() || undefined;
@@ -41,18 +50,34 @@ export class RequestAllianceOtpUseCase {
     const otpCodeHash = this.hashOtp(normalizedEmail, code);
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    // Find existing Alliance profile by email first
-    let profile = await (this.prisma as any).upward_alliance_pm_profile.findFirst({
-      where: { email: normalizedEmail },
+    const rawEmailHash = this.hashLower(normalizedEmail);
+    const existingPm = await this.prisma.upward_property_manager.findUnique({
+      where: { emailHash: rawEmailHash },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        businessName: true,
+        profilePic: true,
+        pmType: true,
+      },
     });
 
-    if (!profile) {
-      const rawEmailHash = this.hashLower(normalizedEmail);
-      const existingPm = await this.prisma.upward_property_manager.findUnique({
-        where: { emailHash: rawEmailHash },
-        select: { id: true },
-      });
+    // Find existing Alliance profile by email or linked pmId
+    let profile = await (this.prisma as any).upward_alliance_pm_profile.findFirst({
+      where: existingPm
+        ? { OR: [{ email: normalizedEmail }, { pmId: existingPm.id }] }
+        : { email: normalizedEmail },
+    });
 
+    const pmFirstName = this.safeDecrypt(existingPm?.firstName) || '';
+    const pmLastName = this.safeDecrypt(existingPm?.lastName) || '';
+    const pmFullName = `${pmFirstName} ${pmLastName}`.trim() || undefined;
+    const pmPhone = this.safeDecrypt(existingPm?.phone) || undefined;
+    const pmCompanyName = this.safeDecrypt(existingPm?.businessName) || undefined;
+
+    if (!profile) {
       let pmId: number;
       if (existingPm) {
         pmId = existingPm.id;
@@ -74,14 +99,19 @@ export class RequestAllianceOtpUseCase {
         pmId = createdPm.id;
       }
 
+      // Unapproved Upward PMs signing in via web OTP start as ALLIANCE_DIRECT (UNVERIFIED)
+      // so they can view shared listings & refer without bypassing admin Alliance approval.
+      // Their existing PM name/phone/company are prefilled so they aren't asked again.
       profile = await (this.prisma as any).upward_alliance_pm_profile.upsert({
         where: { pmId },
         create: {
           pmId,
-          source: existingPm ? 'UPWARD_PM' : 'ALLIANCE_DIRECT',
-          displayName: displayName || null,
+          source: 'ALLIANCE_DIRECT',
+          displayName: displayName || pmFullName || null,
           email: normalizedEmail,
-          phone: phone || null,
+          phone: phone || pmPhone || null,
+          companyName: pmCompanyName || null,
+          avatarUrl: existingPm?.profilePic || null,
           isEnabled: true,
           enabledAt: new Date(),
           verificationStatus: 'UNVERIFIED',
@@ -90,8 +120,9 @@ export class RequestAllianceOtpUseCase {
         },
         update: {
           email: normalizedEmail,
-          ...(displayName ? { displayName } : {}),
-          ...(phone ? { phone } : {}),
+          ...(displayName || pmFullName ? { displayName: displayName || pmFullName } : {}),
+          ...(phone || pmPhone ? { phone: phone || pmPhone } : {}),
+          ...(pmCompanyName ? { companyName: pmCompanyName } : {}),
           otpCodeHash,
           otpExpiresAt,
         },
@@ -100,8 +131,12 @@ export class RequestAllianceOtpUseCase {
       await (this.prisma as any).upward_alliance_pm_profile.update({
         where: { id: profile.id },
         data: {
-          ...(displayName && !profile.displayName ? { displayName } : {}),
-          ...(phone && !profile.phone ? { phone } : {}),
+          ...(!profile.email ? { email: normalizedEmail } : {}),
+          ...(!profile.displayName && (displayName || pmFullName)
+            ? { displayName: displayName || pmFullName }
+            : {}),
+          ...(!profile.phone && (phone || pmPhone) ? { phone: phone || pmPhone } : {}),
+          ...(!profile.companyName && pmCompanyName ? { companyName: pmCompanyName } : {}),
           otpCodeHash,
           otpExpiresAt,
         },

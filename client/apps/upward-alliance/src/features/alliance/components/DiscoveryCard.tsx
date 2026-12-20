@@ -24,9 +24,11 @@ import { getAllianceListingImage, ALLIANCE_REAL_ESTATE_PLACEHOLDERS } from '../u
 
 interface DiscoveryCardProps {
   listing: AllianceDiscoveredListingSummary
+  shareToken?: string
+  onInspect?: (listingUuid: string) => void
 }
 
-export function DiscoveryCard({ listing }: DiscoveryCardProps) {
+export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardProps) {
   const router = useRouter()
   const toast = useToast()
   const trackMutation = useTrackAllianceListing()
@@ -77,7 +79,9 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
       ?.filter((q) => q.isActive) || []
 
   const handleCardClick = () => {
-    router.push(`/discover/${listing.uuid}`)
+    onInspect?.(listing.uuid)
+    const qs = shareToken ? `?shareToken=${encodeURIComponent(shareToken)}` : ''
+    router.push(`/discover/${listing.uuid}${qs}`)
   }
 
   return (
@@ -397,7 +401,12 @@ export function DiscoveryCard({ listing }: DiscoveryCardProps) {
           onClick={(e) => e.stopPropagation()}
         >
           <Link
-            href={`/discover/${listing.uuid}?action=refer`}
+            href={
+              shareToken
+                ? `/discover/${listing.uuid}?action=refer&shareToken=${encodeURIComponent(shareToken)}`
+                : `/discover/${listing.uuid}?action=refer`
+            }
+            onClick={() => onInspect?.(listing.uuid)}
             className="btn btn--secondary"
             style={{
               height: '36px',

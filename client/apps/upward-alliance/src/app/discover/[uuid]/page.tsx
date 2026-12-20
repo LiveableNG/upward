@@ -39,8 +39,9 @@ export default function DiscoveredListingDetailPage() {
   const searchParams = useSearchParams()
   const toast = useToast()
   const uuid = params?.uuid as string
+  const shareToken = searchParams?.get('shareToken') || undefined
 
-  const { data: listing, isLoading, isError, error } = useDiscoveredAllianceListing(uuid)
+  const { data: listing, isLoading, isError, error } = useDiscoveredAllianceListing(uuid, shareToken)
   const trackMutation = useTrackAllianceListing()
   const untrackMutation = useUntrackAllianceListing()
 

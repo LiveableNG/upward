@@ -98,12 +98,29 @@ export class CreateAllianceReferralUseCase {
     }
 
     let isAgencyTeamMember = false;
+    let hasActiveShareAccess = false;
     if (this.prisma && listing.pmId !== pmId) {
       const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId);
       isAgencyTeamMember = agencyTeamPmIds.includes(listing.pmId);
+
+      if (!isAgencyTeamMember && listing.visibility !== 'ALLIANCE') {
+        const sharedAccess = await (this.prisma as any).upward_alliance_share_collection_item.findFirst({
+          where: {
+            listingId: listing.id,
+            collection: {
+              audience: 'PM',
+              isActive: true,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              events: { some: { viewerProfileId: profile.id } },
+            },
+          },
+          select: { id: true },
+        });
+        hasActiveShareAccess = Boolean(sharedAccess);
+      }
     }
 
-    const canReferPrivate = listing.pmId === pmId || isAgencyTeamMember;
+    const canReferPrivate = listing.pmId === pmId || isAgencyTeamMember || hasActiveShareAccess;
     if (
       listing.status !== 'PUBLISHED' ||
       (listing.visibility !== 'ALLIANCE' && !canReferPrivate) ||

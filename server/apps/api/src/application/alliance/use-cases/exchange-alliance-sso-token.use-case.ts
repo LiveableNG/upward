@@ -258,59 +258,107 @@ export class ExchangeAllianceSsoTokenUseCase {
       const rawEmailHash = this.hashLower(normalizedEmail);
       const existingEmailCollision = await this.prisma.upward_property_manager.findUnique({
         where: { emailHash: rawEmailHash },
-        select: { id: true },
+        select: { id: true, uuid: true, pmType: true },
       });
 
-      const pmStorageEmail = existingEmailCollision
-        ? `gt-sso+${externalPmId}@federated.alliance.local`
-        : normalizedEmail;
-      const pmStorageEmailHash = this.hashLower(pmStorageEmail);
+      if (existingEmailCollision && existingEmailCollision.pmType === 'ALLIANCE_DIRECT_AGENT') {
+        // In-place account promotion: this GT PM previously signed in via web OTP (e.g. from a shared link).
+        // Upgrade their existing account so all saved shares, referrals, and leads stay intact with zero duplicates.
+        await this.prisma.upward_property_manager.update({
+          where: { id: existingEmailCollision.id },
+          data: {
+            pmType: 'ALLIANCE_FEDERATED_GT',
+            passwordHash: 'FEDERATED_GT_SSO',
+            firstName: this.encryption.encrypt(firstName),
+            lastName: this.encryption.encrypt(lastName || 'Partner'),
+            businessName: claims.companyName?.trim()
+              ? this.encryption.encrypt(claims.companyName.trim())
+              : undefined,
+            phone: claims.phone?.trim() ? this.encryption.encrypt(claims.phone.trim()) : undefined,
+            profilePic: claims.avatarUrl?.trim() || undefined,
+            isVerified: true,
+          },
+        });
 
-      const createdPm = await this.prisma.upward_property_manager.create({
-        data: {
-          email: this.encryption.encrypt(pmStorageEmail),
-          emailHash: pmStorageEmailHash,
-          passwordHash: 'FEDERATED_GT_SSO',
-          firstName: this.encryption.encrypt(firstName),
-          lastName: this.encryption.encrypt(lastName || 'Partner'),
-          businessName: claims.companyName?.trim()
-            ? this.encryption.encrypt(claims.companyName.trim())
-            : null,
-          phone: claims.phone?.trim() ? this.encryption.encrypt(claims.phone.trim()) : null,
-          profilePic: claims.avatarUrl?.trim() || null,
-          pmType: 'ALLIANCE_FEDERATED_GT',
-          isVerified: true,
-        },
-        select: { id: true, uuid: true },
-      });
+        pmId = existingEmailCollision.id;
+        pmUuid = existingEmailCollision.uuid;
 
-      pmId = createdPm.id;
-      pmUuid = createdPm.uuid;
+        profile = await this.profileRepo.update(pmId, {
+          source: 'GOOD_TENANTS',
+          externalPmId,
+          displayName,
+          email: normalizedEmail,
+          phone: claims.phone?.trim() || null,
+          companyName: claims.companyName?.trim() || null,
+          avatarUrl: claims.avatarUrl?.trim() || null,
+          isEnabled: true,
+          enabledAt: new Date(),
+        });
 
-      profile = await this.profileRepo.update(pmId, {
-        source: 'GOOD_TENANTS',
-        externalPmId,
-        displayName,
-        email: normalizedEmail,
-        phone: claims.phone?.trim() || null,
-        companyName: claims.companyName?.trim() || null,
-        avatarUrl: claims.avatarUrl?.trim() || null,
-        isEnabled: true,
-        enabledAt: new Date(),
-      });
+        await (this.prisma as any).upward_alliance_pm_profile.update({
+          where: { pmId },
+          data: {
+            verificationStatus: 'VERIFIED',
+            verificationMethod: 'ADMIN_OVERRIDE',
+            verifiedAt: new Date(),
+          },
+        });
 
-      // Good Tenants PMs are treated as approved Principals (can publish and own sub-agents)
-      await (this.prisma as any).upward_alliance_pm_profile.update({
-        where: { pmId },
-        data: {
-          verificationStatus: 'VERIFIED',
-          verificationMethod: 'ADMIN_OVERRIDE',
-        },
-      });
+        this.logger.log(
+          `Promoted web-OTP ALLIANCE_DIRECT_AGENT (pmId=${pmId}) to federated Good Tenants Alliance profile (externalPmId=${externalPmId})`,
+        );
+      } else {
+        const pmStorageEmail = existingEmailCollision
+          ? `gt-sso+${externalPmId}@federated.alliance.local`
+          : normalizedEmail;
+        const pmStorageEmailHash = this.hashLower(pmStorageEmail);
 
-      this.logger.log(
-        `Provisioned federated Good Tenants Alliance profile (pmId=${pmId}, externalPmId=${externalPmId})`,
-      );
+        const createdPm = await this.prisma.upward_property_manager.create({
+          data: {
+            email: this.encryption.encrypt(pmStorageEmail),
+            emailHash: pmStorageEmailHash,
+            passwordHash: 'FEDERATED_GT_SSO',
+            firstName: this.encryption.encrypt(firstName),
+            lastName: this.encryption.encrypt(lastName || 'Partner'),
+            businessName: claims.companyName?.trim()
+              ? this.encryption.encrypt(claims.companyName.trim())
+              : null,
+            phone: claims.phone?.trim() ? this.encryption.encrypt(claims.phone.trim()) : null,
+            profilePic: claims.avatarUrl?.trim() || null,
+            pmType: 'ALLIANCE_FEDERATED_GT',
+            isVerified: true,
+          },
+          select: { id: true, uuid: true },
+        });
+
+        pmId = createdPm.id;
+        pmUuid = createdPm.uuid;
+
+        profile = await this.profileRepo.update(pmId, {
+          source: 'GOOD_TENANTS',
+          externalPmId,
+          displayName,
+          email: normalizedEmail,
+          phone: claims.phone?.trim() || null,
+          companyName: claims.companyName?.trim() || null,
+          avatarUrl: claims.avatarUrl?.trim() || null,
+          isEnabled: true,
+          enabledAt: new Date(),
+        });
+
+        // Good Tenants PMs are treated as approved Principals (can publish and own sub-agents)
+        await (this.prisma as any).upward_alliance_pm_profile.update({
+          where: { pmId },
+          data: {
+            verificationStatus: 'VERIFIED',
+            verificationMethod: 'ADMIN_OVERRIDE',
+          },
+        });
+
+        this.logger.log(
+          `Provisioned federated Good Tenants Alliance profile (pmId=${pmId}, externalPmId=${externalPmId})`,
+        );
+      }
     }
 
     if (!profile.isEnabled) {

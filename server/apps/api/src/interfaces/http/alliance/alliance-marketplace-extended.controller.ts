@@ -53,6 +53,9 @@ import { QuickCreateAlliancePropertyUseCase } from '../../../application/allianc
 import { CreateAllianceSettlementAccountUseCase } from '../../../application/alliance/use-cases/create-alliance-settlement-account.use-case';
 import { CreateAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/create-alliance-share-collection.use-case';
 import { ListAllianceShareCollectionsUseCase } from '../../../application/alliance/use-cases/list-alliance-share-collections.use-case';
+import { ListReceivedAllianceShareCollectionsUseCase } from '../../../application/alliance/use-cases/list-received-alliance-share-collections.use-case';
+import { RevokeAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/revoke-alliance-share-collection.use-case';
+import { ListShareableAllianceListingsUseCase } from '../../../application/alliance/use-cases/list-shareable-alliance-listings.use-case';
 import { ResolveAllianceShareCollectionUseCase } from '../../../application/alliance/use-cases/resolve-alliance-share-collection.use-case';
 import { TrackAllianceShareEventUseCase } from '../../../application/alliance/use-cases/track-alliance-share-event.use-case';
 import { GetPrincipalTeamOverviewUseCase } from '../../../application/alliance/use-cases/get-principal-team-overview.use-case';
@@ -78,6 +81,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly createSettlementAccountUc: CreateAllianceSettlementAccountUseCase,
     private readonly createShareUc: CreateAllianceShareCollectionUseCase,
     private readonly listSharesUc: ListAllianceShareCollectionsUseCase,
+    private readonly listReceivedSharesUc: ListReceivedAllianceShareCollectionsUseCase,
+    private readonly revokeShareUc: RevokeAllianceShareCollectionUseCase,
+    private readonly listShareableListingsUc: ListShareableAllianceListingsUseCase,
     private readonly resolveShareUc: ResolveAllianceShareCollectionUseCase,
     private readonly trackShareEventUc: TrackAllianceShareEventUseCase,
     private readonly getTeamOverviewUc: GetPrincipalTeamOverviewUseCase,
@@ -239,6 +245,31 @@ export class AllianceMarketplaceExtendedController {
   @UseGuards(AllianceJwtAuthGuard)
   async listShares(@CurrentPmActor() actor: PmActorContext) {
     const data = await this.listSharesUc.execute(actor);
+    return { data };
+  }
+
+  @Get('pm/alliance/shares/received')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listReceivedShares(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listReceivedSharesUc.execute(actor);
+    return { data };
+  }
+
+  @Get('pm/alliance/shares/eligible-listings')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listShareableListings(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listShareableListingsUc.execute(actor);
+    return { data };
+  }
+
+  @Patch('pm/alliance/shares/:uuid/revoke')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async revokeShare(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.revokeShareUc.execute(uuid, actor);
     return { data };
   }
 

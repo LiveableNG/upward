@@ -25,6 +25,8 @@ interface SharedCollectionData {
     coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
     coBrokerCommissionRate?: number | null;
     subAgentCommissionRate?: number | null;
+    applicableCommissionFee?: number | null;
+    referralShareToken?: string | null;
     includeCommissionInTotal?: boolean;
     city?: string | null;
     state?: string | null;
@@ -200,14 +202,18 @@ export function SharedTenantCollectionClient() {
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                 <strong style={{ fontSize: 16 }}>{listing.title}</strong>
                 {(() => {
-                  const rawFee =
-                    listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
                   const agentFee =
-                    rawFee > 0
-                      ? listing.coBrokerCommissionType === 'PERCENTAGE'
-                        ? Math.round((listing.price * rawFee) / 100)
-                        : Math.round(rawFee)
-                      : 0;
+                    listing.applicableCommissionFee !== undefined &&
+                    listing.applicableCommissionFee !== null
+                      ? Math.round(Number(listing.applicableCommissionFee))
+                      : (() => {
+                          const rawFee =
+                            listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
+                          if (rawFee <= 0) return 0;
+                          return listing.coBrokerCommissionType === 'PERCENTAGE'
+                            ? Math.round((listing.price * rawFee) / 100)
+                            : Math.round(rawFee);
+                        })();
                   const showTotal =
                     agentFee > 0 && listing.includeCommissionInTotal !== false && listing.price > 0;
                   if (showTotal) {
@@ -279,7 +285,11 @@ export function SharedTenantCollectionClient() {
                 </div>
 
                 <Link
-                  href={`/alliance/${listing.uuid}`}
+                  href={
+                    listing.referralShareToken
+                      ? `/alliance/${listing.uuid}?ref=${encodeURIComponent(listing.referralShareToken)}`
+                      : `/alliance/${listing.uuid}`
+                  }
                   onClick={() => trackView(listing.uuid)}
                   style={{
                     marginTop: 'auto',

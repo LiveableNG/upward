@@ -174,9 +174,13 @@ export async function discoverListings(params?: import('../types/alliance.types'
   return (res?.data ?? res) as import('../types/alliance.types').DiscoverAllianceListingsResponse
 }
 
-export async function getDiscoveredListing(uuid: string): Promise<import('../types/alliance.types').AllianceDiscoveredListingDetail> {
+export async function getDiscoveredListing(
+  uuid: string,
+  shareToken?: string,
+): Promise<import('../types/alliance.types').AllianceDiscoveredListingDetail> {
+  const qs = shareToken ? `?shareToken=${encodeURIComponent(shareToken)}` : ''
   const res = await request<any>(
-    `/pm/alliance/discover/${uuid}`,
+    `/pm/alliance/discover/${uuid}${qs}`,
     { method: 'GET' },
   )
   return (res?.data ?? res) as import('../types/alliance.types').AllianceDiscoveredListingDetail

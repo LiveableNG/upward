@@ -32,7 +32,8 @@ export class PmAllianceDiscoverController {
   async getDetail(
     @Param('uuid') uuid: string,
     @CurrentPmActor() actor: PmActorContext,
+    @Query('shareToken') shareToken?: string,
   ) {
-    return this.getDiscoveredDetailUseCase.execute(uuid, actor);
+    return this.getDiscoveredDetailUseCase.execute(uuid, actor, shareToken);
   }
 }

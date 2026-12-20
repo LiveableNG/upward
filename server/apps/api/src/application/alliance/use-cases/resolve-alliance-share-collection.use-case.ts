@@ -1,10 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class ResolveAllianceShareCollectionUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly s3Service?: S3Service,
+  ) {}
 
   async execute(token: string, viewerPmId?: number) {
     const collection = await (this.prisma as any).upward_alliance_share_collection.findUnique({
@@ -14,6 +20,7 @@ export class ResolveAllianceShareCollectionUseCase {
           select: {
             id: true,
             uuid: true,
+            pmId: true,
             displayName: true,
             companyName: true,
             pmTitle: true,
@@ -80,6 +87,188 @@ export class ResolveAllianceShareCollectionUseCase {
       })
       .catch(() => undefined);
 
+    const activeListings = collection.items
+      .map((item: any) => item.listing)
+      .filter((l: any) => l && !l.isSourceDeleted);
+
+    // Fetch owner profiles (+ parent agency & active qualifications) for all listings in one batch
+    const ownerPmIds = Array.from(
+      new Set<number>(activeListings.map((l: any) => Number(l.pmId)).filter(Boolean)),
+    );
+    const ownerProfiles = ownerPmIds.length
+      ? await (this.prisma as any).upward_alliance_pm_profile.findMany({
+          where: { pmId: { in: ownerPmIds } },
+          select: {
+            pmId: true,
+            uuid: true,
+            displayName: true,
+            companyName: true,
+            pmTitle: true,
+            avatarUrl: true,
+            verificationStatus: true,
+            parentProfileId: true,
+            subAgentStatus: true,
+            pm: {
+              select: {
+                allianceQualifications: {
+                  include: { qualification: true },
+                },
+              },
+            },
+            parentProfile: {
+              select: {
+                displayName: true,
+                companyName: true,
+                pm: {
+                  select: {
+                    allianceQualifications: {
+                      include: { qualification: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        })
+      : [];
+    const ownerProfileMap = new Map<number, any>(
+      ownerProfiles.map((p: any) => [p.pmId, p]),
+    );
+
+    // Determine agency pool for viewer (PM share) or creator (TENANT share)
+    const viewerAgencyTeamPmIds =
+      collection.audience === 'PM' && viewerPmId
+        ? await getAgencyTeamPmIdsForSubAgent(this.prisma, viewerPmId)
+        : [];
+    const creatorAgencyTeamPmIds =
+      collection.audience === 'TENANT' && collection.creatorProfile?.pmId
+        ? await getAgencyTeamPmIdsForSubAgent(this.prisma, collection.creatorProfile.pmId)
+        : [];
+
+    // Look up auto-generated referral tokens for TENANT shares
+    const referralMap = new Map<number, string>();
+    if (collection.audience === 'TENANT' && activeListings.length > 0) {
+      const referrals = await (this.prisma as any).upward_alliance_referral.findMany({
+        where: {
+          clientIdentityKey: {
+            in: activeListings.map((l: any) => `share:${collection.token}:${l.id}`),
+          },
+        },
+        select: { listingId: true, shareToken: true },
+      });
+      for (const r of referrals) {
+        referralMap.set(r.listingId, r.shareToken);
+      }
+    }
+
+    const enrichedListings = await Promise.all(
+      activeListings.map(async (listing: any) => {
+        const rawMedia = listing.media || [];
+        const signedMedia = this.s3Service
+          ? await Promise.all(
+              rawMedia.map(async (m: any) => ({
+                ...m,
+                publicUrl: await this.s3Service!.getDownloadUrl(m.storageKey || m.publicUrl),
+              })),
+            )
+          : rawMedia;
+
+        const sortedMedia = [...signedMedia].sort(
+          (a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+        );
+        const primary = sortedMedia[0] || null;
+        const primaryMedia = primary
+          ? {
+              uuid: primary.uuid,
+              publicUrl: primary.publicUrl,
+              mimeType: primary.mimeType,
+              sortOrder: primary.sortOrder ?? 0,
+            }
+          : null;
+
+        const ownerProfile = ownerProfileMap.get(listing.pmId);
+        const isSubAgentOwner = Boolean(
+          ownerProfile?.parentProfileId &&
+            ownerProfile?.subAgentStatus === 'APPROVED' &&
+            ownerProfile?.parentProfile,
+        );
+        const agencyName =
+          ownerProfile?.parentProfile?.companyName ||
+          ownerProfile?.parentProfile?.displayName ||
+          null;
+        const baseName =
+          ownerProfile?.companyName || ownerProfile?.displayName || 'Verified Manager';
+        const displayName =
+          isSubAgentOwner && agencyName ? `${baseName} via ${agencyName}` : baseName;
+
+        const rawOwnQuals = ownerProfile?.pm?.allianceQualifications || [];
+        const rawParentQuals = isSubAgentOwner
+          ? ownerProfile?.parentProfile?.pm?.allianceQualifications || []
+          : [];
+        const mergedQualifications = [...rawOwnQuals, ...rawParentQuals]
+          .map((q: any) => q?.qualification)
+          .filter((q: any) => q && q.isActive)
+          .map((q: any) => ({
+            id: q.id,
+            label: q.name || q.label || q.slug,
+            code: q.slug || q.code || q.name,
+          }))
+          .filter(
+            (q: any, idx: number, arr: any[]) =>
+              arr.findIndex((x: any) => x.id === q.id || x.label === q.label) === idx,
+          );
+
+        let viewerRoleForListing: 'SUB_AGENT' | 'EXTERNAL_AGENT' | 'OWNER' = 'EXTERNAL_AGENT';
+        if (collection.audience === 'PM' && viewerPmId) {
+          if (listing.pmId === viewerPmId) {
+            viewerRoleForListing = 'OWNER';
+          } else if (viewerAgencyTeamPmIds.includes(listing.pmId)) {
+            viewerRoleForListing = 'SUB_AGENT';
+          }
+        } else if (collection.audience === 'TENANT' && collection.creatorProfile?.pmId) {
+          if (listing.pmId === collection.creatorProfile.pmId) {
+            viewerRoleForListing = 'OWNER';
+          } else if (creatorAgencyTeamPmIds.includes(listing.pmId)) {
+            viewerRoleForListing = 'SUB_AGENT';
+          }
+        }
+
+        const priceNum = Number(listing.price || 0);
+        const subFee = Number(listing.subAgentCommissionRate ?? 0);
+        const coBrokerFee = Number(listing.coBrokerCommissionRate ?? 0);
+        const applicableFee =
+          viewerRoleForListing === 'OWNER'
+            ? 0
+            : viewerRoleForListing === 'SUB_AGENT'
+              ? subFee
+              : coBrokerFee;
+        const includeInTotal = Boolean(listing.includeCommissionInTotal ?? true);
+        const totalPackageAmount =
+          applicableFee > 0 && includeInTotal ? priceNum + applicableFee : priceNum;
+
+        return {
+          ...listing,
+          price: priceNum,
+          media: sortedMedia,
+          primaryMedia,
+          mediaCount: sortedMedia.length,
+          viewerRoleForListing,
+          applicableCommissionFee: applicableFee,
+          totalPackageAmount,
+          referralShareToken: referralMap.get(listing.id) ?? null,
+          pm: ownerProfile
+            ? {
+                displayName,
+                companyName: ownerProfile.companyName || agencyName || null,
+                pmTitle: ownerProfile.pmTitle || (isSubAgentOwner ? 'Agency Sub-Agent' : null),
+                avatarUrl: ownerProfile.avatarUrl || null,
+                qualifications: mergedQualifications,
+              }
+            : null,
+        };
+      }),
+    );
+
     return {
       requiresAuth: false,
       uuid: collection.uuid,
@@ -90,9 +279,7 @@ export class ResolveAllianceShareCollectionUseCase {
       allowOtherAgents: collection.allowOtherAgents,
       sharedBy: collection.creatorProfile,
       viewerVerificationStatus: viewerProfile?.verificationStatus ?? null,
-      listings: collection.items
-        .map((item: any) => item.listing)
-        .filter((l: any) => l && !l.isSourceDeleted),
+      listings: enrichedListings,
     };
   }
 }

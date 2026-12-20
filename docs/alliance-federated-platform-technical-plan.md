@@ -278,4 +278,74 @@ pnpm --filter upward-pay run dev         # Upward Pay (:3001)
   3. Back in the Principal's `/team` page, click **Approve** → refresh the sub-agent's `/team` page and confirm they are auto-verified (`PRINCIPAL_SUPERVISION`) and immediately see all of the Principal's published listings.
   4. Convert a referral created by that sub-agent → verify both the sub-agent's commission and the Principal's supervision override commission are recorded.
 
+---
+
+## 9. Handoff Snapshot, Locked UX / Code Practices & Next Queue (Dec 20, 2026)
+
+> **Branch:** `feat/multi-listing-feature` (note: recent changes below are currently uncommitted in the working tree — commit cleanly before branching or deploying).
+
+### 9.1 Locked Product, UX & Engineering Practices (Must Follow in Future Conversations)
+
+1. **Plain, Non-Jargon Copy & Terminology:**
+   - Avoid real-estate or internal jargon (e.g., use **"Total Package"** instead of *"Client First Payment"*, **"Commission Fee"** on Discover instead of *"Co-Broker Split"* or *"One-Time Sub-Agent Fee"*).
+   - Never expose fee differences to external agents — label the card fee simply as **`Commission Fee: ₦X`** (resolved per viewer role on the backend/frontend) and add a small **`Sub-Agent`** pill when a sub-agent views an agency/team listing.
+   - Always adapt copy to the viewer's actual role (e.g., a sub-agent cannot have sub-agents; show *"Agency Sharing (Automatic) — Shared with [Agency Name] & team"*).
+
+2. **One-Time Fixed Naira Commission Model (Not Recurring %):**
+   - Agent commission is a **one-time fixed Naira amount** (`coBrokerCommissionType = 'FIXED'`), paid once on the client's first rent/payment — **never** a recurring annual percentage.
+   - Support **`₦0`** cleanly: when fee is `0`, automatically hide the *"Add agent fee to client's total package"* toggle and omit commission badges/breakdowns on Discover and tenant pages.
+   - **`includeCommissionInTotal` (`Boolean`, default `true`):**
+     - **Direct browse (`upward-pay` without `?ref=`):** Always shows base rent/price (`₦500,000`).
+     - **Agent-referred / shared links (`upward-pay/alliance/ref/[token]`, `/alliance/shared/[token]`):** When `fee > 0 && includeCommissionInTotal`, shows **Total Package (`₦520,000`)** with breakdown (`Annual Rent: ₦500,000` + `One-Time Agent Fee: ₦20,000`).
+
+3. **Shared UI & Spatial Consistency (`@upward/ui`):**
+   - Always reuse `@upward/ui` primitives (`FormSelect`, `DataTable`, `Modal`, `ConfirmationModal`, `SearchInput`, `FilterDropdown`) instead of native `<select>` or duplicated components.
+   - Use Upward PM–style floating dark hover tooltip pills (`.alliance-shell__tooltip`, sidebar `z-index: 60`) on icon-only buttons and collapsed sidebar items — never rely on native HTML `title="..."` tooltips.
+   - Keep search bars and filter dropdowns on the **same horizontal row** (do not wrap inline filters in `FilterGroup` when `width: 100%` forces a second line).
+   - Make Discover cards **fully clickable** to open details while keeping layered action buttons (**Bookmark**, **Refer**, **Track**) isolated via `e.stopPropagation()`.
+   - Auto-collapse the desktop sidebar when entering `/listings/new` so the composer gets full width.
+
+4. **Role & Settlement Governance (Strict Backend Enforcement):**
+   - **Upward PM (`UPWARD_PM`):** Canonical inventory-first creation. Selecting a property inherits location, property type, and settlement account / split profile (hidden via progressive disclosure). Publishing a new unit under a property atomically creates the canonical `upward_pm_unit` (`VACANT`) + linked `upward_alliance_listing` (`LINKED_INVENTORY`).
+   - **Good Tenants PM (`GOOD_TENANTS`):** Treated as an **auto-verified Principal** (`verificationStatus: 'VERIFIED'`). Can publish immediately, supervise sub-agents, and configure multiple settlement accounts tagged with `origin = 'GOOD_TENANTS'` on `upward_settlement_account`. Post-conversion onboarding back to GT is intentionally deferred.
+   - **Supervised Sub-Agent (Team Member Model):**
+     - Publishes immediately (MVP, no approval queue) under their Principal's agency.
+     - Can select their Principal's Upward PM properties, import vacant units, or quick-create properties under `principalPmId` — choosing **only** from their Principal's existing settlement accounts / split profiles (strictly validated on the backend; sub-agents can never attach their own bank account for rent).
+     - All published listings by the Principal **or any approved sub-agent** in the agency are visible to all sibling sub-agents (including `PRIVATE` listings) in `/discover` and `/team`, showing the **`Sub-Agent`** pill and `subAgentCommissionRate`.
+     - Principals do **not** see their own sub-agents' listings in `/discover`; they manage & moderate them (View, Edit, Upload/Delete Media, Publish, Unpublish, Archive) via the **`My Listings` | `Team Listings`** tabs on `/listings` (with `Posted by [Sub-Agent Name]` badge).
+     - External PMs/agents viewing a sub-agent's listing on `/discover` see **`Agent via [Principal Agency Name]`** plus the Principal's verified qualifications (e.g. `NIESV Fellow`).
+   - **Unverified Independent Agent (`ALLIANCE_DIRECT`, `UNVERIFIED` / `PENDING_VERIFICATION`):**
+     - **Entire `/listings/new` composer is gated behind verification** (and enforced with `403 VERIFICATION_REQUIRED` on backend) to prevent draft confusion.
+     - Can still browse `/discover`, create referral/share links, and earn commissions immediately.
+
+5. **Infrastructure & Reliability Patterns:**
+   - **Media Uploads:** Always compress client-side (`compressImageForUpload`) and upload server-side through NestJS (`POST /pm/alliance/listings/media/upload-temp` → `s3Service.uploadBuffer`) to avoid browser S3 CORS failures.
+   - **Bulk Listing Queue:** Built on existing Redis/BullMQ (`QueueModule`, queue `alliance-bulk-listings`, up to **100 units/batch**) with independent per-unit processing, live progress polling (`GET /pm/alliance/listings/bulk/jobs/:jobId` scoped to `actor.ownerPmId`), and a 2-second timeout fallback to synchronous creation if Redis is offline.
+   - **Optional DI in Existing Use Cases:** When adding `PrismaService` to existing Alliance use cases that have unit tests, mark it `@Optional() private readonly prisma?: PrismaService` so existing unit specs keep compiling cleanly.
+   - **Cross-App Cookie Isolation (`localhost` / shared parent domain):** `AllianceJwtAuthGuard` must fall back to `JwtAuthGuard` when an expired `alliance_access_token` cookie is sent alongside a valid `pm_access_token` or `Bearer` token; `upward-pm`'s `middleware.ts` clears stale HTTP-only cookies when `?session_expired=1` is present to prevent infinite `/dashboard` redirect loops.
+
+---
+
+### 9.2 Completed Since Last Docs Update (Dec 18–20, 2026)
+
+- [x] **Redis/BullMQ Bulk Multi-Unit Queue (up to 100 units):** `ALLIANCE_BULK_LISTINGS_QUEUE`, `BulkAllianceListingsProcessor`, `GetBulkAllianceListingsJobUseCase`, server-side compressed `UploadTempAllianceMediaUseCase`.
+- [x] **Unified Role-Aware Composer (`/listings/new`, `/listings/bulk` redirects here):** Horizontal Unit Tab Strip, auto-collapsed sidebar, shared `@upward/ui` `FormSelect` (fixed portal `useLayoutEffect` + `preventScroll` focus jump), Quick-Create canonical Upward PM Property modal, 1-click Vacant Unit import, progressive disclosure for inherited location/payout.
+- [x] **One-Time Fixed Fees & Total Package Breakdown:** End-to-end across Create/Edit, Owner Detail (`/listings/[uuid]`), Discover Cards & Detail (`/discover`, `/discover/[uuid]`), and `upward-pay` referred/shared links (`/alliance/[uuid]?ref=`, `/alliance/shared/[token]`).
+- [x] **Sub-Agent Team-Member Publishing, Sibling Agency Pool & Principal Moderation:** `getAgencyTeamPmIdsForSubAgent`, `isPrincipalOfListingOwner`, Principal `My Listings | Team Listings` tabs, Principal media management permissions, Principal Discover exclusion of own sub-agents, and `Agent via [Agency]` + inherited verified credentials on Discover.
+- [x] **Auth & DB Reliability Fixes:** Fixed `upward-pm` `/dashboard` infinite redirect loop + `AllianceJwtAuthGuard` PM fallback; fixed multi-unit `targetPropertyId_published_idx` partial unique index.
+- [x] **New Prisma Migrations Applied (`prisma migrate deploy` + `prisma generate`):**
+  1. `20261219232000_add_include_commission_in_total` — adds `includeCommissionInTotal` on `upward_alliance_listing`.
+  2. `20261220001000_alliance_settlement_origin_and_listing_payouts` — adds `origin` (`UPWARD_PM | GOOD_TENANTS | ALLIANCE_DIRECT`) on `upward_settlement_account` and `settlementAccountId` / `splitProfileId` on `upward_alliance_listing`.
+  3. `20261220013000_fix_alliance_property_published_unique_index` — scopes `upward_alliance_listing_targetPropertyId_published_idx` strictly to `targetType = 'PROPERTY'`.
+
+---
+
+### 9.3 Next Implementation Queue (Pick Up Here in Next Conversation)
+
+1. **GT / Verified Independent Multi-Settlement Account UI in `/settings`:** Wire an **"Add Settlement Account"** modal to the already-built `POST /api/v1/pm/alliance/settlement-accounts` endpoint (which tags `origin: 'GOOD_TENANTS' | 'ALLIANCE_DIRECT'`).
+2. **Release 3 (`R3.1`) — In-App Contracts, Payment & Verified Closing:** Connect `PmDocumentController` / digital signature vault and payment webhooks so Total Package payment automatically settles rent + commission, onboards into the linked Upward PM unit (or marks GT handover pending), and closes the listing.
+3. **Commit & 5-Flow E2E QA Pass:** Commit all current work on `feat/multi-listing-feature` and run through Section 8.3's E2E checklist.
+4. **On Hold / Deferred:** Flexible Rent (`NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false`, pending Imperial Banking terms) and Good Tenants post-conversion onboarding API.
+
+
 
