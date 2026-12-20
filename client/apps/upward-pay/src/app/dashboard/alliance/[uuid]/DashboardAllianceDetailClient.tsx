@@ -15,10 +15,13 @@ import {
   Calendar,
   AlertCircle,
   ShieldCheck,
+  CheckCircle2,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   useAllianceListingDetail,
   useAllianceReferral,
+  useUserAllianceJourneys,
 } from '@/features/alliance/hooks/useAllianceMarketplace';
 import { AllianceGallery } from '@/features/alliance/components/AllianceGallery';
 import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePmProfileCard';
@@ -48,6 +51,17 @@ export function DashboardAllianceDetailClient() {
 
   const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid);
   const { data: referralContext } = useAllianceReferral(refToken);
+  const { data: userJourneys } = useUserAllianceJourneys();
+
+  const existingActiveJourney = (userJourneys || []).find(
+    (j) =>
+      j.listing?.uuid === uuid &&
+      j.status !== 'CLOSED' &&
+      j.stage !== 'LOST',
+  );
+  const isDealConverted =
+    existingActiveJourney?.stage === 'CONVERTED' ||
+    existingActiveJourney?.status === 'CONVERTED';
 
   const handleShare = async () => {
     const shareUrl = getPublicWebUrl();
@@ -66,10 +80,28 @@ export function DashboardAllianceDetailClient() {
 
   if (isLoading) {
     return (
-      <div className="pay-alliance-detail" style={{ paddingTop: '20px' }}>
-        <div className="pay-alliance-skeleton__line" style={{ width: '140px', height: '24px' }} />
-        <div className="pay-alliance-skeleton__media" style={{ height: '360px' }} />
-        <div className="pay-alliance-skeleton__line" style={{ width: '60%', height: '32px' }} />
+      <div className="pay-alliance-detail pay-alliance-detail--v2">
+        <div className="skeleton-shimmer" style={{ width: '100%', aspectRatio: '4 / 3', maxHeight: 400 }} />
+        <div className="pay-alliance-detail__body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="pay-alliance-detail__card" style={{ gap: 12 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div className="skeleton-shimmer" style={{ width: 72, height: 22, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 84, height: 22, borderRadius: 999 }} />
+            </div>
+            <div className="skeleton-shimmer" style={{ width: '80%', height: 26, borderRadius: 8 }} />
+            <div className="skeleton-shimmer" style={{ width: '55%', height: 16, borderRadius: 6 }} />
+            <div style={{ display: 'flex', gap: 8, paddingTop: 10 }}>
+              <div className="skeleton-shimmer" style={{ width: 78, height: 30, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 78, height: 30, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 68, height: 30, borderRadius: 999 }} />
+            </div>
+          </div>
+          <div className="pay-alliance-detail__card" style={{ gap: 10 }}>
+            <div className="skeleton-shimmer" style={{ width: '40%', height: 18, borderRadius: 6 }} />
+            <div className="skeleton-shimmer" style={{ width: '100%', height: 14, borderRadius: 6 }} />
+            <div className="skeleton-shimmer" style={{ width: '88%', height: 14, borderRadius: 6 }} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -271,14 +303,26 @@ export function DashboardAllianceDetailClient() {
                 </p>
               )}
 
-              <button
-                type="button"
-                onClick={() => setIsInquiryModalOpen(true)}
-                className="pay-alliance-sticky-card__cta"
-              >
-                <MessageSquare size={17} />
-                <span>I&apos;m Interested</span>
-              </button>
+              {existingActiveJourney ? (
+                <Link
+                  href="/dashboard/alliance?tab=deals"
+                  className="pay-alliance-sticky-card__cta"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <CheckCircle2 size={17} />
+                  <span>{isDealConverted ? 'Deal Secured' : 'Interest Sent · View Deal'}</span>
+                  <ArrowUpRight size={15} />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsInquiryModalOpen(true)}
+                  className="pay-alliance-sticky-card__cta"
+                >
+                  <MessageSquare size={17} />
+                  <span>I&apos;m Interested</span>
+                </button>
+              )}
 
               <div className="pay-alliance-sticky-card__footer">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
@@ -310,14 +354,25 @@ export function DashboardAllianceDetailClient() {
                 )}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsInquiryModalOpen(true)}
-              className="pay-alliance-detail__mobile-btn"
-            >
-              <MessageSquare size={16} />
-              <span>I&apos;m Interested</span>
-            </button>
+            {existingActiveJourney ? (
+              <Link
+                href="/dashboard/alliance?tab=deals"
+                className="pay-alliance-detail__mobile-btn"
+                style={{ textDecoration: 'none' }}
+              >
+                <CheckCircle2 size={16} />
+                <span>{isDealConverted ? 'Deal Secured' : 'View Deal'}</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsInquiryModalOpen(true)}
+                className="pay-alliance-detail__mobile-btn"
+              >
+                <MessageSquare size={16} />
+                <span>I&apos;m Interested</span>
+              </button>
+            )}
           </div>,
           document.body,
         )}

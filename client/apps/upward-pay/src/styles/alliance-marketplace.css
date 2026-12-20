@@ -2428,3 +2428,299 @@
     display: block;
   }
 }
+
+
+/* ── Smooth Browse <-> My Deals Tab Transition ── */
+.pay-alliance__tab-panel {
+  animation: payAllianceTabEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+@keyframes payAllianceTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Redesigned My Deals Cards (Clutter-Free, Warm Theme, 5-Segment Progress) ── */
+.pay-deals {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pay-deals__tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pay-deals__tab {
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--shell-border, var(--border-solid));
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background 150ms ease, color 150ms ease;
+}
+
+.pay-deals__tab:active {
+  transform: scale(0.96);
+}
+
+.pay-deals__tab--active {
+  background: var(--skin-primary, var(--clay));
+  border-color: var(--skin-primary, var(--clay));
+  color: #ffffff;
+}
+
+.pay-deals__list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .pay-deals__list {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.pay-deals__card {
+  background: var(--bg);
+  border: 1px solid var(--shell-border, var(--border-solid));
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(20, 14, 10, 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+.pay-deals__media {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.pay-deals__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pay-deals__status-pill {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+
+.pay-deals__status-pill--active {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--skin-primary, var(--clay));
+}
+
+.pay-deals__status-pill--success {
+  background: rgba(22, 163, 74, 0.92);
+  color: #ffffff;
+}
+
+.pay-deals__status-pill--muted {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text-muted);
+}
+
+.pay-deals__body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.pay-deals__price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pay-deals__price {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.pay-deals__period {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pay-deals__type-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: var(--shell-page-bg, var(--surface));
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.pay-deals__title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pay-deals__meta-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--shell-ink-muted, var(--text-muted));
+}
+
+.pay-deals__meta-row svg {
+  color: var(--clay);
+  flex-shrink: 0;
+}
+
+.pay-deals__agent-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.pay-deals__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--shell-border, var(--border));
+}
+
+.pay-deals__progress-head {
+  font-size: 12px;
+  color: var(--shell-ink-muted, var(--text-muted));
+}
+
+.pay-deals__progress-head strong {
+  color: var(--text);
+}
+
+.pay-deals__progress-bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.pay-deals__progress-seg {
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--surface2, #efefef);
+}
+
+.pay-deals__progress-seg--active {
+  background: var(--skin-primary, var(--clay));
+}
+
+.pay-deals__progress-seg--done {
+  background: var(--success, #22c55e);
+}
+
+.pay-deals__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.pay-deals__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+  white-space: nowrap;
+  transition: transform 100ms ease-out;
+}
+
+.pay-deals__btn:active {
+  transform: scale(0.97);
+}
+
+.pay-deals__btn--primary {
+  flex: 1;
+  background: var(--btn-primary-bg);
+  color: #ffffff;
+  box-shadow: var(--btn-primary-shadow);
+}
+
+.pay-deals__btn--secondary {
+  background: var(--shell-tint, #fbede5);
+  color: var(--skin-primary, var(--clay));
+}
+
+.pay-deals__btn--ghost {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--shell-border, var(--border-solid));
+}
+
+
+/* ── Unified Upward Pay Warm Oat Shimmer for All Alliance Skeletons ── */
+.pay-alliance-skeleton {
+  background: var(--bg) !important;
+  border: 1px solid var(--shell-border, var(--border-solid)) !important;
+  border-radius: 18px !important;
+}
+
+.pay-alliance-skeleton__media,
+.pay-alliance-skeleton__line {
+  background: linear-gradient(
+    90deg,
+    rgba(230, 226, 220, 0.45) 0%,
+    rgba(245, 243, 239, 0.85) 50%,
+    rgba(230, 226, 220, 0.45) 100%
+  ) !important;
+  background-size: 200% 100% !important;
+  animation: skeletonWave 1.6s ease-in-out infinite !important;
+}

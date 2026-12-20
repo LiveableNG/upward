@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Building2,
   AlertCircle,
@@ -22,7 +22,16 @@ import type { PublicAllianceMarketplaceQuery } from '@/features/alliance/types/a
 
 export default function DashboardAlliancePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'explore' | 'journeys'>('explore');
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'explore' | 'journeys'>(
+    searchParams?.get('tab') === 'deals' ? 'journeys' : 'explore',
+  );
+
+  useEffect(() => {
+    if (searchParams?.get('tab') === 'deals') {
+      setActiveTab('journeys');
+    }
+  }, [searchParams]);
 
   const [query, setQuery] = useState<PublicAllianceMarketplaceQuery>({
     page: 1,
@@ -86,12 +95,14 @@ export default function DashboardAlliancePage() {
 
       {/* View Mode: My Recommendations & Deals Pipeline */}
       {activeTab === 'journeys' && (
-        <UserAllianceJourneysList onExploreClick={() => setActiveTab('explore')} />
+        <div key="journeys" className="pay-alliance__tab-panel">
+          <UserAllianceJourneysList onExploreClick={() => setActiveTab('explore')} />
+        </div>
       )}
 
       {/* View Mode: Explore Properties */}
       {activeTab === 'explore' && (
-        <>
+        <div key="explore" className="pay-alliance__tab-panel">
           {/* Filter Bar */}
           <AllianceFilterBar
             query={query}
@@ -207,7 +218,7 @@ export default function DashboardAlliancePage() {
               </div>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

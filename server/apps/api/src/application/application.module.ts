@@ -709,6 +709,7 @@ import { GetPublicAllianceListingDetailUseCase } from './alliance/use-cases/get-
 import { ResolvePublicAllianceReferralUseCase } from './alliance/use-cases/resolve-public-alliance-referral.use-case'
 import { SubmitAllianceInquiryUseCase } from './alliance/use-cases/submit-alliance-inquiry.use-case'
 import { GetUserAllianceJourneysUseCase } from './alliance/use-cases/get-user-alliance-journeys.use-case'
+import { WithdrawUserAllianceJourneyUseCase } from './alliance/use-cases/withdraw-user-alliance-journey.use-case'
 import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
 import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
 import { RequestAllianceOtpUseCase } from './alliance/use-cases/request-alliance-otp.use-case'
@@ -808,6 +809,7 @@ const UseCases: any[] = [
   ResolvePublicAllianceReferralUseCase,
   SubmitAllianceInquiryUseCase,
   GetUserAllianceJourneysUseCase,
+  WithdrawUserAllianceJourneyUseCase,
   IssueUpwardPmAllianceSsoTokenUseCase,
   ExchangeAllianceSsoTokenUseCase,
   RequestAllianceOtpUseCase,

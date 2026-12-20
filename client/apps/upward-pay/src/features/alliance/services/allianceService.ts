@@ -80,3 +80,12 @@ export async function fetchUserAllianceJourneys(): Promise<import('../types/alli
   return res.data || [];
 }
 
+export async function withdrawUserAllianceJourney(
+  referralUuid: string,
+): Promise<{ uuid: string; status: string; stage: string }> {
+  const res = await request<any>(`/user/alliance/journeys/${referralUuid}/withdraw`, {
+    method: 'PATCH',
+  });
+  return res.data || res;
+}
+

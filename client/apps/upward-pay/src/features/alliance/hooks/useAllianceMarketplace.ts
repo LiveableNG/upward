@@ -74,3 +74,16 @@ export function useUserAllianceJourneys() {
   });
 }
 
+export function useWithdrawAllianceJourney() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (referralUuid: string) =>
+      import('../services/allianceService').then((s) =>
+        s.withdrawUserAllianceJourney(referralUuid),
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['user-alliance-journeys'] });
+    },
+  });
+}
+
