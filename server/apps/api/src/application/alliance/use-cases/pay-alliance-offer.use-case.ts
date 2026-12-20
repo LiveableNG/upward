@@ -17,6 +17,7 @@ import {
   PAYMENT_GATEWAY,
 } from '../../../domains/payments/payment.repository';
 import { SyncUnitToUpwardUseCase } from '../../pm/use-cases/units/sync-unit.use-case';
+import { buildAllianceTotalPackageSplits } from '../utils/alliance-settlement-splits.util';
 import { PayAllianceOfferDto } from '../dtos/alliance-offer.dto';
 
 @Injectable()
@@ -360,7 +361,24 @@ export class PayAllianceOfferUseCase {
         handoverStatus = 'MANUAL_ONBOARDING_PENDING';
       }
 
-      // 2. Create tenant-facing transaction receipt in upward_transaction (appears immediately in Transactions tab)
+      // 2. Build transparent Alliance settlement splits (Base Rent -> split config, Custom Fees -> Principal, Commission -> Agent)
+      const splitResult = await buildAllianceTotalPackageSplits(tx, this.encryption, {
+        principalPmId: offer.principalPmId,
+        referringPmId: referral.referringPmId,
+        listingSettlementAccountId: referral.listing.settlementAccountId ?? null,
+        listingSplitProfileId: referral.listing.splitProfileId ?? null,
+        targetPropertyId: referral.listing.targetPropertyId ?? null,
+        totalPackageAmount: offer.totalPackageAmount,
+        baseRent: offer.baseRent,
+        commissionAmount: offer.commissionAmount,
+        offerItems: (offer.items || []).map((item: any) => ({
+          label: item.label,
+          amount: Number(item.amount),
+          type: item.type,
+        })),
+      });
+
+      // 2b. Create tenant-facing transaction receipt in upward_transaction (VERIFIED so hourly settlement cron disburses splits)
       const existingTx = await tx.upward_transaction.findUnique({
         where: { reference: paymentReference },
         select: { id: true },
@@ -391,10 +409,20 @@ export class PayAllianceOfferUseCase {
             historicalPaidToDate: offer.totalPackageAmount,
             remainingBalance: 0,
             isPartial: false,
-            settlementStatus: 'SETTLED',
+            settlementStatus: splitResult.splits.length > 0 ? 'VERIFIED' : 'PENDING',
           },
           select: { id: true },
         }));
+
+      // 2c. Persist upward_transaction_settlement_split rows for the hourly settlement cron & Admin Settlements dashboard
+      if (!existingTx && splitResult.splits.length > 0) {
+        await tx.upward_transaction_settlement_split.createMany({
+          data: splitResult.splits.map((s) => ({
+            ...s,
+            transactionId: sourceTx.id,
+          })),
+        });
+      }
 
       // 3. Archive signed tenancy agreement into Upward PM document vault
       if (offer.contractContent) {
@@ -459,7 +487,9 @@ export class PayAllianceOfferUseCase {
             commissionAmount: offer.commissionAmount,
             currency: offer.currency || 'NGN',
             status: 'EARNED',
-            notes: `Auto-settled from Paystack Total Package payment (${paymentReference})`,
+            notes: splitResult.agentPayoutMissing
+              ? `Earned from Total Package (${paymentReference}) — awaiting agent payout bank account setup`
+              : `Queued for hourly settlement from Total Package (${paymentReference})`,
             earnedAt: now,
           },
         });

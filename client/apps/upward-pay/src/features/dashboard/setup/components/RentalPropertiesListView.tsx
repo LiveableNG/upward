@@ -104,7 +104,7 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                 </div>
                 <div className="pay-flow__card-body">
                   <div className="pay-flow__card-title">
-                    {prop.location?.area || prop.address || 'Property'}
+                    {prop.unitName || prop.location?.area || prop.location?.address || prop.address || 'Property'}
                     {prop.isVerified ? (
                       <span className="pay-flow__badge">
                         <span className="pay-flow__badge-dot" />

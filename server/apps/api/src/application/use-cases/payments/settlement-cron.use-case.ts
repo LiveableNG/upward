@@ -323,6 +323,24 @@ export class ProcessHourlySettlementsUseCase {
                 transferReference: finalReference,
               }
             });
+
+            // Sync Alliance Agent Commission ledger EARNED -> PAID when commission split settles
+            if (
+              typeof it.split.lineItemName === 'string' &&
+              it.split.lineItemName.startsWith('Alliance Commission')
+            ) {
+              await (this.prisma as any).upward_alliance_commission.updateMany({
+                where: {
+                  sourceTransactionId: it.tx.id,
+                  status: 'EARNED',
+                },
+                data: {
+                  status: 'PAID',
+                  paidAt: new Date(),
+                  notes: `Auto-settled via hourly payout batch (${finalReference})`,
+                },
+              });
+            }
           }
         }
 

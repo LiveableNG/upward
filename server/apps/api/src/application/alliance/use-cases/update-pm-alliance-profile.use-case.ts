@@ -15,6 +15,7 @@ import {
 } from '../../../domains/pm/property-manager.repository';
 import { UpdatePmAllianceProfileDto } from '../dtos/alliance.dto';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { queuePendingAgentCommissionSplits } from '../utils/alliance-settlement-splits.util';
 
 @Injectable()
 export class UpdatePmAllianceProfileUseCase {
@@ -69,6 +70,14 @@ export class UpdatePmAllianceProfileUseCase {
         accountNumber,
         accountName,
       });
+
+      // Automatically queue any previously EARNED commissions awaiting a payout account
+      await queuePendingAgentCommissionSplits(this.prisma, pmId, {
+        bankName,
+        bankCode,
+        accountNumber,
+        accountName,
+      }).catch(() => undefined);
     }
 
     const updatePayload: { pmTitle?: string; bio?: string } = {};
