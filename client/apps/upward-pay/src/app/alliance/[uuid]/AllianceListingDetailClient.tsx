@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -9,11 +9,11 @@ import {
   Bath,
   Building,
   ArrowLeft,
-  MessageSquare,
   Share2,
   Calendar,
   AlertCircle,
   ShieldCheck,
+  LogIn,
 } from 'lucide-react';
 import {
   useAllianceListingDetail,
@@ -21,25 +21,35 @@ import {
 } from '@/features/alliance/hooks/useAllianceMarketplace';
 import { AllianceGallery } from '@/features/alliance/components/AllianceGallery';
 import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePmProfileCard';
-import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInquiryModal';
-import { AllianceRatingModal } from '@/features/alliance/components/AllianceRatingModal';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
+import { UpwardLogo } from '@/components/PoweredByUpward';
+import { useAuth } from '@/features/auth/AuthContext';
 import { getPublicWebUrl, copyTextToClipboard } from '@/lib/utils';
 
 export function AllianceListingDetailClient() {
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { user, loading: isAuthLoading } = useAuth();
 
   const uuid = params?.uuid as string;
   const refToken = searchParams?.get('ref') || undefined;
 
-  const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
-  const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid);
+  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid, refToken);
   const { data: referralContext } = useAllianceReferral(refToken);
+
+  // If the user is already signed in on Upward Pay, seamlessly hand them off to the
+  // authenticated dashboard flow (My Deals for referred links, or listing detail).
+  useEffect(() => {
+    if (!isAuthLoading && user && uuid) {
+      const target = refToken
+        ? `/dashboard/alliance/${uuid}?ref=${encodeURIComponent(refToken)}`
+        : `/dashboard/alliance/${uuid}`;
+      router.replace(target);
+    }
+  }, [isAuthLoading, user, uuid, refToken, router]);
 
   const handleShare = async () => {
     const shareUrl = getPublicWebUrl();
@@ -84,28 +94,53 @@ export function AllianceListingDetailClient() {
   }
 
   const referringPm = referralContext?.referringPm;
+  const postAuthTarget = refToken
+    ? `/dashboard/alliance?tab=deals`
+    : `/dashboard/alliance/${uuid}`;
+  const loginHref = `/login?redirect=${encodeURIComponent(postAuthTarget)}`;
+  const signupHref = `/signup?redirect=${encodeURIComponent(postAuthTarget)}`;
 
   return (
-    <div className="pay-alliance-detail" style={{ padding: '24px 20px 80px 20px' }}>
-      {/* Top Bar Navigation */}
+    <div className="pay-alliance-detail" style={{ padding: '20px 20px 80px 20px' }}>
+      {/* Public Top Bar — Brand mark (no broken "Back to Marketplace" for logged-out guests) */}
       <div className="pay-alliance-detail__top-bar">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="pay-alliance-detail__back-btn"
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Marketplace</span>
-        </button>
+        {user ? (
+          <Link href="/dashboard/alliance" className="pay-alliance-detail__back-btn" style={{ textDecoration: 'none' }}>
+            <ArrowLeft size={16} />
+            <span>Back to Listings</span>
+          </Link>
+        ) : (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <UpwardLogo size={26} />
+            <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Upward</span>
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={handleShare}
-          className="pay-alliance-detail__share-btn"
-        >
-          <Share2 size={15} />
-          <span>{copiedLink ? 'Copied Link!' : 'Share'}</span>
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            onClick={handleShare}
+            className="pay-alliance-detail__share-btn"
+          >
+            <Share2 size={15} />
+            <span>{copiedLink ? 'Copied Link!' : 'Share'}</span>
+          </button>
+          {!user && (
+            <Link
+              href={loginHref}
+              className="pay-alliance-detail__share-btn"
+              style={{
+                textDecoration: 'none',
+                background: 'var(--skin-primary, var(--clay))',
+                color: '#ffffff',
+                borderColor: 'transparent',
+              }}
+            >
+              <LogIn size={14} />
+              <span>Sign In</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Referral Banner (if referred) */}
@@ -230,114 +265,60 @@ export function AllianceListingDetailClient() {
           />
         </div>
 
-        {/* Right Sticky Card */}
+        {/* Right Sticky Card — Clean Base Annual Rent + Auth-Gated Action */}
         <div>
-          {(() => {
-            const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
-            const agentFee =
-              rawFee > 0
-                ? listing.coBrokerCommissionType === 'PERCENTAGE'
-                  ? Math.round(((listing.price || 0) * rawFee) / 100)
-                  : Math.round(rawFee)
-                : 0;
-            const showReferredTotal =
-              Boolean(referringPm) &&
-              agentFee > 0 &&
-              listing.includeCommissionInTotal !== false &&
-              (listing.price || 0) > 0;
-            const totalFirstPayment = (listing.price || 0) + agentFee;
+          <div className="pay-alliance-sticky-card">
+            <span className="pay-alliance-sticky-card__label">
+              {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rent'}
+            </span>
 
-            return (
-              <div className="pay-alliance-sticky-card">
-                <span className="pay-alliance-sticky-card__label">
-                  {showReferredTotal
-                    ? 'Total Package'
-                    : listing.intent === 'SALE'
-                      ? 'Purchase Price'
-                      : 'Annual Rental'}
+            <div>
+              <span className="pay-alliance-sticky-card__price">
+                {formatPrice(listing.price, listing.currency)}
+              </span>
+              {listing.intent === 'RENT' && (
+                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {' '}
+                  / yr
                 </span>
+              )}
+            </div>
 
-                <div>
-                  <span className="pay-alliance-sticky-card__price">
-                    {formatPrice(
-                      showReferredTotal ? totalFirstPayment : listing.price,
-                      listing.currency,
-                    )}
-                  </span>
-                  {!showReferredTotal && listing.intent === 'RENT' && (
-                    <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                      {' '}
-                      / yr
-                    </span>
-                  )}
-                </div>
+            {referringPm && (
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '-2px 0 4px', lineHeight: 1.5 }}>
+                Sign in to accept or decline this referral from <strong>{referringPm.displayName}</strong>.
+                Move-in fees are itemized in your Total Package offer.
+              </p>
+            )}
 
-                {showReferredTotal && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                      fontSize: '12.5px',
-                      marginTop: '4px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                      <span>{listing.intent === 'SALE' ? 'Asking Price' : 'Annual Rent'}</span>
-                      <strong>{formatPrice(listing.price, listing.currency)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                      <span>One-Time Agent Fee</span>
-                      <strong>{formatPrice(agentFee, listing.currency)}</strong>
-                    </div>
-                  </div>
-                )}
+            <Link
+              href={loginHref}
+              className="pay-alliance-sticky-card__cta"
+              style={{ textDecoration: 'none' }}
+            >
+              <LogIn size={17} />
+              <span>{referringPm ? 'Sign in to Respond' : 'Sign in to Express Interest'}</span>
+            </Link>
 
-                <button
-                  type="button"
-                  onClick={() => setIsInquiryModalOpen(true)}
-                  className="pay-alliance-sticky-card__cta"
-                >
-                  <MessageSquare size={17} />
-                  <span>I&apos;m Interested</span>
-                </button>
+            <div style={{ textAlign: 'center', fontSize: '12.5px', color: 'var(--text-muted)' }}>
+              New to Upward?{' '}
+              <Link
+                href={signupHref}
+                style={{ color: 'var(--skin-primary, var(--clay))', fontWeight: 700, textDecoration: 'none' }}
+              >
+                Create free account
+              </Link>
+            </div>
 
-                <div className="pay-alliance-sticky-card__footer">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                    <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
-                    <span>Upward Alliance Protection Active</span>
-                  </div>
-                </div>
+            <div className="pay-alliance-sticky-card__footer">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
+                <span>Upward Verified Listing</span>
               </div>
-            );
-          })()}
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* Inquiry Modal */}
-      <AllianceInquiryModal
-        isOpen={isInquiryModalOpen}
-        onClose={() => setIsInquiryModalOpen(false)}
-        listingUuid={listing.uuid}
-        listingTitle={listing.title}
-        referralToken={refToken}
-        referringPm={referringPm}
-        initialClientName={referralContext?.clientName || ''}
-      />
-
-      {/* Rating Modal */}
-      {referralContext && (
-        <AllianceRatingModal
-          isOpen={isRatingModalOpen}
-          onClose={() => setIsRatingModalOpen(false)}
-          referralUuid={referralContext.referralUuid}
-          pmName={referringPm?.displayName || listing.pm.displayName}
-        />
-      )}
     </div>
   );
 }

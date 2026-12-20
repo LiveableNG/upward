@@ -80,47 +80,6 @@ export class InitializeAllianceOfferPaymentUseCase {
     const reference = `ALP-${randomUUID().slice(0, 12).toUpperCase()}`;
     const payerEmail = userEmail || referral.clientEmail || `tenant+${user.id}@upward.ng`;
 
-    // Ensure a pending upward_payment_request exists for Activity Center visibility
-    let paymentRequestId = offer.paymentRequestId ?? null;
-    if (!paymentRequestId) {
-      const rentStartDate = offer.moveInDate ? new Date(offer.moveInDate) : new Date();
-      const durationMonths = Number(offer.tenancyDurationMonths || 12);
-      const rentEndDate = new Date(rentStartDate);
-      rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
-
-      const pr = await (this.prisma as any).upward_payment_request.create({
-        data: {
-          userId: user.id,
-          userPropertyId: null,
-          amount: offer.totalPackageAmount,
-          currency: offer.currency || 'NGN',
-          description: `Total Package — ${referral.listing?.title || 'Alliance Home'}`,
-          dueDate: offer.expiresAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-          status: 'PENDING',
-          reference,
-          allowPartial: false,
-          amountPaid: 0,
-          rentStartDate,
-          rentEndDate,
-          rentType: durationMonths === 6 ? 'Biannually' : 'Annually',
-        },
-        select: { id: true },
-      });
-      paymentRequestId = pr.id;
-      await (this.prisma as any).upward_alliance_offer.update({
-        where: { id: offer.id },
-        data: { paymentRequestId },
-      });
-    } else {
-      // Refresh reference on the pending payment request for this checkout attempt
-      await (this.prisma as any).upward_payment_request
-        .update({
-          where: { id: paymentRequestId },
-          data: { reference },
-        })
-        .catch(() => undefined);
-    }
-
     const init = await this.paymentGateway.initializeTransaction({
       email: payerEmail,
       amount: Math.round(Number(offer.totalPackageAmount)),
@@ -130,7 +89,6 @@ export class InitializeAllianceOfferPaymentUseCase {
         type: 'ALLIANCE_TOTAL_PACKAGE',
         offerUuid: offer.uuid,
         referralUuid: referral.uuid,
-        paymentRequestId,
       },
     });
 

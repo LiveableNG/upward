@@ -144,9 +144,10 @@ export function TotalPackageOfferModal({
             }))
         : [];
       const existingNotes = latest?.notes || '';
+      const todayIso = new Date().toISOString().slice(0, 10);
       const existingMoveIn = latest?.moveInDate
         ? new Date(latest.moveInDate).toISOString().slice(0, 10)
-        : '';
+        : todayIso;
       const existingDuration = String(latest?.tenancyDurationMonths || 12);
       setCustomFees(existingCustom);
       setNotes(existingNotes);
@@ -268,10 +269,15 @@ export function TotalPackageOfferModal({
     notes: notes.trim(),
   });
   const hasChanges = !initialSnapshot || currentSnapshot !== initialSnapshot;
-  const isSubmitDisabled = isSubmitting || (hasSentOrSignedOffer && !hasChanges);
+  const isSubmitDisabled =
+    isSubmitting || !moveInDate || (hasSentOrSignedOffer && !hasChanges);
 
   const handleSendOffer = async () => {
     if (!referralUuid || !context) return;
+    if (!moveInDate) {
+      toast.error('Please select a Move-In / Tenancy Start Date');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await request(`/pm/alliance/referrals/${referralUuid}/offer`, {
@@ -830,10 +836,11 @@ export function TotalPackageOfferModal({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                    Move-In / Start Date (optional)
+                    Move-In / Start Date *
                   </label>
                   <input
                     type="date"
+                    required
                     value={moveInDate}
                     onChange={(e) => setMoveInDate(e.target.value)}
                     className="form-input"

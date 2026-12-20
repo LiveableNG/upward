@@ -158,6 +158,7 @@ export class PayAllianceOfferUseCase {
     const durationMonths = Number(offer.tenancyDurationMonths || 12);
     const rentEndDate = new Date(rentStartDate);
     rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
+    rentEndDate.setDate(rentEndDate.getDate() - 1);
 
     const firstName =
       this.safeDecrypt(user.firstName) || referral.clientName.split(' ')[0] || 'Tenant';

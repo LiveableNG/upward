@@ -79,51 +79,18 @@ export class SignAllianceOfferUseCase {
     }
 
     const now = new Date();
-    const rentStartDate = offer.moveInDate ? new Date(offer.moveInDate) : now;
-    const durationMonths = Number(offer.tenancyDurationMonths || 12);
-    const rentEndDate = new Date(rentStartDate);
-    rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
 
-    const updated = await this.prisma.$transaction(async (tx: any) => {
-      // Create a real core upward_payment_request (allowPartial: false, userPropertyId: null)
-      // so the pending Total Package immediately appears in Upward Pay's Activity Center!
-      let paymentRequestId = offer.paymentRequestId ?? null;
-      if (!paymentRequestId) {
-        const ref = `ALP-${randomUUID().slice(0, 12).toUpperCase()}`;
-        const pr = await tx.upward_payment_request.create({
-          data: {
-            userId: user.id,
-            userPropertyId: null,
-            amount: offer.totalPackageAmount,
-            currency: offer.currency || 'NGN',
-            description: `Total Package — ${referral.listing?.title || 'Alliance Home'}`,
-            dueDate: offer.expiresAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-            status: 'PENDING',
-            reference: ref,
-            allowPartial: false,
-            amountPaid: 0,
-            rentStartDate,
-            rentEndDate,
-            rentType: durationMonths === 6 ? 'Biannually' : 'Annually',
-          },
-          select: { id: true },
-        });
-        paymentRequestId = pr.id;
-      }
-
-      return tx.upward_alliance_offer.update({
-        where: { id: offer.id },
-        data: {
-          status: 'SIGNED',
-          signedByName: dto.signedByName.trim(),
-          signedSignatureData: dto.signatureData || null,
-          signedAt: now,
-          paymentRequestId,
-        },
-        include: {
-          items: { orderBy: { sortOrder: 'asc' } },
-        },
-      });
+    const updated = await (this.prisma as any).upward_alliance_offer.update({
+      where: { id: offer.id },
+      data: {
+        status: 'SIGNED',
+        signedByName: dto.signedByName.trim(),
+        signedSignatureData: dto.signatureData || null,
+        signedAt: now,
+      },
+      include: {
+        items: { orderBy: { sortOrder: 'asc' } },
+      },
     });
 
     return updated;

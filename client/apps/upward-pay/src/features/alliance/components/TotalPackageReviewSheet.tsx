@@ -89,7 +89,9 @@ export function TotalPackageReviewSheet({
 
   const [isSigning, setIsSigning] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
+  const [isPaystackOpen, setIsPaystackOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
+  const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -270,8 +272,11 @@ export function TotalPackageReviewSheet({
         throw new Error('Unable to initialize Paystack checkout. Please try again.');
       }
 
-      // 2. Open Paystack Inline Popup (no mock!)
+      // 2. Temporarily close the BottomSheetModal so body scroll-lock doesn't offset Paystack's iframe on mobile
+      setIsPaystackOpen(true);
+      await new Promise((r) => setTimeout(r, 80));
       const verifiedRef = await openPaystackInline(init.accessCode, init.amount);
+      setIsPaystackOpen(false);
 
       // 3. Verify with backend Paystack gateway & execute full Upward PM + My Home onboarding
       await request(`/user/alliance/journeys/${referralUuid}/offer/pay`, {
@@ -295,6 +300,7 @@ export function TotalPackageReviewSheet({
         toast.error(err?.message || 'Payment verification failed');
       }
     } finally {
+      setIsPaystackOpen(false);
       setIsPaying(false);
     }
   };
@@ -306,7 +312,10 @@ export function TotalPackageReviewSheet({
       await request(`/user/alliance/journeys/${referralUuid}/offer/decline`, {
         method: 'PATCH',
       });
+      queryClient.invalidateQueries({ queryKey: ['user-alliance-journeys'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-counts'] });
       toast.success('Offer declined. The manager has been notified.');
+      setShowDeclineConfirm(false);
       onCompleted?.();
       onClose();
     } catch (err: any) {
@@ -317,8 +326,9 @@ export function TotalPackageReviewSheet({
   };
 
   return (
+    <>
     <BottomSheetModal
-      isOpen={isOpen}
+      isOpen={isOpen && !isPaystackOpen && !showDeclineConfirm}
       onClose={onClose}
       title="Total Package Offer"
       subtitle={data?.listing?.title}
@@ -328,11 +338,11 @@ export function TotalPackageReviewSheet({
           <div className="pay-alliance-sheet__footer">
             <button
               type="button"
-              onClick={() => void handleDecline()}
+              onClick={() => setShowDeclineConfirm(true)}
               disabled={isDeclining || isSigning || isPaying}
               className="pay-alliance-sheet__btn pay-alliance-sheet__btn--secondary"
             >
-              {isDeclining ? 'Declining...' : 'Decline'}
+              Decline
             </button>
 
             {needsSignature ? (
@@ -476,6 +486,7 @@ export function TotalPackageReviewSheet({
                       const start = new Date(offer.moveInDate);
                       const end = new Date(start);
                       end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
+                      end.setDate(end.getDate() - 1);
                       return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
                     })()
                   : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
@@ -524,37 +535,72 @@ export function TotalPackageReviewSheet({
               </div>
 
               {offer.contractPreviewUrl ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <iframe
-                    src={offer.contractPreviewUrl}
-                    title={offer.contractTitle || 'Tenancy Agreement'}
-                    style={{
-                      width: '100%',
-                      height: 200,
-                      borderRadius: 12,
-                      border: '1px solid var(--shell-border, var(--border-solid))',
-                      background: '#ffffff',
-                    }}
-                  />
-                  <a
-                    href={offer.contractPreviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <a
+                  href={offer.contractPreviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: '1px solid var(--shell-border, var(--border-solid))',
+                    background: 'var(--bg)',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        background: 'var(--shell-tint, #fbede5)',
+                        color: 'var(--skin-primary, var(--clay))',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <FileText size={18} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: 700,
+                          color: 'var(--text)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {offer.contractTitle || 'Tenancy Agreement'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        Tap to read the full agreement before signing
+                      </div>
+                    </div>
+                  </div>
+                  <span
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 5,
-                      fontSize: 12.5,
+                      gap: 4,
+                      fontSize: 12,
                       fontWeight: 700,
                       color: 'var(--skin-primary, var(--clay))',
-                      textDecoration: 'none',
-                      alignSelf: 'flex-start',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    <span>Open Full Agreement</span>
+                    <span>Read</span>
                     <ExternalLink size={13} />
-                  </a>
-                </div>
+                  </span>
+                </a>
               ) : (
                 <div
                   style={{
@@ -824,5 +870,40 @@ export function TotalPackageReviewSheet({
         </div>
       )}
     </BottomSheetModal>
+
+    <BottomSheetModal
+      isOpen={isOpen && showDeclineConfirm}
+      onClose={() => !isDeclining && setShowDeclineConfirm(false)}
+      title="Decline Total Package Offer?"
+      subtitle={data?.listing?.title}
+      maxWidth="sm"
+      footer={
+        <div className="pay-alliance-sheet__footer">
+          <button
+            type="button"
+            onClick={() => setShowDeclineConfirm(false)}
+            disabled={isDeclining}
+            className="pay-alliance-sheet__btn pay-alliance-sheet__btn--secondary"
+          >
+            Keep Offer
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDecline()}
+            disabled={isDeclining}
+            className="pay-alliance-sheet__btn pay-alliance-sheet__btn--primary"
+          >
+            {isDeclining ? 'Declining...' : 'Yes, Decline Offer'}
+          </button>
+        </div>
+      }
+    >
+      <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--text-secondary)', margin: '4px 0 8px' }}>
+        {offer?.status === 'SIGNED'
+          ? 'You have already signed this tenancy agreement. Declining will void this signed offer and notify the property manager so they can send a revised package. Your inquiry will stay active.'
+          : 'Declining this offer lets the property manager know you do not accept these terms so they can adjust the fees and send a revised Total Package. Your inquiry will remain active.'}
+      </p>
+    </BottomSheetModal>
+    </>
   );
 }
