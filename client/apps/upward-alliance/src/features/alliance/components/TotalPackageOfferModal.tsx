@@ -1,0 +1,611 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  FileText,
+  Lock,
+  Plus,
+  Trash2,
+  ShieldCheck,
+  Award,
+  CheckCircle2,
+  Send,
+  AlertCircle,
+} from 'lucide-react';
+import { Modal, useToast } from '@upward/ui';
+import { formatAllianceCurrency } from '@upward/client-shared';
+import { request } from '@/lib/api-client';
+
+interface OfferContextData {
+  referralUuid: string;
+  stage: string;
+  status: string;
+  listingTitle: string;
+  currency: string;
+  lockedBaseRent: number;
+  lockedCommissionAmount: number;
+  canCreateOffer: boolean;
+  canCreateTemplate: boolean;
+  isExternalAgentLead: boolean;
+  tenantVetting: {
+    displayName: string;
+    email?: string | null;
+    phone?: string | null;
+    contactsRevealed: boolean;
+    upwardScore?: number | null;
+    scoreTier?: string | null;
+    isVerifiedUser: boolean;
+  };
+  availableTemplates: Array<{
+    id: number;
+    uuid: string;
+    name: string;
+    type: string;
+  }>;
+  latestOffer?: {
+    uuid: string;
+    status: string;
+    totalPackageAmount: number;
+    baseRent: number;
+    commissionAmount: number;
+    contractTitle?: string | null;
+    signedAt?: string | null;
+    paidAt?: string | null;
+    items: Array<{ id: number; label: string; category: string; amount: number; isLocked: boolean }>;
+  } | null;
+}
+
+interface CustomFeeRow {
+  id: string;
+  label: string;
+  category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+  amount: string;
+}
+
+interface TotalPackageOfferModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  referralUuid: string | null;
+  onOfferSent?: () => void;
+}
+
+const FEE_PRESETS: Array<{ label: string; category: CustomFeeRow['category'] }> = [
+  { label: 'Service Charge', category: 'SERVICE_CHARGE' },
+  { label: 'Caution / Security Deposit', category: 'CAUTION' },
+  { label: 'Legal / Agreement Fee', category: 'LEGAL' },
+  { label: 'Other Fee', category: 'OTHER' },
+];
+
+export function TotalPackageOfferModal({
+  isOpen,
+  onClose,
+  referralUuid,
+  onOfferSent,
+}: TotalPackageOfferModalProps) {
+  const toast = useToast();
+  const [context, setContext] = useState<OfferContextData | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [customFees, setCustomFees] = useState<CustomFeeRow[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [notes, setNotes] = useState('');
+
+  // Quick-create template (Principal only)
+  const [showNewTemplate, setShowNewTemplate] = useState(false);
+  const [newTplName, setNewTplName] = useState('');
+  const [newTplContent, setNewTplContent] = useState('');
+  const [isSavingTpl, setIsSavingTpl] = useState(false);
+
+  const loadContext = async () => {
+    if (!referralUuid) return;
+    setIsLoading(true);
+    try {
+      const res = await request<{ data: OfferContextData }>(
+        `/pm/alliance/referrals/${referralUuid}/offer-context`,
+      );
+      setContext(res.data);
+      if (res.data?.availableTemplates?.length && !selectedTemplateId) {
+        setSelectedTemplateId(String(res.data.availableTemplates[0].id));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to load Total Package details');
+      onClose();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && referralUuid) {
+      setCustomFees([]);
+      setNotes('');
+      setShowNewTemplate(false);
+      void loadContext();
+    }
+  }, [isOpen, referralUuid]);
+
+  const addFeeRow = (preset: { label: string; category: CustomFeeRow['category'] }) => {
+    setCustomFees((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        label: preset.label,
+        category: preset.category,
+        amount: '',
+      },
+    ]);
+  };
+
+  const updateFeeRow = (id: string, patch: Partial<CustomFeeRow>) => {
+    setCustomFees((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const removeFeeRow = (id: string) => {
+    setCustomFees((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleSaveTemplate = async () => {
+    if (!newTplName.trim() || !newTplContent.trim()) {
+      toast.error('Enter both a template name and contract text');
+      return;
+    }
+    setIsSavingTpl(true);
+    try {
+      const res = await request<{ data: { id: number; name: string } }>('/pm/alliance/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newTplName.trim(),
+          content: newTplContent.trim(),
+          type: 'LEASE_AGREEMENT',
+        }),
+      });
+      toast.success('Contract template saved');
+      setSelectedTemplateId(String(res.data.id));
+      setNewTplName('');
+      setNewTplContent('');
+      setShowNewTemplate(false);
+      await loadContext();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to create template');
+    } finally {
+      setIsSavingTpl(false);
+    }
+  };
+
+  const otherFeesTotal = customFees.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const totalPackage =
+    (context?.lockedBaseRent || 0) + (context?.lockedCommissionAmount || 0) + otherFeesTotal;
+
+  const handleSendOffer = async () => {
+    if (!referralUuid || !context) return;
+    setIsSubmitting(true);
+    try {
+      await request(`/pm/alliance/referrals/${referralUuid}/offer`, {
+        method: 'POST',
+        body: JSON.stringify({
+          items: customFees
+            .filter((f) => f.label.trim() && Number(f.amount) > 0)
+            .map((f) => ({
+              label: f.label.trim(),
+              category: f.category,
+              amount: Number(f.amount),
+            })),
+          documentTemplateId: selectedTemplateId ? Number(selectedTemplateId) : undefined,
+          notes: notes.trim() || undefined,
+        }),
+      });
+      toast.success('Total Package offer sent to tenant!');
+      onOfferSent?.();
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to send Total Package offer');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Total Package & Contract"
+      subtitle={context?.listingTitle || 'Loading lead details...'}
+      icon={FileText}
+      maxWidth={640}
+      footer={
+        context?.canCreateOffer ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Total Package</div>
+              <strong style={{ fontSize: 17, color: 'var(--forest)' }}>
+                {formatAllianceCurrency(totalPackage, context.currency)}
+              </strong>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn--secondary" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={isSubmitting}
+                onClick={() => void handleSendOffer()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Send size={14} />
+                <span>{isSubmitting ? 'Sending...' : 'Send Total Package'}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
+            <button type="button" className="btn btn--secondary" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        )
+      }
+    >
+      {isLoading || !context ? (
+        <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+          Loading tenant profile &amp; contract templates...
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Tenant Vetting Card (Upward Score + Anti-Stealing Masked Contact) */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              background: 'var(--bg)',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <strong style={{ fontSize: 14 }}>{context.tenantVetting.displayName}</strong>
+                {context.tenantVetting.isVerifiedUser && (
+                  <ShieldCheck size={14} color="var(--forest)" />
+                )}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                {[context.tenantVetting.email, context.tenantVetting.phone]
+                  .filter(Boolean)
+                  .join(' • ') || 'Contact protected'}
+              </div>
+              {!context.tenantVetting.contactsRevealed && (
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--forest)',
+                    marginTop: 4,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Lock size={11} />
+                  <span>Agent-protected lead — full contact reveals once offer is sent.</span>
+                </div>
+              )}
+            </div>
+
+            {context.tenantVetting.upwardScore !== null &&
+            context.tenantVetting.upwardScore !== undefined ? (
+              <div
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 10,
+                  background: 'var(--forest-faint)',
+                  color: 'var(--forest)',
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase' }}>
+                  Upward Score
+                </div>
+                <div style={{ fontSize: 17, fontWeight: 800 }}>
+                  {context.tenantVetting.upwardScore}
+                </div>
+              </div>
+            ) : (
+              <span
+                style={{
+                  fontSize: 11,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--text-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <Award size={12} />
+                <span>No Upward Score yet</span>
+              </span>
+            )}
+          </div>
+
+          {/* Latest Offer Status Banner (if already sent) */}
+          {context.latestOffer && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: '#ecfdf5',
+                border: '1px solid #a7f3d0',
+                fontSize: 12.5,
+                color: '#065f46',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <CheckCircle2 size={15} />
+                <span>
+                  Latest Offer: <strong>{context.latestOffer.status}</strong> (
+                  {formatAllianceCurrency(context.latestOffer.totalPackageAmount, context.currency)})
+                </span>
+              </span>
+              {context.latestOffer.contractTitle && (
+                <span style={{ fontSize: 11 }}>{context.latestOffer.contractTitle}</span>
+              )}
+            </div>
+          )}
+
+          {!context.canCreateOffer ? (
+            <div
+              style={{
+                padding: 16,
+                borderRadius: 10,
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                fontSize: 13,
+                color: '#92400e',
+                display: 'flex',
+                gap: 10,
+                alignItems: 'flex-start',
+              }}
+            >
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+              <div>
+                <strong>Principal Finalization Required</strong>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5 }}>
+                  External co-broking agents cannot draft Total Package offers or tenancy contracts.
+                  The Principal will review this lead and send the official Total Package — your{' '}
+                  <strong>
+                    {formatAllianceCurrency(context.lockedCommissionAmount, context.currency)}
+                  </strong>{' '}
+                  one-time commission is automatically locked and protected.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Itemized Total Package Builder */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong style={{ fontSize: 13 }}>Total Package Breakdown</strong>
+
+                {/* Locked Base Rent */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--bg)',
+                    border: '1px solid var(--border)',
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Lock size={13} color="var(--text-muted)" />
+                    <span>Base Annual Rent</span>
+                  </span>
+                  <strong>{formatAllianceCurrency(context.lockedBaseRent, context.currency)}</strong>
+                </div>
+
+                {/* Custom Property Fees */}
+                {customFees.map((row) => (
+                  <div
+                    key={row.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 140px auto',
+                      gap: 8,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={row.label}
+                      onChange={(e) => updateFeeRow(row.id, { label: e.target.value })}
+                      placeholder="Fee label"
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={row.amount}
+                      onChange={(e) => updateFeeRow(row.id, { amount: e.target.value })}
+                      placeholder="Amount (₦)"
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeFeeRow(row.id)}
+                      className="btn btn--secondary"
+                      style={{ padding: '8px 10px', color: '#b91c1c' }}
+                      aria-label="Remove fee"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+
+                {/* Preset Fee Chips */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                  {FEE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => addFeeRow(preset)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '5px 10px',
+                        borderRadius: 999,
+                        border: '1px dashed var(--border)',
+                        background: 'var(--surface)',
+                        color: 'var(--forest)',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Plus size={12} />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Locked One-Time Commission */}
+                {context.lockedCommissionAmount > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      background: 'var(--forest-faint)',
+                      border: '1px solid rgba(13, 107, 68, 0.2)',
+                      fontSize: 13,
+                      marginTop: 4,
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
+                      <Lock size={13} />
+                      <span>One-Time Agency Commission (Locked)</span>
+                    </span>
+                    <strong style={{ color: 'var(--forest)' }}>
+                      {formatAllianceCurrency(context.lockedCommissionAmount, context.currency)}
+                    </strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Contract Template Picker (Imported from Principal's Upward PM Templates) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 13 }}>Tenancy Agreement Template</strong>
+                  {context.canCreateTemplate && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewTemplate((s) => !s)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--forest)',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {showNewTemplate ? 'Cancel' : '+ New Template'}
+                    </button>
+                  )}
+                </div>
+
+                {showNewTemplate && context.canCreateTemplate ? (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={newTplName}
+                      onChange={(e) => setNewTplName(e.target.value)}
+                      placeholder="Template Name (e.g. Standard Residential Tenancy Agreement)"
+                      className="form-input"
+                    />
+                    <textarea
+                      rows={4}
+                      value={newTplContent}
+                      onChange={(e) => setNewTplContent(e.target.value)}
+                      placeholder="Paste or write your tenancy agreement terms..."
+                      className="form-input"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={isSavingTpl}
+                      onClick={() => void handleSaveTemplate()}
+                      style={{ alignSelf: 'flex-end', fontSize: 12 }}
+                    >
+                      {isSavingTpl ? 'Saving...' : 'Save Template'}
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    className="form-input"
+                  >
+                    <option value="">No contract attached (Offer breakdown only)</option>
+                    {context.availableTemplates.map((tpl) => (
+                      <option key={tpl.id} value={String(tpl.id)}>
+                        {tpl.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {!context.canCreateTemplate && context.availableTemplates.length === 0 && (
+                  <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: 0 }}>
+                    Your Principal has not added any contract templates yet. You can still send the
+                    itemized Total Package offer.
+                  </p>
+                )}
+              </div>
+
+              {/* Optional Notes */}
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Note to Tenant (optional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g., Keys handed over within 24 hours of payment confirmation"
+                  className="form-input"
+                />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}

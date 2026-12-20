@@ -10,12 +10,15 @@ import {
   ShieldCheck,
   AlertCircle,
   XCircle,
+  FileText,
 } from 'lucide-react';
 import {
   useUserAllianceJourneys,
+  useAcceptAllianceJourney,
   useWithdrawAllianceJourney,
 } from '../hooks/useAllianceMarketplace';
 import { AllianceRatingModal } from './AllianceRatingModal';
+import { TotalPackageReviewSheet } from './TotalPackageReviewSheet';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { useToast } from '@/components/common/Toast';
 import {
@@ -42,11 +45,13 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
   onExploreClick,
 }) => {
   const { data: journeys, isLoading, isError, error, refetch } = useUserAllianceJourneys();
+  const acceptMutation = useAcceptAllianceJourney();
   const withdrawMutation = useWithdrawAllianceJourney();
   const toast = useToast();
 
-  const [filterTab, setFilterTab] = useState<'active' | 'closed'>('active');
+  const [filterTab, setFilterTab] = useState<'recommended' | 'active' | 'closed'>('active');
   const [withdrawTarget, setWithdrawTarget] = useState<UserAllianceJourney | null>(null);
+  const [offerSheetReferralUuid, setOfferSheetReferralUuid] = useState<string | null>(null);
   const [ratingModalState, setRatingModalState] = useState<{
     isOpen: boolean;
     referralUuid: string;
@@ -64,8 +69,12 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
   };
 
   const items = journeys || [];
+  const recommendedItems = useMemo(
+    () => items.filter((j) => j.status === 'ACTIVE' && j.stage === 'NEW'),
+    [items],
+  );
   const activeItems = useMemo(
-    () => items.filter((j) => j.status !== 'CLOSED' && j.stage !== 'LOST'),
+    () => items.filter((j) => j.status !== 'CLOSED' && j.stage !== 'LOST' && j.stage !== 'NEW'),
     [items],
   );
   const closedItems = useMemo(
@@ -73,7 +82,28 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
     [items],
   );
 
-  const visibleItems = filterTab === 'active' ? activeItems : closedItems;
+  // Auto-select Recommended tab if user only has recommended items and no active items yet
+  const effectiveTab =
+    filterTab === 'active' && activeItems.length === 0 && recommendedItems.length > 0
+      ? 'recommended'
+      : filterTab;
+
+  const visibleItems =
+    effectiveTab === 'recommended'
+      ? recommendedItems
+      : effectiveTab === 'active'
+        ? activeItems
+        : closedItems;
+
+  const handleAcceptRecommended = async (journey: UserAllianceJourney) => {
+    try {
+      await acceptMutation.mutateAsync(journey.referralUuid);
+      toast.success('Interest confirmed! Moved to Active Deals.');
+      setFilterTab('active');
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to confirm interest');
+    }
+  };
 
   const handleConfirmWithdraw = async () => {
     if (!withdrawTarget) return;
@@ -149,23 +179,34 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
 
   return (
     <div className="pay-deals">
-      {/* Active / Closed filter pills (helps tenants managing multiple inquiries) */}
-      {closedItems.length > 0 && (
+      {/* Recommended / Active / Closed filter pills */}
+      {(recommendedItems.length > 0 || closedItems.length > 0) && (
         <div className="pay-deals__tabs">
+          {recommendedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilterTab('recommended')}
+              className={`pay-deals__tab ${effectiveTab === 'recommended' ? 'pay-deals__tab--active' : ''}`}
+            >
+              Recommended ({recommendedItems.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setFilterTab('active')}
-            className={`pay-deals__tab ${filterTab === 'active' ? 'pay-deals__tab--active' : ''}`}
+            className={`pay-deals__tab ${effectiveTab === 'active' ? 'pay-deals__tab--active' : ''}`}
           >
             Active ({activeItems.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setFilterTab('closed')}
-            className={`pay-deals__tab ${filterTab === 'closed' ? 'pay-deals__tab--active' : ''}`}
-          >
-            Closed ({closedItems.length})
-          </button>
+          {closedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilterTab('closed')}
+              className={`pay-deals__tab ${effectiveTab === 'closed' ? 'pay-deals__tab--active' : ''}`}
+            >
+              Closed ({closedItems.length})
+            </button>
+          )}
         </div>
       )}
 
@@ -290,39 +331,81 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                     </div>
                   )}
 
-                  {/* Warm Action Buttons (No black CTA!) */}
+                  {/* Warm Action Buttons (Recommended vs Active vs Converted) */}
                   <div className="pay-deals__actions">
-                    <Link href={detailHref} className="pay-deals__btn pay-deals__btn--primary">
-                      <span>View Listing</span>
-                      <ArrowUpRight size={15} />
-                    </Link>
+                    {journey.stage === 'NEW' && !isClosed ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleAcceptRecommended(journey)}
+                          disabled={acceptMutation.isPending}
+                          className="pay-deals__btn pay-deals__btn--primary"
+                        >
+                          <span>
+                            {acceptMutation.isPending ? 'Confirming...' : "I'm Interested"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWithdrawTarget(journey)}
+                          className="pay-deals__btn pay-deals__btn--ghost"
+                        >
+                          <XCircle size={15} />
+                          <span>Not Interested</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {journey.latestOffer &&
+                        (journey.latestOffer.status === 'SENT' ||
+                          journey.latestOffer.status === 'SIGNED') ? (
+                          <button
+                            type="button"
+                            onClick={() => setOfferSheetReferralUuid(journey.referralUuid)}
+                            className="pay-deals__btn pay-deals__btn--primary"
+                          >
+                            <FileText size={15} />
+                            <span>
+                              {journey.latestOffer.status === 'SIGNED'
+                                ? 'Pay Total Package'
+                                : 'Review Total Package'}
+                            </span>
+                          </button>
+                        ) : (
+                          <Link href={detailHref} className="pay-deals__btn pay-deals__btn--primary">
+                            <span>View Listing</span>
+                            <ArrowUpRight size={15} />
+                          </Link>
+                        )}
 
-                    {!isClosed && !isConverted && (
-                      <button
-                        type="button"
-                        onClick={() => setWithdrawTarget(journey)}
-                        className="pay-deals__btn pay-deals__btn--ghost"
-                      >
-                        <XCircle size={15} />
-                        <span>Withdraw</span>
-                      </button>
-                    )}
+                        {!isClosed && !isConverted && (
+                          <button
+                            type="button"
+                            onClick={() => setWithdrawTarget(journey)}
+                            className="pay-deals__btn pay-deals__btn--ghost"
+                          >
+                            <XCircle size={15} />
+                            <span>Withdraw</span>
+                          </button>
+                        )}
 
-                    {isConverted && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRatingModalState({
-                            isOpen: true,
-                            referralUuid: journey.referralUuid,
-                            pmName: referringPm.displayName,
-                          })
-                        }
-                        className="pay-deals__btn pay-deals__btn--secondary"
-                      >
-                        <Star size={14} />
-                        <span>Rate</span>
-                      </button>
+                        {isConverted && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRatingModalState({
+                                isOpen: true,
+                                referralUuid: journey.referralUuid,
+                                pmName: referringPm.displayName,
+                              })
+                            }
+                            className="pay-deals__btn pay-deals__btn--secondary"
+                          >
+                            <Star size={14} />
+                            <span>Rate</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -364,6 +447,14 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
           shortlist and lets the property manager know you&apos;ve moved on.
         </p>
       </BottomSheetModal>
+
+      {/* Total Package Review, E-Sign & Payment Sheet */}
+      <TotalPackageReviewSheet
+        isOpen={Boolean(offerSheetReferralUuid)}
+        onClose={() => setOfferSheetReferralUuid(null)}
+        referralUuid={offerSheetReferralUuid}
+        onCompleted={() => void refetch()}
+      />
 
       {/* Rating Modal */}
       <AllianceRatingModal

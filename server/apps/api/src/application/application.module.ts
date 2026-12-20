@@ -710,6 +710,14 @@ import { ResolvePublicAllianceReferralUseCase } from './alliance/use-cases/resol
 import { SubmitAllianceInquiryUseCase } from './alliance/use-cases/submit-alliance-inquiry.use-case'
 import { GetUserAllianceJourneysUseCase } from './alliance/use-cases/get-user-alliance-journeys.use-case'
 import { WithdrawUserAllianceJourneyUseCase } from './alliance/use-cases/withdraw-user-alliance-journey.use-case'
+import { AcceptUserAllianceJourneyUseCase } from './alliance/use-cases/accept-user-alliance-journey.use-case'
+import { GetAllianceReferralVettingUseCase } from './alliance/use-cases/get-alliance-referral-vetting.use-case'
+import { CreateAllianceDocumentTemplateUseCase } from './alliance/use-cases/create-alliance-document-template.use-case'
+import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
+import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
+import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
+import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
+import { PayAllianceOfferUseCase } from './alliance/use-cases/pay-alliance-offer.use-case'
 import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
 import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
 import { RequestAllianceOtpUseCase } from './alliance/use-cases/request-alliance-otp.use-case'
@@ -810,6 +818,14 @@ const UseCases: any[] = [
   SubmitAllianceInquiryUseCase,
   GetUserAllianceJourneysUseCase,
   WithdrawUserAllianceJourneyUseCase,
+  AcceptUserAllianceJourneyUseCase,
+  GetAllianceReferralVettingUseCase,
+  CreateAllianceDocumentTemplateUseCase,
+  CreateAllianceTotalPackageOfferUseCase,
+  GetUserAllianceOfferUseCase,
+  SignAllianceOfferUseCase,
+  DeclineUserAllianceOfferUseCase,
+  PayAllianceOfferUseCase,
   IssueUpwardPmAllianceSsoTokenUseCase,
   ExchangeAllianceSsoTokenUseCase,
   RequestAllianceOtpUseCase,

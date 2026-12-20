@@ -153,5 +153,15 @@ export interface UserAllianceJourney {
     companyName?: string | null;
   };
   hasRated: boolean;
+  latestOffer?: {
+    uuid: string;
+    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    totalPackageAmount: number;
+    baseRent: number;
+    currency: string;
+    hasContract: boolean;
+    signedAt?: string | null;
+    paidAt?: string | null;
+  } | null;
 }
 

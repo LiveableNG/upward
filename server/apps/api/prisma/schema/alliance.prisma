@@ -348,6 +348,7 @@ model upward_alliance_referral {
   referringPm           upward_property_manager      @relation(fields: [referringPmId], references: [id], onDelete: Cascade)
   matchedUser           upward_user?                 @relation(fields: [matchedUserId], references: [id], onDelete: SetNull)
   commissions           upward_alliance_commission[]
+  offers                upward_alliance_offer[]
   ratings               upward_alliance_rating[]
 
   @@index([listingId])
@@ -523,5 +524,82 @@ model upward_alliance_share_event {
   @@index([viewerProfileId])
   @@index([createdAt])
 }
+
+enum UpwardAllianceOfferStatus {
+  SENT
+  SIGNED
+  PAID
+  DECLINED
+  EXPIRED
+}
+
+enum UpwardAllianceOfferItemCategory {
+  RENT
+  COMMISSION
+  SERVICE_CHARGE
+  CAUTION
+  LEGAL
+  OTHER
+}
+
+model upward_alliance_offer {
+  id                  Int                        @id @default(autoincrement())
+  uuid                String                     @unique @default(uuid())
+  referralId          Int
+  listingId           Int
+  createdByPmId       Int
+  principalPmId       Int
+
+  // Core locked amounts (Base Rent + Backend-locked One-Time Commission)
+  baseRent            Float
+  commissionAmount    Float                      @default(0)
+  otherFeesTotal      Float                      @default(0)
+  totalPackageAmount  Float
+  currency            String                     @default("NGN") @db.VarChar(10)
+
+  // Contract / Tenancy Agreement snapshot (imported from Principal's upward_pm_document_template)
+  documentTemplateId  Int?
+  contractTitle       String?                    @db.VarChar(255)
+  contractContent     String?                    @db.Text
+  sentDocumentId      Int?
+
+  // E-Signature metadata
+  signedByName        String?                    @db.VarChar(255)
+  signedSignatureData String?                    @db.Text
+  signedAt            DateTime?
+
+  // Payment & Onboarding metadata
+  status              UpwardAllianceOfferStatus  @default(SENT)
+  paymentReference    String?                    @db.VarChar(255)
+  paidAt              DateTime?
+  handoverStatus      String?                    @db.VarChar(50)
+  notes               String?                    @db.Text
+  expiresAt           DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  referral            upward_alliance_referral   @relation(fields: [referralId], references: [id], onDelete: Cascade)
+  items               upward_alliance_offer_item[]
+
+  @@index([referralId])
+  @@index([listingId])
+  @@index([principalPmId])
+  @@index([status])
+}
+
+model upward_alliance_offer_item {
+  id        Int                             @id @default(autoincrement())
+  offerId   Int
+  label     String                          @db.VarChar(150)
+  category  UpwardAllianceOfferItemCategory @default(OTHER)
+  amount    Float
+  isLocked  Boolean                         @default(false)
+  sortOrder Int                             @default(0)
+
+  offer     upward_alliance_offer           @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId])
+}
+
 
 

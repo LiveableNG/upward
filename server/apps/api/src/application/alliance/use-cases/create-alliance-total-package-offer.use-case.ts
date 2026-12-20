@@ -1,0 +1,233 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { CreateAllianceTotalPackageOfferDto } from '../dtos/alliance-offer.dto';
+import {
+  getAgencyTeamPmIdsForSubAgent,
+  isPrincipalOfListingOwner,
+  resolveAlliancePublishPolicy,
+} from '../utils/alliance-actor-policy';
+
+@Injectable()
+export class CreateAllianceTotalPackageOfferUseCase {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async execute(
+    referralUuid: string,
+    dto: CreateAllianceTotalPackageOfferDto,
+    actor: PmActorContext,
+  ) {
+    const pmId = actor.ownerPmId;
+
+    const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
+      where: { uuid: referralUuid },
+      include: {
+        listing: {
+          select: {
+            id: true,
+            uuid: true,
+            pmId: true,
+            title: true,
+            price: true,
+            currency: true,
+            coBrokerCommissionType: true,
+            coBrokerCommissionRate: true,
+            subAgentCommissionRate: true,
+          },
+        },
+      },
+    });
+
+    if (!referral || !referral.listing) {
+      throw new NotFoundException('Referral not found');
+    }
+    if (referral.status === 'CLOSED' || referral.stage === 'LOST') {
+      throw new BadRequestException('Cannot send a Total Package offer on a closed lead');
+    }
+    if (referral.status === 'CONVERTED' || referral.stage === 'CONVERTED') {
+      throw new BadRequestException('This lead has already been converted');
+    }
+
+    const listingOwnerPmId: number = referral.listing.pmId;
+    const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+      where: { pmId: listingOwnerPmId },
+      select: {
+        parentProfileId: true,
+        subAgentStatus: true,
+        parentProfile: { select: { pmId: true } },
+      },
+    });
+
+    const principalPmId: number =
+      ownerProfile?.parentProfileId &&
+      ownerProfile?.subAgentStatus === 'APPROVED' &&
+      ownerProfile?.parentProfile?.pmId
+        ? ownerProfile.parentProfile.pmId
+        : listingOwnerPmId;
+
+    const actorPolicy = await resolveAlliancePublishPolicy(this.prisma, pmId);
+    const actorIsPrincipal =
+      pmId === principalPmId ||
+      (await isPrincipalOfListingOwner(this.prisma, pmId, listingOwnerPmId));
+    const actorIsSubAgent = Boolean(
+      actorPolicy.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId,
+    );
+
+    if (!actorIsPrincipal && !(actorIsSubAgent && referral.referringPmId === pmId)) {
+      throw new ForbiddenException(
+        'Only the Principal (or the supervised sub-agent who owns this lead) can draft a Total Package offer.',
+      );
+    }
+
+    // Validate optional contract template strictly belongs to the Principal
+    let contractTitle: string | null = null;
+    let contractContent: string | null = null;
+    if (dto.documentTemplateId) {
+      const tpl = await (this.prisma as any).upward_pm_document_template.findFirst({
+        where: { id: dto.documentTemplateId, pmId: principalPmId },
+        select: { id: true, name: true, content: true },
+      });
+      if (!tpl) {
+        throw new BadRequestException(
+          'Selected contract template does not belong to this Principal account.',
+        );
+      }
+      contractTitle = tpl.name;
+      contractContent = tpl.content;
+    }
+
+    // Lock Base Rent & One-Time Commission Fee strictly from listing + referrer role
+    const baseRent = Math.max(0, Number(referral.listing.price || 0));
+    let isSubAgentReferrer = false;
+    if (referral.referringPmId) {
+      const refTeam = await getAgencyTeamPmIdsForSubAgent(this.prisma, referral.referringPmId);
+      if (
+        refTeam.includes(listingOwnerPmId) ||
+        (referral.referringPmId === listingOwnerPmId && refTeam.length > 0)
+      ) {
+        isSubAgentReferrer = true;
+      }
+    }
+    const isDirectPrincipalLead =
+      referral.referringPmId === principalPmId && !isSubAgentReferrer;
+
+    let commissionAmount = 0;
+    if (!isDirectPrincipalLead) {
+      if (isSubAgentReferrer) {
+        commissionAmount = Math.max(
+          0,
+          Math.round(Number(referral.listing.subAgentCommissionRate ?? 0)),
+        );
+      } else {
+        const raw = Number(referral.listing.coBrokerCommissionRate ?? 0);
+        commissionAmount =
+          referral.listing.coBrokerCommissionType === 'PERCENTAGE'
+            ? Math.round((baseRent * raw) / 100)
+            : Math.max(0, Math.round(raw));
+      }
+    }
+
+    const customItems = (dto.items || []).filter((it) => Number(it.amount) > 0);
+    const otherFeesTotal = customItems.reduce((sum, it) => sum + Number(it.amount), 0);
+    const totalPackageAmount = baseRent + commissionAmount + otherFeesTotal;
+
+    const lineItemsToCreate: Array<{
+      label: string;
+      category: 'RENT' | 'COMMISSION' | 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+      amount: number;
+      isLocked: boolean;
+      sortOrder: number;
+    }> = [
+      {
+        label: 'Base Annual Rent',
+        category: 'RENT',
+        amount: baseRent,
+        isLocked: true,
+        sortOrder: 0,
+      },
+      ...customItems.map((it, idx) => ({
+        label: it.label.trim(),
+        category: it.category,
+        amount: Number(it.amount),
+        isLocked: false,
+        sortOrder: idx + 1,
+      })),
+    ];
+
+    if (commissionAmount > 0) {
+      lineItemsToCreate.push({
+        label: 'One-Time Agency Commission',
+        category: 'COMMISSION',
+        amount: commissionAmount,
+        isLocked: true,
+        sortOrder: lineItemsToCreate.length,
+      });
+    }
+
+    const expiresAt = new Date(Date.now() + (dto.expiresInDays || 14) * 24 * 60 * 60 * 1000);
+
+    const offer = await this.prisma.$transaction(async (tx: any) => {
+      // Expire any previous open offers on this referral
+      await tx.upward_alliance_offer.updateMany({
+        where: { referralId: referral.id, status: { in: ['SENT', 'SIGNED'] } },
+        data: { status: 'EXPIRED' },
+      });
+
+      const created = await tx.upward_alliance_offer.create({
+        data: {
+          referralId: referral.id,
+          listingId: referral.listing.id,
+          createdByPmId: pmId,
+          principalPmId,
+          baseRent,
+          commissionAmount,
+          otherFeesTotal,
+          totalPackageAmount,
+          currency: referral.listing.currency || 'NGN',
+          documentTemplateId: dto.documentTemplateId ?? null,
+          contractTitle,
+          contractContent,
+          status: 'SENT',
+          notes: dto.notes?.trim() || null,
+          expiresAt,
+          items: {
+            create: lineItemsToCreate,
+          },
+        },
+        include: {
+          items: { orderBy: { sortOrder: 'asc' } },
+        },
+      });
+
+      // Advance referral to APPLICATION stage
+      await tx.upward_alliance_referral.update({
+        where: { id: referral.id },
+        data: { stage: 'APPLICATION' },
+      });
+
+      return created;
+    });
+
+    // Notify tenant in-app if matched
+    if (referral.matchedUserId) {
+      await (this.prisma as any).upward_notification
+        ?.create({
+          data: {
+            userId: referral.matchedUserId,
+            title: 'Your Total Package Offer is Ready',
+            message: `Review your itemized Total Package (${offer.currency} ${totalPackageAmount.toLocaleString()}) for "${referral.listing.title}".`,
+            type: 'ALLIANCE_OFFER',
+          },
+        })
+        .catch(() => undefined);
+    }
+
+    return offer;
+  }
+}

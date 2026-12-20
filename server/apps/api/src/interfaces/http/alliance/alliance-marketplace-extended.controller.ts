@@ -62,6 +62,13 @@ import { GetPrincipalTeamOverviewUseCase } from '../../../application/alliance/u
 import { RequestJoinPrincipalUseCase } from '../../../application/alliance/use-cases/request-join-principal.use-case';
 import { ReviewSubAgentUseCase } from '../../../application/alliance/use-cases/review-sub-agent.use-case';
 import { ResolvePrincipalInviteUseCase } from '../../../application/alliance/use-cases/resolve-principal-invite.use-case';
+import { GetAllianceReferralVettingUseCase } from '../../../application/alliance/use-cases/get-alliance-referral-vetting.use-case';
+import { CreateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/create-alliance-document-template.use-case';
+import { CreateAllianceTotalPackageOfferUseCase } from '../../../application/alliance/use-cases/create-alliance-total-package-offer.use-case';
+import {
+  CreateAllianceDocumentTemplateDto,
+  CreateAllianceTotalPackageOfferDto,
+} from '../../../application/alliance/dtos/alliance-offer.dto';
 
 @Controller()
 export class AllianceMarketplaceExtendedController {
@@ -90,6 +97,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly requestJoinPrincipalUc: RequestJoinPrincipalUseCase,
     private readonly reviewSubAgentUc: ReviewSubAgentUseCase,
     private readonly resolvePrincipalInviteUc: ResolvePrincipalInviteUseCase,
+    private readonly getReferralVettingUc: GetAllianceReferralVettingUseCase,
+    private readonly createTemplateUc: CreateAllianceDocumentTemplateUseCase,
+    private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
   ) {}
 
   private extractOptionalAlliancePmId(req: Request): number | undefined {
@@ -327,6 +337,41 @@ export class AllianceMarketplaceExtendedController {
   @Get('public/alliance/principals/:slug')
   async resolvePrincipalInvite(@Param('slug') slug: string) {
     const data = await this.resolvePrincipalInviteUc.execute(slug);
+    return { data };
+  }
+
+  // --- Total Package Offers, Tenant Vetting & Shared Contract Templates ---
+
+  @Get('pm/alliance/referrals/:uuid/offer-context')
+  @UseGuards(AllianceJwtAuthGuard)
+  async getReferralOfferContext(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.getReferralVettingUc.execute(uuid, actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/referrals/:uuid/offer')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async createTotalPackageOffer(
+    @Param('uuid') uuid: string,
+    @Body() dto: CreateAllianceTotalPackageOfferDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.createOfferUc.execute(uuid, dto, actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/templates')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async createDocumentTemplate(
+    @Body() dto: CreateAllianceDocumentTemplateDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.createTemplateUc.execute(dto, actor);
     return { data };
   }
 }

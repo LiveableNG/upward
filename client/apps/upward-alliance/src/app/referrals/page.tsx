@@ -37,6 +37,7 @@ import {
 } from '@/features/alliance/types/alliance.types'
 import { useToast } from '@upward/ui'
 import { ConvertReferralModal } from '@/features/alliance/components/ConvertReferralModal'
+import { TotalPackageOfferModal } from '@/features/alliance/components/TotalPackageOfferModal'
 import { RatingModal } from '@/features/alliance/components/RatingModal'
 import { ControlBar } from '@upward/ui'
 import { SearchInput } from '@upward/ui'
@@ -400,6 +401,7 @@ export default function AllianceReferralsPage() {
   const [selectedPotentialFilter, setSelectedPotentialFilter] = useState<LeadPotential | 'ALL'>('ALL')
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
   const [convertReferral, setConvertReferral] = useState<AllianceReferral | null>(null)
+  const [offerReferralUuid, setOfferReferralUuid] = useState<string | null>(null)
   const [ratingReferral, setRatingReferral] = useState<AllianceReferral | null>(null)
   const [activeDrawerReferral, setActiveDrawerReferral] = useState<AllianceReferral | null>(null)
   const [mounted, setMounted] = useState(false)
@@ -1209,6 +1211,28 @@ export default function AllianceReferralsPage() {
                     marginTop: 'auto',
                   }}
                 >
+                  {activeDrawerReferral.status !== 'CLOSED' &&
+                    activeDrawerReferral.stage !== 'CONVERTED' && (
+                      <button
+                        type="button"
+                        onClick={() => setOfferReferralUuid(activeDrawerReferral.uuid)}
+                        className="btn btn--primary"
+                        style={{
+                          width: '100%',
+                          height: '40px',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <DollarSign size={14} />
+                        <span>Total Package &amp; Contract</span>
+                      </button>
+                    )}
+
                   <button
                     type="button"
                     onClick={() => handleCopyLink(activeDrawerReferral)}
@@ -1244,6 +1268,13 @@ export default function AllianceReferralsPage() {
           referral={convertReferral}
         />
       )}
+
+      {/* Total Package Offer & Contract Modal */}
+      <TotalPackageOfferModal
+        isOpen={Boolean(offerReferralUuid)}
+        onClose={() => setOfferReferralUuid(null)}
+        referralUuid={offerReferralUuid}
+      />
 
       {/* Rating Modal */}
       {ratingReferral && (

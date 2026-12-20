@@ -20,10 +20,10 @@ export function useAllianceMarketplace(query: PublicAllianceMarketplaceQuery = {
   });
 }
 
-export function useAllianceListingDetail(uuid: string | undefined) {
+export function useAllianceListingDetail(uuid: string | undefined, refToken?: string) {
   return useQuery({
-    queryKey: ['alliance-listing-detail', uuid],
-    queryFn: () => fetchMarketplaceListingDetail(uuid!),
+    queryKey: ['alliance-listing-detail', uuid, refToken || null],
+    queryFn: () => fetchMarketplaceListingDetail(uuid!, refToken),
     enabled: !!uuid,
     staleTime: 60 * 1000,
   });
@@ -71,6 +71,20 @@ export function useUserAllianceJourneys() {
     queryKey: ['user-alliance-journeys'],
     queryFn: () => import('../services/allianceService').then((s) => s.fetchUserAllianceJourneys()),
     staleTime: 30 * 1000,
+  });
+}
+
+export function useAcceptAllianceJourney() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (referralUuid: string) =>
+      import('../services/allianceService').then((s) =>
+        s.acceptUserAllianceJourney(referralUuid),
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['user-alliance-journeys'] });
+      queryClient.invalidateQueries({ queryKey: ['alliance-marketplace-listings'] });
+    },
   });
 }
 

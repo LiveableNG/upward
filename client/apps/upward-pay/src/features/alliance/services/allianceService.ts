@@ -40,8 +40,10 @@ export async function fetchMarketplaceListings(
 
 export async function fetchMarketplaceListingDetail(
   uuid: string,
+  refToken?: string,
 ): Promise<PublicAllianceListingDetail> {
-  const res = await request<any>(`/public/alliance/listings/${uuid}`, { method: 'GET' });
+  const qs = refToken ? `?ref=${encodeURIComponent(refToken)}` : '';
+  const res = await request<any>(`/public/alliance/listings/${uuid}${qs}`, { method: 'GET' });
   return res.data || res;
 }
 
@@ -78,6 +80,15 @@ export async function fetchUserAllianceJourneys(): Promise<import('../types/alli
     method: 'GET',
   });
   return res.data || [];
+}
+
+export async function acceptUserAllianceJourney(
+  referralUuid: string,
+): Promise<{ uuid: string; status: string; stage: string }> {
+  const res = await request<any>(`/user/alliance/journeys/${referralUuid}/accept`, {
+    method: 'PATCH',
+  });
+  return res.data || res;
 }
 
 export async function withdrawUserAllianceJourney(

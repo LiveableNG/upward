@@ -342,17 +342,23 @@ pnpm --filter upward-pay run dev         # Upward Pay (:3001)
 
 ---
 
-### 9.3 Next Implementation Queue (Pick Up Here in Next Conversation)
+### 9.3 Next Implementation Queue (4-Phase Total Package & Closing Roadmap)
 
-1. **Upward Pay Tenant Listings UI/UX Redesign (`client/apps/upward-pay`):** First-class `Listings` nav item (following Lifestyle `ROOT_NAV_PATHS` rules), warm `upward-pay` theme (`--clay` / `--skin-primary`, `--shell-page-bg`, Plus Jakarta Sans), 1-row Search + `BottomSheetModal` Filters, single-row quick chips, Airbnb/Zillow-grade detail page with `--shell-px` padding, sticky bottom CTA bar, portaled fullscreen swipe/zoom gallery + optional room labels.
-2. **Referral, Lead & Tenant Closing Gaps (Logged for Next Pass):**
-   - **Sub-Agent vs. External Agent Commission on Conversion (`convert-alliance-referral.use-case.ts`):** Must check if `referringPmId` is an approved sub-agent of the listing owner and use `subAgentCommissionRate` instead of always using `coBrokerCommissionRate`.
-   - **Conversion Authorization (`convert-alliance-referral.use-case.ts`):** Restrict manual conversion confirmation to the listing owner (or automated payment webhook) so an external referring agent cannot self-award a commission.
-   - **Private Listings on Direct Client Share Inquiry (`submit-alliance-inquiry.use-case.ts` & `get-public-alliance-listing-detail.use-case.ts`):** Allow clients arriving via a valid `For Clients` share/referral token (`?ref=`) to view and inquire on `PRIVATE` listings without hitting a `404`.
-3. **GT / Verified Independent Multi-Settlement Account UI in `/settings`:** Wire an **"Add Settlement Account"** modal to the already-built `POST /api/v1/pm/alliance/settlement-accounts` endpoint (which tags `origin: 'GOOD_TENANTS' | 'ALLIANCE_DIRECT'`).
-4. **Release 3 (`R3.1`) — In-App Contracts, Payment & Verified Closing:** Connect `PmDocumentController` / digital signature vault and payment webhooks so Total Package payment automatically settles rent + commission, onboards into the linked Upward PM unit (or marks GT handover pending), and closes the listing.
-5. **Commit & 5-Flow E2E QA Pass:** Commit all current work on `feat/multi-listing-feature` and run through Section 8.3's E2E checklist.
-6. **On Hold / Deferred:** Flexible Rent (`NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false`, pending Imperial Banking terms) and Good Tenants post-conversion onboarding API.
+- **Locked Product Rules (Dec 20, 2026):**
+  - **Pricing Transparency & Anti-Circumvention:** Upward Pay tenant Explore/Detail displays **clean Base Annual Rent** only (keeping `upward_pm_unit.rentAmount` pure for renewals). One-time agency commission + property charges (Service Charge, Caution/Security Fee, Legal Fee) are itemized inside the **Total Package** offer at the contract stage.
+  - **Explore Exclusion & 30-Day Cooling Period:** Listings actively referred to a logged-in tenant are hidden from their Explore feed (shown under `My Deals → Recommended`). Clicking **Not Interested** updates the agent's `/referrals` table to `LOST` and keeps the listing hidden from direct Explore for **30 days**.
+  - **Organic Sub-Agent Attribution:** Organic Explore inquiries on a sub-agent's published listing attribute directly to that sub-agent (publisher).
+  - **Total Package & Contract Permissions:**
+    - **External Agents** cannot draft Total Package offers or contracts. The **Principal** reviews tenant details + Upward Credibility Score (with raw email/phone masked during vetting + 30-day attribution lock against lead-stealing) and either sends the Total Package offer or rejects the lead.
+    - **Supervised Sub-Agents** can draft Total Package offers & attach contracts **only for their own leads**, using **existing templates imported from their Principal** (cannot create/edit templates; settlement account & commission fee strictly locked by backend).
+    - **Principals** own/create templates (auto-imported from Upward PM when present) and can finalize Total Package offers for all leads.
+- **Phased Execution Status:**
+  - [x] **Phase 1 — Attribution Fairness, Clean Rent & `Recommended` Tab:** Fixed `subAgentCommissionRate` on conversion, owner/Principal-only manual conversion, `PRIVATE` listing access via `?ref=`, Explore exclusion + 30-day cooling period (`GetPublicAllianceListingsUseCase`), clean Base Rent display on `upward-pay`, and `My Deals` split into **`Recommended` | `Active` | `Closed`** with `I'm Interested` (`PATCH /user/alliance/journeys/:uuid/accept`) & `Not Interested` (`PATCH /user/alliance/journeys/:uuid/withdraw`).
+  - [x] **Phase 2 — Total Package Offer Builder & Tenant Vetting:** Applied migration `20261220170000_add_alliance_total_package_offers` (`upward_alliance_offer`, `upward_alliance_offer_item`), built `GetAllianceReferralVettingUseCase` (Upward Credibility Score + anti-stealing masked contacts for external agent leads), `CreateAllianceTotalPackageOfferUseCase` (Principal all leads, Sub-Agent own leads only, External Agents blocked; locked Base Rent + locked One-Time Commission), and `TotalPackageOfferModal` in `upward-alliance` `/referrals`.
+  - [x] **Phase 3 — Shared Document Templates & Tenant E-Signature:** Reused `upward_pm_document_template` (auto-imported from Upward PM; Principal-only creation via `POST /pm/alliance/templates`, read-only for sub-agents), built `GetUserAllianceOfferUseCase`, `SignAllianceOfferUseCase`, `DeclineUserAllianceOfferUseCase`, and `TotalPackageReviewSheet` in `upward-pay` `My Deals`.
+  - [x] **Phase 4 (`R3.1`) — Total Package Payment, Split Settlement & Auto-Onboarding:** Built `PayAllianceOfferUseCase` (`POST /user/alliance/journeys/:uuid/offer/pay`) — marks offer `PAID` & referral `CONVERTED`, creates immutable `upward_alliance_commission` (`EARNED`) strictly for `referringPmId`, auto-onboards tenant into canonical `upward_pm_unit` (`status: OCCUPIED`, pure `baseRent`) + archives signed contract into `upward_pm_sent_document` vault (or sets `handoverStatus: 'GT_PENDING'` for GoodTenants), and auto-archives the filled Alliance listing.
+  - [ ] **GT / Verified Independent Multi-Settlement Account UI (`/settings`):** Wire **"Add Settlement Account"** modal to `POST /api/v1/pm/alliance/settlement-accounts`.
+  - [ ] **On Hold / Deferred:** Flexible Rent (`NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT=false`, pending Imperial Banking terms) and Good Tenants post-conversion onboarding API.
 
 
 

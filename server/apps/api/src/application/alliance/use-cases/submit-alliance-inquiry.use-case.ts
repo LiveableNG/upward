@@ -181,7 +181,13 @@ export class SubmitAllianceInquiryUseCase {
     dto: SubmitAllianceInquiryDto,
     userId?: number,
   ): Promise<{ success: boolean; message: string; referralUuid?: string }> {
-    const listing = await this.listingRepo.findPublicByUuid(listingUuid);
+    let listing = await this.listingRepo.findPublicByUuid(listingUuid);
+    if (!listing && dto.referralToken && dto.referralToken.trim().length > 0) {
+      const referral = await this.referralRepo.findByShareToken(dto.referralToken.trim());
+      if (referral && referral.status === 'ACTIVE' && referral.listing?.uuid === listingUuid) {
+        listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
+      }
+    }
     if (!listing) {
       throw new NotFoundException('Alliance listing not found or is no longer available');
     }

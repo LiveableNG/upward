@@ -1,9 +1,11 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
   ALLIANCE_RATING_REPOSITORY,
+  ALLIANCE_REFERRAL_REPOSITORY,
   IAllianceListingRepository,
   IAllianceRatingRepository,
+  IAllianceReferralRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PublicAllianceListingDetailDto } from '../dtos/alliance-public-marketplace.dto';
@@ -16,10 +18,22 @@ export class GetPublicAllianceListingDetailUseCase {
     @Inject(ALLIANCE_RATING_REPOSITORY)
     private readonly ratingRepo: IAllianceRatingRepository,
     private readonly s3Service: S3Service,
+    @Optional()
+    @Inject(ALLIANCE_REFERRAL_REPOSITORY)
+    private readonly referralRepo?: IAllianceReferralRepository,
   ) {}
 
-  async execute(listingUuid: string): Promise<PublicAllianceListingDetailDto> {
-    const listing = await this.listingRepo.findPublicByUuid(listingUuid);
+  async execute(listingUuid: string, referralToken?: string): Promise<PublicAllianceListingDetailDto> {
+    let listing = await this.listingRepo.findPublicByUuid(listingUuid);
+
+    // Allow viewing a PRIVATE published listing if the client arrived via a valid active referral/share token
+    if (!listing && referralToken && this.referralRepo) {
+      const referral = await this.referralRepo.findByShareToken(referralToken.trim());
+      if (referral && referral.status !== 'CLOSED' && referral.listing?.uuid === listingUuid) {
+        listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
+      }
+    }
+
     if (!listing) {
       throw new NotFoundException('Alliance listing not found or is no longer available');
     }

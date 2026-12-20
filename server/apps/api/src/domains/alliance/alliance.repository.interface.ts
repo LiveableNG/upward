@@ -149,10 +149,11 @@ export interface IAllianceListingRepository {
     bathrooms?: number;
     search?: string;
     sortBy?: 'newest' | 'price_asc' | 'price_desc';
+    excludeListingIds?: number[];
     skip?: number;
     take?: number;
   }): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findPublicByUuid(uuid: string): Promise<AllianceListingEntity | null>;
+  findPublicByUuid(uuid: string, allowPrivate?: boolean): Promise<AllianceListingEntity | null>;
   deleteDraft(id: number): Promise<boolean>;
 }
 

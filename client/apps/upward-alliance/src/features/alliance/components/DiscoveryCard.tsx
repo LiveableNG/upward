@@ -406,7 +406,10 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
                 ? `/discover/${listing.uuid}?action=refer&shareToken=${encodeURIComponent(shareToken)}`
                 : `/discover/${listing.uuid}?action=refer`
             }
-            onClick={() => onInspect?.(listing.uuid)}
+            onClick={(e) => {
+              e.stopPropagation()
+              onInspect?.(listing.uuid)
+            }}
             className="btn btn--secondary"
             style={{
               height: '36px',
@@ -420,7 +423,6 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
               color: 'var(--forest)',
               textDecoration: 'none',
             }}
-            onClick={(e) => e.stopPropagation()}
             title="Refer Client / Share Listing"
           >
             <Share2 size={13} />

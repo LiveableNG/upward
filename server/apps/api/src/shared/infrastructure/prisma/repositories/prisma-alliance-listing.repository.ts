@@ -633,6 +633,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     bathrooms?: number;
     search?: string;
     sortBy?: 'newest' | 'price_asc' | 'price_desc';
+    excludeListingIds?: number[];
     skip?: number;
     take?: number;
   }): Promise<{ items: AllianceListingEntity[]; total: number }> {
@@ -646,6 +647,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         },
       },
     };
+    if (options?.excludeListingIds?.length) {
+      where.id = { notIn: options.excludeListingIds };
+    }
 
     if (options?.intent) {
       where.intent = options.intent;
@@ -758,12 +762,12 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
   }
 
-  async findPublicByUuid(uuid: string): Promise<AllianceListingEntity | null> {
+  async findPublicByUuid(uuid: string, allowPrivate = false): Promise<AllianceListingEntity | null> {
     const item = await (this.prisma as any).upward_alliance_listing.findFirst({
       where: {
         uuid,
         status: 'PUBLISHED',
-        visibility: 'ALLIANCE',
+        ...(allowPrivate ? {} : { visibility: 'ALLIANCE' }),
         isSourceDeleted: false,
         pm: {
           allianceProfile: {

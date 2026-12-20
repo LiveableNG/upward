@@ -20,6 +20,10 @@ import { ConvertAllianceReferralDto } from '../dtos/alliance-commission.dto';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import {
+  getAgencyTeamPmIdsForSubAgent,
+  isPrincipalOfListingOwner,
+} from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class ConvertAllianceReferralUseCase {
@@ -55,9 +59,16 @@ export class ConvertAllianceReferralUseCase {
         throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
       }
 
-      // Either the referring PM or the listing owner PM can trigger conversion
-      if (referral.referringPmId !== pmId && referral.listing?.pmId !== pmId) {
-        throw new ForbiddenException('You do not have permission to convert this referral');
+      // Only the listing owner (or their approved Principal) can manually confirm conversion
+      const isListingOwner = referral.listing?.pmId === pmId;
+      const isPrincipal =
+        !isListingOwner && this.prisma && referral.listing?.pmId
+          ? await isPrincipalOfListingOwner(this.prisma, pmId, referral.listing.pmId)
+          : false;
+      if (!isListingOwner && !isPrincipal) {
+        throw new ForbiddenException(
+          'Only the listing owner or Principal can confirm deal conversion',
+        );
       }
     }
 
@@ -78,13 +89,37 @@ export class ConvertAllianceReferralUseCase {
       };
     }
 
-    // 4. Calculate deterministic one-time commission amount (respecting per-listing fixed or legacy percentage rules)
-    const commissionType =
-      dto.commissionType || referral.listing?.coBrokerCommissionType || 'FIXED';
-    const rate =
-      dto.commissionRate ??
-      referral.listing?.coBrokerCommissionRate ??
-      (commissionType === 'FIXED' ? 0 : 5.0);
+    // 4. Calculate deterministic one-time commission amount:
+    // - If referringPmId is an approved sub-agent in the listing's agency (or a sub-agent who
+    //   published the listing themselves), use subAgentCommissionRate.
+    // - If referringPmId is the Principal who owns the listing directly (not a sub-agent), fee is 0.
+    // - Otherwise (external co-broking agent), use coBrokerCommissionRate.
+    let isSubAgentReferrer = false;
+    if (this.prisma && referral.referringPmId && referral.listing?.pmId) {
+      const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(
+        this.prisma,
+        referral.referringPmId,
+      );
+      if (agencyTeamPmIds.includes(referral.listing.pmId)) {
+        isSubAgentReferrer = true;
+      } else if (referral.referringPmId === referral.listing.pmId && agencyTeamPmIds.length > 0) {
+        // Sub-agent published the listing and received an organic/direct lead on their own listing
+        isSubAgentReferrer = true;
+      }
+    }
+
+    const isDirectPrincipalOwner =
+      referral.referringPmId === referral.listing?.pmId && !isSubAgentReferrer;
+
+    const commissionType = isSubAgentReferrer
+      ? 'FIXED'
+      : dto.commissionType || referral.listing?.coBrokerCommissionType || 'FIXED';
+    const defaultRate = isDirectPrincipalOwner
+      ? 0
+      : isSubAgentReferrer
+        ? Number((referral.listing as any)?.subAgentCommissionRate ?? 0)
+        : Number(referral.listing?.coBrokerCommissionRate ?? (commissionType === 'FIXED' ? 0 : 5.0));
+    const rate = dto.commissionRate ?? defaultRate;
     let commissionAmount = 0;
 
     if (commissionType === 'PERCENTAGE') {

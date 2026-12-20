@@ -49,7 +49,7 @@ export function DashboardAllianceDetailClient() {
     setMounted(true);
   }, []);
 
-  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid);
+  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid, refToken);
   const { data: referralContext } = useAllianceReferral(refToken);
   const { data: userJourneys } = useUserAllianceJourneys();
 
@@ -126,19 +126,9 @@ export function DashboardAllianceDetailClient() {
   const referringPm = referralContext?.referringPm;
   const userName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
 
-  const rawFee = listing.coBrokerCommissionRate ?? listing.subAgentCommissionRate ?? 0;
-  const agentFee =
-    refToken && rawFee > 0
-      ? listing.coBrokerCommissionType === 'PERCENTAGE' && listing.price
-        ? Math.round((listing.price * rawFee) / 100)
-        : Math.round(rawFee)
-      : 0;
-  const showTotalPackage =
-    Boolean(refToken) &&
-    agentFee > 0 &&
-    listing.includeCommissionInTotal !== false &&
-    Boolean(listing.price && listing.price > 0);
-  const displayPrice = showTotalPackage && listing.price ? listing.price + agentFee : listing.price;
+  // Tenant browse/detail always displays clean Base Annual Rent; move-in charges & one-time
+  // agency fee are itemized transparently inside the Total Package offer at the contract stage.
+  const displayPrice = listing.price;
 
   return (
     <div className="pay-alliance-detail pay-alliance-detail--v2">
@@ -277,18 +267,14 @@ export function DashboardAllianceDetailClient() {
           <div className="pay-alliance-detail__desktop-cta">
             <div className="pay-alliance-sticky-card">
               <span className="pay-alliance-sticky-card__label">
-                {showTotalPackage
-                  ? 'Total Package'
-                  : listing.intent === 'SALE'
-                    ? 'Purchase Price'
-                    : 'Annual Rent'}
+                {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rent'}
               </span>
 
               <div>
                 <span className="pay-alliance-sticky-card__price">
                   {formatPrice(displayPrice, listing.currency)}
                 </span>
-                {listing.intent === 'RENT' && !showTotalPackage && (
+                {listing.intent === 'RENT' && (
                   <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
                     {' '}
                     / yr
@@ -296,10 +282,9 @@ export function DashboardAllianceDetailClient() {
                 )}
               </div>
 
-              {showTotalPackage && listing.price && (
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '-4px 0 4px' }}>
-                  {formatPrice(listing.price, listing.currency)} rent +{' '}
-                  {formatPrice(agentFee, listing.currency)} one-time agent fee
+              {refToken && (
+                <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '-4px 0 4px' }}>
+                  Move-in charges &amp; one-time agency fee are itemized in your Total Package offer.
                 </p>
               )}
 
@@ -341,15 +326,11 @@ export function DashboardAllianceDetailClient() {
           <div className="pay-alliance-detail__mobile-cta">
             <div className="pay-alliance-detail__mobile-price-col">
               <span className="pay-alliance-detail__mobile-price-label">
-                {showTotalPackage
-                  ? 'Total Package'
-                  : listing.intent === 'SALE'
-                    ? 'Sale Price'
-                    : 'Annual Rent'}
+                {listing.intent === 'SALE' ? 'Sale Price' : 'Annual Rent'}
               </span>
               <div className="pay-alliance-detail__mobile-price">
                 <span>{formatPrice(displayPrice, listing.currency)}</span>
-                {listing.intent === 'RENT' && !showTotalPackage && (
+                {listing.intent === 'RENT' && (
                   <span className="pay-alliance-detail__mobile-period">/yr</span>
                 )}
               </div>
