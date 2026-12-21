@@ -142,7 +142,7 @@ export function DashboardAllianceDetailClient() {
           <div className="pay-alliance-detail__hero-nav">
             <button
               type="button"
-              onClick={() => router.back()}
+              onClick={() => router.push('/dashboard/alliance')}
               className="pay-alliance-detail__hero-btn"
               aria-label="Back to listings"
             >
