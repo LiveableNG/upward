@@ -12,6 +12,8 @@ import {
   Loader2,
   ArrowRight,
   AlertCircle,
+  ExternalLink,
+  Trash2,
 } from 'lucide-react';
 import { FormSelect, type SelectOption, useToast } from '@upward/ui';
 import { request } from '@/lib/api-client';
@@ -31,9 +33,28 @@ export default function AllianceVerificationPage() {
 
   const [method, setMethod] = useState<'NIESV' | 'COMPANY_DIRECTORY'>('NIESV');
   const [niesvNumber, setNiesvNumber] = useState(profile?.niesvNumber || '');
-  const [verificationDocUrl, setVerificationDocUrl] = useState('');
-  const [uploadedDocName, setUploadedDocName] = useState<string | null>(null);
+  const [verificationDocUrl, setVerificationDocUrl] = useState(profile?.verificationDocUrl || '');
+  const [signedDocUrl, setSignedDocUrl] = useState<string | null>(
+    profile?.signedVerificationDocUrl || profile?.verificationDocUrl || null,
+  );
+  const [uploadedDocName, setUploadedDocName] = useState<string | null>(
+    profile?.verificationDocUrl ? 'Uploaded NIESV Certificate' : null,
+  );
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+  const [isRemovingDoc, setIsRemovingDoc] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (profile.niesvNumber && !niesvNumber) {
+      setNiesvNumber(profile.niesvNumber);
+    }
+    if (profile.verificationDocUrl && !verificationDocUrl) {
+      setVerificationDocUrl(profile.verificationDocUrl);
+      setSignedDocUrl(profile.signedVerificationDocUrl || profile.verificationDocUrl);
+      const rawName = profile.verificationDocUrl.split('/').pop() || 'Uploaded NIESV Certificate';
+      setUploadedDocName(rawName);
+    }
+  }, [profile]);
   const [companies, setCompanies] = useState<AllianceCompany[]>([]);
   const [selectedCompanyUuid, setSelectedCompanyUuid] = useState<string>('');
   const [addingNewCompany, setAddingNewCompany] = useState(false);
@@ -86,7 +107,7 @@ export default function AllianceVerificationPage() {
       });
 
       const uploaded = await request<{
-        data: { publicUrl: string; storageKey: string };
+        data: { publicUrl: string; signedUrl?: string; storageKey: string };
       }>('/alliance/verification/document/upload', {
         method: 'POST',
         body: JSON.stringify({
@@ -96,13 +117,42 @@ export default function AllianceVerificationPage() {
         }),
       });
 
+      // If user already had a temporary unsaved file uploaded in this session, clean it up from S3
+      if (verificationDocUrl && verificationDocUrl !== profile?.verificationDocUrl) {
+        await request('/alliance/verification/document', {
+          method: 'DELETE',
+          body: JSON.stringify({ url: verificationDocUrl }),
+        }).catch(() => undefined);
+      }
+
       setVerificationDocUrl(uploaded.data.publicUrl);
+      setSignedDocUrl(uploaded.data.signedUrl || uploaded.data.publicUrl);
       setUploadedDocName(file.name);
       toast.success('Certificate uploaded');
     } catch (err: any) {
       toast.error(err?.message || 'Failed to upload certificate');
     } finally {
       setIsUploadingDoc(false);
+    }
+  };
+
+  const handleRemoveCertificate = async () => {
+    if (!verificationDocUrl || isRemovingDoc) return;
+    setIsRemovingDoc(true);
+    try {
+      await request('/alliance/verification/document', {
+        method: 'DELETE',
+        body: JSON.stringify({ url: verificationDocUrl }),
+      });
+      setVerificationDocUrl('');
+      setSignedDocUrl(null);
+      setUploadedDocName(null);
+      await refreshAuth();
+      toast.success('Certificate removed');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to remove certificate');
+    } finally {
+      setIsRemovingDoc(false);
     }
   };
 
@@ -259,46 +309,107 @@ export default function AllianceVerificationPage() {
               <label className="alliance-settings__field-label">
                 NIESV Certificate (PDF, JPG, PNG — max 10MB)
               </label>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 10,
-                  padding: '20px 16px',
-                  borderRadius: 12,
-                  border: '1.5px dashed var(--border-strong)',
-                  background: 'var(--bg)',
-                  cursor: 'pointer',
-                  fontSize: 13.5,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {isUploadingDoc ? (
-                  <>
-                    <Loader2 size={17} className="alliance-settings__spin" />
-                    <span>Uploading certificate...</span>
-                  </>
-                ) : uploadedDocName ? (
-                  <>
-                    <FileText size={17} color="var(--forest)" />
-                    <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
-                      {uploadedDocName} — click to replace
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Upload size={17} color="var(--forest)" />
-                    <span>Click to upload certificate PDF or photo</span>
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleCertificateFile(e.target.files)}
-                />
-              </label>
+
+              {verificationDocUrl ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '14px 16px',
+                    borderRadius: 12,
+                    border: '1px solid var(--border-strong)',
+                    background: 'var(--bg)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                    <FileText size={18} color="var(--forest)" style={{ flexShrink: 0 }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          color: 'var(--text)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {uploadedDocName || 'Uploaded NIESV Certificate'}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        Attached to your verification submission
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {signedDocUrl && (
+                      <a
+                        href={signedDocUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn--secondary btn--sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}
+                      >
+                        <span>View</span>
+                        <ExternalLink size={13} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={isRemovingDoc}
+                      onClick={() => void handleRemoveCertificate()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        color: 'var(--danger, #dc2626)',
+                      }}
+                    >
+                      {isRemovingDoc ? <Loader2 size={13} className="alliance-settings__spin" /> : <Trash2 size={13} />}
+                      <span>{isRemovingDoc ? 'Removing...' : 'Remove'}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    padding: '20px 16px',
+                    borderRadius: 12,
+                    border: '1.5px dashed var(--border-strong)',
+                    background: 'var(--bg)',
+                    cursor: 'pointer',
+                    fontSize: 13.5,
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {isUploadingDoc ? (
+                    <>
+                      <Loader2 size={17} className="alliance-settings__spin" />
+                      <span>Uploading certificate...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={17} color="var(--forest)" />
+                      <span>Click to upload certificate PDF or photo</span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleCertificateFile(e.target.files)}
+                  />
+                </label>
+              )}
             </div>
           </>
         ) : (

@@ -22,6 +22,8 @@ export interface AllianceAuthProfile {
   verificationStatus?: AllianceVerificationStatus;
   verificationMethod?: string | null;
   niesvNumber?: string | null;
+  verificationDocUrl?: string | null;
+  signedVerificationDocUrl?: string | null;
   parentProfileId?: number | null;
   subAgentStatus?: 'PENDING' | 'APPROVED' | 'REVOKED' | null;
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null;

@@ -1,12 +1,33 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { SubmitAllianceVerificationDto } from '../dtos/alliance-onboarding.dto';
 
 @Injectable()
 export class SubmitAllianceVerificationUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SubmitAllianceVerificationUseCase.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly s3Service?: S3Service,
+  ) {}
+
+  private async cleanupOldDocIfChanged(
+    pmId: number,
+    oldUrl?: string | null,
+    newUrl?: string | null,
+  ) {
+    if (!oldUrl || oldUrl === newUrl || !this.s3Service) return;
+    const expectedPrefix = `alliance/verifications/pm-${pmId}/`;
+    if (!oldUrl.includes(expectedPrefix)) return;
+    try {
+      await this.s3Service.deleteObject(oldUrl);
+    } catch (err: any) {
+      this.logger.warn(`Failed to clean up replaced verification doc (${oldUrl}): ${err?.message}`);
+    }
+  }
 
   private toSlug(name: string): string {
     return (
@@ -33,13 +54,16 @@ export class SubmitAllianceVerificationUseCase {
         throw new BadRequestException('NIESV membership/certification number is required');
       }
 
+      const nextDocUrl = dto.verificationDocUrl?.trim() || null;
+      await this.cleanupOldDocIfChanged(actor.ownerPmId, profile.verificationDocUrl, nextDocUrl);
+
       return (this.prisma as any).upward_alliance_pm_profile.update({
         where: { id: profile.id },
         data: {
           verificationMethod: 'NIESV',
           verificationStatus: 'PENDING_VERIFICATION',
           niesvNumber: dto.niesvNumber.trim(),
-          verificationDocUrl: dto.verificationDocUrl?.trim() || null,
+          verificationDocUrl: nextDocUrl,
         },
       });
     }

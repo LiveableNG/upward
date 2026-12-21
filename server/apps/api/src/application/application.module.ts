@@ -744,6 +744,7 @@ import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/reso
 import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
 import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
 import { UploadAllianceVerificationDocUseCase } from './alliance/use-cases/upload-alliance-verification-doc.use-case'
+import { DeleteAllianceVerificationDocUseCase } from './alliance/use-cases/delete-alliance-verification-doc.use-case'
 import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
 import { ListAdminAlliancePartnersUseCase } from './alliance/use-cases/list-admin-alliance-partners.use-case'
 import {
@@ -861,6 +862,7 @@ const UseCases: any[] = [
   TrackAllianceShareEventUseCase,
   PresignAllianceVerificationDocUseCase,
   UploadAllianceVerificationDocUseCase,
+  DeleteAllianceVerificationDocUseCase,
   ListAdminAllianceVerificationsUseCase,
   ListAdminAlliancePartnersUseCase,
   ListAdminAllianceCompaniesUseCase,

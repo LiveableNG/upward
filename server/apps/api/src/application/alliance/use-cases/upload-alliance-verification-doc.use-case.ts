@@ -46,10 +46,17 @@ export class UploadAllianceVerificationDocUseCase {
     const storageKey = `alliance/verifications/pm-${actor.ownerPmId}/${docUuid}.${ext}`;
 
     const publicUrl = await this.s3Service.uploadBuffer(buffer, storageKey, contentType);
+    let signedUrl = publicUrl;
+    try {
+      signedUrl = await this.s3Service.getDownloadUrl(storageKey);
+    } catch {
+      // fallback to publicUrl
+    }
 
     return {
       storageKey,
       publicUrl,
+      signedUrl,
       mimeType: contentType,
       fileSize: buffer.length,
     };

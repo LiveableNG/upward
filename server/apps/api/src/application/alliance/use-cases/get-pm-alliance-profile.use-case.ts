@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ALLIANCE_PROFILE_REPOSITORY,
   ALLIANCE_PM_QUALIFICATION_REPOSITORY,
@@ -14,6 +14,7 @@ import {
   ISettlementAccountRepository,
 } from '../../../domains/pm/ISettlementAccountRepository';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 
 @Injectable()
 export class GetPmAllianceProfileUseCase {
@@ -27,6 +28,7 @@ export class GetPmAllianceProfileUseCase {
     @Inject(SETTLEMENT_ACCOUNT_REPOSITORY)
     private readonly settlementAccountRepo: ISettlementAccountRepository,
     private readonly prisma: PrismaService,
+    @Optional() private readonly s3Service?: S3Service,
   ) {}
 
   async execute(pmIdentifier: number | string) {
@@ -136,6 +138,22 @@ export class GetPmAllianceProfileUseCase {
     const resolvedEmail = profile.email || pmDomain?.email || null;
     const resolvedPhone = profile.phone || pmDomain?.phone || null;
 
+    let signedVerificationDocUrl: string | null = profile.verificationDocUrl ?? null;
+    if (
+      signedVerificationDocUrl &&
+      this.s3Service &&
+      signedVerificationDocUrl.includes('amazonaws.com/')
+    ) {
+      const key = signedVerificationDocUrl.split('amazonaws.com/')[1];
+      if (key) {
+        try {
+          signedVerificationDocUrl = await this.s3Service.getDownloadUrl(key);
+        } catch {
+          // keep raw URL fallback
+        }
+      }
+    }
+
     return {
       id: profile.id,
       uuid: profile.uuid,
@@ -153,6 +171,7 @@ export class GetPmAllianceProfileUseCase {
       verifiedAt: profile.verifiedAt ?? null,
       niesvNumber: profile.niesvNumber ?? null,
       verificationDocUrl: profile.verificationDocUrl ?? null,
+      signedVerificationDocUrl,
       companyId: profile.companyId ?? null,
       companyMembershipStatus: profile.companyMembershipStatus ?? null,
       parentProfileId: profile.parentProfileId ?? null,
