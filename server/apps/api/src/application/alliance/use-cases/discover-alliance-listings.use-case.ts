@@ -78,6 +78,7 @@ export class DiscoverAllianceListingsUseCase {
       sortBy: query.sortBy,
       allowPrivateForPmIds: agencyTeamPmIds.length > 0 ? agencyTeamPmIds : undefined,
       excludePmIds: ownSubAgentPmIds.length > 0 ? ownSubAgentPmIds : undefined,
+      trackedOnly: query.trackedOnly === true || String(query.trackedOnly) === 'true',
       skip,
       take: limit,
     });

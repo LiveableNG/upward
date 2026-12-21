@@ -10,7 +10,7 @@ import { ControlBar } from '@upward/ui'
 import { SearchInput } from '@upward/ui'
 import { FilterGroup } from '@upward/ui'
 import { FilterDropdown } from '@upward/ui'
-import { ArrowUpDown, Tag, Layers } from 'lucide-react'
+import { ArrowUpDown, Tag, Layers, Bookmark, BookmarkCheck } from 'lucide-react'
 
 interface DiscoveryFiltersProps {
   filters: DiscoverAllianceListingsParams
@@ -57,6 +57,29 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn ${filters.trackedOnly ? 'btn--primary' : 'btn--secondary'}`}
+            style={{
+              height: '38px',
+              padding: '0 14px',
+              fontSize: '13px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+            onClick={() =>
+              onFiltersChange({
+                ...filters,
+                trackedOnly: filters.trackedOnly ? undefined : true,
+                page: 1,
+              })
+            }
+          >
+            {filters.trackedOnly ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+            <span>Tracked</span>
+          </button>
+
           <FilterDropdown
             label="Intent"
             value={filters.intent || 'ALL'}

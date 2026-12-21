@@ -128,6 +128,7 @@ export interface IAllianceListingRepository {
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
       allowPrivateForPmIds?: number[];
       excludePmIds?: number[];
+      trackedOnly?: boolean;
       skip?: number;
       take?: number;
     },

@@ -13,6 +13,7 @@ import { ActivityLogService } from '../../../shared/application/activity-log.ser
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class ArchiveAllianceListingUseCase {
@@ -22,6 +23,8 @@ export class ArchiveAllianceListingUseCase {
     private readonly activityLog: ActivityLogService,
     @Optional()
     private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   async execute(listingUuid: string, actor: PmActorContext) {
@@ -57,6 +60,14 @@ export class ArchiveAllianceListingUseCase {
       description: `Archived Alliance listing "${updated.title}"`,
       metadata: { previousStatus: listing.status },
     });
+
+    if (this.allianceNotifications) {
+      await this.allianceNotifications.notifyListingTrackersArchived(
+        listing.id,
+        updated.title,
+        'ARCHIVED',
+      );
+    }
 
     return updated;
   }

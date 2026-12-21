@@ -359,6 +359,7 @@ export interface DiscoverAllianceListingsParams {
   city?: string
   state?: string
   search?: string
+  trackedOnly?: boolean
   sortBy?: 'newest' | 'price_asc' | 'price_desc'
   page?: number
   limit?: number

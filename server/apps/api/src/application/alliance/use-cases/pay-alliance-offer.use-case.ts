@@ -630,6 +630,14 @@ export class PayAllianceOfferUseCase {
         );
       }
 
+      tasks.push(
+        this.allianceNotifications.notifyListingTrackersArchived(
+          referral.listing.id,
+          listingTitle,
+          'RENTED',
+        ),
+      );
+
       await Promise.all(tasks);
     }
 

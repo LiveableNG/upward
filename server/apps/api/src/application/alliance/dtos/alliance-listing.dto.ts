@@ -286,6 +286,9 @@ export class DiscoverAllianceListingsQueryDto {
   @IsOptional()
   search?: string;
 
+  @IsOptional()
+  trackedOnly?: boolean | string;
+
   @IsEnum(['newest', 'price_asc', 'price_desc'] as const)
   @IsOptional()
   sortBy?: 'newest' | 'price_asc' | 'price_desc' = 'newest';

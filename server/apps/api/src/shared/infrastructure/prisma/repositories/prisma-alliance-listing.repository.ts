@@ -387,6 +387,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
       allowPrivateForPmIds?: number[];
       excludePmIds?: number[];
+      trackedOnly?: boolean;
       skip?: number;
       take?: number;
     },
@@ -403,6 +404,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           isEnabled: true,
         },
       },
+      ...(options?.trackedOnly
+        ? { trackers: { some: { trackerPmId: excludePmId } } }
+        : {}),
     };
 
     const andConditions: any[] = [];
@@ -542,6 +546,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           isEnabled: true,
         },
       },
+      ...(options?.trackedOnly
+        ? { trackers: { some: { trackerPmId: excludePmId } } }
+        : {}),
     };
 
     if (allowPrivateForPmIds && allowPrivateForPmIds.length > 0) {
@@ -646,6 +653,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           isEnabled: true,
         },
       },
+      ...(options?.trackedOnly
+        ? { trackers: { some: { trackerPmId: excludePmId } } }
+        : {}),
     };
     if (options?.excludeListingIds?.length) {
       where.id = { notIn: options.excludeListingIds };

@@ -694,6 +694,16 @@ export class ConvertAllianceReferralUseCase {
         );
       }
 
+      if (referral.listingId) {
+        tasks.push(
+          this.allianceNotifications.notifyListingTrackersArchived(
+            referral.listingId,
+            listingTitle,
+            'RENTED',
+          ),
+        );
+      }
+
       await Promise.all(tasks);
     } else if (this.notificationService && referral.matchedUserId) {
       try {

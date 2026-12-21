@@ -91,14 +91,16 @@ export default function AllianceDiscoverPage() {
             <SearchX size={26} />
           </div>
           <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--dark)' }}>
-            No discoverable listings found
+            {filters.trackedOnly ? 'No tracked listings yet' : 'No discoverable listings found'}
           </h3>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '440px', margin: 0, lineHeight: 1.5 }}>
-            {filters.search || filters.intent || filters.targetType
-              ? 'Try adjusting your search criteria or clearing active filters to see more results.'
-              : 'There are currently no published listings from partner Property Managers on the Alliance network.'}
+            {filters.trackedOnly
+              ? 'Click Track on any partner listing in Discover to bookmark it here and get notified if it is taken or archived.'
+              : filters.search || filters.intent || filters.targetType
+                ? 'Try adjusting your search criteria or clearing active filters to see more results.'
+                : 'There are currently no published listings from partner Property Managers on the Alliance network.'}
           </p>
-          {(filters.search || filters.intent || filters.targetType) && (
+          {(filters.search || filters.intent || filters.targetType || filters.trackedOnly) && (
             <button
               type="button"
               onClick={() => setFilters({ page: 1, limit: 12, sortBy: 'newest' })}

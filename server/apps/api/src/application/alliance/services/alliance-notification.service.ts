@@ -284,6 +284,47 @@ export class AllianceNotificationService {
     }
   }
 
+  /**
+   * Notifies all agents tracking a listing when it is archived or rented out
+   * so they stop marketing a taken property.
+   */
+  async notifyListingTrackersArchived(
+    listingId: number,
+    listingTitle: string,
+    reason: 'RENTED' | 'ARCHIVED' = 'ARCHIVED',
+  ): Promise<void> {
+    if (!listingId) return;
+    try {
+      const trackers = await (this.prisma as any).upward_alliance_listing_tracker.findMany({
+        where: { listingId },
+        select: { trackerPmId: true },
+      });
+      if (!trackers.length) return;
+
+      const title =
+        reason === 'RENTED' ? 'Tracked Listing Taken' : 'Tracked Listing Archived';
+      const message =
+        reason === 'RENTED'
+          ? `"${listingTitle}" has been rented and is no longer available on Discover.`
+          : `"${listingTitle}" was archived by the listing owner and is no longer active.`;
+
+      await Promise.all(
+        trackers.map((t: { trackerPmId: number }) =>
+          this.notifyPm(t.trackerPmId, {
+            title,
+            message,
+            type: 'ALLIANCE_TRACKED_LISTING_ARCHIVED',
+            url: '/discover',
+          }),
+        ),
+      );
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed to notify trackers for archived listingId=${listingId}: ${err?.message}`,
+      );
+    }
+  }
+
   formatNaira(amount: number): string {
     return `₦${Math.round(Number(amount || 0)).toLocaleString('en-NG')}`;
   }
