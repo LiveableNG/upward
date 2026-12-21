@@ -471,17 +471,46 @@ export default function AllianceVerificationPage() {
           </>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
-          <button
-            type="submit"
-            className="btn btn--primary"
-            disabled={isSubmitting || isUploadingDoc}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-          >
-            <ShieldCheck size={15} />
-            <span>{isSubmitting ? 'Submitting...' : 'Submit Verification'}</span>
-          </button>
-        </div>
+        {(() => {
+          const isPendingReview = status === 'PENDING_VERIFICATION';
+          const isNiesvDirty =
+            !isPendingReview ||
+            profile?.verificationMethod !== 'NIESV' ||
+            niesvNumber.trim() !== (profile?.niesvNumber || '').trim() ||
+            (verificationDocUrl || '') !== (profile?.verificationDocUrl || '');
+          const isNiesvValid = niesvNumber.trim().length > 0;
+          const isCompanyValid = addingNewCompany
+            ? newCompanyName.trim().length > 0
+            : selectedCompanyUuid.length > 0;
+          const canSubmit =
+            method === 'NIESV' ? isNiesvValid && isNiesvDirty : isCompanyValid;
+          const buttonLabel = isSubmitting
+            ? 'Submitting...'
+            : isPendingReview
+              ? canSubmit
+                ? 'Update Submission'
+                : 'Submitted · Under Review'
+              : 'Submit Verification';
+
+          return (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={isSubmitting || isUploadingDoc || isRemovingDoc || !canSubmit}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  opacity: !canSubmit && !isSubmitting ? 0.55 : 1,
+                }}
+              >
+                <ShieldCheck size={15} />
+                <span>{buttonLabel}</span>
+              </button>
+            </div>
+          );
+        })()}
       </form>
     </div>
   );
