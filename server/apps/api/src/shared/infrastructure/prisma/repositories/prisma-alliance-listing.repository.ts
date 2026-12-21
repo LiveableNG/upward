@@ -546,9 +546,6 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           isEnabled: true,
         },
       },
-      ...(options?.trackedOnly
-        ? { trackers: { some: { trackerPmId: excludePmId } } }
-        : {}),
     };
 
     if (allowPrivateForPmIds && allowPrivateForPmIds.length > 0) {
@@ -653,9 +650,6 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
           isEnabled: true,
         },
       },
-      ...(options?.trackedOnly
-        ? { trackers: { some: { trackerPmId: excludePmId } } }
-        : {}),
     };
     if (options?.excludeListingIds?.length) {
       where.id = { notIn: options.excludeListingIds };
