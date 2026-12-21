@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { request } from '@/lib/api-client';
 
 export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
@@ -45,6 +46,7 @@ const AllianceAuthContext = createContext<AllianceAuthContextValue | null>(null)
 const RETURN_URL_STORAGE_KEY = 'upward_alliance_return_url';
 
 export function AllianceAuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [profile, setProfile] = useState<AllianceAuthProfile | null>(null);
   const [identitySource, setIdentitySource] = useState<AllianceIdentitySource | null>(null);
   const [canLinkInventory, setCanLinkInventory] = useState(false);
@@ -112,7 +114,8 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
     setIdentitySource(null);
     setCanLinkInventory(false);
     setReturnUrl(null);
-  }, [setReturnUrl]);
+    queryClient.clear();
+  }, [setReturnUrl, queryClient]);
 
   return (
     <AllianceAuthContext.Provider

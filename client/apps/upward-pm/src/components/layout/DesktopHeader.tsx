@@ -34,7 +34,7 @@ export function DesktopHeader() {
   const menusRef = useRef<HTMLDivElement>(null)
 
   const { data: allianceProfile } = useQuery({
-    queryKey: ['pm-alliance-profile-check', user?.uuid],
+    queryKey: ['pm-alliance-profile-check', user?.id ?? user?.email],
     queryFn: async () => {
       try {
         return await api.get('/pm/alliance/profile')
@@ -44,7 +44,7 @@ export function DesktopHeader() {
     },
     staleTime: 60_000,
     retry: false,
-    enabled: Boolean(user?.uuid),
+    enabled: Boolean(user),
   })
 
   useEffect(() => {

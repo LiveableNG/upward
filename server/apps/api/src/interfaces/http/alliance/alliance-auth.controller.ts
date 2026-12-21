@@ -5,10 +5,12 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { ExchangeAllianceSsoDto } from '../../../application/alliance/dtos/alliance-sso.dto';
 import {
   CompleteAllianceProfileDto,
@@ -141,7 +143,14 @@ export class AllianceAuthController {
 
   @Get('me')
   @UseGuards(AllianceJwtAuthGuard)
-  async me(@CurrentPmActor() actor: PmActorContext) {
+  async me(@CurrentPmActor() actor: PmActorContext, @Req() req: Request) {
+    // Require an explicit Alliance session (alliance_access_token) rather than falling back to
+    // upward-pm's pm_access_token cookie on shared localhost domains.
+    const rawUser = (req as any).user;
+    if (!rawUser || rawUser.role !== 'ALLIANCE_PM') {
+      throw new UnauthorizedException('Not signed in to Upward Alliance');
+    }
+
     const profile = await this.getProfileUc.execute(actor.ownerPmId);
     const identitySource = actor.identitySource || profile.source || 'UPWARD_PM';
     return {

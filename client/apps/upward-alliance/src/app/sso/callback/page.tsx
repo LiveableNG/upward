@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { UpwardLogo } from '@upward/ui';
 import { request } from '@/lib/api-client';
 import { useAllianceAuth, AllianceIdentitySource } from '@/features/auth/AllianceAuthContext';
@@ -9,6 +10,7 @@ import { useAllianceAuth, AllianceIdentitySource } from '@/features/auth/Allianc
 function SsoCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { isAuthenticated, isLoading: authLoading, refreshAuth, setReturnUrl } = useAllianceAuth();
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +47,7 @@ function SsoCallbackInner() {
         });
 
         if (cancelled) return;
+        queryClient.clear();
         if (res.data?.returnUrl) {
           setReturnUrl(res.data.returnUrl);
         }

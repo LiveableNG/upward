@@ -128,6 +128,14 @@ export class GetPmAllianceProfileUseCase {
       assignedPropertiesCount: acc.pmProperties?.length ?? 0,
     }));
 
+    const pmFullName = pmDomain
+      ? `${pmDomain.firstName || ''} ${pmDomain.lastName || ''}`.trim() || null
+      : null;
+    const resolvedCompanyName = profile.companyName || pmDomain?.businessName || null;
+    const resolvedDisplayName = profile.displayName || pmFullName || resolvedCompanyName || null;
+    const resolvedEmail = profile.email || pmDomain?.email || null;
+    const resolvedPhone = profile.phone || pmDomain?.phone || null;
+
     return {
       id: profile.id,
       uuid: profile.uuid,
@@ -135,10 +143,10 @@ export class GetPmAllianceProfileUseCase {
       pmUuid,
       source: profile.source || 'UPWARD_PM',
       externalPmId: profile.externalPmId ?? null,
-      displayName: profile.displayName ?? null,
-      email: profile.email ?? null,
-      phone: profile.phone ?? null,
-      companyName: profile.companyName ?? null,
+      displayName: resolvedDisplayName,
+      email: resolvedEmail,
+      phone: resolvedPhone,
+      companyName: resolvedCompanyName,
       avatarUrl: profile.avatarUrl ?? null,
       verificationStatus: profile.verificationStatus ?? 'UNVERIFIED',
       verificationMethod: profile.verificationMethod ?? null,
