@@ -31,8 +31,8 @@ export class GetAllianceComposerContextUseCase {
       },
     });
 
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Upward Alliance is not enabled for this account');
+    if (!profile) {
+      throw new ForbiddenException('Upward Alliance profile not found for this account');
     }
 
     const source = (profile.source || 'UPWARD_PM') as
@@ -45,10 +45,13 @@ export class GetAllianceComposerContextUseCase {
         profile.subAgentStatus === 'APPROVED' &&
         profile.parentProfile?.pmId,
     );
-    const isApprovedHostPm = source === 'UPWARD_PM' || source === 'GOOD_TENANTS';
+    const isApprovedHostPm =
+      (source === 'UPWARD_PM' || source === 'GOOD_TENANTS') && Boolean(profile.isEnabled);
     const isVerifiedPrincipal =
-      !isSupervisedSubAgent && (isApprovedHostPm || verificationStatus === 'VERIFIED');
-    const canPublish = isVerifiedPrincipal || isSupervisedSubAgent;
+      !isSupervisedSubAgent &&
+      Boolean(profile.isEnabled) &&
+      (isApprovedHostPm || verificationStatus === 'VERIFIED');
+    const canPublish = Boolean(profile.isEnabled) && (isVerifiedPrincipal || isSupervisedSubAgent);
 
     const effectiveInventoryPmId = isSupervisedSubAgent
       ? (profile.parentProfile.pmId as number)

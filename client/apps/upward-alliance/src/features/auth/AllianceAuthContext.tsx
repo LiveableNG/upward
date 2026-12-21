@@ -122,7 +122,7 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
         canLinkInventory,
         returnUrl,
         isLoading,
-        isAuthenticated: Boolean(profile && profile.isEnabled),
+        isAuthenticated: Boolean(profile),
         refreshAuth,
         setReturnUrl,
         logout,

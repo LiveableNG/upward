@@ -125,14 +125,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
 
   const isEmployee = user?.accountType === 'PM_EMPLOYEE'
 
-  const visibleNavItems = navItems.filter((item) => {
-    if (item.label === 'Alliance') {
-      const isEnabled =
-        allianceProfile?.isEnabled === true || (allianceProfile as any)?.data?.isEnabled === true
-      return isEnabled
-    }
-    return true
-  })
+  const visibleNavItems = navItems
 
   return (
     <>
@@ -220,10 +213,10 @@ export function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse }: {
                             <span style={{ flex: 1 }}>
                               {isLaunchingAlliance ? 'Opening Alliance...' : item.label}
                             </span>
-                            <span className="sidebar__badge--exclusive">EXCLUSIVE</span>
+                            <span className="sidebar__badge--exclusive">NEW</span>
                           </>
                         )}
-                        <div className="sidebar__tooltip">Alliance Network (Exclusive)</div>
+                        <div className="sidebar__tooltip">Upward Alliance (New)</div>
                       </button>
                     ) : (
                       <Link

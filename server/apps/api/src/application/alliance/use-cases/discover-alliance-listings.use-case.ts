@@ -35,11 +35,8 @@ export class DiscoverAllianceListingsUseCase {
   async execute(query: DiscoverAllianceListingsQueryDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // Verify requesting actor's PM has Alliance access enabled
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // Ensure requesting PM has an Alliance profile (Discover is open to all Alliance participants)
+    await this.profileRepo.ensureProfile(pmId);
 
     const agencyTeamPmIds = this.prisma
       ? await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId)

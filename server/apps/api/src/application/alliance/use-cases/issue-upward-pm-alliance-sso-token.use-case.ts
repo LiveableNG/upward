@@ -33,10 +33,9 @@ export class IssueUpwardPmAllianceSsoTokenUseCase {
   ) {}
 
   async execute(actor: PmActorContext, returnPath?: string) {
-    const profile = await this.profileRepo.findByPmId(actor.ownerPmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // Allow every Upward PM to launch Upward Alliance (Discover, Share, Refer, Earn).
+    // Publishing own listings and recruiting sub-agents remain gated behind isEnabled/verification inside Alliance.
+    await this.profileRepo.ensureProfile(actor.ownerPmId);
 
     const expiresInSeconds = 60;
     const token = this.jwtService.sign(

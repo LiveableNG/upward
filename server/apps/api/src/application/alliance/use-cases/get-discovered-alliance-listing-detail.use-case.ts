@@ -35,11 +35,8 @@ export class GetDiscoveredAllianceListingDetailUseCase {
   async execute(listingUuid: string, actor: PmActorContext, shareToken?: string) {
     const pmId = actor.ownerPmId;
 
-    // Verify requesting actor's PM has Alliance access enabled
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // Ensure requesting PM has an Alliance profile
+    await this.profileRepo.ensureProfile(pmId);
 
     // Check if viewer is an approved sub-agent under a Principal so they can view all
     // agency listings (both Principal's and sibling sub-agents', including PRIVATE ones).

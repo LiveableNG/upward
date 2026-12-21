@@ -19,8 +19,8 @@ export class CreateAllianceShareCollectionUseCase {
     const profile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: actor.ownerPmId },
     });
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Alliance is not enabled for this account');
+    if (!profile) {
+      throw new ForbiddenException('Alliance profile not found for this account');
     }
 
     const uniqueUuids = Array.from(new Set(dto.listingUuids));

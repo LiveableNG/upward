@@ -27,8 +27,8 @@ export class ListShareableAllianceListingsUseCase {
         },
       },
     });
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Alliance is not enabled for this account');
+    if (!profile) {
+      throw new ForbiddenException('Alliance profile not found for this account');
     }
 
     const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, actor.ownerPmId);

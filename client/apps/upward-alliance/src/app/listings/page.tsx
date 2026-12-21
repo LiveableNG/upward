@@ -223,6 +223,26 @@ export default function AllianceListingsPage() {
             <div key={i} className="alliance-listing-card animate-pulse" style={{ height: '360px', opacity: 0.6 }} />
           ))}
         </div>
+      ) : !profile?.isEnabled ? (
+        <div className="alliance-gate-card">
+          <div className="alliance-gate-card__icon-wrap">
+            <AlertCircle size={26} />
+          </div>
+          <h3 className="alliance-gate-card__title">
+            Verification Required to Publish Listings
+          </h3>
+          <p className="alliance-gate-card__desc">
+            You can browse Discover, share partner listings, refer clients, and earn commissions right away. Complete verification to publish your own listings on Upward Alliance.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '8px' }}>
+            <Link href="/verify" className="alliance-btn alliance-btn--primary">
+              Verify My Account
+            </Link>
+            <Link href="/discover" className="alliance-btn alliance-btn--secondary">
+              Browse &amp; Earn in Discover
+            </Link>
+          </div>
+        </div>
       ) : listings.length === 0 ? (
         <div className="alliance-gate-card">
           <div className="alliance-gate-card__icon-wrap" style={{ background: 'var(--ivory-dim)', color: 'var(--text-muted)' }}>

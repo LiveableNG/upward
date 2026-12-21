@@ -34,7 +34,7 @@ export function DesktopHeader() {
   const menusRef = useRef<HTMLDivElement>(null)
 
   const { data: allianceProfile } = useQuery({
-    queryKey: ['pm-alliance-profile-check'],
+    queryKey: ['pm-alliance-profile-check', user?.uuid],
     queryFn: async () => {
       try {
         return await api.get('/pm/alliance/profile')
@@ -44,7 +44,7 @@ export function DesktopHeader() {
     },
     staleTime: 60_000,
     retry: false,
-    enabled: Boolean(user),
+    enabled: Boolean(user?.uuid),
   })
 
   useEffect(() => {
@@ -162,19 +162,17 @@ export function DesktopHeader() {
                     </button>
                   )}
 
-                {isAllianceEnabled && (
-                  <button
-                    type="button"
-                    disabled={isLaunchingAlliance}
-                    className="desktop-header__popover-item"
-                    onClick={handleLaunchAlliance}
-                  >
-                    <ArrowLeftRight size={16} />
-                    <span>
-                      {isLaunchingAlliance ? 'Opening Upward Alliance...' : 'Switch to Upward Alliance'}
-                    </span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={isLaunchingAlliance}
+                  className="desktop-header__popover-item"
+                  onClick={handleLaunchAlliance}
+                >
+                  <ArrowLeftRight size={16} />
+                  <span>
+                    {isLaunchingAlliance ? 'Opening Upward Alliance...' : 'Switch to Upward Alliance'}
+                  </span>
+                </button>
               </div>
             </div>
           )}

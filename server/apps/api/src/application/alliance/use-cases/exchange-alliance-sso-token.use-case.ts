@@ -146,10 +146,8 @@ export class ExchangeAllianceSsoTokenUseCase {
       );
     }
 
-    const existingProfile = await this.profileRepo.findByPmId(pm.id);
-    if (!existingProfile || !existingProfile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // Ensure Alliance profile exists for every Upward PM (publishing remains gated behind isEnabled inside Alliance)
+    await this.profileRepo.ensureProfile(pm.id);
 
     const email = this.safeDecrypt(pm.email);
     const firstName = this.safeDecrypt(pm.firstName) || '';

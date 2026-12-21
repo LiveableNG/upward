@@ -17,8 +17,8 @@ export class ListReceivedAllianceShareCollectionsUseCase {
       where: { pmId: actor.ownerPmId },
       select: { id: true, isEnabled: true },
     });
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Alliance is not enabled for this account');
+    if (!profile) {
+      throw new ForbiddenException('Alliance profile not found for this account');
     }
 
     // Find all active PM-audience collections this user has previously opened (excluding their own)

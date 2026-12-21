@@ -85,10 +85,7 @@ export class SubmitAllianceRatingUseCase {
       }
       const pmId = author.pmActor.ownerPmId;
 
-      const profile = await this.profileRepo.findByPmId(pmId);
-      if (!profile || !profile.isEnabled) {
-        throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-      }
+      await this.profileRepo.ensureProfile(pmId);
 
       // Verify PM is a legitimate participant in this referral relationship
       const isReferringPm = referral.referringPmId === pmId;

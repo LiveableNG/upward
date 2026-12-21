@@ -80,11 +80,8 @@ export class CreateAllianceReferralUseCase {
   async execute(listingUuid: string, dto: CreateAllianceReferralDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify requesting PM is enabled for Alliance
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile (referring partner listings is open to all Alliance participants)
+    const profile = await this.profileRepo.ensureProfile(pmId);
 
     // 2. Validate client contact information
     const normalizedEmail = this.normalizeEmail(dto.clientEmail);

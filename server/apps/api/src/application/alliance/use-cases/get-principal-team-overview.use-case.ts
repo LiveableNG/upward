@@ -60,6 +60,7 @@ export class GetPrincipalTeamOverviewUseCase {
     const isSubAgent = Boolean(profile.parentProfileId);
     const isVerifiedPrincipal =
       !isSubAgent &&
+      Boolean(profile.isEnabled) &&
       (profile.verificationStatus === 'VERIFIED' ||
         profile.source === 'UPWARD_PM' ||
         profile.source === 'GOOD_TENANTS');
