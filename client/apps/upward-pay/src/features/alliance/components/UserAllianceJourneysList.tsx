@@ -11,6 +11,7 @@ import {
   AlertCircle,
   XCircle,
   FileText,
+  Home,
 } from 'lucide-react';
 import {
   useUserAllianceJourneys,
@@ -332,7 +333,9 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                   )}
 
                   {/* Warm Action Buttons (Recommended vs Active vs Converted) */}
-                  <div className="pay-deals__actions">
+                  <div
+                    className={`pay-deals__actions ${isConverted ? 'pay-deals__actions--converted' : ''}`}
+                  >
                     {journey.stage === 'NEW' && !isClosed ? (
                       <>
                         <button
@@ -371,6 +374,22 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                                 : 'Review Total Package'}
                             </span>
                           </button>
+                        ) : isConverted ? (
+                          <Link
+                            href="/dashboard/my-home?returnTo=%2Fdashboard%2Falliance%3Ftab%3Ddeals"
+                            className="pay-deals__btn pay-deals__btn--primary pay-deals__btn--full"
+                          >
+                            <Home size={15} />
+                            <span>Go to My Home</span>
+                            <ArrowUpRight size={15} />
+                          </Link>
+                        ) : isClosed ? (
+                          <span
+                            className="pay-deals__btn pay-deals__btn--ghost"
+                            style={{ opacity: 0.65, cursor: 'default' }}
+                          >
+                            <span>Deal Closed</span>
+                          </span>
                         ) : (
                           <Link href={detailHref} className="pay-deals__btn pay-deals__btn--primary">
                             <span>View Listing</span>
@@ -390,20 +409,32 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                         )}
 
                         {isConverted && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRatingModalState({
-                                isOpen: true,
-                                referralUuid: journey.referralUuid,
-                                pmName: referringPm.displayName,
-                              })
-                            }
-                            className="pay-deals__btn pay-deals__btn--secondary"
-                          >
-                            <Star size={14} />
-                            <span>Rate</span>
-                          </button>
+                          <div className="pay-deals__secondary-row">
+                            {journey.latestOffer?.status === 'PAID' && (
+                              <button
+                                type="button"
+                                onClick={() => setOfferSheetReferralUuid(journey.referralUuid)}
+                                className="pay-deals__btn pay-deals__btn--secondary"
+                              >
+                                <FileText size={14} />
+                                <span>Receipt</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRatingModalState({
+                                  isOpen: true,
+                                  referralUuid: journey.referralUuid,
+                                  pmName: referringPm.displayName,
+                                })
+                              }
+                              className="pay-deals__btn pay-deals__btn--secondary"
+                            >
+                              <Star size={14} />
+                              <span>Rate</span>
+                            </button>
+                          </div>
                         )}
                       </>
                     )}

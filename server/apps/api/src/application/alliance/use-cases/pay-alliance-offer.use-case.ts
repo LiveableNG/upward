@@ -585,7 +585,7 @@ export class PayAllianceOfferUseCase {
           title: 'Payment Confirmed — Welcome Home!',
           message: `Your ${totalFormatted} payment for ${listingTitle} is confirmed. Your agreement and receipt are in Upward Pay.`,
           type: 'PAYMENT',
-          url: '/dashboard/home',
+          url: '/dashboard/my-home',
           // SyncUnitToUpwardUseCase already sends an in-app + push alert when unit sync runs
           inApp: !didSyncUnit,
           push: !didSyncUnit,
@@ -594,7 +594,7 @@ export class PayAllianceOfferUseCase {
             heading: 'Payment Confirmed — Welcome Home!',
             bodyHtml: `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>We have received your Total Package payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your signed tenancy agreement is saved in your Upward Pay Documents vault and your new home is ready in <strong>My Home</strong>.</p>`,
             ctaLabel: 'Open My Home',
-            ctaUrl: '/dashboard/home',
+            ctaUrl: '/dashboard/my-home',
           },
         }),
       ];

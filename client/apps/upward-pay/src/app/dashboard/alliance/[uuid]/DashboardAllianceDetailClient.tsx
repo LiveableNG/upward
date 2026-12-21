@@ -25,6 +25,7 @@ import {
 } from '@/features/alliance/hooks/useAllianceMarketplace';
 import { AllianceGallery } from '@/features/alliance/components/AllianceGallery';
 import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePmProfileCard';
+import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleRentComingSoon';
 import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInquiryModal';
 import { AllianceRatingModal } from '@/features/alliance/components/AllianceRatingModal';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
@@ -247,6 +248,15 @@ export function DashboardAllianceDetailClient() {
             )}
 
             {/* Referring PM Card */}
+            {listing.intent === 'RENT' && (
+              <div className="pay-flex-rent__mobile-only">
+                <FlexibleRentComingSoon
+                  annualRent={displayPrice}
+                  currency={listing.currency}
+                />
+              </div>
+            )}
+
             {referringPm && (
               <AlliancePmProfileCard
                 pm={referringPm}
@@ -281,6 +291,14 @@ export function DashboardAllianceDetailClient() {
                   </span>
                 )}
               </div>
+
+              {listing.intent === 'RENT' && (
+                <FlexibleRentComingSoon
+                  annualRent={displayPrice}
+                  currency={listing.currency}
+                  compact
+                />
+              )}
 
               {refToken && (
                 <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '-4px 0 4px' }}>

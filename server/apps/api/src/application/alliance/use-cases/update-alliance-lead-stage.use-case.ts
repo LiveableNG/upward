@@ -173,7 +173,7 @@ export class UpdateAllianceLeadStageUseCase {
           title: 'Property Deal Stage Updated',
           message: `Your inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
           type: 'ALLIANCE_DEAL',
-          url: '/dashboard/listings?tab=deals',
+          url: '/dashboard/alliance?tab=deals',
           data: {
             referralUuid: referral.uuid,
             stage: newStage,

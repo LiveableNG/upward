@@ -70,9 +70,20 @@ export function MyHomeScreen() {
   const billCount = pendingBills.data?.data?.length ?? 0
   const documentCount = documents.data?.meta?.total ?? documents.data?.data?.length ?? 0
 
+  const handleBack = () => {
+    if (typeof window !== 'undefined') {
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo')
+      if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+        router.push(returnTo)
+        return
+      }
+    }
+    router.push('/dashboard')
+  }
+
   if (properties.length === 0) {
     return (
-      <PayPageShell title="My Home" showBack onBack={() => router.push('/dashboard')}>
+      <PayPageShell title="My Home" showBack onBack={handleBack}>
         <div className="my-home__empty-state">
           <div className="my-home__empty-icon">
             <Building size={24} />
@@ -96,7 +107,7 @@ export function MyHomeScreen() {
 
   if (!selected || !selectedUuid) {
     return (
-      <PayPageShell title="My Home" showBack onBack={() => router.push('/dashboard')}>
+      <PayPageShell title="My Home" showBack onBack={handleBack}>
         <div className="my-home-list__loading">
           <span className="my-home-list__spinner" />
         </div>
@@ -105,7 +116,7 @@ export function MyHomeScreen() {
   }
 
   return (
-    <PayPageShell title="My Home" showBack onBack={() => router.push('/dashboard')}>
+    <PayPageShell title="My Home" showBack onBack={handleBack}>
       <TenancyCard
         property={selected}
         properties={properties}

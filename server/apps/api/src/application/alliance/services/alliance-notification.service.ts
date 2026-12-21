@@ -249,7 +249,7 @@ export class AllianceNotificationService {
               title: payload.title,
               message: payload.message,
               type: payload.type,
-              url: payload.url || '/dashboard/listings?tab=deals',
+              url: payload.url || '/dashboard/alliance?tab=deals',
               isRead: false,
             },
           });

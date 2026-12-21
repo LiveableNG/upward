@@ -661,7 +661,7 @@ export class ConvertAllianceReferralUseCase {
             title: 'Offline Payment Confirmed — Welcome Home!',
             message: `Your ${amountFormatted} payment for "${listingTitle}" has been confirmed by the manager.`,
             type: 'PAYMENT',
-            url: '/dashboard/home',
+            url: '/dashboard/my-home',
             inApp: !didSyncUnit,
             push: !didSyncUnit,
             email: {
@@ -669,7 +669,7 @@ export class ConvertAllianceReferralUseCase {
               heading: 'Your Payment Is Confirmed — Welcome Home!',
               bodyHtml: `<p>Hi <strong>${referral.clientName}</strong>,</p><p>Your property manager has confirmed receipt of your offline payment of <strong>${amountFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${txRef}</code>).</p><p>Your home and receipt are now available in Upward Pay.</p>`,
               ctaLabel: 'Open My Home',
-              ctaUrl: '/dashboard/home',
+              ctaUrl: '/dashboard/my-home',
             },
           }),
         );

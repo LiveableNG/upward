@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
+import { FlexibleRentComingSoon } from './FlexibleRentComingSoon';
 import { useToast } from '@/components/common/Toast';
 import { request } from '@/lib/api-client';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -501,6 +502,14 @@ export function TotalPackageReviewSheet({
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0 }}>
               <strong>Note from Manager:</strong> {offer.notes}
             </p>
+          )}
+
+          {offer.status !== 'PAID' && (
+            <FlexibleRentComingSoon
+              annualRent={offer.baseRent}
+              currency={offer.currency}
+              compact
+            />
           )}
 
           {/* Tenancy Agreement & 3-Mode E-Signature Pad */}

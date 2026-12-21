@@ -21,6 +21,7 @@ import {
 } from '@/features/alliance/hooks/useAllianceMarketplace';
 import { AllianceGallery } from '@/features/alliance/components/AllianceGallery';
 import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePmProfileCard';
+import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleRentComingSoon';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
 import { UpwardLogo } from '@/components/PoweredByUpward';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -283,6 +284,14 @@ export function AllianceListingDetailClient() {
                 </span>
               )}
             </div>
+
+            {listing.intent === 'RENT' && (
+              <FlexibleRentComingSoon
+                annualRent={listing.price}
+                currency={listing.currency}
+                compact
+              />
+            )}
 
             {referringPm && (
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '-2px 0 4px', lineHeight: 1.5 }}>

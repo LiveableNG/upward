@@ -261,14 +261,14 @@ export class CreateAllianceTotalPackageOfferUseCase {
           title: 'Your Total Package Offer Is Ready',
           message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
           type: 'ALLIANCE_OFFER',
-          url: '/dashboard/listings?tab=deals',
+          url: '/dashboard/alliance?tab=deals',
           push: true,
           email: {
             subject: `Total Package Offer Ready: ${listingTitle}`,
             heading: 'Your Total Package Offer Is Ready',
             bodyHtml: `<p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> is ready for review and electronic signature.</p><p>Sign the agreement and complete payment directly in Upward Pay to secure your home.</p>`,
             ctaLabel: 'Review & Sign Offer',
-            ctaUrl: '/dashboard/listings?tab=deals',
+            ctaUrl: '/dashboard/alliance?tab=deals',
           },
         }),
         counterpartPmId

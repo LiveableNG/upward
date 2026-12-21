@@ -128,14 +128,14 @@ export class SignAllianceOfferUseCase {
           title: 'Agreement Signed — Ready to Pay',
           message: `You signed the agreement for ${listingTitle}. Complete your ${totalFormatted} payment to move in.`,
           type: 'ALLIANCE_CONTRACT',
-          url: '/dashboard/listings?tab=deals',
+          url: '/dashboard/alliance?tab=deals',
           push: false,
           email: {
             subject: `Agreement Signed: ${listingTitle}`,
             heading: 'Your Tenancy Agreement Is Signed',
             bodyHtml: `<p>Hi <strong>${signerName}</strong>,</p><p>Your electronic signature for <strong>${listingTitle}</strong> has been recorded. Your Total Package of <strong>${totalFormatted}</strong> is ready for payment.</p>`,
             ctaLabel: 'Complete Payment in Upward Pay',
-            ctaUrl: '/dashboard/listings?tab=deals',
+            ctaUrl: '/dashboard/alliance?tab=deals',
           },
         }),
       ]);

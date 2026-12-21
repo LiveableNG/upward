@@ -220,7 +220,7 @@ export class CreateAllianceReferralUseCase {
           title: 'New Property Recommended for You',
           message: `An agent recommended "${listing.title}" for you on Upward Pay.`,
           type: 'ALLIANCE_DEAL',
-          url: '/dashboard/listings?tab=deals',
+          url: '/dashboard/alliance?tab=deals',
           data: {
             referralUuid: createdReferral.uuid,
             listingUuid: listing.uuid,
