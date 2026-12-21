@@ -745,6 +745,12 @@ import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-allia
 import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
 import { UploadAllianceVerificationDocUseCase } from './alliance/use-cases/upload-alliance-verification-doc.use-case'
 import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
+import { ListAdminAlliancePartnersUseCase } from './alliance/use-cases/list-admin-alliance-partners.use-case'
+import {
+  ListAdminAllianceCompaniesUseCase,
+  CreateAdminAllianceCompanyUseCase,
+  UpdateAdminAllianceCompanyUseCase,
+} from './alliance/use-cases/admin-alliance-companies.use-cases'
 import { ReviewAdminAllianceVerificationUseCase } from './alliance/use-cases/review-admin-alliance-verification.use-case'
 import { GetPrincipalTeamOverviewUseCase } from './alliance/use-cases/get-principal-team-overview.use-case'
 import { RequestJoinPrincipalUseCase } from './alliance/use-cases/request-join-principal.use-case'
@@ -856,6 +862,10 @@ const UseCases: any[] = [
   PresignAllianceVerificationDocUseCase,
   UploadAllianceVerificationDocUseCase,
   ListAdminAllianceVerificationsUseCase,
+  ListAdminAlliancePartnersUseCase,
+  ListAdminAllianceCompaniesUseCase,
+  CreateAdminAllianceCompanyUseCase,
+  UpdateAdminAllianceCompanyUseCase,
   ReviewAdminAllianceVerificationUseCase,
   GetPrincipalTeamOverviewUseCase,
   RequestJoinPrincipalUseCase,

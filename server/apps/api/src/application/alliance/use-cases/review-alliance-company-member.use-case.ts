@@ -45,6 +45,7 @@ export class ReviewAllianceCompanyMemberUseCase {
         verificationStatus: isApproved ? 'VERIFIED' : 'REJECTED',
         verificationMethod: isApproved ? 'COMPANY_DIRECTORY' : memberProfile.verificationMethod,
         verifiedAt: isApproved ? new Date() : null,
+        isEnabled: isApproved ? true : memberProfile.isEnabled,
       },
     });
   }

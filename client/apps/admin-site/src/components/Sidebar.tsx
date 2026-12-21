@@ -75,9 +75,32 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
   })
 
   const isCommerceWorkspace = location.pathname.startsWith('/commerce')
+  const isAllianceWorkspace = location.pathname.startsWith('/alliance')
 
   // ── Construct Structured Nav Sections ──────────────────────────
   const sections: NavSection[] = useMemo(() => {
+    if (isAllianceWorkspace) {
+      return [
+        {
+          id: 'alliance-governance',
+          title: 'Verification & Governance',
+          items: [
+            { name: 'Overview', path: '/alliance', icon: LayoutDashboard },
+            { name: 'Verifications', path: '/alliance/verifications', icon: ShieldCheck },
+            { name: 'Approved Companies', path: '/alliance/companies', icon: Landmark },
+          ],
+        },
+        {
+          id: 'alliance-network',
+          title: 'Network & Badges',
+          items: [
+            { name: 'Partners & Agents', path: '/alliance/partners', icon: Users },
+            { name: 'Qualifications', path: '/alliance/qualifications', icon: GraduationCap },
+          ],
+        },
+      ]
+    }
+
     if (isCommerceWorkspace) {
       return [
         {
@@ -154,6 +177,15 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
       ],
     })
 
+    // 4b. Upward Alliance Workspace
+    list.push({
+      id: 'upward-alliance',
+      title: 'Alliance',
+      items: [
+        { name: 'Upward Alliance', path: '/alliance', icon: ShieldCheck },
+      ],
+    })
+
     // 5. Growth & Marketing
     const growthItems: NavItem[] = [
       { name: 'Email Composer', path: '/emails', icon: Mail },
@@ -224,7 +256,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
     }
 
     return list
-  }, [isSuperadmin, isCommerceWorkspace])
+  }, [isSuperadmin, isCommerceWorkspace, isAllianceWorkspace])
 
   // ── Auto-expand section containing current active path ─────────
   useEffect(() => {
@@ -281,7 +313,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
       aria-label="Admin Navigation"
     >
       <nav className="sidebar__nav">
-        {isCommerceWorkspace && (
+        {(isCommerceWorkspace || isAllianceWorkspace) && (
           <div style={{ marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
             <Link
               to="/dashboard"
@@ -350,6 +382,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isSuperadmin, isMobileOpen, onClose }
                             ? location.pathname === '/' || location.pathname === '/dashboard'
                             : item.path === '/commerce'
                               ? location.pathname === '/commerce' || location.pathname === '/commerce/' || location.pathname === '/commerce/overview'
+                              : item.path === '/alliance'
+                                ? location.pathname === '/alliance' || location.pathname === '/alliance/' || location.pathname === '/alliance/overview'
                               : isActive || location.pathname === item.path || location.pathname.startsWith(item.path + '/')
                         return effectiveActive
                           ? `sidebar__link sidebar__link--active ${!isExpanded ? 'sidebar__link--collapsed' : ''}`
