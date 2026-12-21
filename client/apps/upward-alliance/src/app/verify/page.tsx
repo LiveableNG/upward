@@ -78,25 +78,25 @@ export default function AllianceVerificationPage() {
     if (!file) return;
     setIsUploadingDoc(true);
     try {
-      const presign = await request<{
-        data: { uploadUrl: string; publicUrl: string };
-      }>('/alliance/verification/document/presign', {
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read certificate file'));
+        reader.readAsDataURL(file);
+      });
+
+      const uploaded = await request<{
+        data: { publicUrl: string; storageKey: string };
+      }>('/alliance/verification/document/upload', {
         method: 'POST',
         body: JSON.stringify({
           filename: file.name,
-          mimeType: file.type || 'application/pdf',
-          fileSize: file.size,
+          contentType: file.type || 'application/pdf',
+          base64Data,
         }),
       });
 
-      const putRes = await fetch(presign.data.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type || 'application/pdf' },
-        body: file,
-      });
-      if (!putRes.ok) throw new Error('Certificate upload failed');
-
-      setVerificationDocUrl(presign.data.publicUrl);
+      setVerificationDocUrl(uploaded.data.publicUrl);
       setUploadedDocName(file.name);
       toast.success('Certificate uploaded');
     } catch (err: any) {

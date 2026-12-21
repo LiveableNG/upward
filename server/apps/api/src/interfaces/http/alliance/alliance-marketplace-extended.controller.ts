@@ -43,6 +43,7 @@ import {
 import { ListAllianceCompaniesUseCase } from '../../../application/alliance/use-cases/list-alliance-companies.use-case';
 import { SubmitAllianceVerificationUseCase } from '../../../application/alliance/use-cases/submit-alliance-verification.use-case';
 import { PresignAllianceVerificationDocUseCase } from '../../../application/alliance/use-cases/presign-alliance-verification-doc.use-case';
+import { UploadAllianceVerificationDocUseCase } from '../../../application/alliance/use-cases/upload-alliance-verification-doc.use-case';
 import { ReviewAllianceCompanyMemberUseCase } from '../../../application/alliance/use-cases/review-alliance-company-member.use-case';
 import { PresignTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/presign-temp-alliance-media.use-case';
 import { UploadTempAllianceMediaUseCase } from '../../../application/alliance/use-cases/upload-temp-alliance-media.use-case';
@@ -78,6 +79,7 @@ export class AllianceMarketplaceExtendedController {
     private readonly listCompaniesUc: ListAllianceCompaniesUseCase,
     private readonly submitVerificationUc: SubmitAllianceVerificationUseCase,
     private readonly presignVerificationDocUc: PresignAllianceVerificationDocUseCase,
+    private readonly uploadVerificationDocUc: UploadAllianceVerificationDocUseCase,
     private readonly reviewCompanyMemberUc: ReviewAllianceCompanyMemberUseCase,
     private readonly presignTempMediaUc: PresignTempAllianceMediaUseCase,
     private readonly uploadTempMediaUc: UploadTempAllianceMediaUseCase,
@@ -132,6 +134,17 @@ export class AllianceMarketplaceExtendedController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.presignVerificationDocUc.execute(dto, actor);
+    return { data };
+  }
+
+  @Post('alliance/verification/document/upload')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async uploadVerificationDoc(
+    @Body() dto: UploadTempAllianceMediaDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.uploadVerificationDocUc.execute(dto, actor);
     return { data };
   }
 

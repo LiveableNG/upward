@@ -743,6 +743,7 @@ import { ListShareableAllianceListingsUseCase } from './alliance/use-cases/list-
 import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
 import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
 import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
+import { UploadAllianceVerificationDocUseCase } from './alliance/use-cases/upload-alliance-verification-doc.use-case'
 import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
 import { ReviewAdminAllianceVerificationUseCase } from './alliance/use-cases/review-admin-alliance-verification.use-case'
 import { GetPrincipalTeamOverviewUseCase } from './alliance/use-cases/get-principal-team-overview.use-case'
@@ -853,6 +854,7 @@ const UseCases: any[] = [
   ResolveAllianceShareCollectionUseCase,
   TrackAllianceShareEventUseCase,
   PresignAllianceVerificationDocUseCase,
+  UploadAllianceVerificationDocUseCase,
   ListAdminAllianceVerificationsUseCase,
   ReviewAdminAllianceVerificationUseCase,
   GetPrincipalTeamOverviewUseCase,
