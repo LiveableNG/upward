@@ -6,6 +6,7 @@ import {
   CompanyConnectionRecordDto,
   NormalizedConnectionStatus,
 } from './company-connection.dto'
+import { normalizeCompanyOnboardingConfig } from './onboarding-config.helper'
 
 export interface CompanyConnectionStatusResult {
   latest: CompanyConnectionRecordDto | null
@@ -56,6 +57,9 @@ export class GetCompanyConnectionStatusUseCase {
             name: this.safeDecrypt(p.company.name) || 'Property',
             address: p.company.address ? this.safeDecrypt(p.company.address) : null,
             logoUrl: p.company.logoUrl ?? null,
+            onboardingConfig: normalizeCompanyOnboardingConfig(
+              (p.company as any).onboardingConfig,
+            ),
           }
         } else {
           const pm = p.pm!

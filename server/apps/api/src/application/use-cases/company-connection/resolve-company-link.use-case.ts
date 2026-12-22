@@ -3,6 +3,7 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
 import { CodeAttemptRateLimiterService } from './code-attempt-rate-limiter.service'
 import { ResolvedCompanyConnectionDto } from './company-connection.dto'
+import { normalizeCompanyOnboardingConfig } from './onboarding-config.helper'
 
 @Injectable()
 export class ResolveCompanyLinkUseCase {
@@ -86,6 +87,9 @@ export class ResolveCompanyLinkUseCase {
             label: cp.label,
             address: cp.address ?? null,
           }),
+        ),
+        onboardingConfig: normalizeCompanyOnboardingConfig(
+          (record.company as any).onboardingConfig,
         ),
       },
     }

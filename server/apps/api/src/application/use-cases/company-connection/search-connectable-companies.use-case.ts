@@ -6,6 +6,7 @@ import {
   ConnectableCompanyDto,
   ConnectableManagerDto,
 } from './company-connection.dto'
+import { normalizeCompanyOnboardingConfig } from './onboarding-config.helper'
 
 interface CachedCompanySearchEntry {
   company: ConnectableCompanyDto
@@ -75,6 +76,7 @@ export class SearchConnectableCompaniesUseCase {
       this.prisma.upward_company.findMany({
         where: {
           platformId: { not: null },
+          collectRentEnabled: true,
         },
         include: {
           managers: true,
@@ -145,6 +147,9 @@ export class SearchConnectableCompaniesUseCase {
           logoUrl: company.logoUrl ?? null,
           manager: managers[0] ?? null,
           properties,
+          onboardingConfig: normalizeCompanyOnboardingConfig(
+            (company as any).onboardingConfig,
+          ),
         },
         companyEmail,
         phoneDigits,

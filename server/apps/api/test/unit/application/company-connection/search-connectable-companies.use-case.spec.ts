@@ -12,6 +12,15 @@ describe('SearchConnectableCompaniesUseCase', () => {
       address: 'Ilupeju, Lagos',
       email: 'estates@lsdpc.test',
       logoUrl: null,
+      onboardingConfig: {
+        unitInput: {
+          mode: 'BLOCK_DROPDOWN_AND_FLAT',
+          blockPrefix: 'Block',
+          blockStart: 1,
+          blockCount: 66,
+          flatPrefix: 'Flat',
+        },
+      },
       managers: [
         {
           uuid: 'mgr-1',
@@ -61,15 +70,35 @@ describe('SearchConnectableCompaniesUseCase', () => {
       },
     }) as any
 
-  it('finds companies by property/company name and includes manager subtext', async () => {
-    const useCase = new SearchConnectableCompaniesUseCase(makePrisma(), encryption)
+  it('finds companies by property/company name, filters collectRentEnabled=true, and includes onboardingConfig', async () => {
+    const prisma = makePrisma()
+    const useCase = new SearchConnectableCompaniesUseCase(prisma, encryption)
     const results = await useCase.execute('lsdpc')
 
+    expect(prisma.upward_company.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          platformId: { not: null },
+          collectRentEnabled: true,
+        },
+      }),
+    )
     expect(results).toHaveLength(1)
     expect(results[0]).toMatchObject({
       uuid: 'comp-lsdpc',
       name: 'LSDPC',
       address: 'Ilupeju, Lagos',
+      onboardingConfig: {
+        unitInput: {
+          mode: 'BLOCK_DROPDOWN_AND_FLAT',
+          blockLabel: 'Block',
+          blockPrefix: 'Block',
+          blockStart: 1,
+          blockCount: 66,
+          flatLabel: 'Flat',
+          flatPrefix: 'Flat',
+        },
+      },
       manager: {
         uuid: 'mgr-1',
         name: 'Tunde Bakare',

@@ -5,19 +5,68 @@ import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Building2, ChevronDown, MapPin } from 'lucide-react'
-import type { ConnectableCompany, ResidentType } from '../types'
+import type {
+  CompanyUnitInputConfig,
+  ConnectableCompany,
+  ResidentType,
+} from '../types'
 
-function buildUnitDetailsSchema(hasPropertyChoices: boolean) {
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function getBlockOptions(cfg?: CompanyUnitInputConfig | null): string[] {
+  if (!cfg || cfg.mode !== 'BLOCK_DROPDOWN_AND_FLAT') return []
+  if (cfg.blockOptions && cfg.blockOptions.length > 0) {
+    return cfg.blockOptions
+  }
+  const count = cfg.blockCount ?? 0
+  if (count < 1) return []
+  const prefix = cfg.blockPrefix?.trim() || 'Block'
+  const start = cfg.blockStart ?? 1
+  return Array.from(
+    { length: Math.min(500, count) },
+    (_, i) => `${prefix} ${start + i}`,
+  )
+}
+
+function formatStructuredUnitName(
+  block: string,
+  flat: string,
+  flatPrefix = 'Flat',
+): string {
+  const cleanBlock = block.trim().replace(/\s+/g, ' ')
+  const cleanFlat = flat.trim().replace(/\s+/g, ' ')
+  const cleanPrefix = flatPrefix.trim() || 'Flat'
+
+  if (!cleanBlock) return cleanFlat
+  if (!cleanFlat) return cleanBlock
+
+  const prefixRegex = new RegExp(`^${escapeRegExp(cleanPrefix)}\\b[\\s\\-]*`, 'i')
+  let normalizedFlat: string
+  if (prefixRegex.test(cleanFlat)) {
+    const rest = cleanFlat.replace(prefixRegex, '').trim()
+    normalizedFlat = rest ? `${cleanPrefix} ${rest}` : cleanPrefix
+  } else {
+    normalizedFlat = `${cleanPrefix} ${cleanFlat}`
+  }
+
+  return `${cleanBlock} ${normalizedFlat}`
+}
+
+function buildUnitDetailsSchema(
+  hasPropertyChoices: boolean,
+  useStructuredUnit: boolean,
+  blockLabel: string,
+  flatLabel: string,
+) {
   return z
     .object({
       companyPropertyUuid: z.string(),
       blockName: z.string().transform((v) => v.trim()),
-      unitName: z
-        .string()
-        .transform((v) => v.trim())
-        .refine((v) => v.length > 0, {
-          message: 'Please enter your flat or unit number.',
-        }),
+      unitName: z.string().transform((v) => v.trim()),
+      unitBlock: z.string().transform((v) => v.trim()),
+      unitFlat: z.string().transform((v) => v.trim()),
       isLandlord: z.boolean(),
     })
     .superRefine((data, ctx) => {
@@ -36,6 +85,29 @@ function buildUnitDetailsSchema(hasPropertyChoices: boolean) {
           message: 'Please enter your property.',
         })
       }
+
+      if (useStructuredUnit) {
+        if (!data.unitBlock) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['unitBlock'],
+            message: `Please select your ${blockLabel.toLowerCase()}.`,
+          })
+        }
+        if (!data.unitFlat) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['unitFlat'],
+            message: `Please enter your ${flatLabel.toLowerCase()} number.`,
+          })
+        }
+      } else if (!data.unitName) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['unitName'],
+          message: 'Please enter your flat or unit number.',
+        })
+      }
     })
 }
 
@@ -43,6 +115,8 @@ export interface UnitDetailsFormValues {
   companyPropertyUuid: string
   blockName: string
   unitName: string
+  unitBlock: string
+  unitFlat: string
   isLandlord: boolean
 }
 
@@ -52,6 +126,8 @@ interface UnitDetailsStepProps {
     companyPropertyUuid?: string
     blockName: string
     unitName: string
+    unitBlock?: string
+    unitFlat?: string
     residentType: ResidentType
   }
   onChangeCompany: () => void
@@ -59,6 +135,8 @@ interface UnitDetailsStepProps {
     companyPropertyUuid?: string
     blockName: string
     unitName: string
+    unitBlock?: string
+    unitFlat?: string
     residentType: ResidentType
   }) => void
   formId: string
@@ -77,9 +155,29 @@ export function UnitDetailsStep({
   )
   const hasPropertyChoices = companyProperties.length > 0
 
+  const unitInputConfig = company.onboardingConfig?.unitInput
+  const blockOptions = useMemo(
+    () => getBlockOptions(unitInputConfig),
+    [unitInputConfig],
+  )
+  const useStructuredUnit =
+    unitInputConfig?.mode === 'BLOCK_DROPDOWN_AND_FLAT' && blockOptions.length > 0
+  const blockLabel = unitInputConfig?.blockLabel?.trim() || 'Block'
+  const flatLabel = unitInputConfig?.flatLabel?.trim() || 'Flat'
+  const flatPrefix = unitInputConfig?.flatPrefix?.trim() || 'Flat'
+  const flatPlaceholder = unitInputConfig?.flatPlaceholder?.trim() || 'e.g. 2 or 5'
+
   const resolver = useMemo(
-    () => zodResolver(buildUnitDetailsSchema(hasPropertyChoices)),
-    [hasPropertyChoices],
+    () =>
+      zodResolver(
+        buildUnitDetailsSchema(
+          hasPropertyChoices,
+          useStructuredUnit,
+          blockLabel,
+          flatLabel,
+        ),
+      ),
+    [hasPropertyChoices, useStructuredUnit, blockLabel, flatLabel],
   )
 
   const initialPropertyUuid =
@@ -97,6 +195,8 @@ export function UnitDetailsStep({
       companyPropertyUuid: initialPropertyUuid,
       blockName: defaultValues.blockName,
       unitName: defaultValues.unitName,
+      unitBlock: defaultValues.unitBlock || '',
+      unitFlat: defaultValues.unitFlat || '',
       isLandlord: defaultValues.residentType === 'LANDLORD',
     },
     mode: 'onChange',
@@ -105,14 +205,23 @@ export function UnitDetailsStep({
   const selectedPropertyUuid = useWatch({ control, name: 'companyPropertyUuid' })
   const blockValue = useWatch({ control, name: 'blockName' })
   const unitValue = useWatch({ control, name: 'unitName' })
+  const unitBlockValue = useWatch({ control, name: 'unitBlock' })
+  const unitFlatValue = useWatch({ control, name: 'unitFlat' })
 
   const selectedProperty = hasPropertyChoices
     ? companyProperties.find((p) => p.uuid === selectedPropertyUuid)
     : undefined
 
+  const formattedUnitPreview =
+    useStructuredUnit && unitBlockValue?.trim() && unitFlatValue?.trim()
+      ? formatStructuredUnitName(unitBlockValue, unitFlatValue, flatPrefix)
+      : null
+
   const canContinue = Boolean(
     (hasPropertyChoices ? selectedProperty : blockValue?.trim()) &&
-      unitValue?.trim(),
+      (useStructuredUnit
+        ? unitBlockValue?.trim() && unitFlatValue?.trim()
+        : unitValue?.trim()),
   )
 
   const onSubmit = (values: UnitDetailsFormValues) => {
@@ -123,7 +232,12 @@ export function UnitDetailsStep({
     onSubmitValues({
       companyPropertyUuid: matchedProp?.uuid,
       blockName: matchedProp ? matchedProp.label : values.blockName,
-      unitName: values.unitName,
+      unitName: useStructuredUnit
+        ? formatStructuredUnitName(values.unitBlock, values.unitFlat, flatPrefix)
+        : values.unitName,
+      ...(useStructuredUnit
+        ? { unitBlock: values.unitBlock, unitFlat: values.unitFlat }
+        : {}),
       residentType: values.isLandlord ? 'LANDLORD' : 'TENANT',
     })
   }
@@ -222,23 +336,82 @@ export function UnitDetailsStep({
           )}
         </div>
 
-        <div className="company-connect__field">
-          <label htmlFor="unit-flat-input" className="company-connect__label">
-            <span>Flat / Unit number</span>
-          </label>
-          <input
-            id="unit-flat-input"
-            type="text"
-            className={`company-connect__input${
-              errors.unitName ? ' company-connect__input--error' : ''
-            }`}
-            placeholder="e.g. Flat 4B or Unit 12"
-            {...register('unitName')}
-          />
-          {errors.unitName ? (
-            <span className="company-connect__error-text">{errors.unitName.message}</span>
-          ) : null}
-        </div>
+        {useStructuredUnit ? (
+          <>
+            <div className="company-connect__field">
+              <label htmlFor="unit-block-select" className="company-connect__label">
+                <span>{blockLabel}</span>
+              </label>
+              <div className="company-connect__select-wrap">
+                <select
+                  id="unit-block-select"
+                  className={`company-connect__input company-connect__select${
+                    errors.unitBlock ? ' company-connect__input--error' : ''
+                  }`}
+                  {...register('unitBlock')}
+                >
+                  <option value="">Select your {blockLabel.toLowerCase()}</option>
+                  {blockOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+                <span className="company-connect__select-icon" aria-hidden>
+                  <ChevronDown size={16} />
+                </span>
+              </div>
+              {errors.unitBlock ? (
+                <span className="company-connect__error-text">
+                  {errors.unitBlock.message}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="company-connect__field">
+              <label htmlFor="unit-flat-number-input" className="company-connect__label">
+                <span>{flatLabel}</span>
+              </label>
+              <input
+                id="unit-flat-number-input"
+                type="text"
+                className={`company-connect__input${
+                  errors.unitFlat ? ' company-connect__input--error' : ''
+                }`}
+                placeholder={flatPlaceholder}
+                {...register('unitFlat')}
+              />
+              {errors.unitFlat ? (
+                <span className="company-connect__error-text">
+                  {errors.unitFlat.message}
+                </span>
+              ) : null}
+              {formattedUnitPreview ? (
+                <span className="company-connect__unit-preview">
+                  Will be saved as: <strong>{formattedUnitPreview}</strong>
+                </span>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <div className="company-connect__field">
+            <label htmlFor="unit-flat-input" className="company-connect__label">
+              <span>Flat / Unit number</span>
+            </label>
+            <input
+              id="unit-flat-input"
+              type="text"
+              className={`company-connect__input${
+                errors.unitName ? ' company-connect__input--error' : ''
+              }`}
+              placeholder="e.g. Flat 4B or Unit 12"
+              {...register('unitName')}
+            />
+            {errors.unitName ? (
+              <span className="company-connect__error-text">{errors.unitName.message}</span>
+            ) : null}
+          </div>
+        )}
 
         <label htmlFor="unit-landlord-checkbox" className="company-connect__checkbox-row">
           <input

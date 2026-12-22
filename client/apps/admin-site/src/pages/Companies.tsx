@@ -51,6 +51,19 @@ interface CompanyListItem {
   externalCompanyId: string | null
   whitelabelCode: string | null
   collectRentEnabled: boolean
+  onboardingConfig?: {
+    unitInput?: {
+      mode: 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'
+      blockLabel?: string
+      blockOptions?: string[]
+      blockPrefix?: string
+      blockStart?: number
+      blockCount?: number
+      flatLabel?: string
+      flatPrefix?: string
+      flatPlaceholder?: string
+    }
+  } | null
   platformName: string | null
   activeCode: string | null
   linkToken: string | null
@@ -456,6 +469,28 @@ const Companies: React.FC<CompaniesProps> = ({ token }) => {
                           }}
                         >
                           GT #{company.externalCompanyId}
+                        </span>
+                      )}
+                      {company.onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT' && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            color: 'var(--accent)',
+                            background: 'var(--accent-faint)',
+                            border: '1px solid var(--accent-muted)',
+                            borderRadius: '6px',
+                            padding: '2px 8px',
+                          }}
+                        >
+                          {company.onboardingConfig.unitInput.blockPrefix || 'Block'}{' '}
+                          {company.onboardingConfig.unitInput.blockStart ?? 1}–
+                          {(company.onboardingConfig.unitInput.blockStart ?? 1) +
+                            (company.onboardingConfig.unitInput.blockCount ??
+                              company.onboardingConfig.unitInput.blockOptions?.length ??
+                              0) -
+                            1}{' '}
+                          + {company.onboardingConfig.unitInput.flatPrefix || 'Flat'}
                         </span>
                       )}
                     </div>

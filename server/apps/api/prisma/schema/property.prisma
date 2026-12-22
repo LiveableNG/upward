@@ -171,6 +171,7 @@ model upward_company {
   externalCompanyId  String?
   whitelabelCode     String?
   collectRentEnabled Boolean                      @default(false)
+  onboardingConfig   Json?
   platform           upward_platform?             @relation(fields: [platformId], references: [id], onDelete: Cascade)
   companyUsers       upward_company_user[]
   managers           upward_manager[]

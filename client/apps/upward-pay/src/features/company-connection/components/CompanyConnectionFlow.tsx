@@ -48,6 +48,8 @@ export function CompanyConnectionFlow() {
   const [companyPropertyUuid, setCompanyPropertyUuid] = useState<string | undefined>(undefined)
   const [blockName, setBlockName] = useState('')
   const [unitName, setUnitName] = useState('')
+  const [unitBlock, setUnitBlock] = useState('')
+  const [unitFlat, setUnitFlat] = useState('')
   const [residentType, setResidentType] = useState<ResidentType>('TENANT')
   const [linkErrorDismissed, setLinkErrorDismissed] = useState(false)
 
@@ -90,6 +92,9 @@ export function CompanyConnectionFlow() {
     setConnectCodeUuidOverride(resolved.connectCodeUuid)
     setCompanyPropertyUuid(undefined)
     setBlockName('')
+    setUnitBlock('')
+    setUnitFlat('')
+    setUnitName('')
     setEntryMethodOverride('CODE')
     setLinkErrorDismissed(true)
     setStepOverride('unit')
@@ -100,6 +105,9 @@ export function CompanyConnectionFlow() {
     setConnectCodeUuidOverride(undefined)
     setCompanyPropertyUuid(undefined)
     setBlockName('')
+    setUnitBlock('')
+    setUnitFlat('')
+    setUnitName('')
     setEntryMethodOverride('SEARCH')
     setLinkErrorDismissed(true)
     setStepOverride('unit')
@@ -109,11 +117,15 @@ export function CompanyConnectionFlow() {
     companyPropertyUuid?: string
     blockName: string
     unitName: string
+    unitBlock?: string
+    unitFlat?: string
     residentType: ResidentType
   }) => {
     setCompanyPropertyUuid(values.companyPropertyUuid)
     setBlockName(values.blockName)
     setUnitName(values.unitName)
+    setUnitBlock(values.unitBlock || '')
+    setUnitFlat(values.unitFlat || '')
     setResidentType(values.residentType)
     setStepOverride('review')
   }
@@ -126,6 +138,7 @@ export function CompanyConnectionFlow() {
         companyPropertyUuid,
         blockName,
         unitName,
+        ...(unitBlock && unitFlat ? { unitBlock, unitFlat } : {}),
         residentType,
         entryMethod,
         connectCodeUuid,
@@ -202,6 +215,8 @@ export function CompanyConnectionFlow() {
             companyPropertyUuid,
             blockName,
             unitName,
+            unitBlock,
+            unitFlat,
             residentType,
           }}
           onChangeCompany={() => setStepOverride('company')}

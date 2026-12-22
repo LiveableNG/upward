@@ -2,6 +2,10 @@ import { Injectable, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import {
+  CompanyOnboardingConfigDto,
+  normalizeCompanyOnboardingConfig,
+} from '../company-connection/onboarding-config.helper'
 
 export interface GetAdminCompaniesParams {
   page?: number
@@ -39,6 +43,7 @@ export interface AdminCompanyListItemDto {
   externalCompanyId: string | null
   whitelabelCode: string | null
   collectRentEnabled: boolean
+  onboardingConfig: CompanyOnboardingConfigDto | null
   platformName: string | null
   activeCode: string | null
   linkToken: string | null
@@ -151,6 +156,9 @@ export class GetAdminCompaniesUseCase {
         externalCompanyId: company.externalCompanyId ?? null,
         whitelabelCode: company.whitelabelCode ?? null,
         collectRentEnabled: company.collectRentEnabled,
+        onboardingConfig: normalizeCompanyOnboardingConfig(
+          (company as any).onboardingConfig,
+        ),
         platformName: company.platform?.name ?? null,
         activeCode: activeCodeRow?.code ?? null,
         linkToken: displayCodeRow?.linkToken ?? null,
