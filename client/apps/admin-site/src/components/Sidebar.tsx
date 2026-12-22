@@ -34,6 +34,7 @@ import {
   ArrowLeft,
   Truck,
   ShieldAlert,
+  Users,
 } from 'lucide-react'
 
 interface SidebarProps {

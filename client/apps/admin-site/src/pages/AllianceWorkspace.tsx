@@ -160,7 +160,7 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
       setPartners(partRes?.data || [])
       setQualifications(qualRes?.data || [])
     } catch (err: any) {
-      showToast(err?.message || 'Failed to load Alliance workspace data', 'error')
+      showToast(err?.message || 'Failed to load Alliance workspace data', true)
     } finally {
       setLoading(false)
     }
@@ -189,11 +189,11 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
           )
           showToast(
             isApprove ? 'Verification approved and Alliance enabled' : 'Verification rejected',
-            'success',
+            false,
           )
           await fetchAll()
         } catch (err: any) {
-          showToast(err?.message || 'Failed to update verification', 'error')
+          showToast(err?.message || 'Failed to update verification', true)
         } finally {
           setConfirmState((prev) => ({ ...prev, isOpen: false }))
         }
@@ -208,16 +208,16 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
   ) => {
     try {
       await apiService.patch(`/admin/alliance/companies/${row.uuid}`, patch, token)
-      showToast(successMsg, 'success')
+      showToast(successMsg, false)
       await fetchAll()
     } catch (err: any) {
-      showToast(err?.message || 'Failed to update company', 'error')
+      showToast(err?.message || 'Failed to update company', true)
     }
   }
 
   const handleCreateCompany = async () => {
     if (!newCompanyName.trim()) {
-      showToast('Company name is required', 'error')
+      showToast('Company name is required', true)
       return
     }
     setSavingCompany(true)
@@ -231,14 +231,14 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
         },
         token,
       )
-      showToast('Approved company added to Alliance directory', 'success')
+      showToast('Approved company added to Alliance directory', false)
       setNewCompanyName('')
       setNewCompanyRc('')
       setNewCompanyPreVetted(true)
       setShowAddCompanyModal(false)
       await fetchAll()
     } catch (err: any) {
-      showToast(err?.message || 'Failed to add company', 'error')
+      showToast(err?.message || 'Failed to add company', true)
     } finally {
       setSavingCompany(false)
     }
@@ -246,7 +246,7 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
 
   const handleTogglePartnerEnablement = (row: PartnerRow) => {
     if (!row.pmUuid) {
-      showToast('Missing PM UUID for this partner', 'error')
+      showToast('Missing PM UUID for this partner', true)
       return
     }
     const nextEnabled = !row.isEnabled
@@ -266,11 +266,11 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
           )
           showToast(
             nextEnabled ? 'Alliance enabled for partner' : 'Alliance disabled for partner',
-            'success',
+            false,
           )
           await fetchAll()
         } catch (err: any) {
-          showToast(err?.message || 'Failed to toggle enablement', 'error')
+          showToast(err?.message || 'Failed to toggle enablement', true)
         } finally {
           setConfirmState((prev) => ({ ...prev, isOpen: false }))
         }
@@ -286,10 +286,10 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
       onConfirm: async () => {
         try {
           await apiService.patch(`/admin/alliance/sub-agents/${row.uuid}/promote`, {}, token)
-          showToast('Sub-agent promoted to Principal', 'success')
+          showToast('Sub-agent promoted to Principal', false)
           await fetchAll()
         } catch (err: any) {
-          showToast(err?.message || 'Failed to promote sub-agent', 'error')
+          showToast(err?.message || 'Failed to promote sub-agent', true)
         } finally {
           setConfirmState((prev) => ({ ...prev, isOpen: false }))
         }
@@ -299,7 +299,7 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
 
   const handleCreateQualification = async () => {
     if (!newQualName.trim()) {
-      showToast('Qualification name is required', 'error')
+      showToast('Qualification name is required', true)
       return
     }
     setSavingQual(true)
@@ -312,13 +312,13 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
         },
         token,
       )
-      showToast('Qualification created', 'success')
+      showToast('Qualification created', false)
       setNewQualName('')
       setNewQualDesc('')
       setShowAddQualModal(false)
       await fetchAll()
     } catch (err: any) {
-      showToast(err?.message || 'Failed to create qualification', 'error')
+      showToast(err?.message || 'Failed to create qualification', true)
     } finally {
       setSavingQual(false)
     }
@@ -327,10 +327,10 @@ export default function AllianceWorkspace({ token }: AllianceWorkspaceProps) {
   const handleDeactivateQualification = async (row: QualificationRow) => {
     try {
       await apiService.patch(`/admin/alliance/qualifications/${row.id}/deactivate`, {}, token)
-      showToast('Qualification deactivated', 'success')
+      showToast('Qualification deactivated', false)
       await fetchAll()
     } catch (err: any) {
-      showToast(err?.message || 'Failed to deactivate qualification', 'error')
+      showToast(err?.message || 'Failed to deactivate qualification', true)
     }
   }
 
