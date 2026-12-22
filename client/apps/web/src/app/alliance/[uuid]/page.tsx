@@ -13,7 +13,7 @@ import {
   Lock,
   UserCheck,
 } from 'lucide-react';
-import { LegalHeader } from '@/components/layout/legal-header';
+import { MarketingHeader } from '@/components/layout/marketing-header';
 import { fetchPublicListingDetail, fetchReferralContext, getAllianceListingMediaList } from '@/lib/alliance';
 import { WebAllianceGallery } from '@/components/alliance/WebAllianceGallery';
 import { WebFlexibleRentComingSoon } from '@/components/alliance/WebFlexibleRentComingSoon';
@@ -56,9 +56,9 @@ export default async function WebAllianceListingDetailPage({
 
   return (
     <div style={{ background: '#faf9f5', minHeight: '100vh', color: '#141413' }}>
-      <LegalHeader />
+      <MarketingHeader />
 
-      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '84px 20px 64px 20px' }}>
+      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '104px 20px 64px 20px' }}>
         {/* Back Link */}
         <div style={{ marginBottom: 16 }}>
           <Link

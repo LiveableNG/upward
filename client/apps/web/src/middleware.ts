@@ -574,11 +574,6 @@ export async function middleware(request: NextRequest) {
     })
   }
 
-  // Static marketing homepage (see public/pages/landing.html)
-  if (pathname === '/') {
-    return NextResponse.rewrite(new URL('/pages/landing.html', request.url))
-  }
-
   // Static marketing pages for PM, Landlord, and Academy audiences
   if (pathname === '/for-pm') {
     return NextResponse.rewrite(new URL('/pages/for-pm.html', request.url))

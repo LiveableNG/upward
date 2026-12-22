@@ -20,11 +20,11 @@ const webUrl = process.env.NEXT_PUBLIC_WEB_URL || 'https://upward.goodtenants.io
 export const metadata: Metadata = {
   metadataBase: new URL(webUrl),
   title: {
-    default: 'Upward — Build With Your Rent',
+    default: 'Upward | Verified Apartments, Rent Savings, Flexible Rent & Groceries',
     template: '%s | Upward',
   },
   description:
-    'Track rent payments, build your Rent Passport, and unlock low-cost home financing. The platform for responsible, hardworking African renters.',
+    'Find verified apartments, automate rent savings, unlock flexible rent financing, build your Rent Passport, and shop groceries in one Nigerian housing and lifestyle platform.',
   keywords: [
     'rent passport',
     'rental history',
@@ -93,7 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=Inter:wght@300;400;500;600;700;800&family=Inter+Tight:wght@600;700;800;900&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap"
           rel="stylesheet"
         />
         <script

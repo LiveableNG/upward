@@ -10,8 +10,8 @@ import {
   ArrowUpRight,
   Building2,
 } from 'lucide-react';
-import { LegalHeader } from '@/components/layout/legal-header';
-import { Footer } from '@/components/layout/footer';
+import { MarketingHeader } from '@/components/layout/marketing-header';
+import { MarketingFooter } from '@/components/layout/marketing-footer';
 import {
   fetchPublicListings,
   getAllianceListingImage,
@@ -50,10 +50,10 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
 
   return (
     <div style={{ background: '#faf9f5', minHeight: '100vh', color: '#141413' }}>
-      <LegalHeader />
+      <MarketingHeader />
 
       {/* Hero Header */}
-      <section style={{ paddingTop: 88, paddingBottom: 28, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
+      <section style={{ paddingTop: 108, paddingBottom: 28, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 20px' }}>
           <h1 style={{ fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 10px 0', lineHeight: 1.18 }}>
             Verified Homes &amp; Managed Properties
@@ -128,26 +128,6 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
           }}
         >
           <span>Showing {items.length} of {meta.total} properties</span>
-          <Link
-            href="/signup"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '7px 14px',
-              borderRadius: 999,
-              background: '#fff',
-              border: '1px solid rgba(20, 20, 19, 0.14)',
-              color: '#141413',
-              fontSize: 12.5,
-              fontWeight: 600,
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span>Create Upward Pay account</span>
-            <ArrowUpRight size={13} />
-          </Link>
         </div>
 
         {items.length === 0 ? (
@@ -275,7 +255,7 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
         )}
       </section>
 
-      <Footer />
+      <MarketingFooter />
     </div>
   );
 }
