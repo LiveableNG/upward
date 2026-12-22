@@ -50,6 +50,20 @@ export class SubmitAllianceInquiryUseCase {
       .replace(/'/g, '&#39;');
   }
 
+  private maskEmail(email?: string | null): string | null {
+    if (!email || !email.includes('@')) return null;
+    const [local, domain] = email.split('@');
+    if (!local || !domain) return '***';
+    return `${local.slice(0, 2)}***@${domain}`;
+  }
+
+  private maskPhone(phone?: string | null): string | null {
+    if (!phone) return null;
+    const digits = phone.replace(/\s+/g, '');
+    if (digits.length <= 4) return '****';
+    return `${digits.slice(0, 3)}****${digits.slice(-3)}`;
+  }
+
   private safeDecrypt(value?: string | null): string | null {
     if (!value) return null;
     if (!this.encryption) return value;
@@ -312,16 +326,83 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
-    // Notify listing owner PM (avoid duplicate if already notified as referring PM)
+    // Notify listing owner PM (and Principal if the listing was published by an approved sub-agent)
     if (listing.pmId) {
+      const isExternalCoBrokerInquiry =
+        Boolean(notifiedReferringPmId) && notifiedReferringPmId !== listing.pmId;
+
+      // Anti-circumvention: mask raw prospect contact details in owner notifications for external co-broker leads
+      let shouldMaskForOwner = false;
+      let principalPmIdToNotify: number | null = null;
+
+      if (this.prisma) {
+        const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+          where: { pmId: listing.pmId },
+          select: {
+            parentProfileId: true,
+            subAgentStatus: true,
+            parentProfile: { select: { pmId: true } },
+          },
+        });
+        if (
+          ownerProfile?.parentProfileId &&
+          ownerProfile?.subAgentStatus === 'APPROVED' &&
+          ownerProfile?.parentProfile?.pmId &&
+          ownerProfile.parentProfile.pmId !== listing.pmId
+        ) {
+          principalPmIdToNotify = ownerProfile.parentProfile.pmId;
+        }
+
+        if (isExternalCoBrokerInquiry) {
+          const refProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+            where: { pmId: notifiedReferringPmId },
+            select: {
+              parentProfileId: true,
+              subAgentStatus: true,
+              parentProfile: { select: { pmId: true } },
+            },
+          });
+          const isSubAgentOfOwner =
+            refProfile?.parentProfileId &&
+            refProfile?.subAgentStatus === 'APPROVED' &&
+            (refProfile.parentProfile?.pmId === listing.pmId ||
+              (principalPmIdToNotify && refProfile.parentProfile?.pmId === principalPmIdToNotify));
+          shouldMaskForOwner = !isSubAgentOfOwner;
+        }
+      }
+
+      const ownerClientEmail = shouldMaskForOwner
+        ? this.maskEmail(dto.clientEmail?.trim())
+        : dto.clientEmail?.trim() ?? null;
+      const ownerClientPhone = shouldMaskForOwner
+        ? this.maskPhone(dto.clientPhone?.trim())
+        : dto.clientPhone?.trim() ?? null;
+
       if (notifiedReferringPmId !== listing.pmId) {
         await this.notifyPmOfInquiry({
           pmId: listing.pmId,
           role: 'LISTING_OWNER',
           listingTitle: listing.title,
           clientName: dto.clientName.trim(),
-          clientEmail: dto.clientEmail?.trim() ?? null,
-          clientPhone: dto.clientPhone?.trim() ?? null,
+          clientEmail: ownerClientEmail,
+          clientPhone: ownerClientPhone,
+          message: dto.message?.trim() ?? null,
+          referralUuid,
+        });
+      }
+
+      if (
+        principalPmIdToNotify &&
+        principalPmIdToNotify !== notifiedReferringPmId &&
+        principalPmIdToNotify !== listing.pmId
+      ) {
+        await this.notifyPmOfInquiry({
+          pmId: principalPmIdToNotify,
+          role: 'LISTING_OWNER',
+          listingTitle: listing.title,
+          clientName: dto.clientName.trim(),
+          clientEmail: ownerClientEmail,
+          clientPhone: ownerClientPhone,
           message: dto.message?.trim() ?? null,
           referralUuid,
         });

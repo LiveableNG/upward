@@ -8,7 +8,6 @@ import {
   Star,
   Image as ImageIcon,
   ArrowUpRight,
-  Sparkles,
   Building2,
 } from 'lucide-react';
 import { LegalHeader } from '@/components/layout/legal-header';
@@ -54,21 +53,17 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
       <LegalHeader />
 
       {/* Hero Header */}
-      <section style={{ paddingTop: 120, paddingBottom: 40, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f0ede6', padding: '4px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, color: '#685c49', marginBottom: 12 }}>
-            <Sparkles size={14} color="#d97706" />
-            <span>Upward Alliance Marketplace</span>
-          </div>
-          <h1 style={{ fontSize: '2.5rem', fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 10px 0', lineHeight: 1.2 }}>
-            Verified Homes & Managed Properties
+      <section style={{ paddingTop: 88, paddingBottom: 28, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 20px' }}>
+          <h1 style={{ fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 10px 0', lineHeight: 1.18 }}>
+            Verified Homes &amp; Managed Properties
           </h1>
-          <p style={{ fontSize: '1.05rem', color: '#685c49', maxWidth: 680, margin: 0, lineHeight: 1.5 }}>
-            Browse verified listings represented by accredited professional property managers. Inquire directly or sign in with Upward Pay to rent with credibility.
+          <p style={{ fontSize: '0.98rem', color: '#685c49', maxWidth: 640, margin: 0, lineHeight: 1.55 }}>
+            Browse verified apartments represented by accredited professional property managers. Sign in with Upward Pay to rent with credibility.
           </p>
 
           {/* Quick Filter Bar */}
-          <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+          <div style={{ marginTop: 22, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             <Link
               href="/alliance"
               style={{
@@ -119,14 +114,39 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
       </section>
 
       {/* Main Grid Section */}
-      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '40px 24px 80px 24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, fontSize: 13, color: '#685c49' }}>
+      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 20px 64px 20px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 20,
+            fontSize: 13,
+            color: '#685c49',
+          }}
+        >
           <span>Showing {items.length} of {meta.total} properties</span>
           <Link
             href="/signup"
-            style={{ color: '#141413', fontWeight: 600, textDecoration: 'underline' }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '7px 14px',
+              borderRadius: 999,
+              background: '#fff',
+              border: '1px solid rgba(20, 20, 19, 0.14)',
+              color: '#141413',
+              fontSize: 12.5,
+              fontWeight: 600,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+            }}
           >
-            Create an Upward Pay account →
+            <span>Create Upward Pay account</span>
+            <ArrowUpRight size={13} />
           </Link>
         </div>
 
