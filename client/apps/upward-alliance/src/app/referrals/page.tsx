@@ -441,6 +441,9 @@ export default function AllianceReferralsPage() {
   const [selectedStatus, setSelectedStatus] = useState<AllianceReferralStatus | 'ALL'>('ALL')
   const [selectedStage, setSelectedStage] = useState<AllianceLeadStage | 'ALL'>('ALL')
   const [selectedPotentialFilter, setSelectedPotentialFilter] = useState<LeadPotential | 'ALL'>('ALL')
+  const [selectedSourceFilter, setSelectedSourceFilter] = useState<
+    'ALL' | 'OWNER' | 'TEAM' | 'SUB_AGENT' | 'EXTERNAL_AGENT' | 'DIRECT_INQUIRY'
+  >('ALL')
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
   const [convertReferral, setConvertReferral] = useState<AllianceReferral | null>(null)
   const [offerReferralUuid, setOfferReferralUuid] = useState<string | null>(null)
@@ -577,12 +580,59 @@ export default function AllianceReferralsPage() {
     }).format(amount)
   }
 
+  const getSourceBadgeStyle = (role?: string): React.CSSProperties => {
+    switch (role) {
+      case 'SUB_AGENT':
+        return {
+          background: 'rgba(22, 101, 52, 0.1)',
+          color: 'var(--forest)',
+          border: '1px solid rgba(22, 101, 52, 0.2)',
+        }
+      case 'EXTERNAL_AGENT':
+        return {
+          background: 'rgba(217, 119, 87, 0.14)',
+          color: '#b45309',
+          border: '1px solid rgba(217, 119, 87, 0.28)',
+        }
+      case 'ADMIN':
+      case 'TEAM_MEMBER':
+        return {
+          background: 'rgba(59, 130, 246, 0.1)',
+          color: '#1d4ed8',
+          border: '1px solid rgba(59, 130, 246, 0.2)',
+        }
+      case 'DIRECT_INQUIRY':
+        return {
+          background: 'rgba(16, 185, 129, 0.1)',
+          color: '#047857',
+          border: '1px solid rgba(16, 185, 129, 0.22)',
+        }
+      case 'OWNER':
+      default:
+        return {
+          background: 'var(--ivory-dim)',
+          color: 'var(--text-secondary)',
+          border: '1px solid var(--border)',
+        }
+    }
+  }
+
   const rawReferrals = data?.items || []
 
-  // Filter by potential if selected
+  // Filter by potential and source if selected
   const referrals = rawReferrals.filter((r) => {
-    if (selectedPotentialFilter === 'ALL') return true
-    return getPotential(r) === selectedPotentialFilter
+    if (selectedPotentialFilter !== 'ALL' && getPotential(r) !== selectedPotentialFilter) {
+      return false
+    }
+    if (selectedSourceFilter !== 'ALL') {
+      const role = r.referralSource?.role
+      if (selectedSourceFilter === 'TEAM') {
+        if (role !== 'ADMIN' && role !== 'TEAM_MEMBER') return false
+      } else if (role !== selectedSourceFilter) {
+        return false
+      }
+    }
+    return true
   })
 
   // Stage count statistics for horizontal tabs
@@ -698,6 +748,21 @@ export default function AllianceReferralsPage() {
           />
 
           <FilterDropdown
+            label="Source"
+            value={selectedSourceFilter}
+            icon={UserCheck}
+            options={[
+              { label: 'All Sources', value: 'ALL' },
+              { label: 'Owner', value: 'OWNER' },
+              { label: 'Team / Admin', value: 'TEAM' },
+              { label: 'Sub-Agent', value: 'SUB_AGENT' },
+              { label: 'External Co-Broker', value: 'EXTERNAL_AGENT' },
+              { label: 'Direct Inquiry', value: 'DIRECT_INQUIRY' },
+            ]}
+            onChange={(val) => setSelectedSourceFilter(val as any)}
+          />
+
+          <FilterDropdown
             label="Status"
             value={selectedStatus}
             icon={Activity}
@@ -803,11 +868,12 @@ export default function AllianceReferralsPage() {
           <table className="alliance-lead-table">
             <thead>
               <tr>
-                <th style={{ width: '32%' }}>Client</th>
-                <th style={{ width: '30%' }}>Property</th>
-                <th style={{ width: '14%' }}>Potential</th>
-                <th style={{ width: '14%' }}>Stage</th>
-                <th style={{ width: '10%', textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '26%' }}>Client</th>
+                <th style={{ width: '24%' }}>Property</th>
+                <th style={{ width: '16%' }}>Referred By</th>
+                <th style={{ width: '11%' }}>Potential</th>
+                <th style={{ width: '11%' }}>Stage</th>
+                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -886,6 +952,40 @@ export default function AllianceReferralsPage() {
                         </div>
                       ) : (
                         <span style={{ fontSize: '12.5px', color: '#8a8a8a' }}>No property attached</span>
+                      )}
+                    </td>
+
+                    {/* Referred By / Source Column */}
+                    <td>
+                      {referral.referralSource ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                          <span
+                            style={{
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              color: '#171717',
+                              lineHeight: 1.25,
+                            }}
+                          >
+                            {referral.referralSource.name}
+                          </span>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                              fontSize: '10.5px',
+                              fontWeight: 600,
+                              lineHeight: 1.3,
+                              ...getSourceBadgeStyle(referral.referralSource.role),
+                            }}
+                          >
+                            {referral.referralSource.roleLabel}
+                          </span>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '12px', color: '#8a8a8a' }}>—</span>
                       )}
                     </td>
 
@@ -1109,6 +1209,52 @@ export default function AllianceReferralsPage() {
                     </div>
                   )
                 })()}
+
+                {/* Referral Source / Owner Attribution */}
+                {activeDrawerReferral.referralSource && (
+                  <div>
+                    <div className="alliance-drawer-section-label">Referred By</div>
+                    <div
+                      style={{
+                        background: '#fafaf9',
+                        border: '1px solid rgba(0, 0, 0, 0.06)',
+                        borderRadius: '12px',
+                        padding: '14px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#171717' }}>
+                          {activeDrawerReferral.referralSource.name}
+                        </div>
+                        {activeDrawerReferral.referralSource.companyName &&
+                          activeDrawerReferral.referralSource.companyName !==
+                            activeDrawerReferral.referralSource.name && (
+                            <div style={{ fontSize: '12px', color: '#6b6b6b', marginTop: '2px' }}>
+                              {activeDrawerReferral.referralSource.companyName}
+                            </div>
+                          )}
+                      </div>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          flexShrink: 0,
+                          ...getSourceBadgeStyle(activeDrawerReferral.referralSource.role),
+                        }}
+                      >
+                        {activeDrawerReferral.referralSource.roleLabel}
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 {/* Client Information */}
                 <div>

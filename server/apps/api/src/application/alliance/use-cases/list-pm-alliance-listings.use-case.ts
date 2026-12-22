@@ -7,6 +7,10 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ListAllianceListingsQueryDto } from '../dtos/alliance-listing.dto';
+import {
+  resolveEmployeeAllowedPropertyIds,
+  resolveListingCreatorsMap,
+} from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class ListPmAllianceListingsUseCase {
@@ -52,8 +56,10 @@ export class ListPmAllianceListingsUseCase {
     let items: any[] = [];
     let total = 0;
 
+    const allowedPropertyIds = await resolveEmployeeAllowedPropertyIds(this.prisma, actor);
+
     if (query.scope === 'TEAM') {
-      if (this.prisma && subAgentPmIds.length > 0) {
+      if (this.prisma && subAgentPmIds.length > 0 && allowedPropertyIds === null) {
         const where: any = {
           pmId: { in: subAgentPmIds },
         };
@@ -103,6 +109,27 @@ export class ListPmAllianceListingsUseCase {
       });
       items = res.items;
       total = res.total;
+
+      if (allowedPropertyIds !== null) {
+        const allowedSet = new Set(allowedPropertyIds);
+        items = items.filter((it: any) => {
+          const propId = it.targetPropertyId ?? it.targetUnit?.propertyId ?? null;
+          return propId !== null && allowedSet.has(propId);
+        });
+        total = items.length;
+      }
+
+      const creatorsMap = await resolveListingCreatorsMap(
+        this.prisma,
+        actor.ownerPmId,
+        items.map((it: any) => it.uuid).filter(Boolean),
+      );
+      if (creatorsMap.size > 0) {
+        items = items.map((it: any) => ({
+          ...it,
+          createdBy: creatorsMap.get(it.uuid) ?? null,
+        }));
+      }
     }
 
     const signedItems = await Promise.all(

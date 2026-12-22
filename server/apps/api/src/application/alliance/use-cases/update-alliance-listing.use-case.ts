@@ -14,6 +14,7 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { UpdateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class UpdateAllianceListingUseCase {
@@ -37,6 +38,10 @@ export class UpdateAllianceListingUseCase {
       (await isPrincipalOfListingOwner(this.prisma, actor.ownerPmId, listing.pmId));
     if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'ARCHIVED') {

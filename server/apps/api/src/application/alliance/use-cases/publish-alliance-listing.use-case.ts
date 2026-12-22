@@ -19,6 +19,7 @@ import {
   isPrincipalOfListingOwner,
   resolveAlliancePublishPolicy,
 } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class PublishAllianceListingUseCase {
@@ -51,6 +52,10 @@ export class PublishAllianceListingUseCase {
       !isOwner && (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
     if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     // 3. Lifecycle validation

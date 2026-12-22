@@ -137,6 +137,11 @@ export interface AllianceListing {
     name: string
     email?: string | null
   }
+  createdBy?: {
+    name: string
+    email?: string | null
+    role: 'Owner' | 'Admin' | 'Team Member'
+  } | null
 }
 
 export interface AllianceListingMedia {
@@ -408,6 +413,12 @@ export interface AllianceReferral {
   createdAt: string
   updatedAt: string
   shareUrl?: string
+  referralSource?: {
+    name: string
+    companyName?: string | null
+    role: 'OWNER' | 'ADMIN' | 'TEAM_MEMBER' | 'SUB_AGENT' | 'EXTERNAL_AGENT' | 'DIRECT_INQUIRY'
+    roleLabel: string
+  } | null
   listing?: {
     id: number
     uuid: string

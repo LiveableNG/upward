@@ -15,6 +15,7 @@ export async function createSingleAllianceBulkListing(
   pmId: number,
   unit: BulkAllianceListingUnitInput,
   now: Date,
+  employeeId?: number,
 ) {
   const shouldPublish = Boolean(unit.publishImmediately);
   const plans =
@@ -93,7 +94,7 @@ export async function createSingleAllianceBulkListing(
     }
   }
 
-  return (prisma as any).upward_alliance_listing.create({
+  const created = await (prisma as any).upward_alliance_listing.create({
     data: {
       pmId,
       sourceType,
@@ -142,6 +143,30 @@ export async function createSingleAllianceBulkListing(
       status: true,
     },
   });
+
+  try {
+    await (prisma as any).upward_pm_activity_log.create({
+      data: {
+        pmId,
+        ownerPmId: pmId,
+        employeeId: employeeId ?? null,
+        action: 'CREATE_ALLIANCE_LISTING',
+        entityType: 'ALLIANCE_LISTING',
+        entityId: created.uuid,
+        description: `Created Alliance listing "${created.title}" via bulk upload`,
+        metadata: {
+          sourceType,
+          targetType: unit.targetType || 'UNIT',
+          status: created.status,
+          bulk: true,
+        },
+      },
+    });
+  } catch {
+    // Non-blocking audit log
+  }
+
+  return created;
 }
 
 
@@ -158,7 +183,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
   async process(
     job: Job<BulkAllianceListingsJobData>,
   ): Promise<BulkAllianceListingsJobProgress> {
-    const { pmId, units } = job.data;
+    const { pmId, employeeId, units } = job.data;
     const total = units.length;
     const now = new Date();
 
@@ -183,6 +208,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
           pmId,
           unit,
           now,
+          employeeId,
         );
         createdUuids.push(listing.uuid);
       } catch (err: unknown) {

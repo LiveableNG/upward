@@ -19,6 +19,7 @@ import { ActivityLogService } from '../../../shared/application/activity-log.ser
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import { ReorderMediaDto } from '../dtos/alliance-listing-media.dto';
 
 @Injectable()
@@ -56,6 +57,10 @@ export class ReorderAllianceListingMediaUseCase {
       (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
     if (!isOwner && !isPrincipalModerator) {
       throw new ForbiddenException('You do not have permission to manage media for this listing');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'ARCHIVED') {

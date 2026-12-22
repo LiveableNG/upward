@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Post,
   Req,
   Res,
@@ -27,6 +28,8 @@ import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-c
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 
 @Controller('alliance/auth')
 export class AllianceAuthController {
@@ -37,6 +40,8 @@ export class AllianceAuthController {
     private readonly upgradeToPmUc: UpgradeAllianceAgentToPmUseCase,
     private readonly completeProfileUc: CompleteAllianceProfileUseCase,
     private readonly getProfileUc: GetPmAllianceProfileUseCase,
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly encryption?: EncryptionService,
   ) {}
 
   @Post('complete-profile')
@@ -153,11 +158,48 @@ export class AllianceAuthController {
 
     const profile = await this.getProfileUc.execute(actor.ownerPmId);
     const identitySource = actor.identitySource || profile.source || 'UPWARD_PM';
+
+    let employeeDetails: {
+      isEmployee: boolean;
+      employeeId?: number;
+      accessLevel?: string;
+      employeeName?: string | null;
+      employeeEmail?: string | null;
+      jobTitle?: string | null;
+    } = { isEmployee: false };
+
+    if (actor.isEmployee && actor.employeeId && this.prisma) {
+      const emp = await (this.prisma as any).upward_pm_employee.findUnique({
+        where: { id: actor.employeeId },
+        select: { firstName: true, lastName: true, email: true, jobTitle: true, accessLevel: true },
+      });
+      const safeDec = (val?: string | null) => {
+        if (!val) return null;
+        if (!this.encryption || !String(val).includes(':')) return String(val).trim();
+        try {
+          return this.encryption.decrypt(val).trim();
+        } catch {
+          return String(val).trim();
+        }
+      };
+      const first = safeDec(emp?.firstName) || '';
+      const last = safeDec(emp?.lastName) || '';
+      employeeDetails = {
+        isEmployee: true,
+        employeeId: actor.employeeId,
+        accessLevel: emp?.accessLevel || actor.accessLevel || 'CUSTOM',
+        employeeName: `${first} ${last}`.trim() || null,
+        employeeEmail: safeDec(emp?.email),
+        jobTitle: emp?.jobTitle || null,
+      };
+    }
+
     return {
       data: {
         profile,
         identitySource,
         canLinkInventory: identitySource === 'UPWARD_PM',
+        actor: employeeDetails,
       },
     };
   }

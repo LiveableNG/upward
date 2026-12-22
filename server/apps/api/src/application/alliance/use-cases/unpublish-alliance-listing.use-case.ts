@@ -13,6 +13,7 @@ import { ActivityLogService } from '../../../shared/application/activity-log.ser
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class UnpublishAllianceListingUseCase {
@@ -36,6 +37,10 @@ export class UnpublishAllianceListingUseCase {
       (await isPrincipalOfListingOwner(this.prisma, actor.ownerPmId, listing.pmId));
     if (!isOwner && !isPrincipalModerator) {
       throw new NotFoundException('Alliance listing not found');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'UNPUBLISHED') {

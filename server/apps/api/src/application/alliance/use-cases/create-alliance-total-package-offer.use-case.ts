@@ -14,6 +14,7 @@ import {
   isPrincipalOfListingOwner,
   resolveAlliancePublishPolicy,
 } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
@@ -41,6 +42,8 @@ export class CreateAllianceTotalPackageOfferUseCase {
             title: true,
             price: true,
             currency: true,
+            targetPropertyId: true,
+            targetUnitId: true,
             coBrokerCommissionType: true,
             coBrokerCommissionRate: true,
             subAgentCommissionRate: true,
@@ -93,6 +96,11 @@ export class CreateAllianceTotalPackageOfferUseCase {
       throw new ForbiddenException(
         'Only the Principal (or the supervised sub-agent who owns this lead) can draft a Total Package offer.',
       );
+    }
+
+    // Enforce CUSTOM employee property scope when acting on company-owned listings
+    if (referral.listing.pmId === pmId) {
+      await assertEmployeeListingAccess(this.prisma, actor, referral.listing);
     }
 
     // Validate optional contract template strictly belongs to the Principal

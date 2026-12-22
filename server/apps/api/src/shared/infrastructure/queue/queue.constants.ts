@@ -56,6 +56,7 @@ export interface BulkAllianceListingUnitInput {
 
 export interface BulkAllianceListingsJobData {
   pmId: number
+  employeeId?: number
   units: BulkAllianceListingUnitInput[]
 }
 

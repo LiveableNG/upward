@@ -32,8 +32,18 @@ export interface AllianceAuthProfile {
   bio: string | null;
 }
 
+export interface AllianceActorInfo {
+  isEmployee: boolean;
+  employeeId?: number;
+  accessLevel?: 'ALL' | 'CUSTOM' | string;
+  employeeName?: string | null;
+  employeeEmail?: string | null;
+  jobTitle?: string | null;
+}
+
 interface AllianceAuthContextValue {
   profile: AllianceAuthProfile | null;
+  actor: AllianceActorInfo;
   identitySource: AllianceIdentitySource | null;
   canLinkInventory: boolean;
   returnUrl: string | null;
@@ -50,6 +60,7 @@ const RETURN_URL_STORAGE_KEY = 'upward_alliance_return_url';
 export function AllianceAuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<AllianceAuthProfile | null>(null);
+  const [actor, setActor] = useState<AllianceActorInfo>({ isEmployee: false });
   const [identitySource, setIdentitySource] = useState<AllianceIdentitySource | null>(null);
   const [canLinkInventory, setCanLinkInventory] = useState(false);
   const [returnUrl, setReturnUrlState] = useState<string | null>(null);
@@ -74,10 +85,12 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
           profile: AllianceAuthProfile;
           identitySource: AllianceIdentitySource;
           canLinkInventory: boolean;
+          actor?: AllianceActorInfo;
         };
       }>('/alliance/auth/me');
 
       setProfile(res.data.profile);
+      setActor(res.data.actor ?? { isEmployee: false });
       setIdentitySource(res.data.identitySource);
       setCanLinkInventory(res.data.canLinkInventory);
 
@@ -95,6 +108,7 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
       }
     } catch {
       setProfile(null);
+      setActor({ isEmployee: false });
       setIdentitySource(null);
       setCanLinkInventory(false);
     } finally {
@@ -113,6 +127,7 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
       // Ignore logout transport errors
     }
     setProfile(null);
+    setActor({ isEmployee: false });
     setIdentitySource(null);
     setCanLinkInventory(false);
     setReturnUrl(null);
@@ -123,6 +138,7 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
     <AllianceAuthContext.Provider
       value={{
         profile,
+        actor,
         identitySource,
         canLinkInventory,
         returnUrl,

@@ -29,6 +29,7 @@ import {
   getAgencyTeamPmIdsForSubAgent,
   isPrincipalOfListingOwner,
 } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class ConvertAllianceReferralUseCase {
@@ -115,6 +116,10 @@ export class ConvertAllianceReferralUseCase {
         throw new ForbiddenException(
           'Only the listing owner or Principal can confirm deal conversion',
         );
+      }
+
+      if (isListingOwner && referral.listing) {
+        await assertEmployeeListingAccess(this.prisma, actor, referral.listing);
       }
     }
 

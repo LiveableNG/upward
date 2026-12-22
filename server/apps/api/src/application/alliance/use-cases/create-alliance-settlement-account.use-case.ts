@@ -14,6 +14,11 @@ export class CreateAllianceSettlementAccountUseCase {
   ) {}
 
   async execute(dto: CreateAllianceSettlementAccountDto, actor: PmActorContext) {
+    if (actor.isEmployee) {
+      throw new ForbiddenException(
+        'Only the account owner can add or modify rent settlement bank accounts.',
+      );
+    }
     const pmId = actor.ownerPmId;
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 

@@ -48,7 +48,8 @@ const BROKERAGE_NAV = [
 export function AllianceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, identitySource, returnUrl, isLoading, isAuthenticated, logout } = useAllianceAuth();
+  const { profile, actor, identitySource, returnUrl, isLoading, isAuthenticated, logout } =
+    useAllianceAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -146,7 +147,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         ? 'Web Agent'
         : 'Upward PM';
 
-  const displayName = profile?.companyName || profile?.displayName || 'Property Manager';
+  const isCustomEmployee = Boolean(actor?.isEmployee && actor?.accessLevel === 'CUSTOM');
+  const displayName =
+    (actor?.isEmployee && actor?.employeeName) ||
+    profile?.companyName ||
+    profile?.displayName ||
+    'Property Manager';
+  const accountEmail = (actor?.isEmployee && actor?.employeeEmail) || profile?.email || null;
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
@@ -187,6 +194,9 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               : 'Upward PM'
           : 'Web Agent';
 
+    if (actor?.isEmployee) {
+      return actor.accessLevel === 'ALL' ? 'Team Admin · Upward PM' : 'Team Member · Upward PM';
+    }
     if (isSubAgent) {
       return `Sub-Agent • ${identitySource === 'UPWARD_PM' ? 'Upward PM' : 'Alliance'}`;
     }
@@ -272,7 +282,9 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="alliance-shell__nav-divider" />
           <div className="alliance-shell__nav-group">
-            {BROKERAGE_NAV.map(renderNavItem)}
+            {BROKERAGE_NAV.filter((item) => !(isCustomEmployee && item.href === '/team')).map(
+              renderNavItem,
+            )}
           </div>
         </nav>
       </aside>
@@ -437,8 +449,8 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         <BadgeCheck size={15} color="var(--forest)" />
                       )}
                     </div>
-                    {profile?.email && (
-                      <span className="alliance-shell__popover-sub">{profile.email}</span>
+                    {accountEmail && (
+                      <span className="alliance-shell__popover-sub">{accountEmail}</span>
                     )}
                     <span
                       className={`alliance-shell__popover-pill ${

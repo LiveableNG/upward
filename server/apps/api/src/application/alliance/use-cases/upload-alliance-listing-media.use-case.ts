@@ -20,6 +20,7 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import {
   UploadAllianceListingMediaDto,
   MAX_ALLIANCE_MEDIA_SIZE_BYTES,
@@ -61,6 +62,10 @@ export class UploadAllianceListingMediaUseCase {
       (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
     if (!isOwner && !isPrincipalModerator) {
       throw new ForbiddenException('You do not have permission to manage media for this listing');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'ARCHIVED') {

@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { resolveEmployeeAllowedPropertyIds } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class GetAllianceComposerContextUseCase {
@@ -71,6 +72,8 @@ export class GetAllianceComposerContextUseCase {
       isSupervisedSubAgent,
       canPublish,
       canLinkInventory,
+      isEmployee: Boolean(actor.isEmployee),
+      accessLevel: actor.accessLevel || 'ALL',
       principalDisplayName: isSupervisedSubAgent
         ? profile.parentProfile?.companyName || profile.parentProfile?.displayName || 'Your Principal'
         : null,
@@ -122,6 +125,8 @@ export class GetAllianceComposerContextUseCase {
       };
     }
 
+    const allowedPropertyIds = await resolveEmployeeAllowedPropertyIds(this.prisma, actor);
+
     // Upward PM (or sub-agent under an Upward PM Principal): load split profiles + canonical properties + vacant unlisted units
     const [rawSplits, rawProperties] = await Promise.all([
       (this.prisma as any).upward_pm_split_profile.findMany({
@@ -138,7 +143,10 @@ export class GetAllianceComposerContextUseCase {
         },
       }),
       (this.prisma as any).upward_pm_property.findMany({
-        where: { pmId: effectiveInventoryPmId },
+        where: {
+          pmId: effectiveInventoryPmId,
+          ...(allowedPropertyIds !== null ? { id: { in: allowedPropertyIds } } : {}),
+        },
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,

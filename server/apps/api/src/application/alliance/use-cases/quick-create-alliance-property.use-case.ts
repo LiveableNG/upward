@@ -9,6 +9,11 @@ export class QuickCreateAlliancePropertyUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
   async execute(dto: QuickCreateAlliancePropertyDto, actor: PmActorContext) {
+    if (actor.isEmployee && actor.accessLevel === 'CUSTOM') {
+      throw new ForbiddenException(
+        'Only the account owner or Admin team members can create new company properties.',
+      );
+    }
     const pmId = actor.ownerPmId;
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 

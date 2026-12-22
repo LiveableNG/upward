@@ -17,6 +17,7 @@ import {
   MapPin,
   Image as ImageIcon,
   Share2,
+  User,
 } from 'lucide-react'
 import { AllianceListing } from '../types/alliance.types'
 
@@ -178,6 +179,27 @@ export function ListingCard({
                 }}
               >
                 Posted by {listing.postedBy.name}
+              </span>
+            )}
+
+            {!listing.postedBy?.name && listing.createdBy?.name && (
+              <span
+                title={`${listing.createdBy.name} (${listing.createdBy.role})`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '3px 8px',
+                  borderRadius: '999px',
+                  background: 'var(--ivory-dim)',
+                  color: 'var(--text-secondary)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <User size={11} />
+                <span>Created by {listing.createdBy.name}</span>
               </span>
             )}
 

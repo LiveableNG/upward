@@ -4,15 +4,22 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ReviewSubAgentDto } from '../dtos/alliance-sub-agent.dto';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
+import { ActivityLogService } from '../../../shared/application/activity-log.service';
 
 @Injectable()
 export class ReviewSubAgentUseCase {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+    @Optional() private readonly activityLogService?: ActivityLogService,
   ) {}
 
   async execute(subAgentProfileUuid: string, dto: ReviewSubAgentDto, actor: PmActorContext) {
+    if (actor.isEmployee && actor.accessLevel === 'CUSTOM') {
+      throw new ForbiddenException(
+        'Only the account owner or Admin team members can review sub-agent requests.',
+      );
+    }
     const [principal, subAgent] = await Promise.all([
       (this.prisma as any).upward_alliance_pm_profile.findUnique({
         where: { pmId: actor.ownerPmId },
@@ -69,6 +76,21 @@ export class ReviewSubAgentUseCase {
           ctaUrl: isApproved ? '/discover' : '/verify',
         },
       });
+    }
+
+    if (this.activityLogService) {
+      await this.activityLogService
+        .log({
+          pmId: actor.ownerPmId,
+          ownerPmId: actor.ownerPmId,
+          employeeId: actor.isEmployee ? actor.employeeId : undefined,
+          action: isApproved ? 'APPROVE_ALLIANCE_SUB_AGENT' : 'REJECT_ALLIANCE_SUB_AGENT',
+          entityType: 'ALLIANCE_SUB_AGENT',
+          entityId: subAgent.uuid,
+          description: `${isApproved ? 'Approved' : 'Updated'} sub-agent ${subAgent.displayName || subAgent.email || subAgent.uuid} (${dto.decision})`,
+          metadata: { decision: dto.decision, subAgentProfileUuid },
+        })
+        .catch(() => undefined);
     }
 
     return updated;

@@ -22,6 +22,7 @@ import {
 import { BulkCreateAllianceListingsDto } from '../dtos/alliance-bulk-listing.dto';
 import { createSingleAllianceBulkListing } from './bulk-alliance-listings.processor';
 import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+import { assertEmployeePropertyUuidAccess } from '../utils/alliance-employee-scope.util';
 
 const MAX_BULK_UNITS = 100;
 const REDIS_ENQUEUE_TIMEOUT_MS = 2_000;
@@ -58,6 +59,13 @@ export class BulkCreateAllianceListingsUseCase {
   async execute(dto: BulkCreateAllianceListingsDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
+
+    // Enforce CUSTOM employee property scope on every unit in the bulk batch
+    if (actor.isEmployee && actor.accessLevel === 'CUSTOM') {
+      for (const unit of dto.units) {
+        await assertEmployeePropertyUuidAccess(this.prisma, actor, unit.targetPropertyUuid);
+      }
+    }
 
     if (!dto.units || dto.units.length === 0 || dto.units.length > MAX_BULK_UNITS) {
       throw new BadRequestException(
@@ -118,6 +126,7 @@ export class BulkCreateAllianceListingsUseCase {
     });
 
     const total = normalizedUnits.length;
+    const employeeId = actor.isEmployee ? actor.employeeId : undefined;
 
     // Enqueue onto Redis BullMQ worker so large batches never block HTTP or time out.
     // Falls back gracefully to synchronous processing if Redis is unreachable in local dev.
@@ -125,7 +134,7 @@ export class BulkCreateAllianceListingsUseCase {
       const job = await withTimeout(
         this.bulkQueue.add(
           ALLIANCE_BULK_LISTINGS_JOBS.CREATE_BATCH,
-          { pmId, units: normalizedUnits },
+          { pmId, employeeId, units: normalizedUnits },
           {
             attempts: 1, // Avoid duplicating listings on retry; per-unit errors are captured cleanly
             removeOnComplete: { age: 3600, count: 500 },
@@ -164,6 +173,7 @@ export class BulkCreateAllianceListingsUseCase {
           pmId,
           unit,
           now,
+          employeeId,
         );
         createdUuids.push(listing.uuid);
       } catch (err: unknown) {

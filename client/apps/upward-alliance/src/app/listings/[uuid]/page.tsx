@@ -22,6 +22,7 @@ import {
   Image as ImageIcon,
   Info,
   Share2,
+  User,
 } from 'lucide-react'
 import {
   useAllianceListing,
@@ -222,6 +223,28 @@ export default function AllianceListingDetailPage() {
                 >
                   {listing.status}
                 </span>
+
+                {listing.createdBy?.name && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '3px 9px',
+                      borderRadius: '9999px',
+                      background: 'var(--ivory-dim)',
+                      border: '1px solid var(--border)',
+                      color: 'var(--text-secondary)',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <User size={11} />
+                    <span>
+                      Created by {listing.createdBy.name} ({listing.createdBy.role})
+                    </span>
+                  </span>
+                )}
 
                 <span
                   style={{
