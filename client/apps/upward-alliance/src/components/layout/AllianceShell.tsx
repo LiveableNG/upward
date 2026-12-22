@@ -53,7 +53,12 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null);
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const headerMenusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarImgFailed(false);
+  }, [profile?.avatarUrl]);
 
   const { data: notifData } = useAllianceNotifications(isAuthenticated);
   const { data: notifPopups = [], refetch: refetchPopups } = useAllianceNotificationPopups(isAuthenticated);
@@ -401,8 +406,13 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                 aria-label="Account menu"
               >
                 <span className="alliance-shell__avatar-inner">
-                  {profile?.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt={displayName} className="alliance-shell__avatar-img" />
+                  {profile?.avatarUrl && !avatarImgFailed ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt={displayName}
+                      className="alliance-shell__avatar-img"
+                      onError={() => setAvatarImgFailed(true)}
+                    />
                   ) : identitySource === 'UPWARD_PM' ? (
                     <UpwardLogo size={21} color="var(--forest)" />
                   ) : identitySource === 'GOOD_TENANTS' ? (

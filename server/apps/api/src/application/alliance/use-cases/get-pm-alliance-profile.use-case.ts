@@ -138,6 +138,28 @@ export class GetPmAllianceProfileUseCase {
     const resolvedEmail = profile.email || pmDomain?.email || null;
     const resolvedPhone = profile.phone || pmDomain?.phone || null;
 
+    let resolvedAvatarUrl: string | null = profile.avatarUrl || pmDomain?.profilePic || null;
+    if (resolvedAvatarUrl && this.s3Service) {
+      let s3Key: string | null = null;
+      if (resolvedAvatarUrl.includes('amazonaws.com/')) {
+        s3Key = resolvedAvatarUrl.split('amazonaws.com/')[1]?.split('?')[0] || null;
+      } else if (
+        !resolvedAvatarUrl.startsWith('http://') &&
+        !resolvedAvatarUrl.startsWith('https://') &&
+        !resolvedAvatarUrl.startsWith('data:') &&
+        !resolvedAvatarUrl.startsWith('/')
+      ) {
+        s3Key = resolvedAvatarUrl;
+      }
+      if (s3Key) {
+        try {
+          resolvedAvatarUrl = await this.s3Service.getDownloadUrl(s3Key);
+        } catch {
+          // keep raw URL fallback
+        }
+      }
+    }
+
     let signedVerificationDocUrl: string | null = profile.verificationDocUrl ?? null;
     if (
       signedVerificationDocUrl &&
@@ -165,7 +187,7 @@ export class GetPmAllianceProfileUseCase {
       email: resolvedEmail,
       phone: resolvedPhone,
       companyName: resolvedCompanyName,
-      avatarUrl: profile.avatarUrl ?? null,
+      avatarUrl: resolvedAvatarUrl,
       verificationStatus: profile.verificationStatus ?? 'UNVERIFIED',
       verificationMethod: profile.verificationMethod ?? null,
       verifiedAt: profile.verifiedAt ?? null,
