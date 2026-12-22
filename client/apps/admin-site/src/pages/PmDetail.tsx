@@ -123,6 +123,19 @@ interface PmDetailData {
     externalCompanyId: string | null
     whitelabelCode: string | null
     collectRentEnabled: boolean
+    onboardingConfig?: {
+      unitInput?: {
+        mode: 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'
+        blockLabel?: string
+        blockOptions?: string[]
+        blockPrefix?: string
+        blockStart?: number
+        blockCount?: number
+        flatLabel?: string
+        flatPrefix?: string
+        flatPlaceholder?: string
+      }
+    } | null
     activeCode: string | null
     linkToken: string | null
     connectLink: string | null
@@ -150,8 +163,17 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
   const { uuid } = useParams<{ uuid: string }>()
   const { auth } = useAuth()
   const isDeveloper = auth?.user?.role === 'DEVELOPER'
+  const canManageOnboardingConfig =
+    auth?.user?.role === 'SUPERADMIN' || auth?.user?.role === 'DEVELOPER'
   const [loading, setLoading] = useState(true)
   const [pm, setPm] = useState<PmDetailData | null>(null)
+
+  // Unit Identification Format State
+  const [unitInputMode, setUnitInputMode] = useState<'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'>('FREE_TEXT')
+  const [unitBlockPrefix, setUnitBlockPrefix] = useState('Block')
+  const [unitBlockCount, setUnitBlockCount] = useState('66')
+  const [unitFlatPrefix, setUnitFlatPrefix] = useState('Flat')
+  const [savingUnitConfig, setSavingUnitConfig] = useState(false)
 
   // Verification Toggle State
   const [updatingVerification, setUpdatingVerification] = useState(false)
@@ -261,6 +283,24 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
       setEditBusinessName(res.data.businessName || '')
       setSubTier(res.data.subscription?.tier || 'FREE')
       setSubStatus(res.data.subscription?.status || 'ACTIVE')
+      const savedUnitInput = res.data.communityOnboarding?.onboardingConfig?.unitInput
+      if (savedUnitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT') {
+        setUnitInputMode('BLOCK_DROPDOWN_AND_FLAT')
+        setUnitBlockPrefix(savedUnitInput.blockPrefix || 'Block')
+        setUnitBlockCount(
+          String(
+            savedUnitInput.blockCount ??
+              savedUnitInput.blockOptions?.length ??
+              66,
+          ),
+        )
+        setUnitFlatPrefix(savedUnitInput.flatPrefix || 'Flat')
+      } else {
+        setUnitInputMode('FREE_TEXT')
+        setUnitBlockPrefix('Block')
+        setUnitBlockCount('66')
+        setUnitFlatPrefix('Flat')
+      }
       await fetchAllianceData()
     } catch (err) {
       console.error(err)
@@ -1819,6 +1859,247 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
                       </span>
                     )}
                   </div>
+                </div>
+
+                {/* Unit Identification Format */}
+                <div
+                  style={{
+                    marginBottom: '18px',
+                    padding: '14px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      flexWrap: 'wrap',
+                      marginBottom: canManageOnboardingConfig ? '12px' : 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      Unit Identification Format
+                    </div>
+                    <span
+                      className="badge"
+                      style={{
+                        backgroundColor:
+                          onboarding.onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT'
+                            ? 'var(--accent-faint)'
+                            : 'var(--white)',
+                        color:
+                          onboarding.onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT'
+                            ? 'var(--accent)'
+                            : 'var(--text-secondary)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      {onboarding.onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT'
+                        ? `${onboarding.onboardingConfig.unitInput.blockPrefix || 'Block'} ${onboarding.onboardingConfig.unitInput.blockStart ?? 1}–${(onboarding.onboardingConfig.unitInput.blockStart ?? 1) + (onboarding.onboardingConfig.unitInput.blockCount ?? onboarding.onboardingConfig.unitInput.blockOptions?.length ?? 0) - 1} + ${onboarding.onboardingConfig.unitInput.flatPrefix || 'Flat'}`
+                        : 'Standard Unit Input'}
+                    </span>
+                  </div>
+
+                  {canManageOnboardingConfig && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label
+                          htmlFor="unit-format-mode"
+                          style={{
+                            display: 'block',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            color: 'var(--text-secondary)',
+                            marginBottom: '4px',
+                          }}
+                        >
+                          Onboarding Unit Input Mode
+                        </label>
+                        <select
+                          id="unit-format-mode"
+                          value={unitInputMode}
+                          onChange={(e) =>
+                            setUnitInputMode(
+                              e.target.value as 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT',
+                            )
+                          }
+                          className="input"
+                          style={{
+                            width: '100%',
+                            height: '36px',
+                            padding: '0 10px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--border)',
+                            backgroundColor: 'var(--white)',
+                          }}
+                        >
+                          <option value="FREE_TEXT">Standard (Single Unit text input)</option>
+                          <option value="BLOCK_DROPDOWN_AND_FLAT">
+                            Block dropdown + Flat input
+                          </option>
+                        </select>
+                      </div>
+
+                      {unitInputMode === 'BLOCK_DROPDOWN_AND_FLAT' && (
+                        <>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                              gap: '10px',
+                            }}
+                          >
+                            <div>
+                              <label
+                                htmlFor="unit-block-prefix"
+                                style={{
+                                  display: 'block',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-muted)',
+                                  marginBottom: '4px',
+                                }}
+                              >
+                                Block Prefix
+                              </label>
+                              <input
+                                id="unit-block-prefix"
+                                type="text"
+                                value={unitBlockPrefix}
+                                onChange={(e) => setUnitBlockPrefix(e.target.value)}
+                                className="input"
+                                placeholder="Block"
+                                style={{ width: '100%', height: '34px', fontSize: '13px' }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="unit-block-count"
+                                style={{
+                                  display: 'block',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-muted)',
+                                  marginBottom: '4px',
+                                }}
+                              >
+                                Number of Blocks
+                              </label>
+                              <input
+                                id="unit-block-count"
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={unitBlockCount}
+                                onChange={(e) => setUnitBlockCount(e.target.value)}
+                                className="input"
+                                placeholder="66"
+                                style={{ width: '100%', height: '34px', fontSize: '13px' }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="unit-flat-prefix"
+                                style={{
+                                  display: 'block',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-muted)',
+                                  marginBottom: '4px',
+                                }}
+                              >
+                                Flat Prefix
+                              </label>
+                              <input
+                                id="unit-flat-prefix"
+                                type="text"
+                                value={unitFlatPrefix}
+                                onChange={(e) => setUnitFlatPrefix(e.target.value)}
+                                className="input"
+                                placeholder="Flat"
+                                style={{ width: '100%', height: '34px', fontSize: '13px' }}
+                              />
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                            Example:{' '}
+                            <strong style={{ color: 'var(--text)' }}>
+                              {unitBlockPrefix.trim() || 'Block'} 1{' '}
+                              {unitFlatPrefix.trim() || 'Flat'} 2
+                            </strong>
+                          </div>
+                        </>
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          disabled={savingUnitConfig}
+                          onClick={async () => {
+                            if (!pm.uuid) return
+                            const parsedCount = Math.floor(Number(unitBlockCount))
+                            if (
+                              unitInputMode === 'BLOCK_DROPDOWN_AND_FLAT' &&
+                              (!Number.isFinite(parsedCount) ||
+                                parsedCount < 1 ||
+                                parsedCount > 500)
+                            ) {
+                              showToast('Number of blocks must be between 1 and 500', true)
+                              return
+                            }
+                            setSavingUnitConfig(true)
+                            try {
+                              const payload =
+                                unitInputMode === 'BLOCK_DROPDOWN_AND_FLAT'
+                                  ? {
+                                      unitInput: {
+                                        mode: 'BLOCK_DROPDOWN_AND_FLAT',
+                                        blockLabel: unitBlockPrefix.trim() || 'Block',
+                                        blockPrefix: unitBlockPrefix.trim() || 'Block',
+                                        blockStart: 1,
+                                        blockCount: parsedCount,
+                                        flatLabel: unitFlatPrefix.trim() || 'Flat',
+                                        flatPrefix: unitFlatPrefix.trim() || 'Flat',
+                                        flatPlaceholder: 'e.g. 2 or 5',
+                                      },
+                                    }
+                                  : { unitInput: { mode: 'FREE_TEXT' } }
+
+                              await apiService.patch(
+                                `/admin/companies/${pm.uuid}/onboarding-config`,
+                                payload,
+                                token,
+                              )
+                              showToast('Unit identification format saved!')
+                              await fetchPmDetails()
+                            } catch (err: any) {
+                              showToast(
+                                err?.message || 'Failed to save unit identification format',
+                                true,
+                              )
+                            } finally {
+                              setSavingUnitConfig(false)
+                            }
+                          }}
+                          className="btn btn-primary"
+                          style={{ height: '34px', padding: '0 14px', fontSize: '12px' }}
+                        >
+                          {savingUnitConfig ? 'Saving...' : 'Save Unit Format'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Synced Properties */}

@@ -103,6 +103,7 @@ import { DeleteTenantAdminNoteUseCase } from './use-cases/admin/delete-tenant-ad
 import { GetAdminRentHistoryRequestsUseCase } from './use-cases/admin/get-admin-rent-history-requests.use-case'
 import { GetAdminPmDetailUseCase } from './use-cases/admin/get-admin-pm-detail.use-case'
 import { GetAdminCompaniesUseCase } from './use-cases/admin/get-admin-companies.use-case'
+import { UpdateCompanyOnboardingConfigUseCase } from './use-cases/admin/update-company-onboarding-config.use-case'
 import { UpdateAdminUserUseCase } from './use-cases/admin/update-admin-user.use-case'
 import { UpdateAdminPmUseCase } from './use-cases/admin/update-admin-pm.use-case'
 import { SendAdminNotificationUseCase } from './use-cases/admin/send-admin-notification.use-case'
@@ -804,6 +805,7 @@ const UseCases: any[] = [
   GetAdminRentHistoryRequestsUseCase,
   GetAdminPmDetailUseCase,
   GetAdminCompaniesUseCase,
+  UpdateCompanyOnboardingConfigUseCase,
   GetAppActivityLogsUseCase,
   GetAppActivityStatsUseCase,
   GetRentalExperimentStatsUseCase,

@@ -71,6 +71,20 @@ export class HandleGtCompanyEnabledUseCase {
       }
     }
 
+    if (!company && nameHash) {
+      const byName = await this.prisma.upward_company.findFirst({
+        where: {
+          platformId,
+          nameHash,
+          externalCompanyId: null,
+        },
+        orderBy: { createdAt: 'asc' },
+      })
+      if (byName) {
+        company = byName
+      }
+    }
+
     const encryptedPayload = {
       name: this.encryption.encrypt(cleanName),
       nameHash,

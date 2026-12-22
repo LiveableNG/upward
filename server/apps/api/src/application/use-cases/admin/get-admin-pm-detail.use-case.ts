@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { normalizeCompanyOnboardingConfig } from '../company-connection/onboarding-config.helper'
 
 @Injectable()
 export class GetAdminPmDetailUseCase {
@@ -261,6 +262,9 @@ export class GetAdminPmDetailUseCase {
           externalCompanyId: company.externalCompanyId ?? null,
           whitelabelCode: company.whitelabelCode ?? null,
           collectRentEnabled: company.collectRentEnabled,
+          onboardingConfig: normalizeCompanyOnboardingConfig(
+            (company as any).onboardingConfig,
+          ),
           activeCode: activeConnectCode?.code ?? null,
           linkToken: activeConnectCode?.linkToken ?? null,
           connectLink: activeConnectCode
