@@ -46,6 +46,7 @@ describe('Alliance Profile Use Cases (Stage 1A)', () => {
       },
       upward_alliance_pm_profile: {
         findUnique: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue(null),
       },
     };
     mockActivityLogService = {

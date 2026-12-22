@@ -118,6 +118,7 @@ describe('Alliance Discovery Use Cases (Stage 1E)', () => {
 
   const expectedEnrichedListing = {
     ...mockListingEntity,
+    viewerRoleForListing: 'EXTERNAL_AGENT',
     media: [
       {
         ...mockMediaItem,
@@ -190,25 +191,20 @@ describe('Alliance Discovery Use Cases (Stage 1E)', () => {
   });
 
   describe('DiscoverAllianceListingsUseCase', () => {
-    it('should throw ForbiddenException if requesting PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should auto-provision Alliance profile and allow discovery for non-publishing PMs', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockEnabledProfile,
         isEnabled: false,
       });
+      mockListingRepo.findDiscoverableListings.mockResolvedValue({
+        items: [mockListingEntity],
+        total: 1,
+      });
 
-      await expect(
-        discoverUseCase.execute({ page: 1, limit: 20 }, enabledActor),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await discoverUseCase.execute({ page: 1, limit: 20 }, enabledActor);
 
-      expect(mockListingRepo.findDiscoverableListings).not.toHaveBeenCalled();
-    });
-
-    it('should throw ForbiddenException if requesting PM has no alliance profile', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue(null);
-
-      await expect(
-        discoverUseCase.execute({ page: 1, limit: 20 }, enabledActor),
-      ).rejects.toThrow(ForbiddenException);
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result.items).toHaveLength(1);
     });
 
     it('should return paginated discovered listings for enabled PM', async () => {
@@ -230,17 +226,21 @@ describe('Alliance Discovery Use Cases (Stage 1E)', () => {
         total: 1,
         totalPages: 1,
       });
-      expect(mockListingRepo.findDiscoverableListings).toHaveBeenCalledWith(1, {
-        search: 'Lekki',
-        intent: 'RENT',
-        targetType: undefined,
-        propertyType: undefined,
-        state: undefined,
-        city: undefined,
-        sortBy: undefined,
-        skip: 0,
-        take: 20,
-      });
+      expect(mockListingRepo.findDiscoverableListings).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          search: 'Lekki',
+          intent: 'RENT',
+          targetType: undefined,
+          propertyType: undefined,
+          state: undefined,
+          city: undefined,
+          sortBy: undefined,
+          trackedOnly: false,
+          skip: 0,
+          take: 20,
+        }),
+      );
     });
 
     it('should support employee inheriting owner PM alliance access', async () => {
@@ -262,17 +262,17 @@ describe('Alliance Discovery Use Cases (Stage 1E)', () => {
   });
 
   describe('GetDiscoveredAllianceListingDetailUseCase', () => {
-    it('should throw ForbiddenException if requesting PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should allow non-publishing PM to view discovered listing detail via ensureProfile', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockEnabledProfile,
         isEnabled: false,
       });
+      mockListingRepo.findDiscoverableByUuid.mockResolvedValue(mockListingEntity);
 
-      await expect(
-        getDetailUseCase.execute('listing-uuid-10', enabledActor),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await getDetailUseCase.execute('listing-uuid-10', enabledActor);
 
-      expect(mockListingRepo.findDiscoverableByUuid).not.toHaveBeenCalled();
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result).toEqual(expectedEnrichedListing);
     });
 
     it('should throw NotFoundException if listing does not exist or is not discoverable', async () => {
@@ -291,7 +291,7 @@ describe('Alliance Discovery Use Cases (Stage 1E)', () => {
       const result = await getDetailUseCase.execute('listing-uuid-10', enabledActor);
 
       expect(result).toEqual(expectedEnrichedListing);
-      expect(mockListingRepo.findDiscoverableByUuid).toHaveBeenCalledWith('listing-uuid-10', 1);
+      expect(mockListingRepo.findDiscoverableByUuid).toHaveBeenCalledWith('listing-uuid-10', 1, undefined);
     });
   });
 });

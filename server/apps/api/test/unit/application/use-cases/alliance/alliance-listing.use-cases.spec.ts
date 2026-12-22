@@ -68,6 +68,17 @@ describe('Alliance Listing Use Cases (Stage 1B)', () => {
       upward_pm_employee_property: {
         findFirst: jest.fn(),
       },
+      upward_alliance_pm_profile: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 1,
+          pmId: 1,
+          isEnabled: true,
+          verificationStatus: 'VERIFIED',
+          source: 'UPWARD_PM',
+          parentProfileId: null,
+          subAgentStatus: null,
+        }),
+      },
     };
     mockActivityLogService = {
       log: jest.fn(),
