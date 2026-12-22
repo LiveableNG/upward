@@ -118,7 +118,7 @@ export function DashboardAllianceDetailClient() {
           {(error as any)?.message || 'This property listing is no longer active or could not be found.'}
         </p>
         <Link href="/dashboard/alliance" className="pay-alliance-empty__btn">
-          Back to Listings
+          Back to Apartments
         </Link>
       </div>
     );

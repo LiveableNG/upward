@@ -535,6 +535,31 @@ export class PayAllianceOfferUseCase {
       }
     }
 
+    // 8b. Record a verified PAID_ON_TIME upward_rent_cycle so the tenant's Upward Score updates immediately
+    if (offer.baseRent > 0) {
+      try {
+        await (this.prisma as any).upward_rent_cycle.create({
+          data: {
+            uuid: randomUUID(),
+            userId: user.id,
+            userPropertyId: syncedUserPropertyId,
+            source: 'ALLIANCE_TOTAL_PACKAGE',
+            amountOwed: offer.baseRent,
+            amountPaid: offer.baseRent,
+            currency: offer.currency || 'NGN',
+            dueDate: rentStartDate,
+            paidAt: now,
+            status: 'PAID_ON_TIME',
+            description: `Initial Rent — ${referral.listing.title} (${paymentReference})`,
+          },
+        });
+      } catch (cycleErr: any) {
+        this.logger.warn(
+          `Failed to create upward_rent_cycle for score calculation (${paymentReference}): ${cycleErr?.message}`,
+        );
+      }
+    }
+
     // 9. Save signed tenancy agreement into tenant's Upward Pay Documents vault (`upward_user_contract`)
     if (signedDocS3Key) {
       try {

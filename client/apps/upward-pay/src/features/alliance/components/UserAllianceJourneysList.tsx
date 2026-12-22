@@ -171,7 +171,7 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
         </p>
         {onExploreClick && (
           <button type="button" onClick={onExploreClick} className="pay-alliance-empty__btn">
-            Browse Listings
+            Browse Apartments
           </button>
         )}
       </div>
@@ -220,7 +220,7 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
           </p>
           {filterTab === 'active' && onExploreClick && (
             <button type="button" onClick={onExploreClick} className="pay-alliance-empty__btn">
-              Browse Listings
+              Browse Apartments
             </button>
           )}
         </div>

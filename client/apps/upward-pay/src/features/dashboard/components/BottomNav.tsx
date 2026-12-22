@@ -46,7 +46,7 @@ const SIDE_NAV_ITEMS: readonly NavItem[] = [
     badge: 'NEW',
   },
   {
-    label: 'Listings',
+    label: 'Apartments',
     icon: Building2,
     href: '/dashboard/alliance',
     requiresMyHome: false,

@@ -60,7 +60,7 @@ export default function DashboardAlliancePage() {
       <div className="pay-alliance__header">
         <div className="pay-alliance__top-bar">
           <div className="pay-alliance__top-left">
-            <h1 className="pay-alliance__title">Listings</h1>
+            <h1 className="pay-alliance__title">Apartments</h1>
             <p className="pay-alliance__subtitle">
               {activeTab === 'explore'
                 ? 'Vetted homes & spaces ready to inspect'

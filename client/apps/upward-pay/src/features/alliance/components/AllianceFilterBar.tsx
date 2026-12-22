@@ -180,7 +180,7 @@ export const AllianceFilterBar: React.FC<AllianceFilterBarProps> = ({
       <BottomSheetModal
         isOpen={isSheetOpen}
         onClose={() => setIsSheetOpen(false)}
-        title="Filter Listings"
+        title="Filter Apartments"
         subtitle="Refine homes by listing type, rooms, and price order"
         maxWidth="sm"
         footer={
@@ -197,7 +197,7 @@ export const AllianceFilterBar: React.FC<AllianceFilterBarProps> = ({
               onClick={handleApplyFilters}
               className="pay-alliance-sheet__btn pay-alliance-sheet__btn--primary"
             >
-              Show Listings
+              Show Apartments
             </button>
           </div>
         }

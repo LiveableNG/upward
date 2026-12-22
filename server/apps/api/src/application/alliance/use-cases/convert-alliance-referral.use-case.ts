@@ -593,6 +593,30 @@ export class ConvertAllianceReferralUseCase {
             }
           }
 
+          if (matchedUser && baseRent > 0) {
+            await (this.prisma as any).upward_rent_cycle
+              .create({
+                data: {
+                  uuid: randomUUID(),
+                  userId: matchedUser.id,
+                  userPropertyId: syncedUserPropertyId,
+                  source: 'ALLIANCE_OFFLINE',
+                  amountOwed: baseRent,
+                  amountPaid: baseRent,
+                  currency: listingRecord.currency || 'NGN',
+                  dueDate: rentStartDate,
+                  paidAt: now,
+                  status: 'PAID_ON_TIME',
+                  description: `Initial Rent (Offline) — ${listingRecord.title} (${txRef})`,
+                },
+              })
+              .catch((cycleErr: any) =>
+                this.logger.warn(
+                  `Failed to create offline upward_rent_cycle for score calculation (${txRef}): ${cycleErr?.message}`,
+                ),
+              );
+          }
+
           if (signedDocS3Key && matchedUser) {
             await this.prisma.upward_user_contract
               .create({

@@ -246,8 +246,32 @@ export class PrismaAllianceCommissionRepository implements IAllianceCommissionRe
       select: {
         status: true,
         commissionAmount: true,
+        sourceTransactionId: true,
       },
     });
+
+    // Check which EARNED commissions have an active settlement split queued for the hourly payout cron
+    const earnedTxIds = Array.from(
+      new Set(
+        commissions
+          .filter((c: any) => c.status === 'EARNED' && c.sourceTransactionId)
+          .map((c: any) => c.sourceTransactionId as number),
+      ),
+    );
+    const queuedSplitTxIds = new Set<number>();
+    if (earnedTxIds.length > 0) {
+      const queuedSplits = await (this.prisma as any).upward_transaction_settlement_split.findMany({
+        where: {
+          transactionId: { in: earnedTxIds },
+          lineItemName: { startsWith: 'Alliance Commission' },
+          settlementStatus: { in: ['PENDING', 'PROCESSING'] },
+        },
+        select: { transactionId: true },
+      });
+      for (const s of queuedSplits) {
+        queuedSplitTxIds.add(s.transactionId);
+      }
+    }
 
     let totalEarned = 0;
     let totalPayable = 0;
@@ -255,17 +279,22 @@ export class PrismaAllianceCommissionRepository implements IAllianceCommissionRe
     let totalPending = 0;
 
     for (const c of commissions) {
+      const amt = Number(c.commissionAmount || 0);
       if (c.status === 'EARNED' || c.status === 'PAYABLE' || c.status === 'PAID') {
-        totalEarned += c.commissionAmount;
+        totalEarned += amt;
       }
       if (c.status === 'PAYABLE') {
-        totalPayable += c.commissionAmount;
-      }
-      if (c.status === 'PAID') {
-        totalPaid += c.commissionAmount;
-      }
-      if (c.status === 'PENDING') {
-        totalPending += c.commissionAmount;
+        totalPayable += amt;
+      } else if (c.status === 'PAID') {
+        totalPaid += amt;
+      } else if (c.status === 'PENDING') {
+        totalPending += amt;
+      } else if (c.status === 'EARNED') {
+        if (c.sourceTransactionId && queuedSplitTxIds.has(c.sourceTransactionId)) {
+          totalPayable += amt;
+        } else {
+          totalPending += amt;
+        }
       }
     }
 

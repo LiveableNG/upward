@@ -96,7 +96,7 @@ export function SharedTenantCollectionClient() {
           {error || 'We could not find this property collection.'}
         </p>
         <Link href="/alliance" className="btn btn-primary">
-          Browse All Listings
+          Browse All Apartments
         </Link>
       </div>
     );

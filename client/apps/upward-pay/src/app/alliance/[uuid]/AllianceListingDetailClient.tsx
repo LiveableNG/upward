@@ -88,7 +88,7 @@ export function AllianceListingDetailClient() {
           {(error as any)?.message || 'This property listing is no longer active or could not be found.'}
         </p>
         <Link href="/alliance" className="pay-alliance-empty__btn">
-          Back to Listings
+          Back to Apartments
         </Link>
       </div>
     );
@@ -108,7 +108,7 @@ export function AllianceListingDetailClient() {
         {user ? (
           <Link href="/dashboard/alliance" className="pay-alliance-detail__back-btn" style={{ textDecoration: 'none' }}>
             <ArrowLeft size={16} />
-            <span>Back to Listings</span>
+            <span>Back to Apartments</span>
           </Link>
         ) : (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>

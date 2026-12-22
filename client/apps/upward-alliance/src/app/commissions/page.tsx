@@ -291,7 +291,9 @@ export default function AllianceCommissionsPage() {
                           {formatPrice(comm.commissionAmount, comm.currency)}
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          {comm.commissionRate}% {comm.commissionType.toLowerCase()}
+                          {comm.commissionType === 'FIXED'
+                            ? 'Fixed one-time fee'
+                            : `${comm.commissionRate}% of rent`}
                         </div>
                       </td>
 
