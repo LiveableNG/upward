@@ -338,8 +338,49 @@ export class PrismaPmPropertyRepository implements IPropertyRepository {
   }
 
   async delete(uuid: string): Promise<boolean> {
-    await this.prisma.upward_pm_property.delete({
-      where: { uuid },
+    await this.prisma.$transaction(async (tx: any) => {
+      const property = await tx.upward_pm_property.findUnique({
+        where: { uuid },
+        select: { id: true },
+      });
+
+      if (property) {
+        const now = new Date();
+        const linkedWhere = {
+          OR: [
+            { targetPropertyId: property.id },
+            { targetUnit: { propertyId: property.id } },
+          ],
+        };
+
+        await tx.upward_alliance_listing.updateMany({
+          where: {
+            ...linkedWhere,
+            status: { not: 'ARCHIVED' },
+          },
+          data: {
+            isSourceDeleted: true,
+            sourceDeletedAt: now,
+            status: 'UNPUBLISHED',
+            unpublishedAt: now,
+          },
+        });
+
+        await tx.upward_alliance_listing.updateMany({
+          where: {
+            ...linkedWhere,
+            status: 'ARCHIVED',
+          },
+          data: {
+            isSourceDeleted: true,
+            sourceDeletedAt: now,
+          },
+        });
+      }
+
+      await tx.upward_pm_property.delete({
+        where: { uuid },
+      });
     });
     return true;
   }

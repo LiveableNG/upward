@@ -29,11 +29,8 @@ export class TrackAllianceListingUseCase {
   async execute(listingUuid: string, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify requesting actor's PM has Alliance access enabled
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile
+    await this.profileRepo.ensureProfile(pmId);
 
     // 2. Fetch the listing
     const listing = await this.listingRepo.findByUuid(listingUuid);

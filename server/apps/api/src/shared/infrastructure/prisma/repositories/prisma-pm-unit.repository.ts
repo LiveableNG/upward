@@ -293,8 +293,43 @@ export class PrismaPmUnitRepository implements IUnitRepository {
   }
 
   async delete(uuid: string): Promise<boolean> {
-    await this.prisma.upward_pm_unit.delete({
-      where: { uuid }
+    await this.prisma.$transaction(async (tx: any) => {
+      const unit = await tx.upward_pm_unit.findUnique({
+        where: { uuid },
+        select: { id: true },
+      });
+
+      if (unit) {
+        const now = new Date();
+
+        await tx.upward_alliance_listing.updateMany({
+          where: {
+            targetUnitId: unit.id,
+            status: { not: 'ARCHIVED' },
+          },
+          data: {
+            isSourceDeleted: true,
+            sourceDeletedAt: now,
+            status: 'UNPUBLISHED',
+            unpublishedAt: now,
+          },
+        });
+
+        await tx.upward_alliance_listing.updateMany({
+          where: {
+            targetUnitId: unit.id,
+            status: 'ARCHIVED',
+          },
+          data: {
+            isSourceDeleted: true,
+            sourceDeletedAt: now,
+          },
+        });
+      }
+
+      await tx.upward_pm_unit.delete({
+        where: { uuid },
+      });
     });
     return true;
   }

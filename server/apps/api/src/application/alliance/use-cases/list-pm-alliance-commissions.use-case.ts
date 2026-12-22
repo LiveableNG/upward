@@ -24,11 +24,8 @@ export class ListPmAllianceCommissionsUseCase {
   async execute(dto: ListAllianceCommissionsQueryDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify PM is enabled for Alliance
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile
+    await this.profileRepo.ensureProfile(pmId);
 
     const page = Math.max(1, Number(dto.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(dto.limit) || 20));

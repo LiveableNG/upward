@@ -6,6 +6,8 @@ import {
   IsNumber,
   Min,
   IsInt,
+  IsBoolean,
+  IsArray,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -33,6 +35,12 @@ export class CreateAllianceListingDto {
   })
   @IsOptional()
   intent?: AllianceListingIntent;
+
+  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
+    message: 'visibility must be ALLIANCE or PRIVATE',
+  })
+  @IsOptional()
+  visibility?: 'ALLIANCE' | 'PRIVATE';
 
   @IsString()
   @IsOptional()
@@ -91,6 +99,39 @@ export class CreateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   bathrooms?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  allowFlexibleRent?: boolean;
+
+  @IsArray()
+  @IsEnum(['ANNUAL', 'BIANNUAL', 'QUARTERLY'] as const, { each: true })
+  @IsOptional()
+  allowedPaymentPlans?: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[];
+
+  @IsEnum(['PERCENTAGE', 'FIXED'] as const)
+  @IsOptional()
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED';
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  coBrokerCommissionRate?: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  subAgentCommissionRate?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  includeCommissionInTotal?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  shareWithParent?: boolean;
 }
 
 export class UpdateAllianceListingDto {
@@ -118,6 +159,12 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   intent?: AllianceListingIntent;
 
+  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
+    message: 'visibility must be ALLIANCE or PRIVATE',
+  })
+  @IsOptional()
+  visibility?: 'ALLIANCE' | 'PRIVATE';
+
   @IsString()
   @IsOptional()
   address?: string;
@@ -138,12 +185,6 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   propertyType?: string;
 
-  @IsEnum(['ALLIANCE', 'PRIVATE'] as const, {
-    message: 'visibility must be ALLIANCE or PRIVATE',
-  })
-  @IsOptional()
-  visibility?: 'ALLIANCE' | 'PRIVATE';
-
   @IsInt()
   @Min(0)
   @IsOptional()
@@ -155,9 +196,46 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   bathrooms?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  allowFlexibleRent?: boolean;
+
+  @IsArray()
+  @IsEnum(['ANNUAL', 'BIANNUAL', 'QUARTERLY'] as const, { each: true })
+  @IsOptional()
+  allowedPaymentPlans?: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[];
+
+  @IsEnum(['PERCENTAGE', 'FIXED'] as const)
+  @IsOptional()
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED';
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  coBrokerCommissionRate?: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  @Type(() => Number)
+  subAgentCommissionRate?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  includeCommissionInTotal?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  shareWithParent?: boolean;
 }
 
 export class ListAllianceListingsQueryDto {
+  @IsEnum(['MINE', 'TEAM'] as const)
+  @IsOptional()
+  scope?: 'MINE' | 'TEAM';
+
   @IsEnum(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED'] as const)
   @IsOptional()
   status?: AllianceListingStatus;
@@ -207,6 +285,9 @@ export class DiscoverAllianceListingsQueryDto {
   @IsString()
   @IsOptional()
   search?: string;
+
+  @IsOptional()
+  trackedOnly?: boolean | string;
 
   @IsEnum(['newest', 'price_asc', 'price_desc'] as const)
   @IsOptional()

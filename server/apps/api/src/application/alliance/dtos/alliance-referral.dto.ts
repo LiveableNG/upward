@@ -44,6 +44,10 @@ export class UpdateAllianceLeadStageDto {
 
 export class ListAllianceReferralsQueryDto {
   @IsOptional()
+  @IsEnum(['ALL', 'REFERRING', 'LISTING_OWNER'] as const)
+  role?: 'ALL' | 'REFERRING' | 'LISTING_OWNER';
+
+  @IsOptional()
   @IsEnum(['NEW', 'CONTACTED', 'INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED', 'LOST'] as const)
   stage?: AllianceLeadStage;
 

@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         toastError('Your session has expired. Please login again.', 'Session Expired')
         // Use window.location.href for a hard redirect to ensure navigation happens
         const loginPath = isPortal ? '/portal/login' : '/pm-login'
-        const redirectUrl = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}`
+        const redirectUrl = `${loginPath}?redirect=${encodeURIComponent(window.location.pathname)}&session_expired=1`
         window.location.href = redirectUrl
       }
     } finally {

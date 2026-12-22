@@ -22,6 +22,14 @@ import { CreateAllianceReferralDto } from '../dtos/alliance-referral.dto';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
+import {
+  attachReferralShareUrl,
+  buildAllianceReferralPath,
+  buildAllianceReferralUrl,
+} from '../utils/alliance-url.util';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class CreateAllianceReferralUseCase {
@@ -42,6 +50,10 @@ export class CreateAllianceReferralUseCase {
     private readonly emailService?: EmailService,
     @Optional()
     private readonly activityLogService?: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private normalizeEmail(email?: string): string | null {
@@ -68,11 +80,8 @@ export class CreateAllianceReferralUseCase {
   async execute(listingUuid: string, dto: CreateAllianceReferralDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify requesting PM is enabled for Alliance
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile (referring partner listings is open to all Alliance participants)
+    const profile = await this.profileRepo.ensureProfile(pmId);
 
     // 2. Validate client contact information
     const normalizedEmail = this.normalizeEmail(dto.clientEmail);
@@ -88,9 +97,33 @@ export class CreateAllianceReferralUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
+    let isAgencyTeamMember = false;
+    let hasActiveShareAccess = false;
+    if (this.prisma && listing.pmId !== pmId) {
+      const agencyTeamPmIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, pmId);
+      isAgencyTeamMember = agencyTeamPmIds.includes(listing.pmId);
+
+      if (!isAgencyTeamMember && listing.visibility !== 'ALLIANCE') {
+        const sharedAccess = await (this.prisma as any).upward_alliance_share_collection_item.findFirst({
+          where: {
+            listingId: listing.id,
+            collection: {
+              audience: 'PM',
+              isActive: true,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              events: { some: { viewerProfileId: profile.id } },
+            },
+          },
+          select: { id: true },
+        });
+        hasActiveShareAccess = Boolean(sharedAccess);
+      }
+    }
+
+    const canReferPrivate = listing.pmId === pmId || isAgencyTeamMember || hasActiveShareAccess;
     if (
       listing.status !== 'PUBLISHED' ||
-      listing.visibility !== 'ALLIANCE' ||
+      (listing.visibility !== 'ALLIANCE' && !canReferPrivate) ||
       listing.isSourceDeleted
     ) {
       throw new BadRequestException('Listing is not eligible for referrals');
@@ -174,23 +207,43 @@ export class CreateAllianceReferralUseCase {
     }
 
     // 9. Dispatch notifications
+    const referralPath = buildAllianceReferralPath(shareToken);
+    const referralUrl = buildAllianceReferralUrl(shareToken);
+
     if (typeof matchedUser?.id === 'number' && this.notificationService) {
       const targetUserId = matchedUser.id;
       try {
         await this.notificationService.notifyUser(targetUserId, {
-          title: 'New Property Shared With You',
-          message: `A property manager shared an Alliance opportunity with you: "${listing.title}"`,
-          type: 'SYSTEM',
-          url: `/shared/listings/${shareToken}`,
+          title: 'New Property Recommended for You',
+          message: `An agent recommended "${listing.title}" for you on Upward Pay.`,
+          type: 'ALLIANCE_DEAL',
+          url: '/dashboard/alliance?tab=deals',
           data: {
             referralUuid: createdReferral.uuid,
             listingUuid: listing.uuid,
             shareToken,
+            referralPath,
           },
         });
       } catch (err) {
         this.logger.error(`Failed to dispatch in-app notification to user ${targetUserId}`, err);
       }
+    }
+
+    if (this.allianceNotifications && listing.pmId && listing.pmId !== pmId) {
+      await this.allianceNotifications.notifyPm(listing.pmId, {
+        title: 'New Referred Lead on Your Listing',
+        message: `${dto.clientName.trim()} was referred to "${listing.title}" via Upward Alliance.`,
+        type: 'ALLIANCE_LEAD_REFERRED',
+        url: '/referrals',
+        email: {
+          subject: `New Referred Lead: ${listing.title}`,
+          heading: 'A New Lead Was Referred to Your Listing',
+          bodyHtml: `<p><strong>${dto.clientName.trim()}</strong> has been referred to <strong>${listing.title}</strong>.</p><p>You'll be notified as soon as they express interest so you can proceed with inspection or a Total Package offer.</p>`,
+          ctaLabel: 'View Referrals & Leads',
+          ctaUrl: '/referrals',
+        },
+      });
     }
 
     if (normalizedEmail && this.emailService) {
@@ -213,7 +266,7 @@ export class CreateAllianceReferralUseCase {
               </div>
               <p>You can view the full details using your secure referral link below:</p>
               <p style="margin: 20px 0;">
-                <a href="https://app.upward.ng/shared/listings/${shareToken}" style="background: #15803d; color: #ffffff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
+                <a href="${referralUrl}" style="background: #15803d; color: #ffffff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
                   View Property Details
                 </a>
               </p>
@@ -222,7 +275,7 @@ export class CreateAllianceReferralUseCase {
               </p>
             </div>
           `,
-          text: `Hello ${dto.clientName.trim()},\n\nA property manager has shared an Alliance listing with you: "${listing.title}".\n\nView details: https://app.upward.ng/shared/listings/${shareToken}`,
+          text: `Hello ${dto.clientName.trim()},\n\nA property manager has shared an Alliance listing with you: "${listing.title}".\n\nView details: ${referralUrl}`,
           type: 'SYSTEM_ALERT',
         });
       } catch (err) {
@@ -230,6 +283,6 @@ export class CreateAllianceReferralUseCase {
       }
     }
 
-    return createdReferral;
+    return attachReferralShareUrl(createdReferral);
   }
 }

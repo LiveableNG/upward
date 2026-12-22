@@ -11,48 +11,64 @@ interface AllianceReferralBannerProps {
 
 export const AllianceReferralBanner: React.FC<AllianceReferralBannerProps> = ({
   referringPm,
-  clientName,
 }) => {
   return (
-    <div className="pay-alliance-referral-banner">
-      <div className="pay-alliance-referral-banner__icon">
-        <UserCheck size={18} />
+    <div
+      className="pay-alliance-referral-banner"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        padding: '12px 14px',
+        borderRadius: '14px',
+        background: 'var(--shell-tint, #fbede5)',
+        border: '1px solid rgba(217, 119, 87, 0.22)',
+        marginBottom: '12px',
+      }}
+    >
+      <div
+        className="pay-alliance-referral-banner__icon"
+        style={{
+          width: '34px',
+          height: '34px',
+          borderRadius: '50%',
+          background: 'var(--skin-primary, var(--clay))',
+          color: '#ffffff',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <UserCheck size={16} />
       </div>
-      <div style={{ flex: 1 }}>
+
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            fontSize: '11px',
+            gap: '5px',
+            fontSize: '13px',
             fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.4px',
-            color: 'var(--clay)',
-            marginBottom: '2px',
+            color: 'var(--text)',
           }}
         >
-          <span>Exclusive Partner Referral</span>
-          <ShieldCheck size={14} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            Shared by {referringPm.displayName}
+          </span>
+          <ShieldCheck size={14} style={{ color: '#16a34a', flexShrink: 0 }} />
         </div>
-        <p className="pay-alliance-referral-banner__text">
-          {clientName ? `Hello ${clientName}, this` : 'This'} opportunity was exclusively shared with you by{' '}
-          <strong>{referringPm.displayName}</strong>
-          {referringPm.companyName ? ` (${referringPm.companyName})` : ''}.
+        <p
+          style={{
+            margin: '2px 0 0',
+            fontSize: '12px',
+            lineHeight: 1.4,
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {referringPm.companyName ? `${referringPm.companyName} · ` : ''}Verified referral protected
         </p>
-      </div>
-      <div
-        style={{
-          background: 'rgba(217, 119, 87, 0.12)',
-          color: 'var(--clay)',
-          padding: '4px 10px',
-          borderRadius: '9999px',
-          fontSize: '11px',
-          fontWeight: 700,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        Direct Referral Protected
       </div>
     </div>
   );

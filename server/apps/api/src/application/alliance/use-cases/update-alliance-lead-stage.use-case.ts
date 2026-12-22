@@ -21,6 +21,13 @@ import {
 } from '../../../domains/alliance/alliance.entity';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import {
+  attachReferralShareUrl,
+  buildAllianceReferralPath,
+} from '../utils/alliance-url.util';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class UpdateAllianceLeadStageUseCase {
@@ -35,16 +42,17 @@ export class UpdateAllianceLeadStageUseCase {
     private readonly activityLogService?: ActivityLogService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   async execute(uuid: string, dto: UpdateAllianceLeadStageDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify requesting PM is enabled for Alliance
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile
+    await this.profileRepo.ensureProfile(pmId);
 
     // 2. Fetch referral
     const referral = await this.referralRepo.findByUuid(uuid);
@@ -52,37 +60,72 @@ export class UpdateAllianceLeadStageUseCase {
       throw new NotFoundException('Alliance referral not found');
     }
 
-    // 3. Verify ownership: Only the referring PM can update lead stage
-    if (referral.referringPmId !== pmId) {
+    // 3. Verify ownership: Referring PM, Listing Owner PM, or Principal of a sub-agent listing owner
+    const isReferringPm = referral.referringPmId === pmId;
+    const isListingOwnerPm = referral.listing?.pmId === pmId;
+    const isPrincipalOwner =
+      !isReferringPm &&
+      !isListingOwnerPm &&
+      this.prisma &&
+      referral.listing?.pmId
+        ? await isPrincipalOfListingOwner(this.prisma, pmId, referral.listing.pmId)
+        : false;
+    if (!isReferringPm && !isListingOwnerPm && !isPrincipalOwner) {
       throw new ForbiddenException('You do not have permission to update this referral');
     }
 
-    if (referral.status === 'CLOSED') {
-      throw new BadRequestException('Cannot update stage of a closed referral');
+    // 3b. Terminal states are strictly immutable
+    if (referral.status === 'CONVERTED' || referral.stage === 'CONVERTED') {
+      throw new BadRequestException(
+        'A converted deal is finalized and cannot be moved to another stage.',
+      );
+    }
+
+    if (referral.status === 'CLOSED' || referral.status === 'LOST' || referral.stage === 'LOST') {
+      throw new BadRequestException('Cannot update stage of a closed or lost referral.');
     }
 
     // 4. Idempotency Check: If stage and notes are unchanged, return without creating duplicate logs
     if (referral.stage === dto.stage && (dto.notes === undefined || referral.notes === dto.notes)) {
-      return referral;
+      return attachReferralShareUrl(referral);
     }
 
     const previousStage = referral.stage;
     const newStage: AllianceLeadStage = dto.stage;
 
+    // 4b. State machine guards
+    if (newStage === 'CONVERTED') {
+      throw new BadRequestException(
+        'Deals are marked Converted automatically upon verified payment or via Confirm Offline Payment.',
+      );
+    }
+
+    if (previousStage === 'NEW' && newStage === 'APPLICATION') {
+      throw new BadRequestException(
+        'Wait for the prospect to express interest before moving this lead to Application.',
+      );
+    }
+
+    if (this.prisma && newStage !== 'APPLICATION' && newStage !== 'LOST') {
+      const signedOffer = await (this.prisma as any).upward_alliance_offer.findFirst({
+        where: { referralId: referral.id, status: 'SIGNED' },
+        select: { id: true },
+      });
+      if (signedOffer) {
+        throw new BadRequestException(
+          'The tenant has already signed the tenancy agreement; the stage cannot be moved backward.',
+        );
+      }
+    }
+
     // Determine status update
     let newStatus: AllianceReferralStatus = referral.status;
-    let convertedAt = referral.convertedAt;
+    const convertedAt = referral.convertedAt;
     let closedAt = referral.closedAt;
 
-    if (newStage === 'CONVERTED') {
-      newStatus = 'CONVERTED';
-      convertedAt = new Date();
-    } else if (newStage === 'LOST') {
-      newStatus = 'LOST';
+    if (newStage === 'LOST') {
+      newStatus = 'CLOSED';
       closedAt = new Date();
-    } else if (referral.status === 'CONVERTED' || referral.status === 'LOST') {
-      // Transitioning back to active in-progress stage
-      newStatus = 'ACTIVE';
     }
 
     // 5. Update referral in database
@@ -116,21 +159,22 @@ export class UpdateAllianceLeadStageUseCase {
       }
     }
 
-    // 7. Notify client if matched Upward user on material advancement
+    // 7. Notify client if matched Upward user on material advancement & notify referring agent in Alliance
     if (
       referral.matchedUserId &&
       this.notificationService &&
-      (newStage === 'VIEWING' || newStage === 'APPLICATION' || newStage === 'CONVERTED')
+      (newStage === 'VIEWING' || newStage === 'APPLICATION')
     ) {
       try {
         await this.notificationService.notifyUser(referral.matchedUserId, {
-          title: 'Referral Status Updated',
-          message: `Your property inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
-          type: 'SYSTEM',
-          url: `/shared/listings/${referral.shareToken}`,
+          title: 'Property Deal Stage Updated',
+          message: `Your inquiry for "${referral.listing?.title || 'Alliance Listing'}" is now at stage: ${newStage}`,
+          type: 'ALLIANCE_DEAL',
+          url: '/dashboard/alliance?tab=deals',
           data: {
             referralUuid: referral.uuid,
             stage: newStage,
+            shareUrl: buildAllianceReferralPath(referral.shareToken),
           },
         });
       } catch (err) {
@@ -138,6 +182,19 @@ export class UpdateAllianceLeadStageUseCase {
       }
     }
 
-    return updatedReferral;
+    if (
+      this.allianceNotifications &&
+      referral.referringPmId &&
+      referral.referringPmId !== pmId
+    ) {
+      await this.allianceNotifications.notifyPm(referral.referringPmId, {
+        title: 'Lead Stage Updated',
+        message: `${referral.clientName || 'Your referred client'} moved to ${newStage} for ${referral.listing?.title || 'the listing'}.`,
+        type: 'ALLIANCE_LEAD_STAGE_UPDATED',
+        url: '/referrals',
+      });
+    }
+
+    return attachReferralShareUrl(updatedReferral);
   }
 }

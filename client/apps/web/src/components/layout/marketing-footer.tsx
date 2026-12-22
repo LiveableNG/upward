@@ -44,8 +44,8 @@ export function MarketingFooter() {
               <span className="marketing-footer__name">UPWARD</span>
             </Link>
             <p className="marketing-footer__tagline">
-              Africa&apos;s first credit-building platform dedicated to making housing affordable and
-              accessible for the next generation of homeowners.
+              Nigeria&apos;s complete housing and lifestyle platform for verified apartments,
+              automated rent savings, flexible rent financing, groceries, and your Rent Passport.
             </p>
             <div className="marketing-footer__socials">
               <a
@@ -78,9 +78,11 @@ export function MarketingFooter() {
           <div className="marketing-footer__cols">
             <div className="marketing-footer__col">
               <b>Product</b>
+              <Link href="/alliance">Apartments</Link>
               <Link href="/request-a-home">Request a Home</Link>
               <Link href="/for-landlord">Landlords</Link>
               <Link href="/for-pm">Property Managers</Link>
+              <Link href="/academy">Upward Academy</Link>
               <Link href="/blog">Blog</Link>
             </div>
             <div className="marketing-footer__col">

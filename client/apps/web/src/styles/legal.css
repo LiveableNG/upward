@@ -1,17 +1,19 @@
-/* Landing-aligned design tokens (matches public/landing.html) */
-.legal-page {
+/* Landing-aligned design tokens (available globally for MarketingHeader & MarketingFooter) */
+:root {
   --landing-cream: #fdfcfb;
   --landing-terracotta-50: #fdf8f6;
   --landing-terracotta-100: #fbece8;
   --landing-terracotta-400: #e5a58e;
-  --landing-terracotta-600: #b26b50;
-  --landing-terracotta-700: #8f5640;
+  --landing-terracotta-600: #d97757;
+  --landing-terracotta-700: #c46648;
   --landing-slate-400: #94a3b8;
   --landing-slate-600: #475569;
   --landing-slate-800: #1e293b;
   --landing-slate-900: #0f172a;
   --landing-slate-950: #020617;
+}
 
+.legal-page {
   min-height: 100vh;
   display: flex;
   flex-direction: column;

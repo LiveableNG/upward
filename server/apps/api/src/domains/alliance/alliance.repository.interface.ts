@@ -19,6 +19,10 @@ export const ALLIANCE_LISTING_REPOSITORY = Symbol('ALLIANCE_LISTING_REPOSITORY')
 export interface IAllianceProfileRepository {
   findByPmId(pmId: number): Promise<AlliancePmProfileEntity | null>;
   findByPmUuid(pmUuid: string): Promise<AlliancePmProfileEntity | null>;
+  findByExternalIdentity?(
+    source: import('./alliance.entity').AllianceIdentitySource,
+    externalPmId: string,
+  ): Promise<AlliancePmProfileEntity | null>;
   ensureProfile(pmId: number): Promise<AlliancePmProfileEntity>;
   update(pmId: number, data: Partial<Omit<AlliancePmProfileEntity, 'id' | 'uuid' | 'pmId' | 'createdAt' | 'updatedAt'>>): Promise<AlliancePmProfileEntity>;
 }
@@ -57,6 +61,13 @@ export interface CreateAllianceListingData {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
+  shareWithParent?: boolean;
 }
 
 export interface UpdateAllianceListingData {
@@ -73,6 +84,13 @@ export interface UpdateAllianceListingData {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
+  shareWithParent?: boolean;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;
@@ -108,11 +126,18 @@ export interface IAllianceListingRepository {
       state?: string;
       search?: string;
       sortBy?: 'newest' | 'price_asc' | 'price_desc';
+      allowPrivateForPmIds?: number[];
+      excludePmIds?: number[];
+      trackedOnly?: boolean;
       skip?: number;
       take?: number;
     },
   ): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findDiscoverableByUuid(uuid: string, excludePmId?: number): Promise<AllianceListingEntity | null>;
+  findDiscoverableByUuid(
+    uuid: string,
+    excludePmId?: number,
+    allowPrivateForPmIds?: number[],
+  ): Promise<AllianceListingEntity | null>;
   findPublicMarketplaceListings(options?: {
     intent?: AllianceListingIntent;
     targetType?: AllianceTargetType;
@@ -125,10 +150,11 @@ export interface IAllianceListingRepository {
     bathrooms?: number;
     search?: string;
     sortBy?: 'newest' | 'price_asc' | 'price_desc';
+    excludeListingIds?: number[];
     skip?: number;
     take?: number;
   }): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findPublicByUuid(uuid: string): Promise<AllianceListingEntity | null>;
+  findPublicByUuid(uuid: string, allowPrivate?: boolean): Promise<AllianceListingEntity | null>;
   deleteDraft(id: number): Promise<boolean>;
 }
 
@@ -204,6 +230,7 @@ export interface IAllianceReferralRepository {
   findPmReferrals(
     pmId: number,
     options?: {
+      role?: 'ALL' | 'REFERRING' | 'LISTING_OWNER';
       stage?: import('./alliance.entity').AllianceLeadStage;
       status?: import('./alliance.entity').AllianceReferralStatus;
       listingUuid?: string;

@@ -40,6 +40,8 @@ export interface PublicAllianceListingCard {
   propertyType?: string | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
   address?: string | null;
   city?: string | null;
   state?: string | null;
@@ -55,6 +57,10 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   media: PublicAllianceListingMedia[];
   unitName?: string | null;
   propertyName?: string | null;
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
 }
 
 export interface PublicAllianceReferralContext {
@@ -147,5 +153,15 @@ export interface UserAllianceJourney {
     companyName?: string | null;
   };
   hasRated: boolean;
+  latestOffer?: {
+    uuid: string;
+    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    totalPackageAmount: number;
+    baseRent: number;
+    currency: string;
+    hasContract: boolean;
+    signedAt?: string | null;
+    paidAt?: string | null;
+  } | null;
 }
 

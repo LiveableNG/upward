@@ -1,7 +1,32 @@
+export type AllianceIdentitySource = 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
+export type AllianceVerificationStatus = 'UNVERIFIED' | 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
+export type AllianceVerificationMethod = 'NIESV' | 'COMPANY_DIRECTORY' | 'PRINCIPAL_SUPERVISION' | 'ADMIN_OVERRIDE';
+export type AllianceCompanyStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AllianceSubAgentStatus = 'PENDING' | 'APPROVED' | 'REVOKED';
+export type AllianceShareAudience = 'PM' | 'TENANT';
+export type AllianceShareEventType = 'LINK_OPENED' | 'LISTING_VIEWED' | 'SAVED' | 'REFERRED' | 'INQUIRY_SUBMITTED';
+
 export interface AlliancePmProfileEntity {
   id: number;
   uuid: string;
   pmId: number;
+  source?: AllianceIdentitySource;
+  externalPmId?: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  companyName?: string | null;
+  avatarUrl?: string | null;
+  verificationStatus?: AllianceVerificationStatus;
+  verificationMethod?: AllianceVerificationMethod | null;
+  verifiedAt?: Date | null;
+  niesvNumber?: string | null;
+  verificationDocUrl?: string | null;
+  companyId?: number | null;
+  companyMembershipStatus?: AllianceCompanyStatus | null;
+  parentProfileId?: number | null;
+  subAgentStatus?: AllianceSubAgentStatus | null;
+  principalSlug?: string | null;
   isEnabled: boolean;
   enabledAt: Date | null;
   disabledAt: Date | null;
@@ -62,6 +87,13 @@ export interface AllianceListingEntity {
   propertyType: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
+  allowFlexibleRent?: boolean;
+  allowedPaymentPlans?: string[];
+  coBrokerCommissionType?: AllianceCommissionType | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
+  shareWithParent?: boolean;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -211,6 +243,7 @@ export interface AllianceReferralEntity {
   clientNormalizedEmail: string | null;
   clientNormalizedPhone: string | null;
   shareToken: string;
+  shareUrl?: string;
   status: AllianceReferralStatus;
   stage: AllianceLeadStage;
   notes: string | null;

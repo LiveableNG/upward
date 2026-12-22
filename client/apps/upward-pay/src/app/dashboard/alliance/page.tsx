@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Building2,
   AlertCircle,
@@ -22,7 +22,16 @@ import type { PublicAllianceMarketplaceQuery } from '@/features/alliance/types/a
 
 export default function DashboardAlliancePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'explore' | 'journeys'>('explore');
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'explore' | 'journeys'>(
+    searchParams?.get('tab') === 'deals' ? 'journeys' : 'explore',
+  );
+
+  useEffect(() => {
+    if (searchParams?.get('tab') === 'deals') {
+      setActiveTab('journeys');
+    }
+  }, [searchParams]);
 
   const [query, setQuery] = useState<PublicAllianceMarketplaceQuery>({
     page: 1,
@@ -47,66 +56,53 @@ export default function DashboardAlliancePage() {
 
   return (
     <div className="pay-alliance">
-      {/* Header */}
+      {/* Header — Single-line uniform upward-pay header (no back button on root BottomNav tab) */}
       <div className="pay-alliance__header">
         <div className="pay-alliance__top-bar">
           <div className="pay-alliance__top-left">
-            <button
-              type="button"
-              className="pay-alliance__back-btn"
-              onClick={() => router.push('/dashboard')}
-              aria-label="Back to dashboard"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h1 className="pay-alliance__title">Verified Homes</h1>
-              <p className="pay-alliance__subtitle">
-                {activeTab === 'explore'
-                  ? 'Browse vetted properties across the Alliance network'
-                  : 'Track your viewing schedules & deals'}
-              </p>
-            </div>
+            <h1 className="pay-alliance__title">Apartments</h1>
+            <p className="pay-alliance__subtitle">
+              {activeTab === 'explore'
+                ? 'Vetted homes & spaces ready to inspect'
+                : 'Your inquiries, viewings & active deals'}
+            </p>
           </div>
 
-          {/* Navigation Segmented Control */}
-          <div className="pay-alliance__nav-tabs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('explore')}
-              className={`pay-alliance__nav-tab ${
-                activeTab === 'explore' ? 'pay-alliance__nav-tab--active' : ''
-              }`}
-            >
-              <Compass size={14} />
-              <span>Explore</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('journeys')}
-              className={`pay-alliance__nav-tab ${
-                activeTab === 'journeys' ? 'pay-alliance__nav-tab--active' : ''
-              }`}
-            >
-              <Briefcase size={14} />
-              <span>My Deals</span>
-              {journeyCount > 0 && (
-                <span className="pay-alliance__count-badge">{journeyCount}</span>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'explore' ? 'journeys' : 'explore')}
+            className={`pay-alliance__deals-btn ${
+              activeTab === 'journeys' ? 'pay-alliance__deals-btn--active' : ''
+            }`}
+          >
+            {activeTab === 'explore' ? (
+              <>
+                <Briefcase size={15} />
+                <span>My Deals</span>
+                {journeyCount > 0 && (
+                  <span className="pay-alliance__count-badge">{journeyCount}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <Compass size={15} />
+                <span>Browse</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
       {/* View Mode: My Recommendations & Deals Pipeline */}
       {activeTab === 'journeys' && (
-        <UserAllianceJourneysList onExploreClick={() => setActiveTab('explore')} />
+        <div key="journeys" className="pay-alliance__tab-panel">
+          <UserAllianceJourneysList onExploreClick={() => setActiveTab('explore')} />
+        </div>
       )}
 
       {/* View Mode: Explore Properties */}
       {activeTab === 'explore' && (
-        <>
+        <div key="explore" className="pay-alliance__tab-panel">
           {/* Filter Bar */}
           <AllianceFilterBar
             query={query}
@@ -222,7 +218,7 @@ export default function DashboardAlliancePage() {
               </div>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

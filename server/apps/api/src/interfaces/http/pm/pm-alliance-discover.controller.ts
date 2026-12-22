@@ -5,7 +5,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
+import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { DiscoverAllianceListingsQueryDto } from '../../../application/alliance/dtos/alliance-listing.dto';
@@ -13,7 +13,7 @@ import { DiscoverAllianceListingsUseCase } from '../../../application/alliance/u
 import { GetDiscoveredAllianceListingDetailUseCase } from '../../../application/alliance/use-cases/get-discovered-alliance-listing-detail.use-case';
 
 @Controller('pm/alliance/discover')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AllianceJwtAuthGuard)
 export class PmAllianceDiscoverController {
   constructor(
     private readonly discoverListingsUseCase: DiscoverAllianceListingsUseCase,
@@ -32,7 +32,8 @@ export class PmAllianceDiscoverController {
   async getDetail(
     @Param('uuid') uuid: string,
     @CurrentPmActor() actor: PmActorContext,
+    @Query('shareToken') shareToken?: string,
   ) {
-    return this.getDiscoveredDetailUseCase.execute(uuid, actor);
+    return this.getDiscoveredDetailUseCase.execute(uuid, actor, shareToken);
   }
 }

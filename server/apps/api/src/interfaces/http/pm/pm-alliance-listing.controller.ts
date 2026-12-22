@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
+import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
@@ -42,7 +42,7 @@ import { CreateAllianceReferralDto } from '../../../application/alliance/dtos/al
 import { CreateAllianceReferralUseCase } from '../../../application/alliance/use-cases/create-alliance-referral.use-case';
 
 @Controller('pm/alliance/listings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AllianceJwtAuthGuard)
 export class PmAllianceListingController {
   constructor(
     private readonly createListingUseCase: CreateAllianceListingUseCase,

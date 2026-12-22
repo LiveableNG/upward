@@ -104,7 +104,7 @@ export default function AllianceMarketplacePage() {
             <AlertCircle size={28} />
           </div>
           <h3 className="pay-alliance-empty__title" style={{ color: '#991b1b' }}>
-            Unable to Load Listings
+            Unable to Load Apartments
           </h3>
           <p className="pay-alliance-empty__desc">
             {(error as any)?.message || 'Something went wrong while fetching properties.'}

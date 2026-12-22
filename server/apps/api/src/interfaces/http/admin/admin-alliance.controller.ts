@@ -31,6 +31,16 @@ import { AssignPmQualificationUseCase } from '../../../application/alliance/use-
 import { RemovePmQualificationUseCase } from '../../../application/alliance/use-cases/remove-pm-qualification.use-case';
 import { GetPmAssignedQualificationsUseCase } from '../../../application/alliance/use-cases/get-pm-assigned-qualifications.use-case';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
+import { ListAdminAllianceVerificationsUseCase } from '../../../application/alliance/use-cases/list-admin-alliance-verifications.use-case';
+import { ListAdminAlliancePartnersUseCase } from '../../../application/alliance/use-cases/list-admin-alliance-partners.use-case';
+import {
+  ListAdminAllianceCompaniesUseCase,
+  CreateAdminAllianceCompanyUseCase,
+  UpdateAdminAllianceCompanyUseCase,
+} from '../../../application/alliance/use-cases/admin-alliance-companies.use-cases';
+import { ReviewAdminAllianceVerificationUseCase } from '../../../application/alliance/use-cases/review-admin-alliance-verification.use-case';
+import { PromoteAdminSubAgentUseCase } from '../../../application/alliance/use-cases/promote-admin-sub-agent.use-case';
+import { ReviewAdminAllianceVerificationDto } from '../../../application/alliance/dtos/alliance-onboarding.dto';
 
 @Controller('admin/alliance')
 @UseGuards(AdminJwtAuthGuard, RolesGuard)
@@ -45,6 +55,13 @@ export class AdminAllianceController {
     private readonly removeQualificationUseCase: RemovePmQualificationUseCase,
     private readonly getAssignedQualificationsUseCase: GetPmAssignedQualificationsUseCase,
     private readonly getPmProfileUseCase: GetPmAllianceProfileUseCase,
+    private readonly listVerificationsUseCase: ListAdminAllianceVerificationsUseCase,
+    private readonly reviewVerificationUseCase: ReviewAdminAllianceVerificationUseCase,
+    private readonly promoteSubAgentUseCase: PromoteAdminSubAgentUseCase,
+    private readonly listPartnersUseCase: ListAdminAlliancePartnersUseCase,
+    private readonly listCompaniesUseCase: ListAdminAllianceCompaniesUseCase,
+    private readonly createCompanyUseCase: CreateAdminAllianceCompanyUseCase,
+    private readonly updateCompanyUseCase: UpdateAdminAllianceCompanyUseCase,
   ) {}
 
   @Patch('pms/:pmUuid/enablement')
@@ -120,6 +137,63 @@ export class AdminAllianceController {
   @Get('pms/:pmUuid/qualifications')
   async getPmQualifications(@Param('pmUuid') pmUuid: string) {
     const data = await this.getAssignedQualificationsUseCase.execute(pmUuid);
+    return { data };
+  }
+
+  @Get('verifications')
+  async listVerifications(@Query('status') status?: string) {
+    const data = await this.listVerificationsUseCase.execute(status);
+    return { data };
+  }
+
+  @Patch('verifications/:profileUuid/review')
+  @HttpCode(HttpStatus.OK)
+  async reviewVerification(
+    @Param('profileUuid') profileUuid: string,
+    @Body() body: ReviewAdminAllianceVerificationDto,
+  ) {
+    const data = await this.reviewVerificationUseCase.execute(profileUuid, body);
+    return { data };
+  }
+
+  @Patch('sub-agents/:profileUuid/promote')
+  @HttpCode(HttpStatus.OK)
+  async promoteSubAgent(@Param('profileUuid') profileUuid: string) {
+    const data = await this.promoteSubAgentUseCase.execute(profileUuid);
+    return { data };
+  }
+
+  @Get('partners')
+  async listPartners(
+    @Query('search') search?: string,
+    @Query('source') source?: string,
+    @Query('enabled') enabled?: string,
+  ) {
+    const data = await this.listPartnersUseCase.execute({ search, source, enabled });
+    return { data };
+  }
+
+  @Get('companies')
+  async listCompanies(@Query('status') status?: string) {
+    const data = await this.listCompaniesUseCase.execute(status);
+    return { data };
+  }
+
+  @Post('companies')
+  async createCompany(
+    @Body() body: { name: string; rcNumber?: string; isPreVetted?: boolean },
+  ) {
+    const data = await this.createCompanyUseCase.execute(body);
+    return { data };
+  }
+
+  @Patch('companies/:uuid')
+  @HttpCode(HttpStatus.OK)
+  async updateCompany(
+    @Param('uuid') uuid: string,
+    @Body() body: { name?: string; rcNumber?: string; status?: string; isPreVetted?: boolean },
+  ) {
+    const data = await this.updateCompanyUseCase.execute(uuid, body);
     return { data };
   }
 }

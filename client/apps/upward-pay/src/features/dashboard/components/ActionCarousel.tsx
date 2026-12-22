@@ -12,6 +12,7 @@ import {
   usePublicOfferings,
 } from '@/features/goals'
 import { formatEscrowCountdown, useEscrowNow } from '@/features/goals/utils/escrowCountdown'
+import { useUserAllianceJourneys } from '@/features/alliance/hooks/useAllianceMarketplace'
 
 interface ActionCarouselProps {
   pendingPayments: PendingPayment[]
@@ -142,6 +143,7 @@ export function ActionCarousel({
 }: ActionCarouselProps) {
   const router = useRouter()
   const { data: publicOfferings } = usePublicOfferings()
+  const { data: allianceJourneys } = useUserAllianceJourneys()
 
   const activePromo =
     promotedOffering !== undefined
@@ -149,6 +151,28 @@ export function ActionCarousel({
       : (publicOfferings?.find((o) => (o.status === 'PUBLISHED' || !o.status) && o.isPromoted) ?? null)
 
   const items: ActionItem[] = []
+
+  // Highest-priority Activity Center cards: Alliance Total Package Offers ready to Sign or Pay
+  ;(allianceJourneys || [])
+    .filter(
+      (j) =>
+        j.status !== 'CLOSED' &&
+        j.latestOffer &&
+        (j.latestOffer.status === 'SENT' || j.latestOffer.status === 'SIGNED'),
+    )
+    .forEach((journey) => {
+      const offer = journey.latestOffer!
+      const isSigned = offer.status === 'SIGNED'
+      items.push({
+        id: `alliance-offer-${offer.uuid}`,
+        type: 'alliance-offer',
+        title: isSigned ? 'Pay Your Total Package' : 'Review & Sign Agreement',
+        meta: `${journey.listing.title} · ${formatCurrency(offer.totalPackageAmount, offer.currency)}`,
+        actionLabel: isSigned ? 'Pay Now' : 'Review & Sign',
+        action: () => router.push('/dashboard/alliance?tab=deals'),
+        urgency: 'critical',
+      })
+    })
 
   const effectiveActiveOrders = activeOrders ?? (activeOrder ? [activeOrder] : [])
   const awaitingConfirmOrders = effectiveActiveOrders.filter((ord) =>

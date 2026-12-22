@@ -43,6 +43,7 @@ import ArmPortfolio from './pages/ArmPortfolio'
 import InsuranceLedger from './pages/InsuranceLedger'
 import Settlements from './pages/Settlements'
 import CommerceWorkspace from './pages/CommerceWorkspace'
+import AllianceWorkspace from './pages/AllianceWorkspace'
 import TenantGoalsAnalytics from './pages/TenantGoalsAnalytics'
 
 import ChangePassword from './components/ChangePassword'
@@ -159,6 +160,13 @@ function AppRoutes() {
           <Route path="/commerce/disputes" element={<CommerceWorkspace token={auth.token} adminRole={auth.user.role} />} />
           <Route path="/commerce/zones" element={<CommerceWorkspace token={auth.token} adminRole={auth.user.role} />} />
           <Route path="/commerce/market_lists" element={<CommerceWorkspace token={auth.token} adminRole={auth.user.role} />} />
+
+          {/* Dedicated Upward Alliance Workspace */}
+          <Route path="/alliance" element={<AllianceWorkspace token={auth.token} adminRole={auth.user.role} />} />
+          <Route path="/alliance/verifications" element={<AllianceWorkspace token={auth.token} adminRole={auth.user.role} />} />
+          <Route path="/alliance/companies" element={<AllianceWorkspace token={auth.token} adminRole={auth.user.role} />} />
+          <Route path="/alliance/partners" element={<AllianceWorkspace token={auth.token} adminRole={auth.user.role} />} />
+          <Route path="/alliance/qualifications" element={<AllianceWorkspace token={auth.token} adminRole={auth.user.role} />} />
           {showSandboxTools && (
             <Route path="/demo-bank" element={<DemoBank token={auth.token} />} />
           )}

@@ -132,17 +132,19 @@ describe('Alliance Tracker Use Cases (Stage 1F)', () => {
   });
 
   describe('TrackAllianceListingUseCase', () => {
-    it('should throw ForbiddenException if requesting PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should allow tracking for non-publishing PM via ensureProfile', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockEnabledProfile,
         isEnabled: false,
       });
+      mockProfileRepo.findByPmId.mockResolvedValue(mockOwnerProfile);
+      mockListingRepo.findByUuid.mockResolvedValue(mockListingEntity);
 
-      await expect(
-        trackUseCase.execute('listing-uuid-10', enabledActor),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await trackUseCase.execute('listing-uuid-10', enabledActor);
 
-      expect(mockTrackerRepo.track).not.toHaveBeenCalled();
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result).toEqual({ success: true, isTracked: true });
+      expect(mockTrackerRepo.track).toHaveBeenCalledWith(10, 1);
     });
 
     it('should throw NotFoundException if listing does not exist', async () => {
@@ -199,9 +201,8 @@ describe('Alliance Tracker Use Cases (Stage 1F)', () => {
     });
 
     it('should throw BadRequestException if listing owner is disabled for Alliance', async () => {
-      mockProfileRepo.findByPmId
-        .mockResolvedValueOnce(mockEnabledProfile) // actor check
-        .mockResolvedValueOnce({ ...mockOwnerProfile, isEnabled: false }); // owner check
+      mockProfileRepo.ensureProfile.mockResolvedValue(mockEnabledProfile);
+      mockProfileRepo.findByPmId.mockResolvedValueOnce({ ...mockOwnerProfile, isEnabled: false });
       mockListingRepo.findByUuid.mockResolvedValue(mockListingEntity);
 
       await expect(
@@ -245,17 +246,19 @@ describe('Alliance Tracker Use Cases (Stage 1F)', () => {
   });
 
   describe('UntrackAllianceListingUseCase', () => {
-    it('should throw ForbiddenException if requesting PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should allow untracking for non-publishing PM via ensureProfile', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockEnabledProfile,
         isEnabled: false,
       });
+      mockListingRepo.findByUuid.mockResolvedValue(mockListingEntity);
+      mockTrackerRepo.untrack.mockResolvedValue(true);
 
-      await expect(
-        untrackUseCase.execute('listing-uuid-10', enabledActor),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await untrackUseCase.execute('listing-uuid-10', enabledActor);
 
-      expect(mockTrackerRepo.untrack).not.toHaveBeenCalled();
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result).toEqual({ success: true, isTracked: false });
+      expect(mockTrackerRepo.untrack).toHaveBeenCalledWith(10, 1);
     });
 
     it('should throw NotFoundException if listing does not exist', async () => {

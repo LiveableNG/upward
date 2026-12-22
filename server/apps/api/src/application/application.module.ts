@@ -690,6 +690,7 @@ import { RemovePmQualificationUseCase } from './alliance/use-cases/remove-pm-qua
 import { GetPmAssignedQualificationsUseCase } from './alliance/use-cases/get-pm-assigned-qualifications.use-case'
 import { GetPmAllianceProfileUseCase } from './alliance/use-cases/get-pm-alliance-profile.use-case'
 import { UpdatePmAllianceProfileUseCase } from './alliance/use-cases/update-pm-alliance-profile.use-case'
+import { AllianceNotificationService } from './alliance/services/alliance-notification.service'
 import { CreateAllianceListingUseCase } from './alliance/use-cases/create-alliance-listing.use-case'
 import { GetAllianceListingUseCase } from './alliance/use-cases/get-alliance-listing.use-case'
 import { UpdateAllianceListingUseCase } from './alliance/use-cases/update-alliance-listing.use-case'
@@ -723,6 +724,56 @@ import { GetPublicAllianceListingDetailUseCase } from './alliance/use-cases/get-
 import { ResolvePublicAllianceReferralUseCase } from './alliance/use-cases/resolve-public-alliance-referral.use-case'
 import { SubmitAllianceInquiryUseCase } from './alliance/use-cases/submit-alliance-inquiry.use-case'
 import { GetUserAllianceJourneysUseCase } from './alliance/use-cases/get-user-alliance-journeys.use-case'
+import { WithdrawUserAllianceJourneyUseCase } from './alliance/use-cases/withdraw-user-alliance-journey.use-case'
+import { AcceptUserAllianceJourneyUseCase } from './alliance/use-cases/accept-user-alliance-journey.use-case'
+import { GetAllianceReferralVettingUseCase } from './alliance/use-cases/get-alliance-referral-vetting.use-case'
+import { CreateAllianceDocumentTemplateUseCase } from './alliance/use-cases/create-alliance-document-template.use-case'
+import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
+import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
+import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
+import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
+import { PayAllianceOfferUseCase } from './alliance/use-cases/pay-alliance-offer.use-case'
+import { InitializeAllianceOfferPaymentUseCase } from './alliance/use-cases/initialize-alliance-offer-payment.use-case'
+import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
+import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
+import { RequestAllianceOtpUseCase } from './alliance/use-cases/request-alliance-otp.use-case'
+import { VerifyAllianceOtpUseCase } from './alliance/use-cases/verify-alliance-otp.use-case'
+import { SubmitAllianceVerificationUseCase } from './alliance/use-cases/submit-alliance-verification.use-case'
+import { ListAllianceCompaniesUseCase } from './alliance/use-cases/list-alliance-companies.use-case'
+import { ReviewAllianceCompanyMemberUseCase } from './alliance/use-cases/review-alliance-company-member.use-case'
+import { PresignTempAllianceMediaUseCase } from './alliance/use-cases/presign-temp-alliance-media.use-case'
+import { UploadTempAllianceMediaUseCase } from './alliance/use-cases/upload-temp-alliance-media.use-case'
+import { BulkCreateAllianceListingsUseCase } from './alliance/use-cases/bulk-create-alliance-listings.use-case'
+import { BulkAllianceListingsProcessor } from './alliance/use-cases/bulk-alliance-listings.processor'
+import { GetBulkAllianceListingsJobUseCase } from './alliance/use-cases/get-bulk-alliance-listings-job.use-case'
+import { GetAllianceComposerContextUseCase } from './alliance/use-cases/get-alliance-composer-context.use-case'
+import { QuickCreateAlliancePropertyUseCase } from './alliance/use-cases/quick-create-alliance-property.use-case'
+import { CreateAllianceSettlementAccountUseCase } from './alliance/use-cases/create-alliance-settlement-account.use-case'
+import { CreateAllianceShareCollectionUseCase } from './alliance/use-cases/create-alliance-share-collection.use-case'
+import { ListAllianceShareCollectionsUseCase } from './alliance/use-cases/list-alliance-share-collections.use-case'
+import { ListReceivedAllianceShareCollectionsUseCase } from './alliance/use-cases/list-received-alliance-share-collections.use-case'
+import { RevokeAllianceShareCollectionUseCase } from './alliance/use-cases/revoke-alliance-share-collection.use-case'
+import { ListShareableAllianceListingsUseCase } from './alliance/use-cases/list-shareable-alliance-listings.use-case'
+import { ResolveAllianceShareCollectionUseCase } from './alliance/use-cases/resolve-alliance-share-collection.use-case'
+import { TrackAllianceShareEventUseCase } from './alliance/use-cases/track-alliance-share-event.use-case'
+import { PresignAllianceVerificationDocUseCase } from './alliance/use-cases/presign-alliance-verification-doc.use-case'
+import { UploadAllianceVerificationDocUseCase } from './alliance/use-cases/upload-alliance-verification-doc.use-case'
+import { DeleteAllianceVerificationDocUseCase } from './alliance/use-cases/delete-alliance-verification-doc.use-case'
+import { ListAdminAllianceVerificationsUseCase } from './alliance/use-cases/list-admin-alliance-verifications.use-case'
+import { ListAdminAlliancePartnersUseCase } from './alliance/use-cases/list-admin-alliance-partners.use-case'
+import {
+  ListAdminAllianceCompaniesUseCase,
+  CreateAdminAllianceCompanyUseCase,
+  UpdateAdminAllianceCompanyUseCase,
+} from './alliance/use-cases/admin-alliance-companies.use-cases'
+import { ReviewAdminAllianceVerificationUseCase } from './alliance/use-cases/review-admin-alliance-verification.use-case'
+import { GetPrincipalTeamOverviewUseCase } from './alliance/use-cases/get-principal-team-overview.use-case'
+import { RequestJoinPrincipalUseCase } from './alliance/use-cases/request-join-principal.use-case'
+import { ReviewSubAgentUseCase } from './alliance/use-cases/review-sub-agent.use-case'
+import { ResolvePrincipalInviteUseCase } from './alliance/use-cases/resolve-principal-invite.use-case'
+import { UpgradeAllianceAgentToPmUseCase } from './alliance/use-cases/upgrade-alliance-agent-to-pm.use-case'
+import { PromoteAdminSubAgentUseCase } from './alliance/use-cases/promote-admin-sub-agent.use-case'
+import { CompleteAllianceProfileUseCase } from './alliance/use-cases/complete-alliance-profile.use-case'
 
 const UseCases: any[] = [
   VerifyKycUseCase,
@@ -757,6 +808,7 @@ const UseCases: any[] = [
   GetPmAssignedQualificationsUseCase,
   GetPmAllianceProfileUseCase,
   UpdatePmAllianceProfileUseCase,
+  AllianceNotificationService,
   CreateAllianceListingUseCase,
   GetAllianceListingUseCase,
   UpdateAllianceListingUseCase,
@@ -790,6 +842,54 @@ const UseCases: any[] = [
   ResolvePublicAllianceReferralUseCase,
   SubmitAllianceInquiryUseCase,
   GetUserAllianceJourneysUseCase,
+  WithdrawUserAllianceJourneyUseCase,
+  AcceptUserAllianceJourneyUseCase,
+  GetAllianceReferralVettingUseCase,
+  CreateAllianceDocumentTemplateUseCase,
+  CreateAllianceTotalPackageOfferUseCase,
+  GetUserAllianceOfferUseCase,
+  SignAllianceOfferUseCase,
+  DeclineUserAllianceOfferUseCase,
+  PayAllianceOfferUseCase,
+  InitializeAllianceOfferPaymentUseCase,
+  IssueUpwardPmAllianceSsoTokenUseCase,
+  ExchangeAllianceSsoTokenUseCase,
+  RequestAllianceOtpUseCase,
+  VerifyAllianceOtpUseCase,
+  SubmitAllianceVerificationUseCase,
+  ListAllianceCompaniesUseCase,
+  ReviewAllianceCompanyMemberUseCase,
+  PresignTempAllianceMediaUseCase,
+  UploadTempAllianceMediaUseCase,
+  BulkCreateAllianceListingsUseCase,
+  BulkAllianceListingsProcessor,
+  GetBulkAllianceListingsJobUseCase,
+  GetAllianceComposerContextUseCase,
+  QuickCreateAlliancePropertyUseCase,
+  CreateAllianceSettlementAccountUseCase,
+  CreateAllianceShareCollectionUseCase,
+  ListAllianceShareCollectionsUseCase,
+  ListReceivedAllianceShareCollectionsUseCase,
+  RevokeAllianceShareCollectionUseCase,
+  ListShareableAllianceListingsUseCase,
+  ResolveAllianceShareCollectionUseCase,
+  TrackAllianceShareEventUseCase,
+  PresignAllianceVerificationDocUseCase,
+  UploadAllianceVerificationDocUseCase,
+  DeleteAllianceVerificationDocUseCase,
+  ListAdminAllianceVerificationsUseCase,
+  ListAdminAlliancePartnersUseCase,
+  ListAdminAllianceCompaniesUseCase,
+  CreateAdminAllianceCompanyUseCase,
+  UpdateAdminAllianceCompanyUseCase,
+  ReviewAdminAllianceVerificationUseCase,
+  GetPrincipalTeamOverviewUseCase,
+  RequestJoinPrincipalUseCase,
+  ReviewSubAgentUseCase,
+  ResolvePrincipalInviteUseCase,
+  UpgradeAllianceAgentToPmUseCase,
+  PromoteAdminSubAgentUseCase,
+  CompleteAllianceProfileUseCase,
   DeleteAdminUseCase,
   GetAdminsUseCase,
   CreateAdminUseCase,

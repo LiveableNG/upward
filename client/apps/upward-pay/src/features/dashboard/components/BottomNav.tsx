@@ -17,6 +17,7 @@ interface NavItem {
   hideOnMyHome?: boolean
   hideOnPayRent?: boolean
   hideOnLifestyle?: boolean
+  hideOnListings?: boolean
   hideOnTransactions?: boolean
   hideOnProfile?: boolean
   badge?: string
@@ -33,6 +34,7 @@ const SIDE_NAV_ITEMS: readonly NavItem[] = [
     hideOnMyHome: true,
     hideOnPayRent: true,
     hideOnLifestyle: true,
+    hideOnListings: true,
     hideOnTransactions: true,
     hideOnProfile: true,
   },
@@ -42,6 +44,12 @@ const SIDE_NAV_ITEMS: readonly NavItem[] = [
     href: '/dashboard/lifestyle',
     requiresMyHome: false,
     badge: 'NEW',
+  },
+  {
+    label: 'Apartments',
+    icon: Building2,
+    href: '/dashboard/alliance',
+    requiresMyHome: false,
   },
   { label: 'Transactions', icon: History, href: '/dashboard/transactions', requiresMyHome: false },
   { label: 'Me', icon: User, href: '/dashboard/me', requiresMyHome: false },
@@ -75,6 +83,12 @@ export function BottomNav() {
           pathname.startsWith('/dashboard/lifestyle/')
         )
       }
+      if (href === '/dashboard/alliance') {
+        return (
+          pathname === '/dashboard/alliance' ||
+          pathname.startsWith('/dashboard/alliance/')
+        )
+      }
       const normalizedPath = pathname.endsWith('/') ? pathname : `${pathname}/`
       const normalizedHref = href.endsWith('/') ? href : `${href}/`
       return normalizedPath === normalizedHref
@@ -90,6 +104,9 @@ export function BottomNav() {
   const isLifestyleRoute =
     pathname === '/dashboard/lifestyle' ||
     !!pathname?.startsWith('/dashboard/lifestyle/')
+  const isListingsRoute =
+    pathname === '/dashboard/alliance' ||
+    !!pathname?.startsWith('/dashboard/alliance/')
   const isTransactionsRoute =
     pathname === '/dashboard/transactions' || !!pathname?.startsWith('/dashboard/transactions/')
   const isProfileRoute =
@@ -100,6 +117,7 @@ export function BottomNav() {
     if ('hideOnMyHome' in item && item.hideOnMyHome && isMyHomeRoute) return false
     if ('hideOnPayRent' in item && item.hideOnPayRent && isPayRentRoute) return false
     if ('hideOnLifestyle' in item && item.hideOnLifestyle && isLifestyleRoute) return false
+    if ('hideOnListings' in item && item.hideOnListings && isListingsRoute) return false
     if ('hideOnTransactions' in item && item.hideOnTransactions && isTransactionsRoute) return false
     if ('hideOnProfile' in item && item.hideOnProfile && isProfileRoute) return false
     if (item.requiresMyHome && !hasMyHome) return false

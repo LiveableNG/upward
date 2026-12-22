@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import {
   ALLIANCE_REFERRAL_REPOSITORY,
   IAllianceReferralRepository,
@@ -63,6 +64,16 @@ export interface UserAllianceJourneyDto {
     companyName?: string | null;
   };
   hasRated: boolean;
+  latestOffer?: {
+    uuid: string;
+    status: string;
+    totalPackageAmount: number;
+    baseRent: number;
+    currency: string;
+    hasContract: boolean;
+    signedAt?: Date | null;
+    paidAt?: Date | null;
+  } | null;
 }
 
 const STAGE_ORDER: AllianceLeadStage[] = [
@@ -117,6 +128,8 @@ export class GetUserAllianceJourneysUseCase {
     @Inject(USER_REPOSITORY)
     private readonly userRepo: UserRepository,
     private readonly s3Service: S3Service,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(userUuidOrId: string | number): Promise<UserAllianceJourneyDto[]> {
@@ -265,6 +278,38 @@ export class GetUserAllianceJourneysUseCase {
             }
           : undefined,
         hasRated,
+        latestOffer: this.prisma
+          ? await (this.prisma as any).upward_alliance_offer
+              .findFirst({
+                where: { referralId: item.id },
+                orderBy: { createdAt: 'desc' },
+                select: {
+                  uuid: true,
+                  status: true,
+                  totalPackageAmount: true,
+                  baseRent: true,
+                  currency: true,
+                  contractContent: true,
+                  signedAt: true,
+                  paidAt: true,
+                },
+              })
+              .then((o: any) =>
+                o
+                  ? {
+                      uuid: o.uuid,
+                      status: o.status,
+                      totalPackageAmount: Number(o.totalPackageAmount || 0),
+                      baseRent: Number(o.baseRent || 0),
+                      currency: o.currency || 'NGN',
+                      hasContract: Boolean(o.contractContent),
+                      signedAt: o.signedAt,
+                      paidAt: o.paidAt,
+                    }
+                  : null,
+              )
+              .catch(() => null)
+          : null,
       });
     }
 

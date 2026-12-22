@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
+import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
@@ -21,7 +21,7 @@ import { UpdateAllianceLeadStageUseCase } from '../../../application/alliance/us
 import { CloseAllianceReferralUseCase } from '../../../application/alliance/use-cases/close-alliance-referral.use-case';
 
 @Controller('pm/alliance/referrals')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AllianceJwtAuthGuard)
 export class PmAllianceReferralController {
   constructor(
     private readonly listReferralsUseCase: ListPmAllianceReferralsUseCase,

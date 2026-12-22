@@ -153,6 +153,10 @@ export interface PublicAllianceListingDetailDto extends PublicAllianceListingCar
   media: PublicAllianceListingMediaDto[];
   unitName?: string | null;
   propertyName?: string | null;
+  coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
+  coBrokerCommissionRate?: number | null;
+  subAgentCommissionRate?: number | null;
+  includeCommissionInTotal?: boolean;
 }
 
 export interface PublicAllianceReferralContextDto {

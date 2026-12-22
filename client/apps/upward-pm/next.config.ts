@@ -4,6 +4,7 @@ import path from 'path'
 const isStaticExport = process.env['NEXT_OUTPUT'] === 'export'
 
 const nextConfig: NextConfig = {
+  transpilePackages: ['@upward/ui'],
   // Production only: gateway proxies /_upward_pm/* to this app.
   assetPrefix: process.env.NODE_ENV === 'production' && !isStaticExport ? '/_upward_pm' : undefined,
   ...(isStaticExport ? { output: 'export' as const } : {}),

@@ -112,14 +112,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [searchParams, isLoggedIn])
 
-  // Redirect to login if unauthenticated
+  // Redirect to login if unauthenticated (except shared listing links, which open the public preview first)
   useEffect(() => {
     if (!loading && !isLoggedIn && !isPinLocked) {
-      const redirectUrl = pathname ? `/login?redirect=${encodeURIComponent(pathname)}` : '/login'
-      router.replace(redirectUrl)
+      const currentSearch = typeof window !== 'undefined' ? window.location.search : ''
+      const allianceDetailMatch = pathname?.match(/^\/dashboard\/alliance\/([^/]+)$/)
+      const targetUrl =
+        allianceDetailMatch && allianceDetailMatch[1]
+          ? `/alliance/${allianceDetailMatch[1]}${currentSearch}`
+          : pathname
+            ? `/login?redirect=${encodeURIComponent(`${pathname}${currentSearch}`)}`
+            : '/login'
+      router.replace(targetUrl)
       const timer = setTimeout(() => {
         if (typeof window !== 'undefined') {
-          window.location.href = redirectUrl
+          window.location.href = targetUrl
         }
       }, 1500)
       return () => clearTimeout(timer)
@@ -207,6 +214,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const ROOT_NAV_PATHS = new Set([
     '/dashboard',
     '/dashboard/lifestyle',
+    '/dashboard/alliance',
     '/dashboard/pay-rent',
     '/dashboard/transactions',
     '/dashboard/me',

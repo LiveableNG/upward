@@ -29,6 +29,7 @@ export function MarketingHeader() {
             </Link>
 
             <nav className="marketing-header__nav" aria-label="Primary">
+              <Link href="/alliance">Apartments</Link>
               <Link href="/request-a-home">Request a Home</Link>
               
               <div
@@ -206,6 +207,9 @@ export function MarketingHeader() {
         </div>
 
         <nav className="marketing-mobile-menu__links" aria-label="Mobile">
+          <Link href="/alliance" onClick={() => setMobileMenuOpen(false)}>
+            Apartments
+          </Link>
           <Link href="/request-a-home" onClick={() => setMobileMenuOpen(false)}>
             Request a Home
           </Link>

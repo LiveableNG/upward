@@ -55,10 +55,25 @@ Built with **Next.js App Router (15+)** and **Tanstack Query**.
 
 ---
 
-## 3. Pre-flight Checklist for Future Agents
+## 3. Monorepo Reuse & Incremental Deduplication
+
+This repository is a **pnpm workspaces + Turborepo monorepo** with shared packages under `client/libs/*` and `common/*`:
+- `client/libs/ui` (`@upward/ui`) — shared React UI primitives (`Modal`, `ConfirmationModal`, `Toast`, `UpwardLogo`, `StatCard`, `ControlBar`, etc.), `cn`/`generateId`, and shared Vanilla CSS tokens/primitives (`@upward/ui/styles/ui.css`).
+- `client/libs/shared` (`@upward/client-shared`) & `client/libs/core` — shared client utilities, helpers, and cross-app client logic.
+- `common/shared-types` (`@upward/shared-types`) — shared TypeScript interfaces, DTOs, and domain types across backend and frontend apps.
+
+### Rules for Future Agents
+- **Reuse Before Duplicating:** Whenever building a feature or modifying UI/logic/types that are shared (or clearly reusable) across two or more apps (`upward-pm`, `upward-pay`, `upward-alliance`, `admin-site`, `web`), extract or consume them from the appropriate workspace package (`@upward/ui`, `@upward/client-shared`, `client/libs/core`, or `@upward/shared-types`) instead of copy-pasting across apps. This keeps builds smaller, faster, and prevents drift.
+- **Incremental Migration (Boy Scout Rule):** The codebase is large—do **NOT** attempt expensive, risky repo-wide migrations all at once. Instead, whenever a new feature or bug fix touches duplicated components, styles, or types, lift and deduplicate *those specific pieces* into the shared workspace packages one step at a time.
+- **Capacitor Compatibility:** Any shared package consumed by `upward-pm` or `upward-pay` MUST remain compatible with Next.js static export (`NEXT_OUTPUT=export` + `transpilePackages`) and must avoid Next-only or server-only APIs inside shared UI primitives (e.g., avoid `<style jsx>` in `@upward/ui`).
+
+---
+
+## 4. Pre-flight Checklist for Future Agents
 
 1. Did I register the new Use Case in `ApplicationModule.ts`?
 2. Did I export/import the correct CSS variables?
 3. Did I `await` the dynamic App Router APIs?
 4. Is this form using `react-hook-form` with a `zod` resolver?
 5. Does the UI follow the BEM naming standard for CSS?
+6. Did I check if any UI primitive, utility, or type I touched belongs in `@upward/ui`, `@upward/client-shared`, or `@upward/shared-types`?

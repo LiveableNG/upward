@@ -112,6 +112,7 @@ import { HomeRequestAdminController } from './admin/home-request-admin.controlle
 import { AdminAllianceController } from './admin/admin-alliance.controller'
 import { AdminExperimentController } from './admin/admin-experiment.controller'
 import { PmAllianceProfileController } from './pm/pm-alliance-profile.controller'
+import { PmAllianceNotificationController } from './alliance/pm-alliance-notification.controller'
 import { PmAllianceListingController } from './pm/pm-alliance-listing.controller'
 import { PmAllianceDiscoverController } from './pm/pm-alliance-discover.controller'
 import { PmAllianceReferralController } from './pm/pm-alliance-referral.controller'
@@ -119,6 +120,8 @@ import { PmAllianceCommissionController } from './pm/pm-alliance-commission.cont
 import { PmAllianceRatingController } from './pm/pm-alliance-rating.controller'
 import { PublicAllianceMarketplaceController } from './public/public-alliance.controller'
 import { UserAllianceController } from './user/user-alliance.controller'
+import { AllianceAuthController } from './alliance/alliance-auth.controller'
+import { AllianceMarketplaceExtendedController } from './alliance/alliance-marketplace-extended.controller'
 import { PublicAppVersionController } from './public/public-app-version.controller'
 import { AdminAppVersionController } from './admin/admin-app-version.controller'
 import { PublicExperimentController } from './public/public-experiment.controller'
@@ -238,6 +241,7 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     HomeRequestAdminController,
     AdminAllianceController,
     PmAllianceProfileController,
+    PmAllianceNotificationController,
     PmAllianceListingController,
     PmAllianceDiscoverController,
     PmAllianceReferralController,
@@ -245,6 +249,8 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     PmAllianceRatingController,
     PublicAllianceMarketplaceController,
     UserAllianceController,
+    AllianceAuthController,
+    AllianceMarketplaceExtendedController,
     PublicAppVersionController,
     AdminAppVersionController,
     AdminExperimentController,

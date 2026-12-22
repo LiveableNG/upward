@@ -85,10 +85,7 @@ export class SubmitAllianceRatingUseCase {
       }
       const pmId = author.pmActor.ownerPmId;
 
-      const profile = await this.profileRepo.findByPmId(pmId);
-      if (!profile || !profile.isEnabled) {
-        throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-      }
+      await this.profileRepo.ensureProfile(pmId);
 
       // Verify PM is a legitimate participant in this referral relationship
       const isReferringPm = referral.referringPmId === pmId;
@@ -101,13 +98,14 @@ export class SubmitAllianceRatingUseCase {
       authorPmId = pmId;
 
       if (isReferringPm) {
-        // Referring PM rates the listing owner PM or client
-        if (referral.matchedUserId) {
-          subjectType = 'CLIENT';
-          subjectUserId = referral.matchedUserId;
-        } else if (referral.listing?.pmId) {
+        // Referring PM/Agent rates the Listing Owner (co-broker partner) so it reflects on Discover;
+        // fallback to CLIENT only when rating a direct-owner lead.
+        if (referral.listing?.pmId && referral.listing.pmId !== pmId) {
           subjectType = 'PM';
           subjectPmId = referral.listing.pmId;
+        } else if (referral.matchedUserId) {
+          subjectType = 'CLIENT';
+          subjectUserId = referral.matchedUserId;
         } else {
           subjectType = 'LISTING';
           subjectListingId = referral.listingId;
@@ -144,7 +142,8 @@ export class SubmitAllianceRatingUseCase {
       }
       authorUserId = resolvedUserId;
       subjectType = 'PM';
-      subjectPmId = referral.referringPmId;
+      // Credit the Listing Owner PM (Principal) so verified tenant ratings appear on Discover
+      subjectPmId = referral.listing?.pmId || referral.referringPmId;
     }
 
     // Self-rating check

@@ -29,6 +29,15 @@ export function getDeterministicPlaceholderImage(seedStr?: string | number | nul
   return ALLIANCE_REAL_ESTATE_PLACEHOLDERS[index] ?? fallback;
 }
 
+function isUsableRemoteImageUrl(url?: string | null): url is string {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  return (
+    (trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
+    !trimmed.includes('mock/listings')
+  );
+}
+
 export function getAllianceListingImage(listing?: {
   uuid?: string;
   id?: number;
@@ -43,7 +52,7 @@ export function getAllianceListingImage(listing?: {
     listing.primaryMedia?.fileUrl ||
     (firstMedia ? firstMedia.publicUrl || firstMedia.fileUrl : null);
 
-  if (directUrl && typeof directUrl === 'string' && directUrl.trim().length > 0) {
+  if (isUsableRemoteImageUrl(directUrl)) {
     return directUrl;
   }
   return getDeterministicPlaceholderImage(listing.uuid || listing.id);
@@ -55,8 +64,9 @@ export function getAllianceListingMediaList(listing?: {
   media?: Array<{ uuid?: string; publicUrl: string; mimeType?: string; sortOrder?: number }>;
   primaryMedia?: { uuid?: string; publicUrl: string; mimeType?: string; sortOrder?: number } | null;
 } | null): Array<{ uuid: string; publicUrl: string; mimeType: string; sortOrder: number }> {
-  if (listing?.media && listing.media.length > 0) {
-    return listing.media.map((m, idx) => ({
+  const validMedia = (listing?.media || []).filter((m) => isUsableRemoteImageUrl(m.publicUrl));
+  if (validMedia.length > 0) {
+    return validMedia.map((m, idx) => ({
       uuid: m.uuid || `media-${idx}`,
       publicUrl: m.publicUrl,
       mimeType: m.mimeType || 'image/jpeg',

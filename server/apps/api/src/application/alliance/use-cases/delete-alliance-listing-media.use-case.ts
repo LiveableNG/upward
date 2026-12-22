@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
@@ -16,6 +17,9 @@ import {
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class DeleteAllianceListingMediaUseCase {
@@ -28,6 +32,8 @@ export class DeleteAllianceListingMediaUseCase {
     private readonly mediaRepo: IAllianceListingMediaRepository,
     private readonly s3Service: S3Service,
     private readonly activityLog: ActivityLogService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, mediaUuid: string, actor: PmActorContext) {
@@ -43,8 +49,17 @@ export class DeleteAllianceListingMediaUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
-    if (listing.pmId !== pmId) {
+    const isOwner = listing.pmId === pmId;
+    const isPrincipalModerator =
+      !isOwner &&
+      this.prisma &&
+      (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new ForbiddenException('You do not have permission to manage media for this listing');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'ARCHIVED') {

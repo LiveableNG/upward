@@ -13,10 +13,10 @@ import {
   Lock,
   UserCheck,
 } from 'lucide-react';
-import { LegalHeader } from '@/components/layout/legal-header';
-import { Footer } from '@/components/layout/footer';
+import { MarketingHeader } from '@/components/layout/marketing-header';
 import { fetchPublicListingDetail, fetchReferralContext, getAllianceListingMediaList } from '@/lib/alliance';
-import { WebInquirySection } from '@/components/alliance/WebInquirySection';
+import { WebAllianceGallery } from '@/components/alliance/WebAllianceGallery';
+import { WebFlexibleRentComingSoon } from '@/components/alliance/WebFlexibleRentComingSoon';
 
 interface ListingDetailPageProps {
   params: Promise<{ uuid: string }>;
@@ -56,11 +56,11 @@ export default async function WebAllianceListingDetailPage({
 
   return (
     <div style={{ background: '#faf9f5', minHeight: '100vh', color: '#141413' }}>
-      <LegalHeader />
+      <MarketingHeader />
 
-      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '110px 24px 80px 24px' }}>
+      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '104px 20px 64px 20px' }}>
         {/* Back Link */}
-        <div style={{ marginBottom: 20 }}>
+        <div style={{ marginBottom: 16 }}>
           <Link
             href="/alliance"
             style={{
@@ -74,7 +74,7 @@ export default async function WebAllianceListingDetailPage({
             }}
           >
             <ArrowLeft size={16} />
-            <span>Back to Marketplace</span>
+            <span>Back to Apartments</span>
           </Link>
         </div>
 
@@ -126,32 +126,10 @@ export default async function WebAllianceListingDetailPage({
           </div>
         )}
 
-        {/* Image Gallery */}
-        {(() => {
-          const effectiveMedia = getAllianceListingMediaList(listing);
-          return (
-            <div style={{ marginBottom: 32 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: effectiveMedia.length > 1 ? '2fr 1fr' : '1fr', gap: 12 }}>
-                <div style={{ borderRadius: 16, overflow: 'hidden', height: 420, background: '#f0ede6' }}>
-                  <img
-                    src={effectiveMedia[0]?.publicUrl}
-                    alt={listing.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </div>
-                {effectiveMedia.length > 1 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: 420 }}>
-                    {effectiveMedia.slice(1, 3).map((m, idx) => (
-                      <div key={idx} style={{ flex: 1, borderRadius: 16, overflow: 'hidden', background: '#f0ede6' }}>
-                        <img src={m.publicUrl} alt={`Photo ${idx + 2}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
+        {/* Swipeable Image Gallery + Fullscreen Lightbox */}
+        <div style={{ marginBottom: 28 }}>
+          <WebAllianceGallery media={getAllianceListingMediaList(listing)} title={listing.title} />
+        </div>
 
         {/* Content & Action Box */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 36, alignItems: 'start' }}>
@@ -250,26 +228,25 @@ export default async function WebAllianceListingDetailPage({
                 </div>
               )}
             </div>
-
-            {/* Direct Inquiry Form (Client Component) */}
-            <WebInquirySection
-              listingUuid={listing.uuid}
-              listingTitle={listing.title}
-              referralToken={refToken}
-              initialClientName={referralContext?.clientName}
-            />
           </div>
 
           {/* Right Action / Conversion Box */}
-          <div style={{ position: 'sticky', top: 120 }}>
-            <div style={{ background: '#fff', borderRadius: 20, padding: 28, border: '1px solid rgba(20, 20, 19, 0.1)', boxShadow: '0 8px 30px rgba(0,0,0,0.06)' }}>
+          <div style={{ position: 'sticky', top: 96 }}>
+            <div style={{ background: '#fff', borderRadius: 20, padding: 24, border: '1px solid rgba(20, 20, 19, 0.1)', boxShadow: '0 8px 30px rgba(0,0,0,0.06)' }}>
               <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#685c49' }}>
                 {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rent'}
               </span>
-              <div style={{ fontSize: 32, fontWeight: 800, margin: '6px 0 16px', color: '#141413' }}>
+              <div style={{ fontSize: 30, fontWeight: 800, margin: '6px 0 14px', color: '#141413' }}>
                 {formatPrice(listing.price, listing.currency)}
                 {listing.intent === 'RENT' && <span style={{ fontSize: 14, fontWeight: 500, color: '#685c49' }}> / year</span>}
               </div>
+
+              {listing.intent === 'RENT' && (
+                <WebFlexibleRentComingSoon
+                  annualRent={listing.price}
+                  currency={listing.currency}
+                />
+              )}
 
               {/* Primary CTA: Sign Up & Apply on Upward Pay */}
               <Link
@@ -324,8 +301,6 @@ export default async function WebAllianceListingDetailPage({
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

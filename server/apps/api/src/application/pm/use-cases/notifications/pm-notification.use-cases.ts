@@ -1,17 +1,32 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service';
 
+export type NotificationScope = 'pm' | 'alliance';
+
+function buildScopeFilter(scope: NotificationScope) {
+  if (scope === 'alliance') {
+    return { type: { startsWith: 'ALLIANCE_' } };
+  }
+  return { NOT: { type: { startsWith: 'ALLIANCE_' } } };
+}
+
+function buildEmployeeFilter(scope: NotificationScope, employeeId?: number) {
+  if (scope === 'alliance' && employeeId !== undefined) {
+    return { OR: [{ employeeId: null }, { employeeId }] };
+  }
+  return { employeeId: employeeId !== undefined ? employeeId : null };
+}
+
 @Injectable()
 export class GetPmNotificationsUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
-    const whereClause: any = { pmId };
-    if (employeeId !== undefined) {
-      whereClause.employeeId = employeeId;
-    } else {
-      whereClause.employeeId = null;
-    }
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
+    const whereClause: any = {
+      pmId,
+      ...buildScopeFilter(scope),
+      ...buildEmployeeFilter(scope, employeeId),
+    };
 
     const [notifications, unreadCount] = await Promise.all([
       (this.prisma as any).upward_pm_notification.findMany({
@@ -36,12 +51,13 @@ export class MarkPmNotificationReadUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
   async execute(pmId: number, uuid: string, employeeId?: number) {
-    const whereClause: any = { uuid, pmId };
-    if (employeeId !== undefined) {
-      whereClause.employeeId = employeeId;
-    } else {
-      whereClause.employeeId = null;
-    }
+    const whereClause: any = {
+      uuid,
+      pmId,
+      ...(employeeId !== undefined
+        ? { OR: [{ employeeId: null }, { employeeId }] }
+        : { employeeId: null }),
+    };
 
     const notification = await (this.prisma as any).upward_pm_notification.findFirst({
       where: whereClause,
@@ -62,13 +78,13 @@ export class MarkPmNotificationReadUseCase {
 export class MarkAllPmNotificationsReadUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
-    const whereClause: any = { pmId, isRead: false };
-    if (employeeId !== undefined) {
-      whereClause.employeeId = employeeId;
-    } else {
-      whereClause.employeeId = null;
-    }
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
+    const whereClause: any = {
+      pmId,
+      isRead: false,
+      ...buildScopeFilter(scope),
+      ...buildEmployeeFilter(scope, employeeId),
+    };
 
     await (this.prisma as any).upward_pm_notification.updateMany({
       where: whereClause,
@@ -82,17 +98,14 @@ export class MarkAllPmNotificationsReadUseCase {
 export class GetUnreadPmPopupsUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
-  async execute(pmId: number, employeeId?: number) {
+  async execute(pmId: number, employeeId?: number, scope: NotificationScope = 'pm') {
     const whereClause: any = {
       pmId,
       isPopup: true,
       popupSeen: false,
+      ...buildScopeFilter(scope),
+      ...buildEmployeeFilter(scope, employeeId),
     };
-    if (employeeId !== undefined) {
-      whereClause.employeeId = employeeId;
-    } else {
-      whereClause.employeeId = null;
-    }
 
     const popups = await (this.prisma as any).upward_pm_notification.findMany({
       where: whereClause,

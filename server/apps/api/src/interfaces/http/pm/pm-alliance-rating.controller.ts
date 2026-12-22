@@ -6,7 +6,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard';
+import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
@@ -19,7 +19,7 @@ import { ListSubjectRatingsUseCase } from '../../../application/alliance/use-cas
 import { AllianceRatingSubjectType } from '../../../domains/alliance/alliance.entity';
 
 @Controller('pm/alliance/ratings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AllianceJwtAuthGuard)
 export class PmAllianceRatingController {
   constructor(
     private readonly submitRatingUseCase: SubmitAllianceRatingUseCase,

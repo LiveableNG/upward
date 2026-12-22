@@ -19,6 +19,15 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
     private readonly encryption: EncryptionService,
   ) {}
 
+  private safeDecrypt(value?: string | null): string | null {
+    if (!value) return null;
+    try {
+      return this.encryption.decrypt(value);
+    } catch {
+      return value;
+    }
+  }
+
   private mapToEntity(item: any): AllianceReferralEntity {
     return {
       id: item.id,
@@ -112,10 +121,10 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
         ? {
             id: item.matchedUser.id,
             uuid: item.matchedUser.uuid,
-            firstName: item.matchedUser.firstName,
-            lastName: item.matchedUser.lastName,
-            email: item.matchedUser.email,
-            phone: item.matchedUser.phone,
+            firstName: this.safeDecrypt(item.matchedUser.firstName) ?? '',
+            lastName: this.safeDecrypt(item.matchedUser.lastName) ?? '',
+            email: this.safeDecrypt(item.matchedUser.email) ?? '',
+            phone: this.safeDecrypt(item.matchedUser.phone),
           }
         : null,
     };
@@ -237,6 +246,7 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
   async findPmReferrals(
     pmId: number,
     options?: {
+      role?: 'ALL' | 'REFERRING' | 'LISTING_OWNER';
       stage?: AllianceLeadStage;
       status?: AllianceReferralStatus;
       listingUuid?: string;
@@ -245,26 +255,41 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
       take?: number;
     },
   ): Promise<{ items: AllianceReferralEntity[]; total: number }> {
-    const where: any = { referringPmId: pmId };
+    const role = options?.role ?? 'ALL';
+    const andConditions: any[] = [];
+
+    if (role === 'REFERRING') {
+      andConditions.push({ referringPmId: pmId });
+    } else if (role === 'LISTING_OWNER') {
+      andConditions.push({ listing: { pmId } });
+    } else {
+      andConditions.push({
+        OR: [{ referringPmId: pmId }, { listing: { pmId } }],
+      });
+    }
 
     if (options?.stage) {
-      where.stage = options.stage;
+      andConditions.push({ stage: options.stage });
     }
     if (options?.status) {
-      where.status = options.status;
+      andConditions.push({ status: options.status });
     }
     if (options?.listingUuid) {
-      where.listing = { uuid: options.listingUuid };
+      andConditions.push({ listing: { uuid: options.listingUuid } });
     }
     if (options?.search && options.search.trim().length > 0) {
       const s = options.search.trim();
-      where.OR = [
-        { clientName: { contains: s, mode: 'insensitive' } },
-        { clientEmail: { contains: s, mode: 'insensitive' } },
-        { clientPhone: { contains: s, mode: 'insensitive' } },
-        { listing: { title: { contains: s, mode: 'insensitive' } } },
-      ];
+      andConditions.push({
+        OR: [
+          { clientName: { contains: s, mode: 'insensitive' } },
+          { clientEmail: { contains: s, mode: 'insensitive' } },
+          { clientPhone: { contains: s, mode: 'insensitive' } },
+          { listing: { title: { contains: s, mode: 'insensitive' } } },
+        ],
+      });
     }
+
+    const where: any = andConditions.length === 1 ? andConditions[0] : { AND: andConditions };
 
     const [items, total] = await Promise.all([
       (this.prisma as any).upward_alliance_referral.findMany({

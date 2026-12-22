@@ -1,11 +1,20 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ALLIANCE_PROFILE_REPOSITORY,
   ALLIANCE_PM_QUALIFICATION_REPOSITORY,
   IAllianceProfileRepository,
   IAlliancePmQualificationRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
+import {
+  PROPERTY_MANAGER_REPOSITORY,
+  PropertyManagerRepository,
+} from '../../../domains/pm/property-manager.repository';
+import {
+  SETTLEMENT_ACCOUNT_REPOSITORY,
+  ISettlementAccountRepository,
+} from '../../../domains/pm/ISettlementAccountRepository';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 
 @Injectable()
 export class GetPmAllianceProfileUseCase {
@@ -14,7 +23,12 @@ export class GetPmAllianceProfileUseCase {
     private readonly profileRepo: IAllianceProfileRepository,
     @Inject(ALLIANCE_PM_QUALIFICATION_REPOSITORY)
     private readonly pmQualRepo: IAlliancePmQualificationRepository,
+    @Inject(PROPERTY_MANAGER_REPOSITORY)
+    private readonly pmRepo: PropertyManagerRepository,
+    @Inject(SETTLEMENT_ACCOUNT_REPOSITORY)
+    private readonly settlementAccountRepo: ISettlementAccountRepository,
     private readonly prisma: PrismaService,
+    @Optional() private readonly s3Service?: S3Service,
   ) {}
 
   async execute(pmIdentifier: number | string) {
@@ -43,16 +57,152 @@ export class GetPmAllianceProfileUseCase {
       pmId = pm.id;
     }
 
-    const [profile, qualifications] = await Promise.all([
+    const [profile, qualifications, subscription, pmDomain, settlementAccounts] = await Promise.all([
       this.profileRepo.ensureProfile(pmId),
       this.pmQualRepo.findByPmId(pmId),
+      this.prisma.upward_subscription.findUnique({
+        where: { pmId },
+        select: { tier: true },
+      }),
+      this.pmRepo.findById(pmId),
+      this.settlementAccountRepo.findByPmId(pmId),
     ]);
+
+    let parentProfile: {
+      id: number;
+      uuid: string;
+      displayName: string | null;
+      companyName: string | null;
+    } | null = null;
+
+    if (profile.parentProfileId) {
+      const parent = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { id: profile.parentProfileId },
+        select: {
+          id: true,
+          uuid: true,
+          displayName: true,
+          companyName: true,
+        },
+      });
+      if (parent) {
+        parentProfile = {
+          id: parent.id,
+          uuid: parent.uuid,
+          displayName: parent.displayName ?? null,
+          companyName: parent.companyName ?? null,
+        };
+      }
+    }
+
+    const primarySettlement =
+      settlementAccounts.find((a) => a.isPrimary) ?? settlementAccounts[0] ?? null;
+
+    const payoutAccount = primarySettlement
+      ? {
+          bankName: primarySettlement.bankName,
+          bankCode: primarySettlement.bankCode ?? null,
+          accountNumber: primarySettlement.accountNumber,
+          accountName: primarySettlement.accountName,
+          managedBy: 'UPWARD_PM_SETTLEMENT' as const,
+        }
+      : pmDomain?.bankName && pmDomain?.accountNumber
+        ? {
+            bankName: pmDomain.bankName,
+            bankCode: pmDomain.bankCode ?? null,
+            accountNumber: pmDomain.accountNumber,
+            accountName: pmDomain.accountName ?? '',
+            managedBy:
+              (profile.source || 'UPWARD_PM') === 'UPWARD_PM'
+                ? ('UPWARD_PM_SETTLEMENT' as const)
+                : ('ALLIANCE_DIRECT' as const),
+          }
+        : null;
+
+    const mappedSettlementAccounts = settlementAccounts.map((acc) => ({
+      uuid: acc.uuid,
+      bankName: acc.bankName,
+      bankCode: acc.bankCode ?? null,
+      accountNumber: acc.accountNumber,
+      accountName: acc.accountName,
+      title: acc.title ?? null,
+      isPrimary: acc.isPrimary,
+      assignedPropertiesCount: acc.pmProperties?.length ?? 0,
+    }));
+
+    const pmFullName = pmDomain
+      ? `${pmDomain.firstName || ''} ${pmDomain.lastName || ''}`.trim() || null
+      : null;
+    const resolvedCompanyName = profile.companyName || pmDomain?.businessName || null;
+    const resolvedDisplayName = profile.displayName || pmFullName || resolvedCompanyName || null;
+    const resolvedEmail = profile.email || pmDomain?.email || null;
+    const resolvedPhone = profile.phone || pmDomain?.phone || null;
+
+    let resolvedAvatarUrl: string | null = profile.avatarUrl || pmDomain?.profilePic || null;
+    if (resolvedAvatarUrl && this.s3Service) {
+      let s3Key: string | null = null;
+      if (resolvedAvatarUrl.includes('amazonaws.com/')) {
+        s3Key = resolvedAvatarUrl.split('amazonaws.com/')[1]?.split('?')[0] || null;
+      } else if (
+        !resolvedAvatarUrl.startsWith('http://') &&
+        !resolvedAvatarUrl.startsWith('https://') &&
+        !resolvedAvatarUrl.startsWith('data:') &&
+        !resolvedAvatarUrl.startsWith('/')
+      ) {
+        s3Key = resolvedAvatarUrl;
+      }
+      if (s3Key) {
+        try {
+          resolvedAvatarUrl = await this.s3Service.getDownloadUrl(s3Key);
+        } catch {
+          // keep raw URL fallback
+        }
+      }
+    }
+
+    let signedVerificationDocUrl: string | null = profile.verificationDocUrl ?? null;
+    if (
+      signedVerificationDocUrl &&
+      this.s3Service &&
+      signedVerificationDocUrl.includes('amazonaws.com/')
+    ) {
+      const key = signedVerificationDocUrl.split('amazonaws.com/')[1];
+      if (key) {
+        try {
+          signedVerificationDocUrl = await this.s3Service.getDownloadUrl(key);
+        } catch {
+          // keep raw URL fallback
+        }
+      }
+    }
 
     return {
       id: profile.id,
       uuid: profile.uuid,
       pmId: profile.pmId,
       pmUuid,
+      source: profile.source || 'UPWARD_PM',
+      externalPmId: profile.externalPmId ?? null,
+      displayName: resolvedDisplayName,
+      email: resolvedEmail,
+      phone: resolvedPhone,
+      companyName: resolvedCompanyName,
+      avatarUrl: resolvedAvatarUrl,
+      verificationStatus: profile.verificationStatus ?? 'UNVERIFIED',
+      verificationMethod: profile.verificationMethod ?? null,
+      verifiedAt: profile.verifiedAt ?? null,
+      niesvNumber: profile.niesvNumber ?? null,
+      verificationDocUrl: profile.verificationDocUrl ?? null,
+      signedVerificationDocUrl,
+      companyId: profile.companyId ?? null,
+      companyMembershipStatus: profile.companyMembershipStatus ?? null,
+      parentProfileId: profile.parentProfileId ?? null,
+      parentProfile,
+      subAgentStatus: profile.subAgentStatus ?? null,
+      principalSlug: profile.principalSlug ?? null,
+      subscriptionTier: subscription?.tier ?? null,
+      payoutAccount,
+      settlementAccounts: mappedSettlementAccounts,
       isEnabled: profile.isEnabled,
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,

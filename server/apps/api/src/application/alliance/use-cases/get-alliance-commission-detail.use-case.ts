@@ -24,11 +24,8 @@ export class GetAllianceCommissionDetailUseCase {
   async execute(commissionUuid: string, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify PM is enabled for Alliance
-    const profile = await this.profileRepo.findByPmId(pmId);
-    if (!profile || !profile.isEnabled) {
-      throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
-    }
+    // 1. Ensure requesting PM has an Alliance profile
+    await this.profileRepo.ensureProfile(pmId);
 
     // 2. Fetch commission
     const commission = await this.commissionRepo.findByUuid(commissionUuid);

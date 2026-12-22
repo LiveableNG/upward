@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -14,13 +15,17 @@ import {
   Calendar,
   AlertCircle,
   ShieldCheck,
+  CheckCircle2,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   useAllianceListingDetail,
   useAllianceReferral,
+  useUserAllianceJourneys,
 } from '@/features/alliance/hooks/useAllianceMarketplace';
 import { AllianceGallery } from '@/features/alliance/components/AllianceGallery';
 import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePmProfileCard';
+import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleRentComingSoon';
 import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInquiryModal';
 import { AllianceRatingModal } from '@/features/alliance/components/AllianceRatingModal';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
@@ -39,9 +44,25 @@ export function DashboardAllianceDetailClient() {
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
   const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid, refToken);
   const { data: referralContext } = useAllianceReferral(refToken);
+  const { data: userJourneys } = useUserAllianceJourneys();
+
+  const existingActiveJourney = (userJourneys || []).find(
+    (j) =>
+      j.listing?.uuid === uuid &&
+      j.status !== 'CLOSED' &&
+      j.stage !== 'LOST',
+  );
+  const isDealConverted =
+    existingActiveJourney?.stage === 'CONVERTED' ||
+    existingActiveJourney?.status === 'CONVERTED';
 
   const handleShare = async () => {
     const shareUrl = getPublicWebUrl();
@@ -60,10 +81,28 @@ export function DashboardAllianceDetailClient() {
 
   if (isLoading) {
     return (
-      <div className="pay-alliance-detail" style={{ paddingTop: '20px' }}>
-        <div className="pay-alliance-skeleton__line" style={{ width: '140px', height: '24px' }} />
-        <div className="pay-alliance-skeleton__media" style={{ height: '360px' }} />
-        <div className="pay-alliance-skeleton__line" style={{ width: '60%', height: '32px' }} />
+      <div className="pay-alliance-detail pay-alliance-detail--v2">
+        <div className="skeleton-shimmer" style={{ width: '100%', aspectRatio: '4 / 3', maxHeight: 400 }} />
+        <div className="pay-alliance-detail__body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="pay-alliance-detail__card" style={{ gap: 12 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div className="skeleton-shimmer" style={{ width: 72, height: 22, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 84, height: 22, borderRadius: 999 }} />
+            </div>
+            <div className="skeleton-shimmer" style={{ width: '80%', height: 26, borderRadius: 8 }} />
+            <div className="skeleton-shimmer" style={{ width: '55%', height: 16, borderRadius: 6 }} />
+            <div style={{ display: 'flex', gap: 8, paddingTop: 10 }}>
+              <div className="skeleton-shimmer" style={{ width: 78, height: 30, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 78, height: 30, borderRadius: 999 }} />
+              <div className="skeleton-shimmer" style={{ width: 68, height: 30, borderRadius: 999 }} />
+            </div>
+          </div>
+          <div className="pay-alliance-detail__card" style={{ gap: 10 }}>
+            <div className="skeleton-shimmer" style={{ width: '40%', height: 18, borderRadius: 6 }} />
+            <div className="skeleton-shimmer" style={{ width: '100%', height: 14, borderRadius: 6 }} />
+            <div className="skeleton-shimmer" style={{ width: '88%', height: 14, borderRadius: 6 }} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -79,7 +118,7 @@ export function DashboardAllianceDetailClient() {
           {(error as any)?.message || 'This property listing is no longer active or could not be found.'}
         </p>
         <Link href="/dashboard/alliance" className="pay-alliance-empty__btn">
-          Back to Listings
+          Back to Apartments
         </Link>
       </div>
     );
@@ -88,188 +127,254 @@ export function DashboardAllianceDetailClient() {
   const referringPm = referralContext?.referringPm;
   const userName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
 
+  // Tenant browse/detail always displays clean Base Annual Rent; move-in charges & one-time
+  // agency fee are itemized transparently inside the Total Package offer at the contract stage.
+  const displayPrice = listing.price;
+
   return (
-    <div className="pay-alliance-detail">
-      {/* Top Bar Navigation */}
-      <div className="pay-alliance-detail__top-bar">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="pay-alliance-detail__back-btn"
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Marketplace</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleShare}
-          className="pay-alliance-detail__share-btn"
-        >
-          <Share2 size={15} />
-          <span>{copiedLink ? 'Copied Link!' : 'Share'}</span>
-        </button>
-      </div>
-
-      {/* Referral Banner (if referred) */}
-      {referringPm && (
-        <AllianceReferralBanner
-          referringPm={referringPm}
-          clientName={referralContext?.clientName}
-        />
-      )}
-
-      {/* Gallery */}
-      <AllianceGallery media={listing.media} title={listing.title} uuid={listing.uuid} />
-
-      {/* 2-Column Detail Grid */}
-      <div className="pay-alliance-detail__grid">
-        {/* Main Column */}
-        <div className="pay-alliance-detail__main-col">
-          {/* Header Card */}
-          <div className="pay-alliance-detail__card">
-            <div className="pay-alliance-detail__badges-row">
-              <span className="pay-alliance-detail__tag pay-alliance-detail__tag--intent">
-                {listing.intent === 'SALE' ? 'For Sale' : 'For Rent'}
-              </span>
-              {listing.propertyType && (
-                <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
-                  {listing.propertyType}
-                </span>
-              )}
-            </div>
-
-            <h1 className="pay-alliance-detail__property-title">{listing.title}</h1>
-
-            <div className="pay-alliance-detail__location">
-              <MapPin size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
-              <span>
-                {[listing.address, listing.city, listing.state, listing.country]
-                  .filter(Boolean)
-                  .join(', ') || 'Location details available upon inquiry'}
-              </span>
-            </div>
-          </div>
-
-          {/* Features Grid */}
-          <div className="pay-alliance-features">
-            {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-              <div className="pay-alliance-features__box">
-                <Bed size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Bedrooms</span>
-                  <span className="pay-alliance-features__box-val">{listing.bedrooms} Beds</span>
-                </div>
-              </div>
-            )}
-
-            {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-              <div className="pay-alliance-features__box">
-                <Bath size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Bathrooms</span>
-                  <span className="pay-alliance-features__box-val">{listing.bathrooms} Baths</span>
-                </div>
-              </div>
-            )}
-
-            {listing.targetType && (
-              <div className="pay-alliance-features__box">
-                <Building size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Type</span>
-                  <span className="pay-alliance-features__box-val">{listing.targetType}</span>
-                </div>
-              </div>
-            )}
-
-            {listing.publishedAt && (
-              <div className="pay-alliance-features__box">
-                <Calendar size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Listed</span>
-                  <span className="pay-alliance-features__box-val">
-                    {new Date(listing.publishedAt).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Description */}
-          {listing.description && (
-            <div className="pay-alliance-detail__card">
-              <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0 }}>
-                Property Overview
-              </h3>
-              <p
-                style={{
-                  fontSize: '13.5px',
-                  lineHeight: '1.65',
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-line',
-                  margin: 0,
-                }}
-              >
-                {listing.description}
-              </p>
-            </div>
-          )}
-
-          {/* Referring PM Card */}
-          {referringPm && (
-            <AlliancePmProfileCard
-              pm={referringPm}
-              ratingSummary={referralContext?.listing?.ratingSummary}
-              roleLabel="Your Referring Partner"
-            />
-          )}
-
-          {/* Listing PM Card */}
-          <AlliancePmProfileCard
-            pm={listing.pm}
-            ratingSummary={listing.ratingSummary}
-            roleLabel="Listing Property Manager"
-          />
-        </div>
-
-        {/* Right Sticky Card */}
-        <div>
-          <div className="pay-alliance-sticky-card">
-            <span className="pay-alliance-sticky-card__label">
-              {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rental'}
-            </span>
-
-            <div>
-              <span className="pay-alliance-sticky-card__price">
-                {formatPrice(listing.price, listing.currency)}
-              </span>
-              {listing.intent === 'RENT' && (
-                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {' '}
-                  / yr
-                </span>
-              )}
-            </div>
-
+    <div className="pay-alliance-detail pay-alliance-detail--v2">
+      {/* Immersive Swipeable Gallery with Floating Translucent Back & Share */}
+      <AllianceGallery
+        media={listing.media}
+        title={listing.title}
+        uuid={listing.uuid}
+        topOverlay={
+          <div className="pay-alliance-detail__hero-nav">
             <button
               type="button"
-              onClick={() => setIsInquiryModalOpen(true)}
-              className="pay-alliance-sticky-card__cta"
+              onClick={() => router.push('/dashboard/alliance')}
+              className="pay-alliance-detail__hero-btn"
+              aria-label="Back to listings"
             >
-              <MessageSquare size={17} />
-              <span>I'm Interested</span>
+              <ArrowLeft size={18} />
             </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="pay-alliance-detail__hero-btn pay-alliance-detail__hero-btn--pill"
+              aria-label="Share listing"
+            >
+              <Share2 size={15} />
+              <span>{copiedLink ? 'Copied' : 'Share'}</span>
+            </button>
+          </div>
+        }
+      />
 
-            <div className="pay-alliance-sticky-card__footer">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
-                <span>Upward Alliance Protection Active</span>
+      {/* Uniformly Padded Main Content */}
+      <div className="pay-alliance-detail__body">
+        {/* Referral Banner (if referred) */}
+        {referringPm && (
+          <AllianceReferralBanner
+            referringPm={referringPm}
+            clientName={referralContext?.clientName}
+          />
+        )}
+
+        {/* 2-Column Detail Grid */}
+        <div className="pay-alliance-detail__grid">
+          {/* Main Column */}
+          <div className="pay-alliance-detail__main-col">
+            {/* Header Summary */}
+            <div className="pay-alliance-detail__card">
+              <div className="pay-alliance-detail__badges-row">
+                <span className="pay-alliance-detail__tag pay-alliance-detail__tag--intent">
+                  {listing.intent === 'SALE' ? 'For Sale' : 'For Rent'}
+                </span>
+                {listing.propertyType && (
+                  <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
+                    {listing.propertyType}
+                  </span>
+                )}
+                {listing.publishedAt && (
+                  <span className="pay-alliance-detail__listed-date">
+                    <Calendar size={12} />
+                    <span>
+                      Listed{' '}
+                      {new Date(listing.publishedAt).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              <h1 className="pay-alliance-detail__property-title">{listing.title}</h1>
+
+              <div className="pay-alliance-detail__location">
+                <MapPin size={15} style={{ color: 'var(--clay)', flexShrink: 0 }} />
+                <span>
+                  {[listing.address, listing.city, listing.state, listing.country]
+                    .filter(Boolean)
+                    .join(', ') || 'Location details available upon inquiry'}
+                </span>
+              </div>
+
+              {/* Clean Single-Row Non-Wrapping Highlights Strip */}
+              <div className="pay-alliance-detail__specs-strip">
+                {listing.bedrooms !== null && listing.bedrooms !== undefined && (
+                  <span className="pay-alliance-detail__spec-pill">
+                    <Bed size={14} />
+                    <span>
+                      {listing.bedrooms} {listing.bedrooms === 1 ? 'Bed' : 'Beds'}
+                    </span>
+                  </span>
+                )}
+                {listing.bathrooms !== null && listing.bathrooms !== undefined && (
+                  <span className="pay-alliance-detail__spec-pill">
+                    <Bath size={14} />
+                    <span>
+                      {listing.bathrooms} {listing.bathrooms === 1 ? 'Bath' : 'Baths'}
+                    </span>
+                  </span>
+                )}
+                {listing.targetType && (
+                  <span className="pay-alliance-detail__spec-pill">
+                    <Building size={14} />
+                    <span>{listing.targetType === 'UNIT' ? 'Unit' : 'Full Property'}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Description */}
+            {listing.description && (
+              <div className="pay-alliance-detail__card">
+                <h3 className="pay-alliance-detail__section-title">About this home</h3>
+                <p className="pay-alliance-detail__description">{listing.description}</p>
+              </div>
+            )}
+
+            {/* Referring PM Card */}
+            {listing.intent === 'RENT' && (
+              <div className="pay-flex-rent__mobile-only">
+                <FlexibleRentComingSoon
+                  annualRent={displayPrice}
+                  currency={listing.currency}
+                />
+              </div>
+            )}
+
+            {referringPm && (
+              <AlliancePmProfileCard
+                pm={referringPm}
+                ratingSummary={referralContext?.listing?.ratingSummary}
+                roleLabel="Your Referring Partner"
+              />
+            )}
+
+            {/* Listing PM Card */}
+            <AlliancePmProfileCard
+              pm={listing.pm}
+              ratingSummary={listing.ratingSummary}
+              roleLabel="Managed By"
+            />
+          </div>
+
+          {/* Desktop Right Sticky Card */}
+          <div className="pay-alliance-detail__desktop-cta">
+            <div className="pay-alliance-sticky-card">
+              <span className="pay-alliance-sticky-card__label">
+                {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rent'}
+              </span>
+
+              <div>
+                <span className="pay-alliance-sticky-card__price">
+                  {formatPrice(displayPrice, listing.currency)}
+                </span>
+                {listing.intent === 'RENT' && (
+                  <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                    {' '}
+                    / yr
+                  </span>
+                )}
+              </div>
+
+              {listing.intent === 'RENT' && (
+                <FlexibleRentComingSoon
+                  annualRent={displayPrice}
+                  currency={listing.currency}
+                  compact
+                />
+              )}
+
+              {refToken && (
+                <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '-4px 0 4px' }}>
+                  Move-in charges &amp; one-time agency fee are itemized in your Total Package offer.
+                </p>
+              )}
+
+              {existingActiveJourney ? (
+                <Link
+                  href="/dashboard/alliance?tab=deals"
+                  className="pay-alliance-sticky-card__cta"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <CheckCircle2 size={17} />
+                  <span>{isDealConverted ? 'Deal Secured' : 'Interest Sent · View Deal'}</span>
+                  <ArrowUpRight size={15} />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsInquiryModalOpen(true)}
+                  className="pay-alliance-sticky-card__cta"
+                >
+                  <MessageSquare size={17} />
+                  <span>I&apos;m Interested</span>
+                </button>
+              )}
+
+              <div className="pay-alliance-sticky-card__footer">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
+                  <span>Upward Verified Listing</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Mobile Sticky Bottom Action Bar — Portaled to document.body so PageTransition transform never traps position:fixed */}
+      {mounted &&
+        createPortal(
+          <div className="pay-alliance-detail__mobile-cta">
+            <div className="pay-alliance-detail__mobile-price-col">
+              <span className="pay-alliance-detail__mobile-price-label">
+                {listing.intent === 'SALE' ? 'Sale Price' : 'Annual Rent'}
+              </span>
+              <div className="pay-alliance-detail__mobile-price">
+                <span>{formatPrice(displayPrice, listing.currency)}</span>
+                {listing.intent === 'RENT' && (
+                  <span className="pay-alliance-detail__mobile-period">/yr</span>
+                )}
+              </div>
+            </div>
+            {existingActiveJourney ? (
+              <Link
+                href="/dashboard/alliance?tab=deals"
+                className="pay-alliance-detail__mobile-btn"
+                style={{ textDecoration: 'none' }}
+              >
+                <CheckCircle2 size={16} />
+                <span>{isDealConverted ? 'Deal Secured' : 'View Deal'}</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsInquiryModalOpen(true)}
+                className="pay-alliance-detail__mobile-btn"
+              >
+                <MessageSquare size={16} />
+                <span>I&apos;m Interested</span>
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
 
       {/* Inquiry Modal */}
       <AllianceInquiryModal

@@ -10,7 +10,9 @@ import {
   Star,
   Image as ImageIcon,
   ArrowUpRight,
+  CalendarClock,
 } from 'lucide-react';
+import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import type { PublicAllianceListingCard } from '../types/alliance.types';
 import { getAllianceListingImage, ALLIANCE_REAL_ESTATE_PLACEHOLDERS } from '../utils/allianceImages';
 
@@ -91,6 +93,46 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
             <ArrowUpRight size={16} />
           </div>
         </div>
+
+        {/* Flexible Rent Plan Pills (On hold pending Imperial Banking terms) */}
+        {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' &&
+          listing.intent === 'RENT' &&
+          listing.allowFlexibleRent &&
+          listing.price &&
+          listing.price > 0 && (() => {
+            const breakdown = calculateFlexibleRentPlans(
+              listing.price,
+              listing.currency,
+              listing.allowedPaymentPlans || ['ANNUAL'],
+              true,
+            );
+            const flexOptions = breakdown.options.filter((o) => o.plan !== 'ANNUAL');
+            if (flexOptions.length === 0) return null;
+            return (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 4 }}>
+                {flexOptions.map((opt) => (
+                  <span
+                    key={opt.plan}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: '#ecfdf5',
+                      color: '#065f46',
+                    }}
+                  >
+                    <CalendarClock size={11} />
+                    {opt.formattedInstallment}
+                    {opt.periodSuffix}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
 
         {/* Title */}
         <h3 className="pay-alliance-card__title" title={listing.title}>

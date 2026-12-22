@@ -1,0 +1,253 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import {
+  getAgencyTeamPmIdsForSubAgent,
+  isPrincipalOfListingOwner,
+  resolveAlliancePublishPolicy,
+} from '../utils/alliance-actor-policy';
+
+function maskEmail(email?: string | null): string | null {
+  if (!email || !email.includes('@')) return null;
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return '***';
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
+function maskPhone(phone?: string | null): string | null {
+  if (!phone) return null;
+  const trimmed = phone.trim();
+  if (trimmed.length <= 6) return '****';
+  return `${trimmed.slice(0, 4)}****${trimmed.slice(-3)}`;
+}
+
+@Injectable()
+export class GetAllianceReferralVettingUseCase {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly s3Service?: S3Service,
+  ) {}
+
+  private isS3DocumentKey(content?: string | null): boolean {
+    if (!content) return false;
+    const trimmed = content.trim();
+    return (
+      !trimmed.includes('\n') &&
+      !trimmed.startsWith('<') &&
+      (trimmed.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(trimmed))
+    );
+  }
+
+  async execute(referralUuid: string, actor: PmActorContext) {
+    const pmId = actor.ownerPmId;
+
+    const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
+      where: { uuid: referralUuid },
+      include: {
+        listing: {
+          select: {
+            id: true,
+            uuid: true,
+            pmId: true,
+            title: true,
+            price: true,
+            currency: true,
+            coBrokerCommissionType: true,
+            coBrokerCommissionRate: true,
+            subAgentCommissionRate: true,
+          },
+        },
+        offers: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: { items: { orderBy: { sortOrder: 'asc' } } },
+        },
+      },
+    });
+
+    if (!referral || !referral.listing) {
+      throw new NotFoundException('Referral not found');
+    }
+
+    const listingOwnerPmId: number = referral.listing.pmId;
+    const isListingOwner = listingOwnerPmId === pmId;
+    const isPrincipalOfOwner =
+      !isListingOwner && (await isPrincipalOfListingOwner(this.prisma, pmId, listingOwnerPmId));
+    const isReferringAgent = referral.referringPmId === pmId;
+
+    if (!isListingOwner && !isPrincipalOfOwner && !isReferringAgent) {
+      throw new ForbiddenException('You do not have access to this referral');
+    }
+
+    // Resolve actor's policy to know if they are a supervised sub-agent or Principal
+    let actorPolicy: Awaited<ReturnType<typeof resolveAlliancePublishPolicy>> | null = null;
+    try {
+      actorPolicy = await resolveAlliancePublishPolicy(this.prisma, pmId);
+    } catch {
+      actorPolicy = null;
+    }
+
+    // Determine Principal PM ID (who owns templates & settlement accounts)
+    let principalPmId = listingOwnerPmId;
+    const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+      where: { pmId: listingOwnerPmId },
+      select: {
+        parentProfileId: true,
+        subAgentStatus: true,
+        parentProfile: { select: { pmId: true } },
+      },
+    });
+    if (
+      ownerProfile?.parentProfileId &&
+      ownerProfile?.subAgentStatus === 'APPROVED' &&
+      ownerProfile?.parentProfile?.pmId
+    ) {
+      principalPmId = ownerProfile.parentProfile.pmId;
+    }
+
+    const actorIsPrincipal = pmId === principalPmId;
+    const actorIsSubAgentOfListing = Boolean(
+      actorPolicy?.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId,
+    );
+
+    // Locked business rules:
+    // - Principal can create Total Package offers for ALL leads (own, sub-agent, external).
+    // - Supervised Sub-Agent can draft Total Package offers ONLY for their own lead (referringPmId === pmId),
+    //   using existing Principal templates (cannot create templates).
+    // - External Agent CANNOT draft Total Package offers or contracts.
+    const canCreateOffer =
+      actorIsPrincipal || (actorIsSubAgentOfListing && referral.referringPmId === pmId);
+    const canCreateTemplate = actorIsPrincipal;
+
+    // Calculate locked one-time commission fee for this referral
+    let isSubAgentReferrer = false;
+    if (referral.referringPmId) {
+      const refTeam = await getAgencyTeamPmIdsForSubAgent(this.prisma, referral.referringPmId);
+      if (
+        refTeam.includes(listingOwnerPmId) ||
+        (referral.referringPmId === listingOwnerPmId && refTeam.length > 0)
+      ) {
+        isSubAgentReferrer = true;
+      }
+    }
+    const isDirectPrincipalLead =
+      referral.referringPmId === principalPmId && !isSubAgentReferrer;
+
+    const baseRent = Number(referral.listing.price || 0);
+    let lockedCommissionAmount = 0;
+    if (!isDirectPrincipalLead) {
+      if (isSubAgentReferrer) {
+        lockedCommissionAmount = Math.max(0, Math.round(Number(referral.listing.subAgentCommissionRate ?? 0)));
+      } else {
+        const raw = Number(referral.listing.coBrokerCommissionRate ?? 0);
+        lockedCommissionAmount =
+          referral.listing.coBrokerCommissionType === 'PERCENTAGE'
+            ? Math.round((baseRent * raw) / 100)
+            : Math.max(0, Math.round(raw));
+      }
+    }
+
+    // Fetch Upward Credibility Score if matchedUserId exists
+    let upwardScore: number | null = null;
+    let scoreTier: string | null = null;
+    let isVerifiedUser = false;
+    if (referral.matchedUserId) {
+      const user = await this.prisma.upward_user.findUnique({
+        where: { id: referral.matchedUserId },
+        select: { id: true, isIdentityVerified: true },
+      });
+      isVerifiedUser = Boolean(user?.isIdentityVerified);
+
+      const scoreRow = await (this.prisma as any).upward_credit_score
+        ?.findFirst({
+          where: { userId: referral.matchedUserId },
+          orderBy: { createdAt: 'desc' },
+          select: { score: true, tier: true },
+        })
+        .catch(() => null);
+      if (scoreRow) {
+        upwardScore = Number(scoreRow.score);
+        scoreTier = scoreRow.tier || null;
+      }
+    }
+
+    // Anti-stealing protection: for an external agent's lead, mask raw email/phone from the
+    // Principal until a Total Package offer has been sent/signed/paid.
+    const rawLatestOffer = referral.offers?.[0] || null;
+    let latestOffer = rawLatestOffer;
+    if (rawLatestOffer && this.isS3DocumentKey(rawLatestOffer.contractContent)) {
+      const contractPreviewUrl = this.s3Service
+        ? await this.s3Service.getDownloadUrl(rawLatestOffer.contractContent).catch(() => null)
+        : null;
+      latestOffer = {
+        ...rawLatestOffer,
+        contractPreviewUrl,
+      };
+    }
+    const isExternalAgentLead = !isSubAgentReferrer && !isDirectPrincipalLead;
+    const contactsRevealed =
+      isReferringAgent ||
+      !isExternalAgentLead ||
+      Boolean(latestOffer && ['SENT', 'SIGNED', 'PAID'].includes(latestOffer.status));
+
+    // Fetch Principal's source & existing Upward PM / Alliance document templates
+    const [principalProfile, rawTemplates] = await Promise.all([
+      (this.prisma as any).upward_alliance_pm_profile.findUnique({
+        where: { pmId: principalPmId },
+        select: { source: true },
+      }),
+      (this.prisma as any).upward_pm_document_template.findMany({
+        where: { pmId: principalPmId },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, uuid: true, name: true, type: true, content: true, updatedAt: true },
+      }),
+    ]);
+
+    const availableTemplates = await Promise.all(
+      rawTemplates.map(async (tpl: any) => {
+        const isS3Key = this.isS3DocumentKey(tpl.content);
+        const previewUrl =
+          isS3Key && this.s3Service
+            ? await this.s3Service.getDownloadUrl(tpl.content).catch(() => null)
+            : null;
+        return {
+          ...tpl,
+          content: isS3Key ? null : tpl.content,
+          previewUrl,
+        };
+      }),
+    );
+
+    return {
+      referralUuid: referral.uuid,
+      stage: referral.stage,
+      status: referral.status,
+      listingTitle: referral.listing.title,
+      currency: referral.listing.currency || 'NGN',
+      lockedBaseRent: baseRent,
+      lockedCommissionAmount,
+      canCreateOffer,
+      canCreateTemplate,
+      principalSource: (principalProfile?.source || 'UPWARD_PM') as
+        | 'UPWARD_PM'
+        | 'GOOD_TENANTS'
+        | 'ALLIANCE_DIRECT',
+      isExternalAgentLead,
+      tenantVetting: {
+        displayName: referral.clientName,
+        email: contactsRevealed ? referral.clientEmail : maskEmail(referral.clientEmail),
+        phone: contactsRevealed ? referral.clientPhone : maskPhone(referral.clientPhone),
+        contactsRevealed,
+        upwardScore,
+        scoreTier,
+        isVerifiedUser,
+      },
+      availableTemplates,
+      latestOffer,
+    };
+  }
+}

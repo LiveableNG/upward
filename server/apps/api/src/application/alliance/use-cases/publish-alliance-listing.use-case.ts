@@ -15,6 +15,11 @@ import {
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import {
+  isPrincipalOfListingOwner,
+  resolveAlliancePublishPolicy,
+} from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 
 @Injectable()
 export class PublishAllianceListingUseCase {
@@ -30,16 +35,27 @@ export class PublishAllianceListingUseCase {
   async execute(listingUuid: string, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify PM Alliance enablement
+    // 1. Verify PM Alliance enablement & verification/principal policy
     const profile = await this.profileRepo.findByPmId(pmId);
     if (!profile || !profile.isEnabled) {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
+    await resolveAlliancePublishPolicy(this.prisma, pmId);
 
-    // 2. Find listing
+    // 2. Find listing (owner OR their approved Principal can publish)
     const listing = await this.listingRepo.findByUuid(listingUuid);
-    if (!listing || listing.pmId !== pmId) {
+    if (!listing) {
       throw new NotFoundException('Alliance listing not found');
+    }
+    const isOwner = listing.pmId === pmId;
+    const isPrincipalModerator =
+      !isOwner && (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
+      throw new NotFoundException('Alliance listing not found');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     // 3. Lifecycle validation

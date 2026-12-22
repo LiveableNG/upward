@@ -238,21 +238,24 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
   });
 
   describe('CreateAllianceReferralUseCase', () => {
-    it('should throw ForbiddenException if referring PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should auto-provision profile via ensureProfile and allow referring PM even if not publishing-enabled', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockReferringProfile,
         isEnabled: false,
       });
+      mockProfileRepo.findByPmId.mockResolvedValue(mockOwnerProfile);
+      mockListingRepo.findByUuid.mockResolvedValue(mockListingEntity);
+      mockReferralRepo.findActiveReferral.mockResolvedValue(null);
+      mockReferralRepo.create.mockResolvedValue(mockReferralEntity);
 
-      await expect(
-        createReferralUseCase.execute(
-          'listing-uuid-10',
-          { clientName: 'Jane Doe', clientEmail: 'jane@example.com' },
-          referringActor,
-        ),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await createReferralUseCase.execute(
+        'listing-uuid-10',
+        { clientName: 'Jane Doe', clientEmail: 'jane@example.com' },
+        referringActor,
+      );
 
-      expect(mockReferralRepo.create).not.toHaveBeenCalled();
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result).toEqual(expect.objectContaining({ uuid: mockReferralEntity.uuid }));
     });
 
     it('should throw BadRequestException if neither email nor phone is provided', async () => {
@@ -330,9 +333,8 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
     });
 
     it('should throw BadRequestException if listing owner is disabled for Alliance', async () => {
-      mockProfileRepo.findByPmId
-        .mockResolvedValueOnce(mockReferringProfile)
-        .mockResolvedValueOnce({ ...mockOwnerProfile, isEnabled: false });
+      mockProfileRepo.ensureProfile.mockResolvedValue(mockReferringProfile);
+      mockProfileRepo.findByPmId.mockResolvedValueOnce({ ...mockOwnerProfile, isEnabled: false });
       mockListingRepo.findByUuid.mockResolvedValue(mockListingEntity);
 
       await expect(
@@ -376,7 +378,7 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
         referringActor,
       );
 
-      expect(result).toEqual(mockReferralEntity);
+      expect(result).toEqual(expect.objectContaining(mockReferralEntity));
       expect(mockReferralRepo.findActiveReferral).toHaveBeenCalledWith(10, 'usr:50');
       expect(mockReferralRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -390,7 +392,7 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
       expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
         50,
         expect.objectContaining({
-          title: 'New Property Shared With You',
+          title: 'New Property Recommended for You',
         }),
       );
       expect(mockActivityLogService.log).toHaveBeenCalledWith(
@@ -534,15 +536,20 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
   });
 
   describe('ListPmAllianceReferralsUseCase', () => {
-    it('should throw ForbiddenException if PM is not enabled for Alliance', async () => {
-      mockProfileRepo.findByPmId.mockResolvedValue({
+    it('should auto-provision profile via ensureProfile and list referrals even when not publishing-enabled', async () => {
+      mockProfileRepo.ensureProfile.mockResolvedValue({
         ...mockReferringProfile,
         isEnabled: false,
       });
+      mockReferralRepo.findPmReferrals.mockResolvedValue({
+        items: [],
+        total: 0,
+      });
 
-      await expect(
-        listReferralsUseCase.execute({ page: 1, limit: 20 }, referringActor),
-      ).rejects.toThrow(ForbiddenException);
+      const result = await listReferralsUseCase.execute({ page: 1, limit: 20 }, referringActor);
+
+      expect(mockProfileRepo.ensureProfile).toHaveBeenCalledWith(1);
+      expect(result.items).toEqual([]);
     });
 
     it('should return paginated referrals for referring PM', async () => {
@@ -603,7 +610,7 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
 
       const result = await getDetailUseCase.execute('ref-uuid-100', referringActor);
 
-      expect(result).toEqual(mockReferralEntity);
+      expect(result).toEqual(expect.objectContaining(mockReferralEntity));
     });
   });
 
@@ -690,46 +697,32 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
       expect(mockNotificationService.notifyUser).toHaveBeenCalledWith(
         50,
         expect.objectContaining({
-          title: 'Referral Status Updated',
+          title: 'Property Deal Stage Updated',
           message: expect.stringContaining('VIEWING'),
         }),
       );
     });
 
-    it('should mark status CONVERTED when stage is CONVERTED', async () => {
+    it('should reject manual stage transition to CONVERTED (must use payment or offline confirmation)', async () => {
       mockProfileRepo.findByPmId.mockResolvedValue(mockReferringProfile);
       mockReferralRepo.findByUuid.mockResolvedValue(mockReferralEntity);
-      mockReferralRepo.update.mockResolvedValue({
-        ...mockReferralEntity,
-        stage: 'CONVERTED',
-        status: 'CONVERTED',
-        convertedAt: new Date(),
-      });
 
-      const result = await updateStageUseCase.execute(
-        'ref-uuid-100',
-        { stage: 'CONVERTED' },
-        referringActor,
-      );
-
-      expect(result.status).toBe('CONVERTED');
-      expect(mockReferralRepo.update).toHaveBeenCalledWith(
-        100,
-        expect.objectContaining({
-          stage: 'CONVERTED',
-          status: 'CONVERTED',
-          convertedAt: expect.any(Date),
-        }),
-      );
+      await expect(
+        updateStageUseCase.execute(
+          'ref-uuid-100',
+          { stage: 'CONVERTED' },
+          referringActor,
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
 
-    it('should mark status LOST when stage is LOST', async () => {
+    it('should mark status CLOSED when stage is LOST', async () => {
       mockProfileRepo.findByPmId.mockResolvedValue(mockReferringProfile);
       mockReferralRepo.findByUuid.mockResolvedValue(mockReferralEntity);
       mockReferralRepo.update.mockResolvedValue({
         ...mockReferralEntity,
         stage: 'LOST',
-        status: 'LOST',
+        status: 'CLOSED',
         closedAt: new Date(),
       });
 
@@ -739,12 +732,12 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
         referringActor,
       );
 
-      expect(result.status).toBe('LOST');
+      expect(result.status).toBe('CLOSED');
       expect(mockReferralRepo.update).toHaveBeenCalledWith(
         100,
         expect.objectContaining({
           stage: 'LOST',
-          status: 'LOST',
+          status: 'CLOSED',
           closedAt: expect.any(Date),
         }),
       );

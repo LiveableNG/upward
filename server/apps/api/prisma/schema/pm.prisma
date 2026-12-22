@@ -525,6 +525,7 @@ model upward_pm_split_profile {
   items              upward_pm_split_profile_item[]
   properties         upward_pm_property[]
   pmPaymentRequests  upward_pm_payment_request[]
+  allianceListings   upward_alliance_listing[]
 
   @@index([pmId])
 }

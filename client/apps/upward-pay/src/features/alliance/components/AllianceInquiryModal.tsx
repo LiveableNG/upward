@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Send, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useSubmitAllianceInquiry } from '../hooks/useAllianceMarketplace';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
@@ -30,6 +30,18 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   const [clientName, setClientName] = useState(initialClientName);
   const [clientEmail, setClientEmail] = useState(initialClientEmail);
   const [clientPhone, setClientPhone] = useState('');
+
+  useEffect(() => {
+    if (initialClientName && !clientName) {
+      setClientName(initialClientName);
+    }
+  }, [initialClientName]);
+
+  useEffect(() => {
+    if (initialClientEmail && !clientEmail) {
+      setClientEmail(initialClientEmail);
+    }
+  }, [initialClientEmail]);
   const [message, setMessage] = useState(
     'Hello, I am interested in this listing and would like to receive more details and arrange an inspection.',
   );

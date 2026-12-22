@@ -31,3 +31,5 @@ export type CheckboxState = {
   news: boolean
   ambassador: boolean
 }
+
+export * from './alliance-rent-plan'

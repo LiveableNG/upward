@@ -66,6 +66,9 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
       findByPmId: jest.fn().mockImplementation(async (pmId: number) => {
         return { pmId, isEnabled: true };
       }),
+      ensureProfile: jest.fn().mockImplementation(async (pmId: number) => {
+        return { pmId, isEnabled: true };
+      }),
     };
 
     mockReferralRepo = {
@@ -191,10 +194,11 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
         sampleReferral.uuid,
         {
           sourceAmount: 10000000,
+          commissionType: 'PERCENTAGE',
           commissionRate: 5.0,
           transactionReference: 'TX_REF_001',
         },
-        referringPmActor,
+        listingOwnerPmActor,
       );
 
       expect(result.isNew).toBe(true);
@@ -230,7 +234,7 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
           commissionRate: 5.0,
           transactionReference: 'TX_REF_IDEMPOTENT',
         },
-        referringPmActor,
+        listingOwnerPmActor,
       );
       expect(first.isNew).toBe(true);
 
@@ -242,7 +246,7 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
           commissionRate: 5.0,
           transactionReference: 'TX_REF_IDEMPOTENT',
         },
-        referringPmActor,
+        listingOwnerPmActor,
       );
 
       expect(second.isNew).toBe(false);
@@ -256,10 +260,11 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
         sampleReferral.uuid,
         {
           sourceAmount: 2000000,
+          commissionType: 'PERCENTAGE',
           commissionRate: 5.0,
           transactionReference: 'TX_REF_PM1',
         },
-        referringPmActor,
+        listingOwnerPmActor,
       );
 
       const res = await listCommissionsUseCase.execute({}, referringPmActor);
@@ -276,7 +281,7 @@ describe('Alliance Stage 3: Commission, Conversion & Ratings Use Cases', () => {
           commissionRate: 5.0,
           transactionReference: 'TX_REF_PRIVACY',
         },
-        referringPmActor,
+        listingOwnerPmActor,
       );
       const commission = res.commission;
 

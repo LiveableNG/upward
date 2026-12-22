@@ -33,9 +33,11 @@ export class PublicAllianceMarketplaceController {
     private readonly getPublicAssetUc: GetPublicAssetUseCase,
   ) {}
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Get('listings')
-  async listListings(@Query() query: PublicAllianceMarketplaceQueryDto) {
-    const result = await this.getPublicListingsUc.execute(query);
+  async listListings(@Query() query: PublicAllianceMarketplaceQueryDto, @Req() req: any) {
+    const userId = req.user?.id ? Number(req.user.id) : undefined;
+    const result = await this.getPublicListingsUc.execute(query, userId);
     return {
       success: true,
       data: result.items,
@@ -44,8 +46,8 @@ export class PublicAllianceMarketplaceController {
   }
 
   @Get('listings/:uuid')
-  async getListingDetail(@Param('uuid') uuid: string) {
-    const data = await this.getPublicListingDetailUc.execute(uuid);
+  async getListingDetail(@Param('uuid') uuid: string, @Query('ref') ref?: string) {
+    const data = await this.getPublicListingDetailUc.execute(uuid, ref);
     return {
       success: true,
       data,

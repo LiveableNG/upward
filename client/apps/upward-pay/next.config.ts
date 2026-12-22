@@ -6,6 +6,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://upward-api.vercel.ap
 const PM_URL = process.env.NEXT_PUBLIC_PM_URL || 'http://localhost:3002'
 
 const nextConfig: NextConfig = {
+  transpilePackages: ['@upward/client-shared'],
   // Production only: gateway (localhost:3000 / Vercel) proxies /_upward_pay/* to this app.
   // In dev (or standalone Cloud Run deployment), serve directly with standard /_next/* paths.
   assetPrefix:

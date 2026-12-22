@@ -1,10 +1,11 @@
 .desktop-header {
-  height: var(--header-height);
+  height: 64px;
   padding: 0 var(--space-8);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--bg);
+  background: rgba(250, 249, 245, 0.86);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -14,8 +15,176 @@
 .desktop-header__actions {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: 10px;
   margin-left: auto;
+}
+
+.desktop-header__menu-wrap {
+  position: relative;
+}
+
+.desktop-header__workspace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.desktop-header__workspace-pill:hover,
+.desktop-header__workspace-pill--open {
+  background: var(--ivory-dim);
+  border-color: rgba(0, 0, 0, 0.2);
+  color: var(--dark);
+}
+
+.desktop-header__avatar-ring {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  padding: 2.5px;
+  border: none;
+  background: rgba(0, 0, 0, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: box-shadow 140ms ease, transform 100ms ease;
+}
+
+.desktop-header__avatar-ring--enterprise {
+  background: conic-gradient(from 135deg, #166534, #d97706, #15803d, #f59e0b, #166534);
+}
+
+.desktop-header__avatar-ring--pro {
+  background: conic-gradient(from 135deg, #059669, #34d399, #166534, #059669);
+}
+
+.desktop-header__avatar-ring:hover,
+.desktop-header__avatar-ring--open {
+  box-shadow: 0 0 0 3px var(--forest-faint);
+}
+
+.desktop-header__avatar-ring:active {
+  transform: scale(0.96);
+}
+
+.desktop-header__avatar-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.desktop-header__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 268px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(10, 10, 15, 0.12);
+  overflow: hidden;
+  z-index: 120;
+  transform-origin: top right;
+}
+
+.desktop-header__popover-head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-header__popover-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--dark);
+}
+
+.desktop-header__popover-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.desktop-header__status-pill {
+  align-self: flex-start;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.desktop-header__status-pill--verified {
+  background: rgba(22, 101, 52, 0.1);
+  color: var(--forest);
+}
+
+.desktop-header__status-pill--pending {
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+}
+
+.desktop-header__status-pill--unverified {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--error);
+}
+
+.desktop-header__popover-group {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-header__popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-main);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.desktop-header__popover-item:hover {
+  background: var(--ivory-dim);
+  color: var(--dark);
+}
+
+.desktop-header__popover-item--danger {
+  color: var(--error);
+}
+
+.desktop-header__popover-item--danger:hover {
+  background: var(--error-bg);
+  color: var(--error);
 }
 
 .desktop-header__icon-btn {

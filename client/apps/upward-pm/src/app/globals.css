@@ -1,5 +1,7 @@
-/* Variables & Layout CSS from layout.tsx */
-@import '../styles/variables.css';
+/* Shared Design Tokens, Core, and UI Component Primitives */
+@import '@upward/ui/styles/ui.css';
+
+/* Upward PM App-Specific Styles */
 @import '../styles/sidebar.css';
 @import '../styles/header.css';
 @import '../styles/dashboard.css';
@@ -9,23 +11,6 @@
 @import '../styles/properties.css';
 @import '../styles/tenants.css';
 @import '../styles/payments.css';
-@import '../styles/toast.css';
 @import '../styles/features/requests.css';
 @import '../styles/features/settings/data-import.css';
-@import '../styles/features/alliance.css';
 @import '../styles/auth.css';
-@import '../styles/components/skeleton.css';
-
-/* Core */
-@import '../styles/core/base.css';
-@import '../styles/core/utilities.css';
-@import '../styles/core/layout.css';
-
-/* Components */
-@import '../styles/components/button.css';
-@import '../styles/components/table.css';
-@import '../styles/components/pagination.css';
-@import '../styles/components/page-header.css';
-@import '../styles/components/stat-card.css';
-@import '../styles/components/modal.css';
-@import '../styles/components/control-bar.css';

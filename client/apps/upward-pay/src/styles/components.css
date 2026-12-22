@@ -290,6 +290,8 @@ div[id*="paystack-popup"],
 div[class*="paystack-popup"],
 div#paystack-container {
   top: var(--safe-top, env(safe-area-inset-top, 0px)) !important;
+  left: 0 !important;
+  width: 100% !important;
   height: calc(100% - var(--safe-top, env(safe-area-inset-top, 0px))) !important;
   box-sizing: border-box !important;
 }

@@ -1,7 +1,10 @@
 import { Global, Logger, Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { BullModule } from '@nestjs/bullmq'
-import { BULK_EMAIL_QUEUE } from './queue.constants'
+import {
+  ALLIANCE_BULK_LISTINGS_QUEUE,
+  BULK_EMAIL_QUEUE,
+} from './queue.constants'
 
 function parseRedisConnection(config: ConfigService) {
   const logger = new Logger('QueueModule')
@@ -62,9 +65,10 @@ function parseRedisConnection(config: ConfigService) {
         },
       }),
     }),
-    BullModule.registerQueue({
-      name: BULK_EMAIL_QUEUE,
-    }),
+    BullModule.registerQueue(
+      { name: BULK_EMAIL_QUEUE },
+      { name: ALLIANCE_BULK_LISTINGS_QUEUE },
+    ),
   ],
   exports: [BullModule],
 })

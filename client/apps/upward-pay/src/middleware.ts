@@ -76,8 +76,21 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/transactions')
 
   if (isProtectedPage && (!hasToken || isExpired)) {
+    // If an unauthenticated visitor opens a shared /dashboard/alliance/[uuid] listing link,
+    // send them to the public listing preview (/alliance/[uuid]) so they can browse first
+    // and only sign in when they take action.
+    const allianceDetailMatch = pathname.match(/^\/dashboard\/alliance\/([^/]+)$/)
+    if (allianceDetailMatch && allianceDetailMatch[1]) {
+      const publicUrl = new URL(`/alliance/${allianceDetailMatch[1]}${search}`, baseUrl)
+      const response = NextResponse.redirect(publicUrl)
+      if (tokenCookie) {
+        response.cookies.delete('pay_access_token')
+      }
+      return response
+    }
+
     const url = new URL('/login', baseUrl)
-    url.searchParams.set('redirect', pathname)
+    url.searchParams.set('redirect', `${pathname}${search}`)
     const response = NextResponse.redirect(url)
     if (tokenCookie) {
       response.cookies.delete('pay_access_token')

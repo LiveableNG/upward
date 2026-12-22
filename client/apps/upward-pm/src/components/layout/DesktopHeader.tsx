@@ -1,127 +1,255 @@
 'use client'
 
-import React from 'react'
-import { useAuth } from '@/features/auth/AuthContext'
-import { LogOut, Bell, Wallet as WalletIcon, ShieldCheck, UserCheck } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import {
+  LogOut,
+  ShieldCheck,
+  Building2,
+  MoreVertical,
+  Settings,
+  ArrowLeftRight,
+  Sparkles,
+  BadgeCheck,
+} from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { useAuth } from '@/features/auth/AuthContext'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useVerificationStatus } from '@/features/pm/hooks/useVerification'
-
-import { useState, useRef, useEffect } from 'react'
-import { useRouter, usePathname } from 'next/navigation'
-import { AlertCircle, Calendar, Sparkles, Check, CheckCircle2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { NotificationsMenu } from '@/components/common/NotificationsMenu'
 import { useSubscription } from '@/features/pm/hooks/useSubscription'
+import { usePricingModal } from '@/features/pm/hooks/usePricingModal'
+import { api } from '@/lib/api'
+import { UpwardLogo, useToast } from '@upward/ui'
 
 export function DesktopHeader() {
-  const router = useRouter()
   const { user, logout } = useAuth()
   const { data: verification } = useVerificationStatus()
-  const { wallet } = useSubscription()
-  const pathname = usePathname()
+  const { subscription } = useSubscription()
+  const { openPricing } = usePricingModal()
+  const toast = useToast()
+
+  const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null)
+  const [isLaunchingAlliance, setIsLaunchingAlliance] = useState(false)
+  const menusRef = useRef<HTMLDivElement>(null)
+
+  const { data: allianceProfile } = useQuery({
+    queryKey: ['pm-alliance-profile-check', user?.id ?? user?.email],
+    queryFn: async () => {
+      try {
+        return await api.get('/pm/alliance/profile')
+      } catch {
+        return null
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+    enabled: Boolean(user),
+  })
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (menusRef.current && !menusRef.current.contains(e.target as Node)) {
+        setOpenMenu(null)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    const avatarRingClass =
+    subscription?.tier === 'TIER_3'
+      ? 'desktop-header__avatar-ring--enterprise'
+      : subscription?.tier === 'TIER_2'
+        ? 'desktop-header__avatar-ring--pro'
+        : 'desktop-header__avatar-ring--default'
+
+  return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
 
   if (!user) return null
-  if (pathname !== '/dashboard') return null
 
   const isPending = verification?.status === 'PENDING'
   const isEmployee = user.accountType === 'PM_EMPLOYEE'
+  const isAllianceEnabled =
+    allianceProfile?.isEnabled === true || (allianceProfile as any)?.data?.isEnabled === true
+
+  const planLabel =
+    subscription?.tier === 'TIER_3'
+      ? 'Enterprise Plan'
+      : subscription?.tier === 'TIER_2'
+        ? 'Professional Plan'
+        : 'Free Plan'
+
+  const companyDisplay = isEmployee
+    ? user.employer?.companyName || 'Property Team'
+    : user.businessName || `${user.firstName} ${user.lastName}`
+
+  const handleLaunchAlliance = async () => {
+    if (isLaunchingAlliance) return
+    setIsLaunchingAlliance(true)
+    try {
+      const res: any = await api.post('/pm/alliance/profile/sso-token', {})
+      const launchUrl = res?.data?.launchUrl || res?.launchUrl
+      if (!launchUrl) throw new Error('Unable to generate Alliance launch URL')
+      setOpenMenu(null)
+      window.location.href = launchUrl
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to switch to Upward Alliance right now')
+      setIsLaunchingAlliance(false)
+    }
+  }
+
+  const avatarRingClass =
+    subscription?.tier === 'TIER_3'
+      ? 'desktop-header__avatar-ring--enterprise'
+      : subscription?.tier === 'TIER_2'
+        ? 'desktop-header__avatar-ring--pro'
+        : 'desktop-header__avatar-ring--default'
 
   return (
     <header className="desktop-header">
-      <div className="desktop-header__search">
-        {/* Optional Search Bar can go here later */}
-      </div>
+      <div className="desktop-header__search" />
 
-      <div className="desktop-header__actions">
+      <div className="desktop-header__actions" ref={menusRef}>
         {/* Notification Bell */}
         <NotificationsMenu />
 
-        <div className="desktop-header__profile">
-          {/* Role Badge: ADMIN vs EMPLOYEE */}
-          {isEmployee ? (
-            <div className="role-tag role-tag--employee" title={`Employee at ${user.employer?.companyName || 'Property Team'}`}>
-              <UserCheck size={11} />
-              <span>EMPLOYEE</span>
-            </div>
-          ) : (
-            <div className="role-tag role-tag--admin" title="Account Owner / Admin">
-              <ShieldCheck size={11} />
-              <span>ADMIN</span>
-            </div>
-          )}
+        {/* Play Console–style Workspace & Platform Switcher Pill */}
+        <div className="desktop-header__menu-wrap">
+          <button
+            type="button"
+            className={`desktop-header__workspace-pill ${openMenu === 'workspace' ? 'desktop-header__workspace-pill--open' : ''}`}
+            onClick={() => setOpenMenu((prev) => (prev === 'workspace' ? null : 'workspace'))}
+            title="Workspace, plan & platform switcher"
+            aria-label="Workspace, plan & platform switcher"
+          >
+            <Building2 size={16} />
+            <MoreVertical size={15} />
+          </button>
 
-          {/* Verification Badge (Only for Owner/Admin PMs, or active employee status) */}
-          {!isEmployee && (
-            user.isVerified ? (
-              <div 
-                style={{ 
-                  padding: '4px 10px', 
-                  borderRadius: 20, 
-                  background: 'rgba(16, 185, 129, 0.1)', 
-                  color: '#10b981', 
-                  fontSize: 11, 
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  border: '1px solid rgba(16, 185, 129, 0.2)',
-                }}
-              >
-                <div style={{ 
-                  width: 6, 
-                  height: 6, 
-                  borderRadius: '50%', 
-                  background: '#10b981' 
-                }} />
-                VERIFIED
+          {openMenu === 'workspace' && (
+            <div className="desktop-header__popover">
+              <div className="desktop-header__popover-head">
+                <span className="desktop-header__popover-title">{companyDisplay}</span>
+                <span className="desktop-header__popover-sub">
+                  {isEmployee ? 'Employee' : 'Admin'} • {planLabel}
+                </span>
               </div>
-            ) : (
-              <Link 
-                href="/settings"
-                prefetch={false}
-                style={{ 
-                  padding: '4px 10px', 
-                  borderRadius: 20, 
-                  background: isPending ? 'rgba(59, 130, 246, 0.1)' : 'rgba(239, 68, 68, 0.1)', 
-                  color: isPending ? '#3b82f6' : '#ef4444', 
-                  fontSize: 11, 
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  border: `1px solid ${isPending ? 'rgba(59, 130, 246, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-                  cursor: 'pointer'
-                }}
-              >
-                <div style={{ 
-                  width: 6, 
-                  height: 6, 
-                  borderRadius: '50%', 
-                  background: isPending ? '#3b82f6' : '#ef4444' 
-                }} />
-                {isPending ? 'PENDING REVIEW' : 'UNVERIFIED'}
-              </Link>
-            )
-          )}
 
-          <div className="desktop-header__user-info">
-            <span className="desktop-header__name">{user.firstName} {user.lastName}</span>
-            <span className="desktop-header__role">
-              {isEmployee
-                ? `${user.jobTitle || 'Staff'} • ${user.employer?.companyName || 'Property Team'}`
-                : (user.businessName || 'Property Manager')}
+              <div className="desktop-header__popover-group">
+                <Link
+                  href="/settings"
+                  prefetch={false}
+                  className="desktop-header__popover-item"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <Settings size={16} />
+                  <span>Manage account & settings</span>
+                </Link>
+
+                {!isEmployee &&
+                  process.env.NEXT_PUBLIC_DISABLE_SUBSCRIPTIONS !== 'true' && (
+                    <button
+                      type="button"
+                      className="desktop-header__popover-item"
+                      onClick={() => {
+                        setOpenMenu(null)
+                        openPricing()
+                      }}
+                    >
+                      <Sparkles size={16} />
+                      <span>
+                        {subscription?.tier === 'FREE' ? 'Upgrade subscription plan' : 'Manage subscription'}
+                      </span>
+                    </button>
+                  )}
+
+                <button
+                  type="button"
+                  disabled={isLaunchingAlliance}
+                  className="desktop-header__popover-item"
+                  onClick={handleLaunchAlliance}
+                >
+                  <ArrowLeftRight size={16} />
+                  <span>
+                    {isLaunchingAlliance ? 'Opening Upward Alliance...' : 'Switch to Upward Alliance'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Circular User/Company Avatar with Subscription Tier Ring */}
+        <div className="desktop-header__menu-wrap">
+          <button
+            type="button"
+            className={`desktop-header__avatar-ring ${avatarRingClass} ${openMenu === 'account' ? 'desktop-header__avatar-ring--open' : ''}`}
+            onClick={() => setOpenMenu((prev) => (prev === 'account' ? null : 'account'))}
+            title={`${user.firstName} ${user.lastName} (${planLabel})`}
+            aria-label="Account menu"
+          >
+            <span className="desktop-header__avatar-inner">
+              {user.profilePic ? (
+                <UserAvatar
+                  src={user.profilePic}
+                  alt={`${user.firstName} ${user.lastName}`}
+                  size={36}
+                  initials={`${user.firstName?.[0] || 'P'}${user.lastName?.[0] || 'M'}`}
+                />
+              ) : (
+                <UpwardLogo size={21} color="var(--forest)" />
+              )}
             </span>
-          </div>
-          
-          <Link href="/settings" prefetch={false} className="desktop-header__avatar">
-            <UserAvatar 
-              src={user.profilePic} 
-              alt="Avatar" 
-              size={40} 
-              initials={`${user.firstName[0] || 'P'}${user.lastName[0] || 'M'}`}
-            />
-          </Link>
+          </button>
+
+          {openMenu === 'account' && (
+            <div className="desktop-header__popover">
+              <div className="desktop-header__popover-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="desktop-header__popover-title">
+                    {user.firstName} {user.lastName}
+                  </span>
+                  {user.isVerified && <BadgeCheck size={15} color="var(--forest)" />}
+                </div>
+                <span className="desktop-header__popover-sub">{user.email}</span>
+                {!isEmployee && (
+                  <span
+                    className={`desktop-header__status-pill ${
+                      user.isVerified
+                        ? 'desktop-header__status-pill--verified'
+                        : isPending
+                          ? 'desktop-header__status-pill--pending'
+                          : 'desktop-header__status-pill--unverified'
+                    }`}
+                  >
+                    {user.isVerified ? 'Verified' : isPending ? 'Pending Review' : 'Unverified'}
+                  </span>
+                )}
+              </div>
+
+              <div className="desktop-header__popover-group">
+                <Link
+                  href="/settings"
+                  prefetch={false}
+                  className="desktop-header__popover-item"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <ShieldCheck size={16} />
+                  <span>Account & Verification</span>
+                </Link>
+                <button
+                  type="button"
+                  className="desktop-header__popover-item desktop-header__popover-item--danger"
+                  onClick={() => {
+                    setOpenMenu(null)
+                    logout()
+                  }}
+                >
+                  <LogOut size={16} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

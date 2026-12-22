@@ -39,11 +39,23 @@ export class TogglePmAllianceEnablementUseCase {
     if (isEnabled) {
       updatePayload.enabledAt = new Date();
       updatePayload.disabledAt = null;
+      updatePayload.source = 'UPWARD_PM';
     } else {
       updatePayload.disabledAt = new Date();
     }
 
     const updatedProfile = await this.profileRepo.update(pm.id, updatePayload);
+
+    if (isEnabled) {
+      await (this.prisma as any).upward_alliance_pm_profile.update({
+        where: { pmId: pm.id },
+        data: {
+          verificationStatus: 'VERIFIED',
+          verificationMethod: 'ADMIN_OVERRIDE',
+          verifiedAt: new Date(),
+        },
+      });
+    }
 
     await this.activityLog.log({
       pmId: pm.id,

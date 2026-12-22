@@ -31,6 +31,7 @@
     "@react-oauth/google": "^0.13.5",
     "@tanstack/react-query": "^5.103.2",
     "@tanstack/react-query-devtools": "^5.103.2",
+    "@upward/client-shared": "workspace:*",
     "html2canvas": "^1.4.1",
     "jspdf": "^2.5.2",
     "libphonenumber-js": "^1.13.13",

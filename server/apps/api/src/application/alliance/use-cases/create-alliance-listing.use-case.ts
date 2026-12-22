@@ -15,6 +15,7 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceListingDto } from '../dtos/alliance-listing.dto';
+import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class CreateAllianceListingUseCase {
@@ -30,17 +31,23 @@ export class CreateAllianceListingUseCase {
   async execute(dto: CreateAllianceListingDto, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
-    // 1. Verify Alliance enablement for the PM
+    // 1. Verify Alliance enablement & actor publishing policy
     const profile = await this.profileRepo.findByPmId(pmId);
     if (!profile || !profile.isEnabled) {
       throw new ForbiddenException('Property manager is not enabled for Upward Alliance');
     }
+    const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
     let targetPropertyId: number | null = null;
     let targetUnitId: number | null = null;
 
     // 2. Validate source/target combinations
     if (dto.sourceType === 'LINKED_INVENTORY') {
+      if (actor.identitySource === 'GOOD_TENANTS' || profile.source === 'GOOD_TENANTS') {
+        throw new ForbiddenException(
+          'Good Tenants accounts can only create independent Alliance listings',
+        );
+      }
       if (dto.targetType === 'PROPERTY') {
         if (!dto.targetPropertyUuid) {
           throw new BadRequestException('targetPropertyUuid is required for linked property listings');
@@ -116,6 +123,7 @@ export class CreateAllianceListingUseCase {
       sourceType: dto.sourceType,
       targetType: dto.targetType,
       intent: dto.intent || 'RENT',
+      visibility: dto.visibility || 'ALLIANCE',
       targetPropertyId,
       targetUnitId,
       title: dto.title.trim(),
@@ -129,6 +137,13 @@ export class CreateAllianceListingUseCase {
       propertyType: dto.propertyType?.trim() || null,
       bedrooms: dto.bedrooms ?? null,
       bathrooms: dto.bathrooms ?? null,
+      allowFlexibleRent: dto.allowFlexibleRent ?? false,
+      allowedPaymentPlans: dto.allowedPaymentPlans?.length ? dto.allowedPaymentPlans : ['ANNUAL'],
+      coBrokerCommissionType: dto.coBrokerCommissionType ?? 'FIXED',
+      coBrokerCommissionRate: dto.coBrokerCommissionRate ?? null,
+      subAgentCommissionRate: dto.subAgentCommissionRate ?? null,
+      includeCommissionInTotal: dto.includeCommissionInTotal ?? true,
+      shareWithParent: dto.shareWithParent ?? true,
     });
 
     // 4. Activity Log
