@@ -9,6 +9,13 @@ import {
   Min,
 } from 'class-validator'
 
+import {
+  CompanyOnboardingConfigDto,
+  CompanyUnitInputConfigDto,
+} from './onboarding-config.helper'
+
+export type { CompanyOnboardingConfigDto, CompanyUnitInputConfigDto }
+
 export type CompanyConnectionEntryMethod = 'CODE' | 'LINK' | 'SEARCH'
 
 export type ResidentType = 'TENANT' | 'LANDLORD'
@@ -38,6 +45,16 @@ export class CreateCompanyConnectionRequestDto {
   @IsNotEmpty()
   @MaxLength(120)
   unitName!: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  unitBlock?: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  unitFlat?: string
 
   @IsIn(['CODE', 'LINK', 'SEARCH'])
   entryMethod!: CompanyConnectionEntryMethod
@@ -83,6 +100,7 @@ export interface ConnectableCompanyDto {
   logoUrl: string | null
   manager?: ConnectableManagerDto | null
   properties?: ConnectableCompanyPropertyDto[]
+  onboardingConfig?: CompanyOnboardingConfigDto | null
 }
 
 export interface ResolvedCompanyConnectionDto {

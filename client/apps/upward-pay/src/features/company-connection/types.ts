@@ -4,6 +4,24 @@ export type CompanyConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export type ResidentType = 'TENANT' | 'LANDLORD'
 
+export type CompanyUnitInputMode = 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'
+
+export interface CompanyUnitInputConfig {
+  mode: CompanyUnitInputMode
+  blockLabel?: string
+  blockOptions?: string[]
+  blockPrefix?: string
+  blockStart?: number
+  blockCount?: number
+  flatLabel?: string
+  flatPrefix?: string
+  flatPlaceholder?: string
+}
+
+export interface CompanyOnboardingConfig {
+  unitInput?: CompanyUnitInputConfig
+}
+
 export interface ConnectableManager {
   uuid: string
   name: string
@@ -24,6 +42,7 @@ export interface ConnectableCompany {
   logoUrl: string | null
   manager?: ConnectableManager | null
   properties?: ConnectableCompanyProperty[]
+  onboardingConfig?: CompanyOnboardingConfig | null
 }
 
 export interface ResolvedCompanyConnection {
@@ -56,6 +75,8 @@ export interface CreateCompanyConnectionPayload {
   companyPropertyUuid?: string
   blockName: string
   unitName: string
+  unitBlock?: string
+  unitFlat?: string
   residentType?: ResidentType
   entryMethod: CompanyConnectionEntryMethod
   connectCodeUuid?: string

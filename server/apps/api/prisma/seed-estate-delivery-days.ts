@@ -68,6 +68,18 @@ const ESTATE_SCHEDULES: EstateScheduleSeed[] = [
     estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
     sortOrder: 1,
   },
+  {
+    tag: 'LSDPC',
+    matchKeyword: 'lsdpc',
+    name: 'LSDPC Estate (Glover St, Ebute Metta)',
+    state: 'Lagos',
+    region: 'Glover Street, Ebute Metta',
+    areasCovered: 'LSDPC Estate, Ebute Metta, Glover Street, Lagos — Delivered to estate drop-off point (provide Block & Flat No.)',
+    deliveryDaysOfMonth: [13, 19],
+    cutoffHoursBeforeDelivery: 72,
+    estimatedDeliveryDays: '13th & 19th of every month (72h cutoff)',
+    sortOrder: 2,
+  },
 ]
 
 async function main() {

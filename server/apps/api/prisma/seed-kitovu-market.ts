@@ -283,7 +283,40 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       sortOrder: 1,
     },
   })
-  console.log(`  📍 Upserted estate delivery zones: AMITY & PRINDEX/Oakside (dates=${SCHEDULED_DELIVERY_DATES.join(', ')})`)
+
+  await client.upward_commerce_delivery_zone.upsert({
+    where: { tag: 'LSDPC' },
+    update: {
+      name: 'LSDPC Estate (Glover St, Ebute Metta)',
+      state: 'Lagos',
+      region: 'Glover Street, Ebute Metta',
+      areasCovered: 'LSDPC Estate, Ebute Metta, Glover Street, Lagos — Delivered to estate drop-off point (provide Block & Flat No.)',
+      isDelivering: true,
+      isEstateScoped: true,
+      deliveryFeeKobo: 0n,
+      deliveryDaysOfMonth: [13, 19],
+      scheduledDeliveryDates: SCHEDULED_DELIVERY_DATES,
+      cutoffHoursBeforeDelivery: 72,
+      estimatedDeliveryDays: ESTIMATED_DELIVERY_LABEL,
+      sortOrder: 2,
+    },
+    create: {
+      tag: 'LSDPC',
+      name: 'LSDPC Estate (Glover St, Ebute Metta)',
+      state: 'Lagos',
+      region: 'Glover Street, Ebute Metta',
+      areasCovered: 'LSDPC Estate, Ebute Metta, Glover Street, Lagos — Delivered to estate drop-off point (provide Block & Flat No.)',
+      isDelivering: true,
+      isEstateScoped: true,
+      deliveryFeeKobo: 0n,
+      deliveryDaysOfMonth: [13, 19],
+      scheduledDeliveryDates: SCHEDULED_DELIVERY_DATES,
+      cutoffHoursBeforeDelivery: 72,
+      estimatedDeliveryDays: ESTIMATED_DELIVERY_LABEL,
+      sortOrder: 2,
+    },
+  })
+  console.log(`  📍 Upserted estate delivery zones: AMITY, PRINDEX/Oakside & LSDPC (dates=${SCHEDULED_DELIVERY_DATES.join(', ')})`)
 
   // 2. Kitovu Vendor
   const kitovuVendor = await client.upward_commerce_vendor.upsert({
@@ -297,7 +330,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       rating: 4.95,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX', 'LSDPC'],
       fulfillmentMode: OfferingFulfillmentMode.SCHEDULED_CYCLE,
       deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
@@ -314,7 +347,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
       rating: 4.95,
       isActive: true,
       defaultDeliveryCoverage: DeliveryCoverageType.REGIONAL_ZONES,
-      defaultDeliveryZones: ['AMITY', 'PRINDEX'],
+      defaultDeliveryZones: ['AMITY', 'PRINDEX', 'LSDPC'],
       fulfillmentMode: OfferingFulfillmentMode.SCHEDULED_CYCLE,
       deliveryDaysOfMonth: [13, 19],
       cutoffHoursBeforeDelivery: 72,
@@ -402,7 +435,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
           inStock: true,
           deliveryAvailable: true,
           deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-          deliveryZones: ['AMITY', 'PRINDEX'],
+          deliveryZones: ['AMITY', 'PRINDEX', 'LSDPC'],
           status: GoalPublishStatus.PUBLISHED,
           isFeatured: idx < 8,
         },
@@ -445,7 +478,7 @@ export async function seedKitovuMarket(client: PrismaClient = prisma) {
           inStock: true,
           deliveryAvailable: true,
           deliveryCoverageType: DeliveryCoverageType.REGIONAL_ZONES,
-          deliveryZones: ['AMITY', 'PRINDEX'],
+          deliveryZones: ['AMITY', 'PRINDEX', 'LSDPC'],
           leadTimeDays: 3,
           status: GoalPublishStatus.PUBLISHED,
           isFeatured: idx < 8,

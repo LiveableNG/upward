@@ -54,3 +54,5 @@ apps/frontend/android/
 # Local non-prod upload fallback
 .uploads/
 arm_doc.pdf
+
+*.env

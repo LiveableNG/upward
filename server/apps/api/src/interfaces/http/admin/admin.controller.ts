@@ -79,6 +79,10 @@ import { DeleteTenantAdminNoteUseCase } from '../../../application/use-cases/adm
 import { GetAdminRentHistoryRequestsUseCase } from '../../../application/use-cases/admin/get-admin-rent-history-requests.use-case'
 import { GetAdminPmDetailUseCase } from '../../../application/use-cases/admin/get-admin-pm-detail.use-case'
 import { GetAdminCompaniesUseCase } from '../../../application/use-cases/admin/get-admin-companies.use-case'
+import {
+  UpdateCompanyOnboardingConfigDto,
+  UpdateCompanyOnboardingConfigUseCase,
+} from '../../../application/use-cases/admin/update-company-onboarding-config.use-case'
 import { UpdateAdminUserUseCase } from '../../../application/use-cases/admin/update-admin-user.use-case'
 import { UpdateAdminPmUseCase } from '../../../application/use-cases/admin/update-admin-pm.use-case'
 import { SendAdminNotificationUseCase } from '../../../application/use-cases/admin/send-admin-notification.use-case'
@@ -146,6 +150,7 @@ export class AdminController {
     private readonly getAdminRentHistoryRequestsUseCase: GetAdminRentHistoryRequestsUseCase,
     private readonly getAdminPmDetailUseCase: GetAdminPmDetailUseCase,
     private readonly getAdminCompaniesUseCase: GetAdminCompaniesUseCase,
+    private readonly updateCompanyOnboardingConfigUseCase: UpdateCompanyOnboardingConfigUseCase,
     private readonly updateAdminUserUseCase: UpdateAdminUserUseCase,
     private readonly updateAdminPmUseCase: UpdateAdminPmUseCase,
     private readonly sendAdminNotificationUseCase: SendAdminNotificationUseCase,
@@ -244,6 +249,18 @@ export class AdminController {
       search,
       status,
     })
+  }
+
+  @Patch('companies/:uuid/onboarding-config')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.DEVELOPER)
+  async updateCompanyOnboardingConfig(
+    @Param('uuid') uuid: string,
+    @Body() body: UpdateCompanyOnboardingConfigDto,
+  ) {
+    return {
+      success: true,
+      data: await this.updateCompanyOnboardingConfigUseCase.execute(uuid, body),
+    }
   }
 
   @Get('pms/:uuid')

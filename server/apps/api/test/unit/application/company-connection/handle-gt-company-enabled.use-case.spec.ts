@@ -10,6 +10,7 @@ describe('HandleGtCompanyEnabledUseCase', () => {
     const prisma = {
       upward_company: {
         findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           id: 10,
           uuid: 'comp-uuid-10',
@@ -87,6 +88,7 @@ describe('HandleGtCompanyEnabledUseCase', () => {
     const prisma = {
       upward_company: {
         findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           id: 10,
           uuid: 'comp-uuid-10',
@@ -154,5 +156,57 @@ describe('HandleGtCompanyEnabledUseCase', () => {
       },
       data: { isActive: false },
     })
+  })
+
+  it('updates legacy unlinked company by nameHash when emailHash does not match to prevent duplicates', async () => {
+    const prisma = {
+      upward_company: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 22,
+          uuid: 'comp-uuid-22',
+          externalCompanyId: null,
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 22,
+          uuid: 'comp-uuid-22',
+        }),
+        create: jest.fn(),
+      },
+      upward_company_connect_code: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          code: 'LSDPCESTAT',
+          linkToken: 'lsdpcestat-xyz',
+        }),
+      },
+    } as any
+
+    const cache = {
+      invalidateAll: jest.fn().mockResolvedValue(undefined),
+    } as any
+
+    const useCase = new HandleGtCompanyEnabledUseCase(prisma, encryption, cache)
+    const res = await useCase.execute(1, {
+      id: 240,
+      name: 'LSDPC Estate Ebutemetta',
+      email: 'lsdpcestateebutemetta@gmail.com',
+      upward_settings: { enable_collect_rent: true },
+    })
+
+    expect(prisma.upward_company.findFirst).toHaveBeenCalledWith({
+      where: {
+        platformId: 1,
+        nameHash: 'hash:lsdpc estate ebutemetta',
+        externalCompanyId: null,
+      },
+      orderBy: { createdAt: 'asc' },
+    })
+    expect(prisma.upward_company.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 22 } }),
+    )
+    expect(prisma.upward_company.create).not.toHaveBeenCalled()
+    expect(res.companyUuid).toBe('comp-uuid-22')
   })
 })

@@ -27,6 +27,15 @@ describe('ValidateCompanyCodeUseCase', () => {
         address: 'Ilupeju, Lagos',
         logoUrl: null,
         platformId: 2,
+        onboardingConfig: {
+          unitInput: {
+            mode: 'BLOCK_DROPDOWN_AND_FLAT',
+            blockPrefix: 'Block',
+            blockStart: 1,
+            blockCount: 66,
+            flatPrefix: 'Flat',
+          },
+        },
       },
     })
     const rateLimiter = new CodeAttemptRateLimiterService({ maxFailedAttempts: 3 })
@@ -56,6 +65,17 @@ describe('ValidateCompanyCodeUseCase', () => {
         address: 'Ilupeju, Lagos',
         logoUrl: null,
         properties: [],
+        onboardingConfig: {
+          unitInput: {
+            mode: 'BLOCK_DROPDOWN_AND_FLAT',
+            blockLabel: 'Block',
+            blockPrefix: 'Block',
+            blockStart: 1,
+            blockCount: 66,
+            flatLabel: 'Flat',
+            flatPrefix: 'Flat',
+          },
+        },
       },
     })
   })
@@ -83,6 +103,15 @@ describe('ValidateCompanyCodeUseCase', () => {
         address: 'Lekki, Lagos',
         logoUrl: null,
         platformId: 2,
+        onboardingConfig: {
+          unitInput: {
+            mode: 'BLOCK_DROPDOWN_AND_FLAT',
+            blockPrefix: 'Block',
+            blockStart: 1,
+            blockCount: 66,
+            flatPrefix: 'Flat',
+          },
+        },
       },
     })
     const rateLimiter = new CodeAttemptRateLimiterService({ maxFailedAttempts: 3 })

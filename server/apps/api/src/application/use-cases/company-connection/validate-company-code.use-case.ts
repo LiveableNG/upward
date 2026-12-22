@@ -4,6 +4,7 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
 import { CodeAttemptRateLimiterService } from './code-attempt-rate-limiter.service'
 import { CompanyConnectionCacheService } from './company-connection-cache.service'
 import { ResolvedCompanyConnectionDto } from './company-connection.dto'
+import { normalizeCompanyOnboardingConfig } from './onboarding-config.helper'
 
 @Injectable()
 export class ValidateCompanyCodeUseCase {
@@ -89,6 +90,9 @@ export class ValidateCompanyCodeUseCase {
             label: cp.label,
             address: cp.address ?? null,
           }),
+        ),
+        onboardingConfig: normalizeCompanyOnboardingConfig(
+          (record.company as any).onboardingConfig,
         ),
       },
     }

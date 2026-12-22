@@ -14,6 +14,10 @@ import {
   CreateCompanyConnectionRequestDto,
   ResidentType,
 } from './company-connection.dto'
+import {
+  formatStructuredUnitName,
+  normalizeCompanyOnboardingConfig,
+} from './onboarding-config.helper'
 
 @Injectable()
 export class CreateCompanyConnectionRequestUseCase {
@@ -30,9 +34,12 @@ export class CreateCompanyConnectionRequestUseCase {
     dto: CreateCompanyConnectionRequestDto,
   ): Promise<CompanyConnectionRecordDto> {
     const rawBlockName = dto.blockName?.trim() || ''
-    const unitName = dto.unitName?.trim()
+    const rawUnitName = dto.unitName?.trim() || ''
+    const rawUnitBlock = dto.unitBlock?.trim() || ''
+    const rawUnitFlat = dto.unitFlat?.trim() || ''
+    const hasStructuredUnit = Boolean(rawUnitBlock && rawUnitFlat)
 
-    if ((!rawBlockName && !dto.companyPropertyUuid) || !unitName) {
+    if ((!rawBlockName && !dto.companyPropertyUuid) || (!rawUnitName && !hasStructuredUnit)) {
       throw new BadRequestException(
         'Both property and flat/unit number are required.',
       )
@@ -59,6 +66,17 @@ export class CreateCompanyConnectionRequestUseCase {
     const company = await this.prisma.upward_company.findUnique({
       where: { uuid: dto.companyUuid },
     })
+
+    const onboardingConfig = company
+      ? normalizeCompanyOnboardingConfig((company as any).onboardingConfig)
+      : null
+    const unitName = hasStructuredUnit
+      ? formatStructuredUnitName(
+          rawUnitBlock,
+          rawUnitFlat,
+          onboardingConfig?.unitInput?.flatPrefix || 'Flat',
+        )
+      : rawUnitName
 
     if (!company || !company.platformId) {
       if (!rawBlockName) {
