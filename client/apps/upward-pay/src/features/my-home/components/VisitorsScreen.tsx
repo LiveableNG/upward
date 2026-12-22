@@ -325,7 +325,10 @@ export function VisitorsScreen() {
   const history = useVisitorHistoryInfinite(selectedUuid)
 
   const activeVisitors = active.data?.data ?? []
-  const historyVisitors = history.data?.pages.flatMap((page) => page.data) ?? []
+  const activeIds = new Set(activeVisitors.map((visitor) => visitor.id))
+  const historyVisitors = (history.data?.pages.flatMap((page) => page.data) ?? []).filter(
+    (visitor) => !activeIds.has(visitor.id) && visitor.status.toLowerCase() !== 'active',
+  )
 
   return (
     <>

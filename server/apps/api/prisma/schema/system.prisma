@@ -320,13 +320,18 @@ model upward_webhook_log {
   lastTriedAt  DateTime?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
-  direction    String           @default("OUTGOING")
-  platform     upward_platform? @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  direction      String           @default("OUTGOING")
+  idempotencyKey String?          @unique
+  lockedAt       DateTime?
+  nextRetryAt    DateTime?
+  responseBody   Json?
+  platform       upward_platform? @relation(fields: [platformId], references: [id], onDelete: Cascade)
 
   @@index([platformId])
   @@index([status])
   @@index([createdAt])
   @@index([direction])
+  @@index([direction, status, createdAt])
 }
 
 model upward_platform {

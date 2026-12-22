@@ -1,16 +1,20 @@
 import type { NextConfig } from 'next'
 
 const isStaticExport = process.env['NEXT_OUTPUT'] === 'export'
+const isStandalone = process.env['NEXT_STANDALONE'] === 'true'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://upward-api.vercel.app/api/v1'
 const PM_URL = process.env.NEXT_PUBLIC_PM_URL || 'http://localhost:3002'
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@upward/client-shared'],
   // Production only: gateway (localhost:3000 / Vercel) proxies /_upward_pay/* to this app.
-  // In dev, access pay directly on :3001 with standard /_next/* asset paths.
+  // In dev (or standalone Cloud Run deployment), serve directly with standard /_next/* paths.
   assetPrefix:
-    process.env.NODE_ENV === 'production' && !isStaticExport ? '/_upward_pay' : undefined,
+    process.env.NODE_ENV === 'production' && !isStaticExport && !isStandalone
+      ? '/_upward_pay'
+      : undefined,
   ...(isStaticExport ? { output: 'export' as const } : {}),
+  ...(isStandalone ? { output: 'standalone' as const } : {}),
   images: {
     unoptimized: true,
   },

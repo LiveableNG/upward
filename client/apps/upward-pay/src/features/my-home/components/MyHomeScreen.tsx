@@ -1,16 +1,24 @@
 'use client'
 
+import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   Building,
   ChevronRight,
   FileText,
+  Lock,
   MessageSquareWarning,
   Receipt,
   UserRound,
 } from 'lucide-react'
 import { PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
+import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
+import { usePendingPayments } from '@/features/dashboard/hooks/useDashboard'
+import { useSavingsInterest } from '@/features/savings/context/SavingsInterestContext'
+import { useRentVault } from '@/features/savings/hooks/useRentSavings'
+import { useCompanyConnectionStatus } from '@/features/company-connection/hooks/useCompanyConnection'
+import { ConnectionStatusCard } from '@/features/company-connection/components/ConnectionStatusCard'
 import { useSelectedProperty } from '../context/MyHomePropertyContext'
 import {
   useActiveVisitors,
@@ -18,6 +26,8 @@ import {
   useDocuments,
   usePendingBills,
 } from '../hooks/useMyHome'
+import { getRentInfo } from '../utils/rentInfo'
+import { resolveTenancyAction } from '../utils/tenancyAction'
 import { TenancyCard } from './TenancyCard'
 
 function SummaryRow({
@@ -25,11 +35,13 @@ function SummaryRow({
   title,
   preview,
   href,
+  locked = false,
 }: {
   icon: React.ReactNode
   title: string
   preview?: string
   href?: string
+  locked?: boolean
 }) {
   const content = (
     <>
@@ -40,11 +52,18 @@ function SummaryRow({
         </span>
         {preview ? <span className="my-home__summary-preview">{preview}</span> : null}
       </span>
-      {href ? <ChevronRight size={18} className="my-home__summary-chevron" /> : null}
+      {locked ? (
+        <span className="my-home__lock-pill">
+          <Lock size={13} aria-hidden />
+          <span>Locked</span>
+        </span>
+      ) : href ? (
+        <ChevronRight size={18} className="my-home__summary-chevron" />
+      ) : null}
     </>
   )
 
-  if (href) {
+  if (href && !locked) {
     return (
       <Link href={href} className="my-home__summary">
         {content}
@@ -52,17 +71,40 @@ function SummaryRow({
     )
   }
 
-  return <div className="my-home__summary my-home__summary--static">{content}</div>
+  return (
+    <div
+      className={`my-home__summary my-home__summary--static${
+        locked ? ' my-home__summary--locked' : ''
+      }`}
+      aria-disabled={locked || undefined}
+    >
+      {content}
+    </div>
+  )
 }
 
 export function MyHomeScreen() {
   const router = useRouter()
   const { properties, selected, selectedUuid, setSelectedUuid } = useSelectedProperty()
+  const { data: connectionStatus } = useCompanyConnectionStatus()
+  const latestConnection = connectionStatus?.latest ?? null
 
-  const complaints = useComplaints(selectedUuid)
-  const visitors = useActiveVisitors(selectedUuid)
-  const pendingBills = usePendingBills(selectedUuid)
-  const documents = useDocuments(selectedUuid)
+  const isPropertyLocked = Boolean(
+    selected && !selected.isApproved && latestConnection && latestConnection.status !== 'APPROVED',
+  )
+  const isSelectedLandlord = selected?.residentType === 'LANDLORD'
+  const activeQueryUuid = isPropertyLocked ? null : selectedUuid
+
+  const complaints = useComplaints(activeQueryUuid)
+  const visitors = useActiveVisitors(activeQueryUuid)
+  const pendingBills = usePendingBills(activeQueryUuid)
+  const documents = useDocuments(activeQueryUuid)
+
+  const { isSavingsDisabled } = useSavingsInterest()
+  const { data: vault } = useRentVault(
+    !isSavingsDisabled && !isPropertyLocked && !isSelectedLandlord && Boolean(selectedUuid),
+  )
+  const { data: pendingPayments } = usePendingPayments()
 
   const latestComplaint = complaints.data?.data[0]
   const latestVisitor = visitors.data?.data[0]
@@ -81,25 +123,75 @@ export function MyHomeScreen() {
     router.push('/dashboard')
   }
 
-  if (properties.length === 0) {
+  const tenancyAction = useMemo(() => {
+    if (!selected || isPropertyLocked) return null
+    return resolveTenancyAction({
+      propertyUuid: selected.uuid,
+      residentType: selected.residentType,
+      pendingBillsCount: billCount,
+      rentInfo: getRentInfo(selected.rentStartDate, selected.rentEndDate),
+      rentAmount: selected.rentAmount,
+      vault,
+      isSavingsDisabled,
+      pendingPayments: pendingPayments ?? [],
+    })
+  }, [selected, isPropertyLocked, billCount, vault, isSavingsDisabled, pendingPayments])
+
+  if (properties.length === 0 && !latestConnection) {
     return (
       <PayPageShell title="My Home" showBack onBack={handleBack}>
         <div className="my-home__empty-state">
           <div className="my-home__empty-icon">
             <Building size={24} />
           </div>
-          <h3>No active tenancy</h3>
+          <h3>Connect to your community</h3>
           <p>
-            Add the property you currently rent to see your complaints, visitors and tenancy records
-            here.
+            Enter your community code to link your property and unit and access your home features here.
           </p>
           <button
             type="button"
             className="my-home__empty-btn"
-            onClick={() => router.push('/dashboard/setup/rental')}
+            onClick={() => router.push(SETUP_PATHS.connect)}
           >
-            Add your home
+            Connect to your community
           </button>
+        </div>
+      </PayPageShell>
+    )
+  }
+
+  if (isPropertyLocked || (properties.length === 0 && latestConnection)) {
+    return (
+      <PayPageShell title="My Home" showBack onBack={() => router.push('/dashboard')}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <ConnectionStatusCard connection={latestConnection} compact />
+
+          <div className="my-home__actions">
+            <SummaryRow
+              icon={<MessageSquareWarning size={18} />}
+              title="Complaints"
+              preview="Available once your manager confirms your unit"
+              locked
+            />
+            <SummaryRow
+              icon={<UserRound size={18} />}
+              title="Visitors"
+              preview="Available once your manager confirms your unit"
+              locked
+            />
+            <SummaryRow
+              icon={<Receipt size={18} />}
+              title="Payments"
+              preview="Available once your manager confirms your unit"
+              locked
+            />
+            <SummaryRow
+              icon={<FileText size={18} />}
+              title="Documents"
+              preview="Available once your manager confirms your unit"
+              locked
+            />
+          </div>
         </div>
       </PayPageShell>
     )
@@ -122,6 +214,7 @@ export function MyHomeScreen() {
         properties={properties}
         selectedUuid={selectedUuid}
         onSelectProperty={setSelectedUuid}
+        action={tenancyAction}
       />
 
       <div className="my-home__actions">
@@ -149,7 +242,9 @@ export function MyHomeScreen() {
           preview={
             billCount > 0
               ? `${billCount} bill${billCount === 1 ? '' : 's'} due`
-              : 'View history & pay bills'
+              : isSelectedLandlord
+                ? 'Service charge & estate dues'
+                : 'View history & pay bills'
           }
           href="/dashboard/my-home/payments"
         />

@@ -8,6 +8,7 @@ import {
   IsDateString,
   IsNotEmpty,
   IsEmail,
+  IsIn,
   IsUUID,
   ValidateIf
 } from 'class-validator'
@@ -587,5 +588,9 @@ export class VerifyAndAssignPropertyDto {
   @ValidateNested({ each: true })
   @Type(() => RentHistoryDto)
   rentHistory?: RentHistoryDto[]
+
+  @IsOptional()
+  @IsIn(['TENANT', 'LANDLORD'])
+  residentType?: 'TENANT' | 'LANDLORD'
 }
 

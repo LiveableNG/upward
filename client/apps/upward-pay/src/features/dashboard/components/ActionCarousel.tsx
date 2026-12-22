@@ -332,8 +332,11 @@ export function ActionCarousel({
   gtBills.forEach((bill) => {
     const propertyHint = bill.unitName || bill.propertyLabel
     const amount = formatCurrency(parseGtBillAmount(bill.amount), 'NGN')
-    const proofRejected = bill.proof_status?.toLowerCase() === 'rejected'
-    const proofPending = bill.proof_status?.toLowerCase() === 'pending'
+    const proofStatus = bill.proof_status?.toLowerCase()
+    const proofRejected = proofStatus === 'rejected'
+    const proofPending =
+      proofStatus === 'pending' ||
+      (Boolean(bill.proof_file) && !proofRejected && proofStatus !== 'approved')
 
     items.push({
       type: 'gt_bill',

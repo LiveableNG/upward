@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { ConfigService } from '@nestjs/config'
 import { BulkInviteService } from '../shared/infrastructure/common/bulk-invite.service'
@@ -18,6 +18,7 @@ import { S3Service } from '../shared/infrastructure/common/s3/s3.service'
 import { SubscriptionBillingScheduler } from './subscription-billing.scheduler'
 import { BulkEmailWorkerService } from '../application/use-cases/email/bulk-email-worker.service'
 import { PruneCommunicationLogsUseCase } from '../application/use-cases/email/prune-communication-logs.use-case'
+import { GtWebhookQueueService } from '../infrastructure/queues/gt-webhooks/gt-webhook-queue.service'
 
 @Injectable()
 export class ScheduleService implements OnModuleInit {
@@ -44,6 +45,7 @@ export class ScheduleService implements OnModuleInit {
     private readonly subscriptionBillingScheduler: SubscriptionBillingScheduler,
     private readonly bulkEmailWorker: BulkEmailWorkerService,
     private readonly pruneCommunicationLogsUseCase: PruneCommunicationLogsUseCase,
+    @Optional() private readonly gtWebhookQueueService?: GtWebhookQueueService,
   ) {
     this.timeZone =
       this.config?.get<string>('SCHEDULE_TIMEZONE') ||
@@ -84,6 +86,13 @@ export class ScheduleService implements OnModuleInit {
       .everyFifteenMinutes()
       .withoutOverlapping()
       .description('Retry failed outbound webhooks')
+
+    s.call('gtWebhooksReconcile', async () => {
+      await this.gtWebhookQueueService?.reconcilePendingWebhooks()
+    })
+      .cron('*/2 * * * *')
+      .withoutOverlapping()
+      .description('Reconcile queued/stale GT webhooks and drain fallback batches if Redis is unreachable')
 
     s.call('reminders', () => this.unifiedReminderService.handleReminders())
       .hourly()

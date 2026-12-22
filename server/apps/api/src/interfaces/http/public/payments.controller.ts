@@ -12,6 +12,7 @@ import {
   Req,
   HttpException,
   HttpStatus,
+  HttpCode,
   BadRequestException,
   Inject,
   Sse,
@@ -59,6 +60,7 @@ import { VerifyGatewayTransactionUseCase } from '../../../application/use-cases/
 import { GetRentDepositSummaryUseCase } from '../../../application/use-cases/payments/get-rent-deposit-summary.use-case'
 import { ApplyRentDepositToPaymentRequestUseCase } from '../../../application/use-cases/payments/apply-rent-deposit-to-payment-request.use-case'
 import { GenerateRentDepositReceiptPdfUseCase } from '../../../application/use-cases/payments/generate-rent-deposit-receipt-pdf.use-case'
+import { ApprovePaystackTransferUseCase } from '../../../application/use-cases/payments/approve-paystack-transfer.use-case'
 
 @Controller('payments')
 export class PaymentsController {
@@ -93,6 +95,7 @@ export class PaymentsController {
     private readonly getRentDepositSummaryUc: GetRentDepositSummaryUseCase,
     private readonly applyRentDepositUc: ApplyRentDepositToPaymentRequestUseCase,
     private readonly generateRentDepositReceiptPdfUc: GenerateRentDepositReceiptPdfUseCase,
+    private readonly approvePaystackTransferUc: ApprovePaystackTransferUseCase,
     @Inject(USER_REPOSITORY) private readonly userRepo: UserRepository,
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
@@ -391,6 +394,13 @@ export class PaymentsController {
   async handleWebhook(@Body() payload: any, @Req() req: any) {
     const signature = req.headers['x-paystack-signature']
     return this.processWebhookUc.execute(payload, signature, req.url)
+  }
+
+  @Post('paystack/transfer-approval')
+  @HttpCode(HttpStatus.OK)
+  async handlePaystackTransferApproval(@Body() payload: any, @Req() req: any) {
+    const signature = req.headers['x-paystack-signature']
+    return this.approvePaystackTransferUc.execute(payload, signature, req.rawBody)
   }
 
   @UseGuards(JwtAuthGuard)

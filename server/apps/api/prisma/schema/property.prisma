@@ -29,6 +29,16 @@ model upward_user_property {
   isFirstRent            Boolean                           @default(false)
   initialAmountPaid      Float                             @default(0)
   leaseYears             Int?                              @default(1)
+  blockName              String?
+  unitName               String?
+  residentType           String                            @default("TENANT")
+  connectionEntryMethod  String?
+  connectCodeId          Int?
+  companyPropertyId      Int?
+  externalRegistrationId String?
+  gtSyncStatus           String?                           @default("PENDING")
+  connectCode            upward_company_connect_code?      @relation(fields: [connectCodeId], references: [id], onDelete: SetNull)
+  companyProperty        upward_company_property?          @relation(fields: [companyPropertyId], references: [id], onDelete: SetNull)
   benefitsSubscriptions  upward_benefits_subscription[]
   dedicatedAccounts      upward_dedicated_virtual_account[]
   manualAccountId        Int?
@@ -54,6 +64,7 @@ model upward_user_property {
 
   @@unique([platformId, externalUnitId])
   @@index([platformId, externalPropertyId])
+  @@index([platformId, externalRegistrationId])
 }
 
 model upward_tenancy_period {
@@ -157,11 +168,57 @@ model upward_company {
   updatedAt          DateTime                     @updatedAt
   platformId         Int?
   isInternal         Boolean                      @default(false)
+  externalCompanyId  String?
+  whitelabelCode     String?
+  collectRentEnabled Boolean                      @default(false)
+  onboardingConfig   Json?
   platform           upward_platform?             @relation(fields: [platformId], references: [id], onDelete: Cascade)
   companyUsers       upward_company_user[]
   managers           upward_manager[]
   properties         upward_user_property[]
   settlementAccounts upward_settlement_account[]
+  connectCodes       upward_company_connect_code[]
+  companyProperties  upward_company_property[]
+
+  @@unique([platformId, externalCompanyId])
+}
+
+model upward_company_property {
+  id                 Int                    @id @default(autoincrement())
+  uuid               String                 @unique @default(uuid())
+  companyId          Int
+  externalPropertyId String
+  label              String
+  address            String?
+  isActive           Boolean                @default(true)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  company            upward_company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userProperties     upward_user_property[]
+
+  @@unique([companyId, externalPropertyId])
+  @@index([companyId])
+}
+
+model upward_company_connect_code {
+  id          Int                    @id @default(autoincrement())
+  uuid        String                 @unique @default(uuid())
+  companyId   Int
+  code        String                 @unique
+  linkToken   String                 @unique
+  label       String?
+  isActive    Boolean                @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  company     upward_company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  properties  upward_user_property[]
+
+  @@index([companyId])
+  @@index([code])
+  @@index([linkToken])
 }
 
 model upward_company_user {

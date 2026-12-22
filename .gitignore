@@ -22,6 +22,11 @@ credentials-json.json
 .env.local
 .env.*.local
 .env.production
+*.dev.env
+api.dev.env
+pay.dev.env
+admin.dev.env
+deploy/gcp/.generated/
 
 # Editor
 .vscode/
@@ -49,3 +54,5 @@ apps/frontend/android/
 # Local non-prod upload fallback
 .uploads/
 arm_doc.pdf
+
+*.env

@@ -1,13 +1,29 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, Optional } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { normalizeCompanyOnboardingConfig } from '../company-connection/onboarding-config.helper'
 
 @Injectable()
 export class GetAdminPmDetailUseCase {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
+
+  private resolvePayAppBaseUrl(): string {
+    const rawBaseUrl =
+      this.configService?.get<string>('PAY_APP_URL') ||
+      this.configService?.get<string>('UPWARD_PAY_URL') ||
+      this.configService?.get<string>('FRONTEND_URL') ||
+      process.env.PAY_APP_URL ||
+      process.env.UPWARD_PAY_URL ||
+      process.env.FRONTEND_URL ||
+      'https://upward.goodtenants.io'
+
+    return rawBaseUrl.split(',')[0]!.trim().replace(/\/+$/, '')
+  }
 
   private decryptTenant(t: any) {
     let email = ''
@@ -99,10 +115,14 @@ export class GetAdminPmDetailUseCase {
       const company = await this.prisma.upward_company.findUnique({
         where: { uuid },
         include: {
+          platform: { select: { id: true, name: true } },
+          connectCodes: { orderBy: { createdAt: 'desc' } },
+          companyProperties: { where: { isActive: true }, orderBy: { label: 'asc' } },
           properties: {
             include: {
               user: true,
               location: true,
+              companyProperty: true,
             },
           },
           managers: true,
@@ -158,13 +178,16 @@ export class GetAdminPmDetailUseCase {
 
         return {
           id: p.id,
-          address: p.location?.address || 'Property Tenancy',
+          address:
+            [p.companyProperty?.label || p.blockName, p.location?.address || p.companyProperty?.address]
+              .filter(Boolean)
+              .join(' · ') || 'Property Tenancy',
           currency: p.currency,
           subaccountId: p.subaccountId ? p.subaccountId.toString() : 'None linked',
           units: [
             {
               id: p.id,
-              unitName: 'Main Unit',
+              unitName: p.unitName || 'Main Unit',
               rentAmount: p.rentAmount,
               rentStartDate: p.rentStartDate,
               rentDueDate: p.rentEndDate,
@@ -207,6 +230,9 @@ export class GetAdminPmDetailUseCase {
         }
       }).filter(Boolean)
 
+      const payAppBaseUrl = this.resolvePayAppBaseUrl()
+      const activeConnectCode = company.connectCodes.find((c) => c.isActive) ?? null
+
       return {
         type: 'PM',
         id: `co_${company.id}`,
@@ -231,6 +257,37 @@ export class GetAdminPmDetailUseCase {
         walletTransactions: [],
         subscriptionInvoices: [],
         billingSummary: null,
+        communityOnboarding: {
+          platformName: company.platform?.name ?? null,
+          externalCompanyId: company.externalCompanyId ?? null,
+          whitelabelCode: company.whitelabelCode ?? null,
+          collectRentEnabled: company.collectRentEnabled,
+          onboardingConfig: normalizeCompanyOnboardingConfig(
+            (company as any).onboardingConfig,
+          ),
+          activeCode: activeConnectCode?.code ?? null,
+          linkToken: activeConnectCode?.linkToken ?? null,
+          connectLink: activeConnectCode
+            ? `${payAppBaseUrl}/connect/${activeConnectCode.linkToken}`
+            : null,
+          connectCodes: company.connectCodes.map((c) => ({
+            uuid: c.uuid,
+            code: c.code,
+            linkToken: c.linkToken,
+            connectLink: `${payAppBaseUrl}/connect/${c.linkToken}`,
+            label: c.label ?? null,
+            isActive: c.isActive,
+            expiresAt: c.expiresAt ?? null,
+            createdAt: c.createdAt,
+          })),
+          syncedProperties: company.companyProperties.map((prop) => ({
+            id: prop.id,
+            uuid: prop.uuid,
+            externalPropertyId: prop.externalPropertyId,
+            label: prop.label,
+            address: prop.address ?? null,
+          })),
+        },
       }
     }
 

@@ -1,0 +1,48 @@
+# Cloud Run Dockerfile for @upward/admin-site (Vite SPA + Nginx reverse proxy)
+FROM node:20-bookworm-slim AS builder
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && corepack enable && corepack prepare pnpm@10.29.1 --activate
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY common/shared-types/package.json ./common/shared-types/package.json
+COPY common/utils/package.json ./common/utils/package.json
+COPY client/libs/core/package.json ./client/libs/core/package.json
+COPY client/libs/shared/package.json ./client/libs/shared/package.json
+COPY client/apps/admin-site/package.json ./client/apps/admin-site/package.json
+
+RUN pnpm install --frozen-lockfile --filter @upward/admin-site...
+
+ARG VITE_API_URL=/api/v1
+ARG VITE_APP_ENV=dev
+ARG VITE_SHOW_SANDBOX_TOOLS=true
+
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_APP_ENV=$VITE_APP_ENV
+ENV VITE_SHOW_SANDBOX_TOOLS=$VITE_SHOW_SANDBOX_TOOLS
+
+COPY common ./common
+COPY client/libs ./client/libs
+COPY client/apps/admin-site ./client/apps/admin-site
+
+RUN pnpm --filter @upward/shared-types --filter @upward/common-utils build \
+  && pnpm --filter @upward/admin-site build \
+  && test -f client/apps/admin-site/dist/index.html
+
+FROM nginx:1.27-alpine AS runner
+
+ENV PORT=8080
+ENV API_ORIGIN=http://localhost:8080
+ENV NGINX_ENVSUBST_FILTER=^(PORT|API_ORIGIN)$
+
+COPY --from=builder /app/client/apps/admin-site/dist /usr/share/nginx/html
+COPY deploy/gcp/admin.nginx.conf.template /etc/nginx/templates/default.conf.template
+
+EXPOSE 8080

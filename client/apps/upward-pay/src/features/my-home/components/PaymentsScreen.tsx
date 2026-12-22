@@ -160,11 +160,30 @@ function TransactionRow({ transaction, onOpen }: { transaction: HistoryRow; onOp
   )
 }
 
+function getBillProofState(bill: PendingBill) {
+  const proofStatus = bill.proof_status?.toLowerCase()
+  const hasProof = Boolean(bill.proof_file)
+  const isProofRejected = proofStatus === 'rejected'
+  const isProofApproved = proofStatus === 'approved'
+  const isProofPending =
+    (hasProof && !isProofRejected && !isProofApproved) || proofStatus === 'pending'
+  const proofUrl =
+    bill.proof_file && /^https?:\/\//i.test(bill.proof_file) ? bill.proof_file : null
+
+  return {
+    isProofRejected,
+    isProofApproved,
+    isProofPending,
+    proofUrl,
+  }
+}
+
 function proofStatusLabel(bill: PendingBill) {
-  if (!bill.proof_file) return null
-  if (bill.proof_status === 'rejected') return 'Proof rejected — please re-upload'
-  if (bill.proof_status === 'approved') return 'Proof approved'
-  return 'Proof uploaded — pending review'
+  const { isProofRejected, isProofApproved, isProofPending } = getBillProofState(bill)
+  if (isProofRejected) return 'Proof rejected — please re-upload'
+  if (isProofApproved) return 'Proof approved'
+  if (isProofPending) return 'Proof uploaded — pending review'
+  return null
 }
 
 function PendingBillCard({
@@ -178,13 +197,9 @@ function PendingBillCard({
   onProof: (bill: PendingBill) => void
   loading: boolean
 }) {
+  const { isProofRejected, isProofApproved, isProofPending, proofUrl } = getBillProofState(bill)
   const proofLabel = proofStatusLabel(bill)
-  const proofModifier =
-    bill.proof_status === 'rejected'
-      ? 'rejected'
-      : bill.proof_status === 'approved'
-        ? 'approved'
-        : 'pending'
+  const proofModifier = isProofRejected ? 'rejected' : isProofApproved ? 'approved' : 'pending'
 
   return (
     <div className="my-home-tx__bill">
@@ -201,16 +216,49 @@ function PendingBillCard({
           </span>
         ) : null}
       </div>
-      <div className="my-home-tx__bill-actions">
-        <button
-          type="button"
-          className="my-home-tx__bill-pay"
-          onClick={() => onPay(bill)}
-          disabled={loading}
-        >
-          {loading ? <Loader2 size={16} className="my-home-tx__spin" /> : 'Pay'}
-        </button>
-      </div>
+      {isProofPending || isProofApproved ? (
+        proofUrl ? (
+          <div className="my-home-tx__bill-actions">
+            <a
+              href={proofUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="my-home-tx__bill-pay my-home-tx__bill-pay--ghost"
+            >
+              View proof
+            </a>
+          </div>
+        ) : null
+      ) : isProofRejected ? (
+        <div className="my-home-tx__bill-actions">
+          <button
+            type="button"
+            className="my-home-tx__bill-pay"
+            onClick={() => onProof(bill)}
+          >
+            Re-upload
+          </button>
+          <button
+            type="button"
+            className="my-home-tx__bill-pay my-home-tx__bill-pay--ghost"
+            onClick={() => onPay(bill)}
+            disabled={loading}
+          >
+            {loading ? <Loader2 size={16} className="my-home-tx__spin" /> : 'Bank details'}
+          </button>
+        </div>
+      ) : (
+        <div className="my-home-tx__bill-actions">
+          <button
+            type="button"
+            className="my-home-tx__bill-pay"
+            onClick={() => onPay(bill)}
+            disabled={loading}
+          >
+            {loading ? <Loader2 size={16} className="my-home-tx__spin" /> : 'Pay'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -218,12 +266,14 @@ function PendingBillCard({
 function BankPaymentModal({
   isOpen,
   paymentInfo,
+  checkingStatus = false,
   onClose,
   onDone,
   onUploadProof,
 }: {
   isOpen: boolean
   paymentInfo: PendingPaymentInfo | null
+  checkingStatus?: boolean
   onClose: () => void
   onDone: () => void
   onUploadProof: () => void
@@ -309,10 +359,19 @@ function BankPaymentModal({
           </div>
         </div>
 
-        <PayFlowPrimaryButton onClick={onDone}>
+        <PayFlowPrimaryButton
+          onClick={onDone}
+          loading={checkingStatus}
+          disabled={checkingStatus}
+        >
           I&apos;ve paid
         </PayFlowPrimaryButton>
-        <button type="button" className="my-home-tx__proof-link" onClick={onUploadProof}>
+        <button
+          type="button"
+          className="my-home-tx__proof-link"
+          onClick={onUploadProof}
+          disabled={checkingStatus}
+        >
           <Upload size={15} />
           Upload proof of payment
         </button>
@@ -474,6 +533,7 @@ export function PaymentsScreen() {
   const [proofBill, setProofBill] = useState<PendingBill | null>(null)
   const [loadingBillId, setLoadingBillId] = useState<string | null>(null)
   const [paymentInfo, setPaymentInfo] = useState<PendingPaymentInfo | null>(null)
+  const [checkingPaymentStatus, setCheckingPaymentStatus] = useState(false)
 
   const pendingBills = pending.data?.data ?? []
   const transactionsByDate = useMemo(
@@ -529,6 +589,33 @@ export function PaymentsScreen() {
     setBankModalOpen(false)
     setPaymentInfo(null)
     setProofModalOpen(true)
+  }
+
+  const handleConfirmPaid = async () => {
+    if (!selectedUuid || !paymentInfo) {
+      setBankModalOpen(false)
+      setPaymentInfo(null)
+      return
+    }
+
+    setCheckingPaymentStatus(true)
+    try {
+      const response = await myHomeService.checkTransactionStatus(selectedUuid, paymentInfo.id)
+      if (response.data?.status?.toLowerCase() === 'completed') {
+        toast.success('Payment confirmed! Your transaction history has been updated.')
+      } else {
+        toast.info(
+          'Payment not confirmed yet. It will move to history once your transfer clears, or you can upload proof of payment.',
+        )
+      }
+    } catch {
+      toast.info('Checking payment status. This bill will move to history once confirmed.')
+    } finally {
+      setCheckingPaymentStatus(false)
+      setBankModalOpen(false)
+      setPaymentInfo(null)
+      void refetchAll()
+    }
   }
 
   return (
@@ -621,15 +708,12 @@ export function PaymentsScreen() {
         <BankPaymentModal
           isOpen={bankModalOpen}
           paymentInfo={paymentInfo}
+          checkingStatus={checkingPaymentStatus}
           onClose={() => {
             setBankModalOpen(false)
             setPaymentInfo(null)
           }}
-          onDone={() => {
-            setBankModalOpen(false)
-            setPaymentInfo(null)
-            void refetchAll()
-          }}
+          onDone={() => void handleConfirmPaid()}
           onUploadProof={() => {
             const bill = pendingBills.find((item) => item.id === paymentInfo?.id) ?? {
               id: paymentInfo?.id || '',

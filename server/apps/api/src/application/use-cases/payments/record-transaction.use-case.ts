@@ -18,7 +18,6 @@ import { ActivateBenefitsSubscriptionUseCase } from './benefits-subscription.use
 import { SyncPmPaymentStatusUseCase } from './sync-pm-status.use-case'
 import { SettlePropertyBalanceUseCase } from './settle-property.use-case'
 import { HandlePaymentOverpaymentUseCase } from './handle-overpayment.use-case'
-
 export interface LineItemPayment {
   id: number
   amountPaid: number
@@ -121,9 +120,22 @@ export class RecordTransactionUseCase {
           const activeBenefitsFee = (ratesForExpected.benefitsPaid || excludeBenefits) ? 0 : ratesForExpected.benefitsFee
           const dynamicFee = data.isManual ? 0 : (ratesForExpected.transactionFee + activeBenefitsFee)
           const expectedTotal = pr.amount + dynamicFee
+          const isExternalRequest = Boolean(pr.reference?.startsWith('EXT_'))
+          const autoAcceptExternalUnderpayment =
+            isExternalRequest && process.env.AUTO_ACCEPT_EXTERNAL_UNDERPAYMENTS !== 'false'
+
           if (!pr.allowPartial && effectiveAmount < expectedTotal && !data.settlementStatus) {
-            data.settlementStatus = 'PENDING_REFUND'
-            this.logger.warn(`Full-Payment Violation: User paid ${effectiveAmount} instead of ${expectedTotal}. Marking reference ${data.reference} for refund.`)
+            if (autoAcceptExternalUnderpayment) {
+              this.logger.warn(
+                `External Underpayment Auto-Accepted: User paid ${effectiveAmount} instead of ${expectedTotal} for ${pr.reference}. Accepting as PARTIAL payment (no refund).`,
+              )
+              if (!data.lineItemPayments?.length) {
+                data.sequentialFill = true
+              }
+            } else {
+              data.settlementStatus = 'PENDING_REFUND'
+              this.logger.warn(`Full-Payment Violation: User paid ${effectiveAmount} instead of ${expectedTotal}. Marking reference ${data.reference} for refund.`)
+            }
           }
 
           const prItems = await txClient.upward_payment_line_item.findMany({ where: { paymentRequestId: pr.id } })

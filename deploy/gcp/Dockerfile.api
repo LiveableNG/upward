@@ -1,0 +1,38 @@
+# Cloud Run Dockerfile for @upward/api (NestJS + Fastify + Prisma + BullMQ)
+FROM node:20-bookworm-slim
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && corepack enable && corepack prepare pnpm@10.29.1 --activate
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY common/shared-types/package.json ./common/shared-types/package.json
+COPY common/utils/package.json ./common/utils/package.json
+COPY server/libs/core/package.json ./server/libs/core/package.json
+COPY server/apps/api/package.json ./server/apps/api/package.json
+COPY server/apps/api/prisma ./server/apps/api/prisma
+
+RUN pnpm install --frozen-lockfile --filter @upward/api...
+
+COPY common ./common
+COPY server/libs ./server/libs
+COPY server/apps/api ./server/apps/api
+
+RUN pnpm --filter @upward/shared-types --filter @upward/common-utils build \
+  && pnpm --filter @upward/api prisma:generate \
+  && pnpm --filter @upward/api build \
+  && test -f server/apps/api/dist/src/main.js \
+  && pnpm store prune
+
+WORKDIR /app/server/apps/api
+
+ENV PORT=8080
+EXPOSE 8080
+
+CMD ["node", "dist/src/main.js"]
