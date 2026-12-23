@@ -1,4 +1,5 @@
 export type CompanyUnitInputMode = 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'
+export type CompanyUnitFlatInputType = 'ALPHANUMERIC' | 'NUMERIC'
 
 export interface CompanyUnitInputConfigDto {
   mode: CompanyUnitInputMode
@@ -10,6 +11,7 @@ export interface CompanyUnitInputConfigDto {
   flatLabel?: string
   flatPrefix?: string
   flatPlaceholder?: string
+  flatInputType?: CompanyUnitFlatInputType
 }
 
 export interface CompanyOnboardingConfigDto {
@@ -89,6 +91,8 @@ export function normalizeCompanyOnboardingConfig(
   const flatLabel = cleanOptionalString(ui.flatLabel, 40) || 'Flat'
   const flatPrefix = cleanOptionalString(ui.flatPrefix, 40) || 'Flat'
   const flatPlaceholder = cleanOptionalString(ui.flatPlaceholder, 60)
+  const flatInputType: CompanyUnitFlatInputType | undefined =
+    ui.flatInputType === 'NUMERIC' ? 'NUMERIC' : undefined
 
   const normalized: CompanyUnitInputConfigDto = {
     mode: 'BLOCK_DROPDOWN_AND_FLAT',
@@ -100,6 +104,7 @@ export function normalizeCompanyOnboardingConfig(
     flatLabel,
     flatPrefix,
     ...(flatPlaceholder ? { flatPlaceholder } : {}),
+    ...(flatInputType ? { flatInputType } : {}),
   }
 
   if ((!normalized.blockOptions || normalized.blockOptions.length === 0) && !normalized.blockCount) {
@@ -131,4 +136,14 @@ export function formatStructuredUnitName(
   }
 
   return `${cleanBlock} ${normalizedFlat}`
+}
+
+export function isNumericFlatValue(flat: string, flatPrefix = 'Flat'): boolean {
+  const cleanFlat = flat.trim().replace(/\s+/g, ' ')
+  const cleanPrefix = flatPrefix.trim() || 'Flat'
+  const prefixRegex = new RegExp(`^${escapeRegExp(cleanPrefix)}\\b[\\s\\-]*`, 'i')
+  const rest = prefixRegex.test(cleanFlat)
+    ? cleanFlat.replace(prefixRegex, '').trim()
+    : cleanFlat
+  return /^\d+$/.test(rest)
 }
