@@ -1,9 +1,11 @@
 import type { NextConfig } from 'next'
 
+const isStandalone = process.env['NEXT_STANDALONE'] === 'true'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://upward-api.vercel.app/api/v1'
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@upward/shared-types'],
+  ...(isStandalone ? { output: 'standalone' as const } : {}),
   images: {
     unoptimized: true,
   },
