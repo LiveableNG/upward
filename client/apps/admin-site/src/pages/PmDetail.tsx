@@ -2111,7 +2111,10 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
                                         blockCount: parsedCount,
                                         flatLabel: unitFlatPrefix.trim() || 'Flat',
                                         flatPrefix: unitFlatPrefix.trim() || 'Flat',
-                                        flatPlaceholder: 'e.g. 2 or 5',
+                                        flatPlaceholder:
+                                          unitFlatInputType === 'NUMERIC'
+                                            ? 'e.g. 2 or 5'
+                                            : 'e.g. 2, 4B or A',
                                         flatInputType: unitFlatInputType,
                                       },
                                     }
