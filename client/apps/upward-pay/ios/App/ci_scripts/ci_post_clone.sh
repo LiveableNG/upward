@@ -24,49 +24,32 @@ fi
 echo "Repository Root: $REPO_ROOT"
 cd "$REPO_ROOT"
 
-# Ensure Node.js is available and meets Capacitor 8 requirements (>=22.0.0)
-NEED_NODE_INSTALL=0
-if ! command -v node >/dev/null 2>&1; then
-    NEED_NODE_INSTALL=1
-else
-    NODE_MAJOR=$(node -v | cut -d'.' -f1 | tr -d 'v')
-    if [ "$NODE_MAJOR" -lt 22 ]; then
-        echo "Found Node.js $(node -v), but Capacitor 8 requires >= 22.0.0. Upgrading..."
-        NEED_NODE_INSTALL=1
-    fi
-fi
+# Ensure Node.js is available, runnable, and meets Capacitor 8 requirements (>=22.0.0)
+# Avoid Homebrew node@22 on Xcode Cloud because bottles can abort with dyld errors
+# (e.g. missing libsimdjson.39.dylib). Use the official self-contained tarball instead.
+NODE_VERSION_OUT="$(node -v 2>/dev/null || true)"
+NODE_MAJOR="$(printf '%s' "$NODE_VERSION_OUT" | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')"
 
-if [ "$NEED_NODE_INSTALL" -eq 1 ]; then
-    echo "Installing Node.js 22..."
-    if command -v brew >/dev/null 2>&1; then
-        (brew install node@22 && brew link --overwrite --force node@22) || brew install node || true
+if [ -z "$NODE_MAJOR" ] || [ "$NODE_MAJOR" -lt 22 ]; then
+    echo "Installing standalone portable Node.js 22 binary (found: ${NODE_VERSION_OUT:-none})..."
+    NODE_VERSION="v22.14.0"
+    ARCH="$(uname -m)"
+    if [ "$ARCH" = "arm64" ]; then
+        NODE_DIST="node-${NODE_VERSION}-darwin-arm64"
+    else
+        NODE_DIST="node-${NODE_VERSION}-darwin-x64"
     fi
-
-    # Fallback: Download portable Node.js 22 binary if brew didn't supply Node >= 22
-    NODE_MAJOR=0
-    if command -v node >/dev/null 2>&1; then
-        NODE_MAJOR=$(node -v | cut -d'.' -f1 | tr -d 'v')
-    fi
-    if [ "$NODE_MAJOR" -lt 22 ]; then
-        echo "Downloading standalone Node.js 22 binary..."
-        NODE_VERSION="v22.14.0"
-        ARCH="$(uname -m)"
-        if [ "$ARCH" = "arm64" ]; then
-            NODE_DIST="node-${NODE_VERSION}-darwin-arm64"
-        else
-            NODE_DIST="node-${NODE_VERSION}-darwin-x64"
-        fi
-        curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/${NODE_DIST}.tar.gz" | tar -xz -C /tmp
-        export PATH="/tmp/${NODE_DIST}/bin:$PATH"
-    fi
+    rm -rf "/tmp/${NODE_DIST}"
+    curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/${NODE_DIST}.tar.gz" | tar -xz -C /tmp
+    export PATH="/tmp/${NODE_DIST}/bin:$PATH"
 fi
 
 echo "Node version: $(node -v)"
 
-# Ensure pnpm is installed
-if ! command -v pnpm >/dev/null 2>&1; then
-    echo "Installing pnpm..."
-    npm install -g pnpm@10
+# Ensure pnpm is installed and runnable
+if ! pnpm -v >/dev/null 2>&1; then
+    echo "Installing pnpm@10.29.1..."
+    npm install -g pnpm@10.29.1
 fi
 
 echo "pnpm version: $(pnpm -v)"
