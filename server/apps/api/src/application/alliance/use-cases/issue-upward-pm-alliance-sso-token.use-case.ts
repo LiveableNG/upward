@@ -19,8 +19,12 @@ export function getAllianceUpwardSsoSecret(): string {
 }
 
 export function getAllianceAppBaseUrl(): string {
-  const raw = process.env.ALLIANCE_APP_URL || 'http://localhost:3004';
-  return raw.trim().replace(/\/+$/, '');
+  const raw =
+    process.env.ALLIANCE_APP_URL ||
+    process.env.ALLIANCE_FRONTEND_URL ||
+    process.env.NEXT_PUBLIC_ALLIANCE_URL ||
+    'http://localhost:3004';
+  return raw.split(',')[0]!.trim().replace(/\/+$/, '');
 }
 
 @Injectable()

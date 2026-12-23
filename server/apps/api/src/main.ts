@@ -101,15 +101,26 @@ async function bootstrap() {
   const baseOrigins = frontendUrl
     ? frontendUrl.split(',').map((url) => url.trim())
     : ['http://localhost:3000', 'http://localhost:5173']
-    
-  const origins = [
-    ...baseOrigins,
-    'http://localhost',
-    'https://localhost',
-    'capacitor://localhost',
-    'ionic://localhost',
-    'https://upward-web.vercel.app',
-  ]
+
+  const allianceUrl =
+    process.env['ALLIANCE_APP_URL'] ||
+    process.env['ALLIANCE_FRONTEND_URL'] ||
+    process.env['NEXT_PUBLIC_ALLIANCE_URL']
+  const allianceOrigins = allianceUrl
+    ? allianceUrl.split(',').map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean)
+    : ['http://localhost:3004']
+
+  const origins = Array.from(
+    new Set([
+      ...baseOrigins,
+      ...allianceOrigins,
+      'http://localhost',
+      'https://localhost',
+      'capacitor://localhost',
+      'ionic://localhost',
+      'https://upward-web.vercel.app',
+    ]),
+  )
 
   app.enableCors({
     origin: origins,
