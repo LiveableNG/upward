@@ -15,8 +15,8 @@ arm_doc.pdf
 deploy/gcp/.generated/
 client/apps/upward-pay/ios/
 client/apps/upward-pay/android/
-client/apps/upward-pm/
-client/apps/web/
+client/apps/upward-pm/ios/
+client/apps/upward-pm/android/
 client/apps/assets/
 *.log
 *.md
