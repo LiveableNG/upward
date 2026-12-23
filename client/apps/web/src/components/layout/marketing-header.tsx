@@ -20,7 +20,7 @@ export function MarketingHeader() {
     <>
       <header className="marketing-header">
         <div className="marketing-header__inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '3rem' }}>
+          <div className="marketing-header__left">
             <Link href="/" className="marketing-header__brand">
               <div className="marketing-header__logo">
                 <img src="/favicon.svg" alt="Upward" />
@@ -61,6 +61,7 @@ export function MarketingHeader() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   Upward Academy{' '}

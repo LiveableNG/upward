@@ -51,6 +51,7 @@ export class AllianceNotificationService {
 
   private get allianceBaseUrl(): string {
     return (
+      process.env.ALLIANCE_APP_URL ||
       process.env.ALLIANCE_FRONTEND_URL ||
       process.env.NEXT_PUBLIC_ALLIANCE_URL ||
       'http://localhost:3004'
