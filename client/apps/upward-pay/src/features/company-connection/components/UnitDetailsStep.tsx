@@ -173,7 +173,9 @@ export function UnitDetailsStep({
   const flatLabel = unitInputConfig?.flatLabel?.trim() || 'Flat'
   const flatPrefix = unitInputConfig?.flatPrefix?.trim() || 'Flat'
   const isNumericFlat = unitInputConfig?.flatInputType === 'NUMERIC'
-  const flatPlaceholder = unitInputConfig?.flatPlaceholder?.trim() || 'e.g. 2 or 5'
+  const flatPlaceholder =
+    unitInputConfig?.flatPlaceholder?.trim() ||
+    (isNumericFlat ? 'e.g. 2 or 5' : 'e.g. 2, 4B or A')
 
   const resolver = useMemo(
     () =>
