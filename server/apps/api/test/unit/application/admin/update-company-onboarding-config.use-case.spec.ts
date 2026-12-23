@@ -82,6 +82,38 @@ describe('UpdateCompanyOnboardingConfigUseCase', () => {
     ).rejects.toThrow(BadRequestException)
   })
 
+  it('saves flatInputType NUMERIC and omits it when reset to ALPHANUMERIC', async () => {
+    const { prisma, useCase } = makeDeps()
+
+    const numericRes = await useCase.execute('comp-uuid-26', {
+      unitInput: {
+        mode: 'BLOCK_DROPDOWN_AND_FLAT',
+        blockPrefix: 'Block',
+        blockCount: 66,
+        flatPrefix: 'Flat',
+        flatInputType: 'NUMERIC',
+      },
+    })
+
+    expect(numericRes.onboardingConfig?.unitInput?.flatInputType).toBe('NUMERIC')
+    expect(prisma.upward_company.update).toHaveBeenLastCalledWith({
+      where: { id: 26 },
+      data: { onboardingConfig: numericRes.onboardingConfig },
+    })
+
+    const alphaRes = await useCase.execute('comp-uuid-26', {
+      unitInput: {
+        mode: 'BLOCK_DROPDOWN_AND_FLAT',
+        blockPrefix: 'Block',
+        blockCount: 66,
+        flatPrefix: 'Flat',
+        flatInputType: 'ALPHANUMERIC',
+      },
+    })
+
+    expect(alphaRes.onboardingConfig?.unitInput).not.toHaveProperty('flatInputType')
+  })
+
   it('throws NotFoundException when company does not exist', async () => {
     const { useCase } = makeDeps(null)
 

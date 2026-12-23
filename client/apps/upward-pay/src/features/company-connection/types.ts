@@ -6,6 +6,8 @@ export type ResidentType = 'TENANT' | 'LANDLORD'
 
 export type CompanyUnitInputMode = 'FREE_TEXT' | 'BLOCK_DROPDOWN_AND_FLAT'
 
+export type CompanyUnitFlatInputType = 'ALPHANUMERIC' | 'NUMERIC'
+
 export interface CompanyUnitInputConfig {
   mode: CompanyUnitInputMode
   blockLabel?: string
@@ -16,6 +18,7 @@ export interface CompanyUnitInputConfig {
   flatLabel?: string
   flatPrefix?: string
   flatPlaceholder?: string
+  flatInputType?: CompanyUnitFlatInputType
 }
 
 export interface CompanyOnboardingConfig {
