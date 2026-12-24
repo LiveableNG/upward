@@ -24,6 +24,8 @@ import {
   Plus,
   Trash2,
   StickyNote,
+  RefreshCw,
+  RotateCcw,
 } from 'lucide-react'
 import { apiService } from '../services/api.service'
 import { showToast } from '@upward/client-core'
@@ -116,10 +118,42 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
   const { uuid } = useParams<{ uuid: string }>()
   const { auth } = useAuth()
   const isDeveloper = auth?.user?.role === 'DEVELOPER'
+  const canManageConnections =
+    auth?.user?.role === 'SUPERADMIN' || auth?.user?.role === 'DEVELOPER'
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<UserDetailData | null>(null)
   const [expandedReqId, setExpandedReqId] = useState<number | null>(null)
   const [expandedPropHistory, setExpandedPropHistory] = useState<Record<number, boolean>>({})
+  const [resendingPropUuid, setResendingPropUuid] = useState<string | null>(null)
+  const [resettingPropUuid, setResettingPropUuid] = useState<string | null>(null)
+  const [confirmResetPropUuid, setConfirmResetPropUuid] = useState<string | null>(null)
+
+  const handleResendConnection = async (propertyUuid: string) => {
+    setResendingPropUuid(propertyUuid)
+    try {
+      await apiService.post(`/admin/connections/${propertyUuid}/resend`, {}, token)
+      showToast('Connection event re-queued for GoodTenants!')
+      await fetchUserDetails()
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to resend connection to GT', true)
+    } finally {
+      setResendingPropUuid(null)
+    }
+  }
+
+  const handleResetConnection = async (propertyUuid: string) => {
+    setResettingPropUuid(propertyUuid)
+    try {
+      await apiService.delete(`/admin/connections/${propertyUuid}/reset`, token)
+      setConfirmResetPropUuid(null)
+      showToast('Pending connection reset! User can reconnect cleanly.')
+      await fetchUserDetails()
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to reset pending connection', true)
+    } finally {
+      setResettingPropUuid(null)
+    }
+  }
 
   const togglePropHistory = (propId: number) => {
     setExpandedPropHistory((prev) => ({
@@ -1514,6 +1548,58 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                                 Unit: {prop.pmUnit.unitName}
                               </span>
                             )}
+                            {!prop.pmUnit && prop.unitName && (
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '2px 8px',
+                                  borderRadius: '12px',
+                                  backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                                  color: '#6366f1',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {[prop.blockName, prop.unitName].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                            {prop.residentType === 'LANDLORD' && (
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '2px 8px',
+                                  borderRadius: '12px',
+                                  backgroundColor: 'rgba(14, 165, 233, 0.12)',
+                                  color: '#0284c7',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Landlord
+                              </span>
+                            )}
+                            {prop.verificationStatus && (
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '2px 8px',
+                                  borderRadius: '12px',
+                                  backgroundColor:
+                                    prop.verificationStatus === 'APPROVED' || prop.isVerified
+                                      ? 'rgba(16, 185, 129, 0.12)'
+                                      : prop.verificationStatus === 'REJECTED'
+                                        ? 'rgba(239, 68, 68, 0.12)'
+                                        : 'rgba(245, 158, 11, 0.14)',
+                                  color:
+                                    prop.verificationStatus === 'APPROVED' || prop.isVerified
+                                      ? '#10b981'
+                                      : prop.verificationStatus === 'REJECTED'
+                                        ? '#dc2626'
+                                        : '#d97706',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {prop.verificationStatus}
+                              </span>
+                            )}
                           </div>
                           <span
                             style={{
@@ -1591,6 +1677,163 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                               )}
                             </div>
                           )}
+
+                          {prop.latestWebhook && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                marginTop: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  padding: '2px 8px',
+                                  borderRadius: '6px',
+                                  backgroundColor:
+                                    prop.latestWebhook.status === 'DELIVERED' ||
+                                    prop.latestWebhook.status === 'SUCCESS'
+                                      ? 'rgba(16, 185, 129, 0.12)'
+                                      : prop.latestWebhook.status === 'DEAD_LETTER' ||
+                                          prop.latestWebhook.status === 'FAILED'
+                                        ? 'rgba(239, 68, 68, 0.12)'
+                                        : 'rgba(245, 158, 11, 0.14)',
+                                  color:
+                                    prop.latestWebhook.status === 'DELIVERED' ||
+                                    prop.latestWebhook.status === 'SUCCESS'
+                                      ? '#059669'
+                                      : prop.latestWebhook.status === 'DEAD_LETTER' ||
+                                          prop.latestWebhook.status === 'FAILED'
+                                        ? '#dc2626'
+                                        : '#d97706',
+                                }}
+                              >
+                                GT Webhook: {prop.latestWebhook.status}
+                                {prop.latestWebhook.responseCode
+                                  ? ` (${prop.latestWebhook.responseCode})`
+                                  : ''}
+                              </span>
+                              {prop.latestWebhook.errorMessage &&
+                                (prop.latestWebhook.status === 'DEAD_LETTER' ||
+                                  prop.latestWebhook.status === 'FAILED') && (
+                                  <span style={{ fontSize: '11px', color: '#dc2626' }}>
+                                    {prop.latestWebhook.errorMessage}
+                                  </span>
+                                )}
+                            </div>
+                          )}
+
+                          {canManageConnections &&
+                            !prop.isVerified &&
+                            !prop.externalUnitId &&
+                            (prop.verificationStatus === 'PENDING' ||
+                              prop.verificationStatus === 'REJECTED') && (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  marginTop: '10px',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                {prop.company?.platformId && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      resendingPropUuid === prop.uuid ||
+                                      resettingPropUuid === prop.uuid
+                                    }
+                                    onClick={() => handleResendConnection(prop.uuid)}
+                                    className="btn btn-secondary"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '6px',
+                                      height: '30px',
+                                      padding: '0 10px',
+                                      fontSize: '12px',
+                                    }}
+                                  >
+                                    <RefreshCw size={12} />
+                                    {resendingPropUuid === prop.uuid
+                                      ? 'Resending...'
+                                      : 'Resend to GT'}
+                                  </button>
+                                )}
+
+                                {confirmResetPropUuid === prop.uuid ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={resettingPropUuid === prop.uuid}
+                                      onClick={() => handleResetConnection(prop.uuid)}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        height: '30px',
+                                        padding: '0 10px',
+                                        fontSize: '12px',
+                                        fontWeight: 600,
+                                        borderRadius: '8px',
+                                        border: '1px solid #dc2626',
+                                        backgroundColor: '#dc2626',
+                                        color: '#ffffff',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      {resettingPropUuid === prop.uuid
+                                        ? 'Resetting...'
+                                        : 'Confirm Reset'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={resettingPropUuid === prop.uuid}
+                                      onClick={() => setConfirmResetPropUuid(null)}
+                                      className="btn btn-secondary"
+                                      style={{
+                                        height: '30px',
+                                        padding: '0 10px',
+                                        fontSize: '12px',
+                                      }}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      resendingPropUuid === prop.uuid ||
+                                      resettingPropUuid === prop.uuid
+                                    }
+                                    onClick={() => setConfirmResetPropUuid(prop.uuid)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '6px',
+                                      height: '30px',
+                                      padding: '0 10px',
+                                      fontSize: '12px',
+                                      fontWeight: 600,
+                                      borderRadius: '8px',
+                                      border: '1px solid rgba(220, 38, 38, 0.35)',
+                                      backgroundColor: 'rgba(220, 38, 38, 0.08)',
+                                      color: '#dc2626',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <RotateCcw size={12} />
+                                    Reset Connection
+                                  </button>
+                                )}
+                              </div>
+                            )}
                         </div>
 
                         {/* Tenancy Lifespan Summary Tag */}
