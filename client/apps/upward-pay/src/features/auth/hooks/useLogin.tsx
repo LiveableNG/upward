@@ -6,6 +6,12 @@ import { setAccessToken, setRefreshToken } from '@/lib/auth-token'
 import { setCookie } from '@/lib/cookie-utils'
 import { BiometricsService } from '../services/biometricsService'
 import { Capacitor } from '@capacitor/core'
+import {
+  readPendingCoResidentToken,
+  clearPendingCoResidentToken,
+} from '@/features/co-residents/utils/coResidentContext'
+import { acceptCoResidentInviteByToken } from '@/features/co-residents/services/coResidentService'
+import { getMe } from '../services/authService'
 
 export function useLogin(redirect: string) {
   const router = useRouter()
@@ -34,8 +40,19 @@ export function useLogin(redirect: string) {
 
       // Clear any stale cache from a previously logged-in account before loading new user data
       queryClient.clear()
-      setAuthUser(result.user)
-      queryClient.setQueryData(['user'], result.user)
+      let resolvedUser = result.user
+      const pendingCoResToken = readPendingCoResidentToken()
+      if (pendingCoResToken) {
+        try {
+          await acceptCoResidentInviteByToken(pendingCoResToken)
+          clearPendingCoResidentToken()
+          resolvedUser = await getMe()
+        } catch {
+          clearPendingCoResidentToken()
+        }
+      }
+      setAuthUser(resolvedUser)
+      queryClient.setQueryData(['user'], resolvedUser)
       router.refresh()
       router.push(redirect)
     },
@@ -54,8 +71,19 @@ export function useLogin(redirect: string) {
       
       // Clear any stale cache from a previously logged-in account before loading new user data
       queryClient.clear()
-      setAuthUser(result.user)
-      queryClient.setQueryData(['user'], result.user)
+      let resolvedUser = result.user
+      const pendingCoResToken = readPendingCoResidentToken()
+      if (pendingCoResToken) {
+        try {
+          await acceptCoResidentInviteByToken(pendingCoResToken)
+          clearPendingCoResidentToken()
+          resolvedUser = await getMe()
+        } catch {
+          clearPendingCoResidentToken()
+        }
+      }
+      setAuthUser(resolvedUser)
+      queryClient.setQueryData(['user'], resolvedUser)
       router.refresh()
       router.push(redirect)
     },

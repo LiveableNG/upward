@@ -639,6 +639,16 @@ import { DeleteContractUseCase } from './use-cases/contracts/delete-contract.use
 import { DownloadContractUseCase } from './use-cases/contracts/download-contract.use-case'
 import { ProxyTenantAppReadUseCase } from './use-cases/tenant-app/proxy-tenant-app-read.use-case'
 import { GoodTenantTenantAppClient } from '../shared/infrastructure/goodtenant/goodtenant-tenant-app.client'
+import { UnitAccessService } from './services/unit-access.service'
+import { InviteCoResidentUseCase } from './use-cases/co-residents/invite-co-resident.use-case'
+import { ListUnitCoResidentsUseCase } from './use-cases/co-residents/list-unit-co-residents.use-case'
+import { UpdateCoResidentPermissionsUseCase } from './use-cases/co-residents/update-co-resident-permissions.use-case'
+import { RevokeCoResidentUseCase } from './use-cases/co-residents/revoke-co-resident.use-case'
+import { GetPendingCoResidentInvitesUseCase } from './use-cases/co-residents/get-pending-co-resident-invites.use-case'
+import { RespondCoResidentInviteUseCase } from './use-cases/co-residents/respond-co-resident-invite.use-case'
+import { LeaveUnitAsCoResidentUseCase } from './use-cases/co-residents/leave-unit-as-co-resident.use-case'
+import { GetPublicCoResidentInviteUseCase } from './use-cases/co-residents/get-public-co-resident-invite.use-case'
+import { AcceptCoResidentInviteByTokenUseCase } from './use-cases/co-residents/accept-co-resident-invite-by-token.use-case'
 
 import { CreateSupportTicketUseCase } from './use-cases/support/create-support-ticket.use-case'
 import { GetUserTicketsUseCase } from './use-cases/support/get-user-tickets.use-case'
@@ -1128,6 +1138,16 @@ const UseCases: any[] = [
   DeleteContractUseCase,
   DownloadContractUseCase,
   ProxyTenantAppReadUseCase,
+  UnitAccessService,
+  InviteCoResidentUseCase,
+  ListUnitCoResidentsUseCase,
+  UpdateCoResidentPermissionsUseCase,
+  RevokeCoResidentUseCase,
+  GetPendingCoResidentInvitesUseCase,
+  RespondCoResidentInviteUseCase,
+  LeaveUnitAsCoResidentUseCase,
+  GetPublicCoResidentInviteUseCase,
+  AcceptCoResidentInviteByTokenUseCase,
 
   CreateSupportTicketUseCase,
   GetUserTicketsUseCase,

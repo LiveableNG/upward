@@ -61,10 +61,62 @@ model upward_user_property {
   pmUnit                 upward_pm_unit?                   @relation(fields: [pmUnitId], references: [id])
   subaccount             upward_paystack_subaccount?       @relation(fields: [subaccountId], references: [id])
   user                   upward_user                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coResidents            upward_co_resident[]
+  rentVaults             upward_rent_vault[]
 
   @@unique([platformId, externalUnitId])
   @@index([platformId, externalPropertyId])
   @@index([platformId, externalRegistrationId])
+}
+
+enum CoResidentStatus {
+  PENDING_SIGNUP
+  PENDING_APPROVAL
+  ACTIVE
+  DECLINED
+  REVOKED
+  LEFT
+}
+
+model upward_co_resident {
+  id                             Int                  @id @default(autoincrement())
+  uuid                           String               @unique @default(uuid())
+  userPropertyId                 Int
+  invitedByUserId                Int
+  userId                         Int?
+  inviteeFirstName               String?
+  inviteeLastName                String?
+  inviteeEmail                   String?
+  inviteeEmailHash               String?
+  inviteePhone                   String?
+  inviteePhoneHash               String?
+  relationship                   String?
+  inviteToken                    String               @unique
+  inviteExpiresAt                DateTime
+  status                         CoResidentStatus     @default(PENDING_SIGNUP)
+  accessPreset                   String               @default("FULL")
+  canPayRent                     Boolean              @default(true)
+  canSaveRent                    Boolean              @default(true)
+  canAccessComplaintsAndVisitors Boolean              @default(true)
+  canAccessBillsAndDocuments     Boolean              @default(true)
+  externalCoTenantId             String?
+  gtSyncStatus                   String?
+  approvedAt                     DateTime?
+  declinedAt                     DateTime?
+  revokedAt                      DateTime?
+  leftAt                         DateTime?
+  createdAt                      DateTime             @default(now())
+  updatedAt                      DateTime             @updatedAt
+
+  userProperty                   upward_user_property @relation(fields: [userPropertyId], references: [id], onDelete: Cascade)
+  invitedBy                      upward_user          @relation("CoResidentInviter", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  user                           upward_user?         @relation("CoResidentMember", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userPropertyId, status])
+  @@index([userId, status])
+  @@index([inviteeEmailHash])
+  @@index([inviteePhoneHash])
+  @@index([inviteToken])
 }
 
 model upward_tenancy_period {

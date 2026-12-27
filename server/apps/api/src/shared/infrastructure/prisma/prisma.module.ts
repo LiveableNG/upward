@@ -172,6 +172,8 @@ import { MockInvestmentProvider } from '../../../infrastructure/providers/asset-
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { CO_RESIDENT_REPOSITORY } from '../../../domains/co-residents/co-resident.repository'
+import { PrismaCoResidentRepository } from './repositories/prisma-co-resident.repository'
 
 @Global()
 @Module({
@@ -225,6 +227,10 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
     {
       provide: PROPERTY_REPOSITORY,
       useClass: PrismaPropertyRepository,
+    },
+    {
+      provide: CO_RESIDENT_REPOSITORY,
+      useClass: PrismaCoResidentRepository,
     },
     {
       provide: LOCATION_REPOSITORY,
@@ -520,6 +526,7 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
     COMPANY_USER_REPOSITORY,
     MANAGER_REPOSITORY,
     PROPERTY_REPOSITORY,
+    CO_RESIDENT_REPOSITORY,
     LOCATION_REPOSITORY,
     RENT_CYCLE_REPOSITORY,
     SUBACCOUNT_REPOSITORY,

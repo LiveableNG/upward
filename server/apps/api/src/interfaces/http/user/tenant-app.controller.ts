@@ -14,6 +14,7 @@ import {
 import { JwtAuthGuard } from '../../../application/auth/guards/jwt-auth.guard'
 import { AuthenticatedRequest } from '../../../application/auth/interfaces/authenticated-request.interface'
 import { ProxyTenantAppReadUseCase } from '../../../application/use-cases/tenant-app/proxy-tenant-app-read.use-case'
+import { ListUnitCoResidentsUseCase } from '../../../application/use-cases/co-residents/list-unit-co-residents.use-case'
 
 /**
  * Tenant-facing My Home reads. Resolves propertyUuid → externalUnitId server-side
@@ -22,7 +23,10 @@ import { ProxyTenantAppReadUseCase } from '../../../application/use-cases/tenant
 @Controller('tenant-app')
 @UseGuards(JwtAuthGuard)
 export class TenantAppController {
-  constructor(private readonly proxyTenantAppRead: ProxyTenantAppReadUseCase) {}
+  constructor(
+    private readonly proxyTenantAppRead: ProxyTenantAppReadUseCase,
+    private readonly listUnitCoResidents: ListUnitCoResidentsUseCase,
+  ) {}
 
   private proxy(
     req: AuthenticatedRequest,
@@ -309,11 +313,12 @@ export class TenantAppController {
   }
 
   @Get('co-tenants')
-  listCoTenants(
+  async listCoTenants(
     @Req() req: AuthenticatedRequest,
     @Query('propertyUuid') propertyUuid: string,
   ) {
-    return this.proxy(req, propertyUuid, 'co-tenants')
+    const data = await this.listUnitCoResidents.execute(req.user.id, propertyUuid)
+    return { data }
   }
 
   @Get('inspection/last-result')

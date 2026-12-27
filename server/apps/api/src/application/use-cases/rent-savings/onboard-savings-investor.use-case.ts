@@ -778,6 +778,16 @@ export class OnboardSavingsInvestorUseCase {
               landlord_bank_code: landlordAccount?.bankCode || null,
               landlord_bank_name: (landlordAccount as any)?.bankName || null,
               landlord_account_number: landlordAccount?.accountNumber || null,
+              membership_role: activeProp.membershipRole || 'MAIN_RESIDENT',
+              landlord_locked: Boolean(
+                activeProp.membershipRole === 'CO_RESIDENT' &&
+                  landlordAccount?.accountNumber &&
+                  landlordAccount?.bankCode,
+              ),
+              landlord_setup_required: Boolean(
+                activeProp.membershipRole === 'CO_RESIDENT' &&
+                  (!landlordAccount?.accountNumber || !landlordAccount?.bankCode),
+              ),
             }
           : latestVault
             ? {

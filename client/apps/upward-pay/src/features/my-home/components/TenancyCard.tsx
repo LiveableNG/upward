@@ -49,6 +49,7 @@ export function TenancyCard({
 }: Props) {
   const rentInfo = getRentInfo(property.rentStartDate, property.rentEndDate)
   const isLandlord = property.residentType === 'LANDLORD'
+  const isCoResident = property.membershipRole === 'CO_RESIDENT'
   const managerName = property.managerDisplayName
 
   return (
@@ -59,6 +60,8 @@ export function TenancyCard({
         </h2>
         {isLandlord ? (
           <span className="my-home-tenancy__role-badge">Landlord</span>
+        ) : isCoResident ? (
+          <span className="my-home-tenancy__role-badge">Co-resident</span>
         ) : null}
       </div>
 

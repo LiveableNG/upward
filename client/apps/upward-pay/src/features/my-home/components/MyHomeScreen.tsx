@@ -11,6 +11,7 @@ import {
   MessageSquareWarning,
   Receipt,
   UserRound,
+  Users,
 } from 'lucide-react'
 import { PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
 import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
@@ -90,15 +91,23 @@ export function MyHomeScreen() {
   const latestConnection = connectionStatus?.latest ?? null
 
   const isPropertyLocked = Boolean(
-    selected && !selected.isApproved && latestConnection && latestConnection.status !== 'APPROVED',
+    selected &&
+      !selected.isApproved &&
+      (selected.membershipRole === 'CO_RESIDENT' ||
+        (latestConnection && latestConnection.status !== 'APPROVED')),
   )
+  const isCoResident = selected?.membershipRole === 'CO_RESIDENT'
+  const canComplaintsVisitors =
+    !isCoResident || selected?.coResidentPermissions?.canAccessComplaintsAndVisitors !== false
+  const canBillsDocs =
+    !isCoResident || selected?.coResidentPermissions?.canAccessBillsAndDocuments !== false
   const isSelectedLandlord = selected?.residentType === 'LANDLORD'
   const activeQueryUuid = isPropertyLocked ? null : selectedUuid
 
-  const complaints = useComplaints(activeQueryUuid)
-  const visitors = useActiveVisitors(activeQueryUuid)
-  const pendingBills = usePendingBills(activeQueryUuid)
-  const documents = useDocuments(activeQueryUuid)
+  const complaints = useComplaints(canComplaintsVisitors ? activeQueryUuid : null)
+  const visitors = useActiveVisitors(canComplaintsVisitors ? activeQueryUuid : null)
+  const pendingBills = usePendingBills(canBillsDocs ? activeQueryUuid : null)
+  const documents = useDocuments(canBillsDocs ? activeQueryUuid : null)
 
   const { isSavingsDisabled } = useSavingsInterest()
   const { data: vault } = useRentVault(
@@ -161,36 +170,58 @@ export function MyHomeScreen() {
   }
 
   if (isPropertyLocked || (properties.length === 0 && latestConnection)) {
+    const lockedReason =
+      isCoResident && !selected?.isApproved
+        ? 'Unlocks automatically once the main resident connects this unit to a property manager'
+        : 'Available once your manager confirms your unit'
     return (
       <PayPageShell title="My Home" showBack onBack={() => router.push('/dashboard')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <ConnectionStatusCard connection={latestConnection} compact />
+          {latestConnection && !isCoResident ? (
+            <ConnectionStatusCard connection={latestConnection} compact />
+          ) : isCoResident && selected ? (
+            <TenancyCard
+              property={selected}
+              properties={properties}
+              selectedUuid={selected.uuid}
+              onSelectProperty={setSelectedUuid}
+              action={null}
+            />
+          ) : null}
 
           <div className="my-home__actions">
             <SummaryRow
               icon={<MessageSquareWarning size={18} />}
               title="Complaints"
-              preview="Available once your manager confirms your unit"
+              preview={lockedReason}
               locked
             />
             <SummaryRow
               icon={<UserRound size={18} />}
               title="Visitors"
-              preview="Available once your manager confirms your unit"
+              preview={lockedReason}
               locked
             />
             <SummaryRow
               icon={<Receipt size={18} />}
               title="Payments"
-              preview="Available once your manager confirms your unit"
+              preview={lockedReason}
               locked
             />
             <SummaryRow
               icon={<FileText size={18} />}
               title="Documents"
-              preview="Available once your manager confirms your unit"
+              preview={lockedReason}
               locked
             />
+            {selected?.uuid ? (
+              <SummaryRow
+                icon={<Users size={18} />}
+                title="Co-residents"
+                preview={isCoResident ? 'View household members' : 'Invite & manage household'}
+                href={`/dashboard/co-residents?propertyUuid=${encodeURIComponent(selected.uuid)}`}
+              />
+            ) : null}
           </div>
         </div>
       </PayPageShell>
@@ -222,46 +253,69 @@ export function MyHomeScreen() {
           icon={<MessageSquareWarning size={18} />}
           title="Complaints"
           preview={
-            latestComplaint ? `${latestComplaint.category} · ${latestComplaint.status}` : 'Tap to view all'
+            !canComplaintsVisitors
+              ? 'Not enabled by main resident'
+              : latestComplaint
+                ? `${latestComplaint.category} · ${latestComplaint.status}`
+                : 'Tap to view all'
           }
-          href="/dashboard/my-home/complaints"
+          href={canComplaintsVisitors ? '/dashboard/my-home/complaints' : undefined}
+          locked={!canComplaintsVisitors}
         />
 
         <SummaryRow
           icon={<UserRound size={18} />}
           title="Visitors"
           preview={
-            latestVisitor ? `${latestVisitor.visitor_name} · ${latestVisitor.status}` : 'Tap to view all'
+            !canComplaintsVisitors
+              ? 'Not enabled by main resident'
+              : latestVisitor
+                ? `${latestVisitor.visitor_name} · ${latestVisitor.status}`
+                : 'Tap to view all'
           }
-          href="/dashboard/my-home/visitors"
+          href={canComplaintsVisitors ? '/dashboard/my-home/visitors' : undefined}
+          locked={!canComplaintsVisitors}
         />
 
         <SummaryRow
           icon={<Receipt size={18} />}
           title="Payments"
           preview={
-            billCount > 0
-              ? `${billCount} bill${billCount === 1 ? '' : 's'} due`
-              : isSelectedLandlord
-                ? 'Service charge & estate dues'
-                : 'View history & pay bills'
+            !canBillsDocs
+              ? 'Not enabled by main resident'
+              : billCount > 0
+                ? `${billCount} bill${billCount === 1 ? '' : 's'} due`
+                : isSelectedLandlord
+                  ? 'Service charge & estate dues'
+                  : 'View history & pay bills'
           }
-          href="/dashboard/my-home/payments"
+          href={canBillsDocs ? '/dashboard/my-home/payments' : undefined}
+          locked={!canBillsDocs}
         />
 
         <SummaryRow
           icon={<FileText size={18} />}
           title="Documents"
           preview={
-            latestDocument
-              ? latestDocument.is_custom
-                ? latestDocument.document_subject || 'Tap to view all'
-                : latestDocument.name
-              : documentCount > 0
-                ? `${documentCount} document${documentCount === 1 ? '' : 's'}`
-                : 'Tap to view all'
+            !canBillsDocs
+              ? 'Not enabled by main resident'
+              : latestDocument
+                ? latestDocument.is_custom
+                  ? latestDocument.document_subject || 'Tap to view all'
+                  : latestDocument.name
+                : documentCount > 0
+                  ? `${documentCount} document${documentCount === 1 ? '' : 's'}`
+                  : 'Tap to view all'
           }
-          href="/dashboard/my-home/documents"
+          href={canBillsDocs ? '/dashboard/my-home/documents' : undefined}
+          locked={!canBillsDocs}
+        />
+
+        <SummaryRow
+          icon={<Users size={18} />}
+          title="Co-residents"
+          preview={isCoResident ? 'View household members' : 'Invite & manage household'}
+          href={`/dashboard/co-residents?propertyUuid=${encodeURIComponent(selectedUuid)}`}
         />
       </div>
     </PayPageShell>

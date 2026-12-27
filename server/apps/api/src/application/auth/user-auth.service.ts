@@ -19,6 +19,8 @@ import { InitializeUserSequenceUseCase } from '../use-cases/whatsapp-sequence/in
 import { SyncUserSequenceChannelUseCase } from '../use-cases/sequence/sync-user-sequence-channel.use-case'
 import { InitializeEmailSequenceUseCase } from '../use-cases/email-sequence/initialize-email-sequence.use-case'
 import { CreditSignupVoucherUseCase } from '../vouchers/use-cases/credit-signup-voucher.use-case'
+import { AcceptCoResidentInviteByTokenUseCase } from '../use-cases/co-residents/accept-co-resident-invite-by-token.use-case'
+import { CO_RESIDENT_REPOSITORY, CoResidentRepository } from '../../domains/co-residents/co-resident.repository'
 
 interface AppleJwkKey {
   kty: string
@@ -69,6 +71,11 @@ export class UserAuthService extends BaseAuthService {
     configService: ConfigService,
     @Optional()
     private readonly creditSignupVoucherUseCase?: CreditSignupVoucherUseCase,
+    @Optional()
+    private readonly acceptCoResidentInviteByToken?: AcceptCoResidentInviteByTokenUseCase,
+    @Optional()
+    @Inject(CO_RESIDENT_REPOSITORY)
+    private readonly coResidentRepo?: CoResidentRepository,
   ) {
     super(jwtService, configService)
   }
@@ -173,6 +180,7 @@ export class UserAuthService extends BaseAuthService {
       dateOfBirth?: string
       hearAboutUs?: string
       voucherCode?: string
+      coResidentInviteToken?: string
     },
     ipAddress?: string,
     userAgent?: string,
@@ -389,6 +397,16 @@ export class UserAuthService extends BaseAuthService {
         voucherCode: dto.voucherCode,
         source: 'SIGNUP',
       }).catch(e => console.error('Failed to credit signup voucher on signup', e))
+    }
+
+    if (dto.coResidentInviteToken && this.acceptCoResidentInviteByToken) {
+      await this.acceptCoResidentInviteByToken
+        .execute(user.id!, dto.coResidentInviteToken)
+        .catch(e => console.warn('Failed to accept co-resident invite on signup:', e?.message || e))
+      const refreshed = await this.userRepository.findByUuid(user.uuid)
+      if (refreshed) {
+        return this.generateFullAuthResponse(refreshed, ipAddress, userAgent)
+      }
     }
 
     return this.generateFullAuthResponse(user, ipAddress, userAgent)
@@ -614,6 +632,21 @@ export class UserAuthService extends BaseAuthService {
 
     ;(profile as any).verificationOn = process.env.VERIFICATION_ON !== 'false'
 
+    if (this.coResidentRepo && user.id) {
+      const pendingInvites = await this.coResidentRepo
+        .findPendingApprovalsForUser({
+          userId: user.id,
+          email: user.email,
+          phone: user.phone,
+        })
+        .catch(() => [])
+      ;(profile as any).pendingCoResidentInvitesCount = pendingInvites.filter(
+        (i) => i.userProperty && !i.userProperty.isPastTenancy,
+      ).length
+    } else {
+      ;(profile as any).pendingCoResidentInvitesCount = 0
+    }
+
     return profile
   }
 
@@ -698,6 +731,18 @@ export class UserAuthService extends BaseAuthService {
   }>) {
     const phoneRegex = /^\+234\d{10}$/;
     for (const prop of properties) {
+      if ((prop as any).membershipRole === 'CO_RESIDENT') {
+        continue
+      }
+      if (prop.uuid) {
+        const propOwnerCheck = await this.prisma.upward_user_property.findUnique({
+          where: { uuid: prop.uuid },
+          select: { userId: true },
+        })
+        if (propOwnerCheck && propOwnerCheck.userId !== userId) {
+          continue
+        }
+      }
       if (prop.companyPhone && !phoneRegex.test(prop.companyPhone)) {
         throw new Error('Company phone must be in format +2348000000000');
       }
@@ -1222,7 +1267,7 @@ export class UserAuthService extends BaseAuthService {
   async socialSignIn(
     provider: 'google' | 'apple',
     idToken: string,
-    profileData?: { firstName?: string; lastName?: string; voucherCode?: string },
+    profileData?: { firstName?: string; lastName?: string; voucherCode?: string; coResidentInviteToken?: string },
     ipAddress?: string,
     userAgent?: string,
   ): Promise<UserAuthResponse & { refreshToken: string; isNewUser: boolean }> {
@@ -1566,6 +1611,16 @@ export class UserAuthService extends BaseAuthService {
         voucherCode: profileData.voucherCode,
         source: 'SOCIAL_OAUTH',
       }).catch(e => console.error('Failed to credit signup voucher on social sign-in', e))
+    }
+
+    if (profileData?.coResidentInviteToken && this.acceptCoResidentInviteByToken) {
+      await this.acceptCoResidentInviteByToken
+        .execute(user.id!, profileData.coResidentInviteToken)
+        .catch(e => console.warn('Failed to accept co-resident invite on social sign-in:', e?.message || e))
+      const refreshed = await this.userRepository.findByUuid(user.uuid)
+      if (refreshed) {
+        user = refreshed
+      }
     }
 
     const authResponse = await this.generateFullAuthResponse(user, ipAddress, userAgent)

@@ -2,6 +2,7 @@ model upward_rent_vault {
   id                      Int                              @id @default(autoincrement())
   uuid                    String                           @unique @default(uuid())
   userId                  Int
+  userPropertyId          Int?
   targetAmountKobo        BigInt
   currentPrincipalKobo    BigInt                           @default(0)
   accruedYieldKobo        BigInt                           @default(0)
@@ -45,6 +46,7 @@ model upward_rent_vault {
   updatedAt               DateTime                         @default(now()) @updatedAt
 
   user                    upward_user                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userProperty            upward_user_property?            @relation(fields: [userPropertyId], references: [id], onDelete: SetNull)
   transactions            upward_rent_vault_transaction[]
   advances                upward_rent_advance[]
   settlements             upward_rent_settlement[]
@@ -57,6 +59,7 @@ model upward_rent_vault {
   armHoldings             upward_arm_vault_holding[]
 
   @@index([userId])
+  @@index([userPropertyId])
   @@index([lockStatus])
   @@index([dvaAccountNumber])
   @@index([contractualDueDate])

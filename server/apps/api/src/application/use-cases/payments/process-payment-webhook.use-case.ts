@@ -681,9 +681,14 @@ export class ProcessPaymentWebhookUseCase {
 
     const hasNoIntent = !lineItemPayments
     const sequentialFill = hasNoIntent && (pr.allowPartial || autoAcceptExternalUnderpayment) && !!pr.id
+    const intentObj = (dva.metadata as any)?.lastPaymentIntent
+    const intentFresh =
+      intentObj && intentObj.timestamp && Date.now() - intentObj.timestamp < 48 * 60 * 60 * 1000
+    const effectivePayerUuid =
+      intentFresh && intentObj.payerUserUuid ? intentObj.payerUserUuid : pr.user.uuid
 
     const result = await this.recordTransaction.execute({
-      userId: pr.user.uuid,
+      userId: effectivePayerUuid,
       amount: amountPaid,
       currency: data.currency || 'NGN',
       reference: data.reference,

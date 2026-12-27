@@ -12,6 +12,8 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { PlatformRatesService } from '../../../shared/infrastructure/common/platform-rates.service'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { clampReminderDay } from '../../../domains/rent-savings/reminder-day'
+import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 @Injectable()
 export class GetMyRentVaultUseCase {
@@ -26,6 +28,10 @@ export class GetMyRentVaultUseCase {
     private readonly platformRates?: PlatformRatesService,
     @Optional()
     private readonly providerRegistry?: AssetManagementProviderRegistry,
+    @Optional()
+    private readonly unitAccessService?: UnitAccessService,
+    @Optional()
+    private readonly encryption?: EncryptionService,
   ) {}
 
   async updatePaydayDay(userId: number, paydayDayOfMonth: number) {
@@ -461,10 +467,101 @@ export class GetMyRentVaultUseCase {
       ? 'Early withdrawal unlocks on Rent Protec once your returns cover the rent protection premium.'
       : null
 
+    let isCoResidentVault = false
+    let canWithdrawMaturedToPersonalBank = true
+    let householdSavingsSummary: {
+      user_property_uuid: string
+      unit_rent_target_kobo: number
+      combined_saved_kobo: number
+      contributors: Array<{
+        first_name: string
+        role: 'MAIN_RESIDENT' | 'CO_RESIDENT'
+        saved_kobo: number
+        target_kobo: number
+      }>
+    } | null = null
+
+    const effectivePropertyId = vault.userPropertyId ?? null
+    if (effectivePropertyId && this.prisma?.upward_user_property?.findUnique) {
+      const unitProp = await this.prisma.upward_user_property
+        .findUnique({
+          where: { id: effectivePropertyId },
+          include: {
+            coResidents: {
+              where: { status: 'ACTIVE' },
+              select: { id: true, userId: true },
+            },
+          },
+        })
+        .catch(() => null)
+
+      if (unitProp) {
+        isCoResidentVault = unitProp.userId !== userId && unitProp.coResidents.some((c: any) => c.userId === userId)
+        if (isCoResidentVault) {
+          const unpaidBalance =
+            (unitProp.amountRemaining || 0) > 0 ||
+            ((unitProp.rentAmount || 0) > 0 && (unitProp.amountPaid || 0) < (unitProp.rentAmount || 0))
+          const openPr = this.prisma.upward_payment_request?.findFirst
+            ? await this.prisma.upward_payment_request
+                .findFirst({
+                  where: {
+                    userPropertyId: unitProp.id,
+                    status: { in: ['PENDING', 'PARTIAL'] },
+                  },
+                  select: { id: true },
+                })
+                .catch(() => null)
+            : null
+          canWithdrawMaturedToPersonalBank = !(unpaidBalance || Boolean(openPr))
+        }
+
+        if (unitProp.coResidents.length > 0 && this.prisma.upward_rent_vault?.findMany) {
+          const unitVaults = await this.prisma.upward_rent_vault
+            .findMany({
+              where: {
+                userPropertyId: unitProp.id,
+                lockStatus: { in: ['LOCKED', 'SETTLEMENT_READY'] },
+              },
+              include: {
+                user: { select: { firstName: true } },
+              },
+            })
+            .catch(() => [])
+
+          if (unitVaults.length > 0) {
+            const decryptFirst = (raw?: string | null) => {
+              if (!raw) return 'Resident'
+              try {
+                return this.encryption ? this.encryption.decrypt(raw) : raw
+              } catch {
+                return raw
+              }
+            }
+            const contributors = unitVaults.map((v: any) => ({
+              first_name: decryptFirst(v.user?.firstName) || 'Resident',
+              role: (v.userId === unitProp.userId ? 'MAIN_RESIDENT' : 'CO_RESIDENT') as 'MAIN_RESIDENT' | 'CO_RESIDENT',
+              saved_kobo: Number((v.currentPrincipalKobo ?? 0n) + (v.accruedYieldKobo ?? 0n)),
+              target_kobo: Number(v.targetAmountKobo ?? 0n),
+            }))
+            const combinedSavedKobo = contributors.reduce((sum, c) => sum + c.saved_kobo, 0)
+            householdSavingsSummary = {
+              user_property_uuid: unitProp.uuid,
+              unit_rent_target_kobo: Math.round((unitProp.rentAmount || 0) * 100),
+              combined_saved_kobo: combinedSavedKobo,
+              contributors,
+            }
+          }
+        }
+      }
+    }
+
     return {
       status: 'success',
       data: {
         vault_id: vault.uuid,
+        is_co_resident_vault: isCoResidentVault,
+        can_withdraw_matured_to_personal_bank: canWithdrawMaturedToPersonalBank,
+        household_savings_summary: householdSavingsSummary,
         lock_status: currentLockStatus,
         cadence: resolvedCadence,
         product_option: resolvedProductOption,

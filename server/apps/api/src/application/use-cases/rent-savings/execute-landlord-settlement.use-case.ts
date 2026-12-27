@@ -25,6 +25,7 @@ import { ARM_JOB_QUEUE, IArmJobQueue } from '../../../domains/rent-savings/arm-j
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
 import { AssetManagementProviderRegistry } from '../../../infrastructure/providers/asset-management/asset-management-provider.registry'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 export class ExecuteLandlordSettlementDto {
   @IsNotEmpty()
@@ -65,6 +66,8 @@ export class ExecuteLandlordSettlementUseCase {
     @Optional()
     @Inject(ARM_JOB_QUEUE)
     private readonly armJobQueue?: IArmJobQueue,
+    @Optional()
+    private readonly unitAccessService?: UnitAccessService,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto: ExecuteLandlordSettlementDto) {
@@ -98,6 +101,33 @@ export class ExecuteLandlordSettlementUseCase {
     const totalAccumulatedBalance = vault.currentPrincipalKobo + vault.accruedYieldKobo
     if (totalAccumulatedBalance <= 0n) {
       throw new BadRequestException('Vault has zero balance to disburse.')
+    }
+
+    // Co-resident Maturity Lock: enforce main resident's unit landlord payout account
+    let coResidentUnitProperty: any = null
+    let effectiveLandlordBankCode = dto.landlord_bank_code
+    let effectiveLandlordAccountNumber = dto.landlord_account_number
+    let effectiveLandlordName = dto.landlord_name
+
+    if (vault.userPropertyId && this.unitAccessService) {
+      const unitAccess = await this.unitAccessService.resolveUnitAccessById(
+        userId,
+        vault.userPropertyId,
+      )
+      if (unitAccess?.role === 'CO_RESIDENT') {
+        coResidentUnitProperty = unitAccess.property
+        const unitPayout = this.unitAccessService.resolveUnitLandlordPayout(
+          unitAccess.property,
+        )
+        if (!unitPayout.accountNumber || !unitPayout.bankCode) {
+          throw new BadRequestException(
+            'Your main resident has not added the landlord payout account for this unit yet. Ask them to add it in Rental Details before settling.',
+          )
+        }
+        effectiveLandlordBankCode = unitPayout.bankCode
+        effectiveLandlordAccountNumber = unitPayout.accountNumber
+        effectiveLandlordName = unitPayout.landlordName
+      }
     }
 
     // Check outstanding emergency advance
@@ -209,9 +239,9 @@ export class ExecuteLandlordSettlementUseCase {
           {
             vaultId: vault.id,
             userId,
-            landlordBankCode: dto.landlord_bank_code,
-            landlordAccountNumber: dto.landlord_account_number,
-            landlordName: dto.landlord_name,
+            landlordBankCode: effectiveLandlordBankCode,
+            landlordAccountNumber: effectiveLandlordAccountNumber,
+            landlordName: effectiveLandlordName,
             propertyAddress: dto.property_address || null,
             amountPaidToLandlordKobo,
             cashbackCreditedKobo,
@@ -238,12 +268,12 @@ export class ExecuteLandlordSettlementUseCase {
             reference: settlementReference,
             channel: 'NIP_TRANSFER',
             narration: isPartialSettlement
-              ? `Partial rent payment to ${dto.landlord_name} (₦${(Number(remainingBalanceKobo) / 100).toLocaleString()} balance remaining)`
-              : `Rent settlement payout to landlord ${dto.landlord_name}`,
+              ? `Partial rent payment to ${effectiveLandlordName} (₦${(Number(remainingBalanceKobo) / 100).toLocaleString()} balance remaining)`
+              : `Rent settlement payout to landlord ${effectiveLandlordName}`,
             metadata: {
-              landlordName: dto.landlord_name,
-              bankCode: dto.landlord_bank_code,
-              accountNumber: dto.landlord_account_number,
+              landlordName: effectiveLandlordName,
+              bankCode: effectiveLandlordBankCode,
+              accountNumber: effectiveLandlordAccountNumber,
               nipSessionId,
               isPartialSettlement,
               targetRentKobo: vault.targetAmountKobo.toString(),
@@ -379,7 +409,23 @@ export class ExecuteLandlordSettlementUseCase {
 
         // Maintain/advance a rental profile for both GoodTenants and non-GoodTenants savers
         // so repeat savers always have their rent amount, landlord account, and next due date tracked.
-        if (tx.upward_user_property) {
+        // Co-residents NEVER create duplicate upward_user_property rows — update the shared unit instead.
+        if (coResidentUnitProperty && tx.upward_user_property) {
+          const paidNairaForUnit = Number(amountPaidToLandlordKobo) / 100
+          const currentPaid = Number(coResidentUnitProperty.amountPaid || 0)
+          const unitRent = Number(coResidentUnitProperty.rentAmount || 0)
+          const nextPaid = currentPaid + paidNairaForUnit
+          const nextRemaining = Math.max(0, unitRent - nextPaid)
+          await tx.upward_user_property
+            .update({
+              where: { id: coResidentUnitProperty.id },
+              data: {
+                amountPaid: nextPaid,
+                amountRemaining: nextRemaining,
+              },
+            })
+            .catch(() => {})
+        } else if (tx.upward_user_property) {
           const targetNairaForProp = Number(vault.targetAmountKobo) / 100
           const paidNairaForProp = Number(amountPaidToLandlordKobo) / 100
           const activePropForCycle = await tx.upward_user_property
@@ -668,9 +714,9 @@ export class ExecuteLandlordSettlementUseCase {
       await this.rentSettlementRepo.create({
         vaultId: vault.id,
         userId,
-        landlordBankCode: dto.landlord_bank_code,
-        landlordAccountNumber: dto.landlord_account_number,
-        landlordName: dto.landlord_name,
+        landlordBankCode: effectiveLandlordBankCode,
+        landlordAccountNumber: effectiveLandlordAccountNumber,
+        landlordName: effectiveLandlordName,
         propertyAddress: dto.property_address || null,
         amountPaidToLandlordKobo,
         cashbackCreditedKobo,
@@ -694,12 +740,12 @@ export class ExecuteLandlordSettlementUseCase {
         reference: settlementReference,
         channel: 'NIP_TRANSFER',
         narration: isPartialSettlement
-          ? `Partial rent payment to ${dto.landlord_name} (₦${(Number(remainingBalanceKobo) / 100).toLocaleString()} balance remaining)`
-          : `Rent settlement payout to landlord ${dto.landlord_name}`,
+          ? `Partial rent payment to ${effectiveLandlordName} (₦${(Number(remainingBalanceKobo) / 100).toLocaleString()} balance remaining)`
+          : `Rent settlement payout to landlord ${effectiveLandlordName}`,
         metadata: {
-          landlordName: dto.landlord_name,
-          bankCode: dto.landlord_bank_code,
-          accountNumber: dto.landlord_account_number,
+          landlordName: effectiveLandlordName,
+          bankCode: effectiveLandlordBankCode,
+          accountNumber: effectiveLandlordAccountNumber,
           nipSessionId,
           isPartialSettlement,
           targetRentKobo: vault.targetAmountKobo.toString(),

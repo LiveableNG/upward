@@ -46,6 +46,284 @@ export class PrismaUserRepository implements UserRepository {
     },
   };
 
+  private get defaultUserInclude() {
+    return {
+      properties: {
+        include: this.defaultPropertyInclude,
+      },
+      companyUsers: {
+        include: {
+          company: true,
+        },
+      },
+      coResidentMemberships: {
+        where: { status: 'ACTIVE' as const },
+        orderBy: { approvedAt: 'desc' as const },
+        include: {
+          userProperty: {
+            include: {
+              ...this.defaultPropertyInclude,
+              user: {
+                select: {
+                  id: true,
+                  uuid: true,
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+
+  private mapPropertyToDomain(p: any, membership?: any) {
+    const isPmConnected = Boolean(
+      p.isVerified && (p.pmId || p.companyId || p.platformId),
+    );
+    const isGtLinked = Boolean(p.isVerified && p.externalUnitId);
+    const isCoResident = Boolean(membership);
+    const permissions = isCoResident
+      ? {
+          canPayRent: Boolean(membership.canPayRent),
+          canSaveRent: Boolean(membership.canSaveRent),
+          canAccessComplaintsAndVisitors: Boolean(
+            membership.canAccessComplaintsAndVisitors,
+          ),
+          canAccessBillsAndDocuments: Boolean(
+            membership.canAccessBillsAndDocuments,
+          ),
+        }
+      : {
+          canPayRent: true,
+          canSaveRent: true,
+          canAccessComplaintsAndVisitors: true,
+          canAccessBillsAndDocuments: true,
+        };
+    const mainResidentUser = p.user;
+    const mainResidentName = isCoResident && mainResidentUser
+      ? [
+          mainResidentUser.firstName
+            ? this.encryption.decrypt(mainResidentUser.firstName)
+            : '',
+          mainResidentUser.lastName
+            ? this.encryption.decrypt(mainResidentUser.lastName)
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .trim() || undefined
+      : undefined;
+
+    return {
+      id: p.id,
+      uuid: p.uuid,
+      rentStartDate: p.pmUnit?.rentPayments?.[0]?.periodStart
+        ? p.pmUnit.rentPayments[0].periodStart
+        : p.rentStartDate,
+      rentEndDate: p.pmUnit?.rentPayments?.[0]?.periodEnd
+        ? p.pmUnit.rentPayments[0].periodEnd
+        : p.rentEndDate,
+      rentAmount: p.rentAmount,
+      amountPaid: p.amountPaid,
+      amountRemaining: p.amountRemaining,
+      initialAmountPaid: p.initialAmountPaid ?? 0,
+      isFirstRent: !!p.isFirstRent,
+      currency: p.currency,
+      location: p.location,
+      blockName: p.blockName || undefined,
+      unitName: p.pmUnit?.unitName || p.unitName || undefined,
+      residentType: p.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
+      connectionEntryMethod: p.connectionEntryMethod || undefined,
+      membershipRole: isCoResident ? 'CO_RESIDENT' : 'MAIN_RESIDENT',
+      coResidentUuid: isCoResident ? membership.uuid : undefined,
+      mainResidentName,
+      coResidentAccessPreset: isCoResident ? membership.accessPreset : undefined,
+      coResidentPermissions: isCoResident ? permissions : undefined,
+      canAccessMyHome:
+        isGtLinked &&
+        (permissions.canAccessComplaintsAndVisitors ||
+          permissions.canAccessBillsAndDocuments),
+      canAccessLoans: isPmConnected,
+      isManaged:
+        !!(p.pmId && p.isVerified) ||
+        !!((p.company?.platformId || p.platformId) && p.isVerified),
+      isVerified: !!p.isVerified,
+      isPmVerified: p.pm ? !!p.pm.isVerified : false,
+      isPlatformLinked: !!(p.company?.platformId || p.platformId),
+      externalUnitId: p.externalUnitId ?? undefined,
+      isPastTenancy: p.isPastTenancy,
+      verificationStatus: p.verificationStatus,
+      rejectionReason: p.rejectionReason,
+      updatedAt: p.updatedAt,
+      manager: p.manager
+        ? {
+            ...p.manager,
+            firstName: p.manager.firstName
+              ? this.encryption.decrypt(p.manager.firstName)
+              : undefined,
+            lastName: p.manager.lastName
+              ? this.encryption.decrypt(p.manager.lastName)
+              : undefined,
+            email: p.manager.email
+              ? this.encryption.decrypt(p.manager.email)
+              : undefined,
+            phone: p.manager.phone
+              ? this.encryption.decrypt(p.manager.phone)
+              : undefined,
+          }
+        : p.pm
+          ? {
+              id: p.pm.id,
+              uuid: p.pm.uuid,
+              firstName: this.encryption.decrypt(p.pm.firstName),
+              lastName: this.encryption.decrypt(p.pm.lastName),
+              email: this.encryption.decrypt(p.pm.email),
+              phone: p.pm.phone ? this.encryption.decrypt(p.pm.phone) : undefined,
+              passwordHash: p.pm.passwordHash,
+            }
+          : undefined,
+      company: p.company
+        ? {
+            ...p.company,
+            name: p.company.name
+              ? this.encryption.decrypt(p.company.name)
+              : undefined,
+            email: p.company.email
+              ? this.encryption.decrypt(p.company.email)
+              : undefined,
+            phone: p.company.phone
+              ? this.encryption.decrypt(p.company.phone)
+              : undefined,
+          }
+        : p.pm && p.pm.businessName
+          ? {
+              name: this.encryption.decrypt(p.pm.businessName),
+            }
+          : undefined,
+      subaccount: p.subaccount
+        ? {
+            subaccountCode: p.subaccount.subaccountCode,
+            accountNumber: p.subaccount.accountNumber,
+            bankCode: p.subaccount.bankCode,
+            businessName: p.subaccount.businessName,
+          }
+        : undefined,
+      dedicatedAccount: (() => {
+        const d = Array.isArray(p.dedicatedAccounts)
+          ? p.dedicatedAccounts.find((acc: any) => acc.isDefault) ||
+            p.dedicatedAccounts[0]
+          : p.dedicatedAccount;
+        return d
+          ? {
+              accountNumber: d.accountNumber,
+              accountName: d.accountName,
+              bankName: d.bankName,
+              bankCode: d.bankCode,
+              bankSlug: d.bankSlug,
+              isDefault: d.isDefault,
+            }
+          : undefined;
+      })(),
+      dedicatedAccounts: Array.isArray(p.dedicatedAccounts)
+        ? p.dedicatedAccounts.map((d: any) => ({
+            accountNumber: d.accountNumber,
+            accountName: d.accountName,
+            bankName: d.bankName,
+            bankCode: d.bankCode,
+            bankSlug: d.bankSlug,
+            isDefault: d.isDefault,
+          }))
+        : [],
+      manualAccount: p.manualAccount
+        ? {
+            accountNumber: p.manualAccount.accountNumber,
+            accountName: p.manualAccount.accountName,
+            bankName: p.manualAccount.bankName,
+            bankCode: p.manualAccount.bankCode,
+          }
+        : undefined,
+      pmManualAccount: (() => {
+        const directManual =
+          p.pmUnit?.property?.settlementAccount?.manualAccount ||
+          p.pmUnit?.property?.manualAccount;
+        if (directManual && directManual.accountNumber) {
+          return {
+            accountNumber: directManual.accountNumber,
+            accountName: directManual.accountName,
+            bankName: directManual.bankName,
+            bankCode: directManual.bankCode,
+          };
+        }
+        const pmSettlementAccounts =
+          p.pmUnit?.property?.pm?.settlementAccounts ||
+          p.pm?.settlementAccounts ||
+          [];
+        const primarySettlement =
+          pmSettlementAccounts.find((a: any) => a.isPrimary) ||
+          pmSettlementAccounts[0];
+        if (
+          primarySettlement?.manualAccount &&
+          primarySettlement.manualAccount.accountNumber
+        ) {
+          return {
+            accountNumber: primarySettlement.manualAccount.accountNumber,
+            accountName: primarySettlement.manualAccount.accountName,
+            bankName: primarySettlement.manualAccount.bankName,
+            bankCode: primarySettlement.manualAccount.bankCode,
+          };
+        }
+        const pmAccounts =
+          p.pmUnit?.property?.pm?.manualAccounts || p.pm?.manualAccounts || [];
+        const primaryAccount =
+          pmAccounts.find((a: any) => a.isPrimary) || pmAccounts[0];
+        if (primaryAccount && primaryAccount.accountNumber) {
+          return {
+            accountNumber: primaryAccount.accountNumber,
+            accountName: primaryAccount.accountName,
+            bankName: primaryAccount.bankName,
+            bankCode: primaryAccount.bankCode,
+          };
+        }
+        if (p.manualAccount && p.manualAccount.accountNumber) {
+          return {
+            accountNumber: p.manualAccount.accountNumber,
+            accountName: p.manualAccount.accountName,
+            bankName: p.manualAccount.bankName,
+            bankCode: p.manualAccount.bankCode,
+          };
+        }
+        return undefined;
+      })(),
+    };
+  }
+
+  private buildOrderedProperties(model: any): any[] {
+    const owned = (model.properties || []).map((p: any) =>
+      this.mapPropertyToDomain(p),
+    );
+    const ownedIds = new Set(owned.map((p: any) => p.id));
+    const coResidentProps = (model.coResidentMemberships || [])
+      .filter(
+        (m: any) =>
+          m.userProperty &&
+          !m.userProperty.isPastTenancy &&
+          !ownedIds.has(m.userProperty.id),
+      )
+      .map((m: any) => this.mapPropertyToDomain(m.userProperty, m));
+
+    const rank = (prop: any) => {
+      if (prop.isPastTenancy) return 5;
+      if (prop.isManaged && prop.membershipRole === 'MAIN_RESIDENT') return 0;
+      if (prop.isManaged && prop.membershipRole === 'CO_RESIDENT') return 1;
+      if (prop.membershipRole === 'CO_RESIDENT') return 2;
+      return 3;
+    };
+
+    return [...owned, ...coResidentProps].sort((a, b) => rank(a) - rank(b));
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private toDomain(model: any): User {
     return {
@@ -76,134 +354,7 @@ export class PrismaUserRepository implements UserRepository {
       termsAcceptedAt: model.termsAcceptedAt,
       termsVersion: model.termsVersion,
       hearAboutUs: model.hearAboutUs,
-      properties: model.properties ? model.properties.map((p: any) => ({
-        id: p.id,
-        uuid: p.uuid,
-        rentStartDate: p.pmUnit?.rentPayments?.[0]?.periodStart ? p.pmUnit.rentPayments[0].periodStart : p.rentStartDate,
-        rentEndDate: p.pmUnit?.rentPayments?.[0]?.periodEnd ? p.pmUnit.rentPayments[0].periodEnd : p.rentEndDate,
-        rentAmount: p.rentAmount,
-        amountPaid: p.amountPaid,
-        amountRemaining: p.amountRemaining,
-        initialAmountPaid: p.initialAmountPaid ?? 0,
-        isFirstRent: !!p.isFirstRent,
-        currency: p.currency,
-        location: p.location,
-        blockName: p.blockName || undefined,
-        unitName: p.pmUnit?.unitName || p.unitName || undefined,
-        residentType: p.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
-        connectionEntryMethod: p.connectionEntryMethod || undefined,
-        isManaged: !!(p.pmId && p.isVerified) || !!((p.company?.platformId || p.platformId) && p.isVerified),
-        isVerified: !!p.isVerified,
-        isPmVerified: p.pm ? !!p.pm.isVerified : false,
-        isPlatformLinked: !!(p.company?.platformId || p.platformId),
-        externalUnitId: p.externalUnitId ?? undefined,
-        isPastTenancy: p.isPastTenancy,
-        verificationStatus: p.verificationStatus,
-        rejectionReason: p.rejectionReason,
-        updatedAt: p.updatedAt,
-        manager: p.manager ? {
-          ...p.manager,
-          firstName: p.manager.firstName ? this.encryption.decrypt(p.manager.firstName) : undefined,
-          lastName: p.manager.lastName ? this.encryption.decrypt(p.manager.lastName) : undefined,
-          email: p.manager.email ? this.encryption.decrypt(p.manager.email) : undefined,
-          phone: p.manager.phone ? this.encryption.decrypt(p.manager.phone) : undefined,
-        } : (p.pm ? {
-          id: p.pm.id,
-          uuid: p.pm.uuid,
-          firstName: this.encryption.decrypt(p.pm.firstName),
-          lastName: this.encryption.decrypt(p.pm.lastName),
-          email: this.encryption.decrypt(p.pm.email),
-          phone: p.pm.phone ? this.encryption.decrypt(p.pm.phone) : undefined,
-          passwordHash: p.pm.passwordHash,
-        } : undefined),
-        company: p.company ? {
-          ...p.company,
-          name: p.company.name ? this.encryption.decrypt(p.company.name) : undefined,
-          email: p.company.email ? this.encryption.decrypt(p.company.email) : undefined,
-          phone: p.company.phone ? this.encryption.decrypt(p.company.phone) : undefined,
-        } : (p.pm && p.pm.businessName ? {
-          name: this.encryption.decrypt(p.pm.businessName),
-        } : undefined),
-        subaccount: p.subaccount ? {
-          subaccountCode: p.subaccount.subaccountCode,
-          accountNumber: p.subaccount.accountNumber,
-          bankCode: p.subaccount.bankCode,
-          businessName: p.subaccount.businessName
-        } : undefined,
-        dedicatedAccount: (() => {
-          const d = Array.isArray(p.dedicatedAccounts)
-            ? (p.dedicatedAccounts.find((acc: any) => acc.isDefault) || p.dedicatedAccounts[0])
-            : p.dedicatedAccount
-          return d ? {
-            accountNumber: d.accountNumber,
-            accountName: d.accountName,
-            bankName: d.bankName,
-            bankCode: d.bankCode,
-            bankSlug: d.bankSlug,
-            isDefault: d.isDefault,
-          } : undefined
-        })(),
-        dedicatedAccounts: Array.isArray(p.dedicatedAccounts) ? p.dedicatedAccounts.map((d: any) => ({
-          accountNumber: d.accountNumber,
-          accountName: d.accountName,
-          bankName: d.bankName,
-          bankCode: d.bankCode,
-          bankSlug: d.bankSlug,
-          isDefault: d.isDefault,
-        })) : [],
-        manualAccount: p.manualAccount ? {
-          accountNumber: p.manualAccount.accountNumber,
-          accountName: p.manualAccount.accountName,
-          bankName: p.manualAccount.bankName,
-          bankCode: p.manualAccount.bankCode
-        } : undefined,
-        pmManualAccount: (() => {
-          const directManual =
-            p.pmUnit?.property?.settlementAccount?.manualAccount ||
-            p.pmUnit?.property?.manualAccount;
-          if (directManual && directManual.accountNumber) {
-            return {
-              accountNumber: directManual.accountNumber,
-              accountName: directManual.accountName,
-              bankName: directManual.bankName,
-              bankCode: directManual.bankCode
-            };
-          }
-          const pmSettlementAccounts =
-            p.pmUnit?.property?.pm?.settlementAccounts ||
-            p.pm?.settlementAccounts ||
-            [];
-          const primarySettlement =
-            pmSettlementAccounts.find((a: any) => a.isPrimary) || pmSettlementAccounts[0];
-          if (primarySettlement?.manualAccount && primarySettlement.manualAccount.accountNumber) {
-            return {
-              accountNumber: primarySettlement.manualAccount.accountNumber,
-              accountName: primarySettlement.manualAccount.accountName,
-              bankName: primarySettlement.manualAccount.bankName,
-              bankCode: primarySettlement.manualAccount.bankCode
-            };
-          }
-          const pmAccounts = p.pmUnit?.property?.pm?.manualAccounts || p.pm?.manualAccounts || [];
-          const primaryAccount = pmAccounts.find((a: any) => a.isPrimary) || pmAccounts[0];
-          if (primaryAccount && primaryAccount.accountNumber) {
-            return {
-              accountNumber: primaryAccount.accountNumber,
-              accountName: primaryAccount.accountName,
-              bankName: primaryAccount.bankName,
-              bankCode: primaryAccount.bankCode
-            };
-          }
-          if (p.manualAccount && p.manualAccount.accountNumber) {
-            return {
-              accountNumber: p.manualAccount.accountNumber,
-              accountName: p.manualAccount.accountName,
-              bankName: p.manualAccount.bankName,
-              bankCode: p.manualAccount.bankCode
-            };
-          }
-          return undefined;
-        })()
-      })) : [],
+      properties: this.buildOrderedProperties(model),
       companyUsers: model.companyUsers ? model.companyUsers.map((cu: any) => ({
         id: cu.id,
         company: cu.company ? {
@@ -279,16 +430,7 @@ export class PrismaUserRepository implements UserRepository {
     const prisma = tx || this.prisma
     const record = await prisma.upward_user.findUnique({
       where: { id },
-      include: {
-        properties: {
-          include: this.defaultPropertyInclude,
-        },
-        companyUsers: {
-          include: {
-            company: true
-          }
-        }
-      }
+      include: this.defaultUserInclude,
     })
     return record ? this.toDomain(record) : null
   }
@@ -297,16 +439,7 @@ export class PrismaUserRepository implements UserRepository {
     const prisma = tx || this.prisma
     const record = await prisma.upward_user.findUnique({
       where: { uuid },
-      include: {
-        properties: {
-          include: this.defaultPropertyInclude,
-        },
-        companyUsers: {
-          include: {
-            company: true
-          }
-        }
-      }
+      include: this.defaultUserInclude,
     })
     return record ? this.toDomain(record) : null
   }

@@ -23,6 +23,8 @@ import { MaturedWithdrawalModal } from './MaturedWithdrawalModal'
 interface SettlementHubViewProps {
   vault: {
     vault_id: string
+    is_co_resident_vault?: boolean
+    can_withdraw_matured_to_personal_bank?: boolean
     current_balance_kobo: number
     principal_kobo: number
     accrued_yield_kobo: number
@@ -67,6 +69,10 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
   const annualRate = vault.annual_yield_rate_pct ?? platformRates?.savingsAnnualRatePct ?? 16
   const { data: prefill } = useSavingsOnboardingPrefill(true)
   const settlementMutation = useExecuteSettlement()
+  const isLandlordLocked = Boolean(prefill?.property?.landlord_locked)
+  const isLandlordSetupRequired = Boolean(prefill?.property?.landlord_setup_required)
+  const isCoResidentPersonalWithdrawBlocked =
+    vault.is_co_resident_vault === true && vault.can_withdraw_matured_to_personal_bank === false
 
   const currentBalanceNaira = vault.current_balance_kobo / 100
   const targetRentNaira = vault.target_amount_kobo / 100
@@ -315,8 +321,11 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
       <div className="rent-calculator__card">
         <h3 className="rent-calculator__title">Landlord Bank Details</h3>
         <p className="rent-calculator__subtitle">
-          Enter your landlord or property manager&apos;s bank details to send rent directly and get
-          your official receipt.
+          {isLandlordLocked
+            ? 'Locked to your unit’s landlord account set by the main resident.'
+            : isLandlordSetupRequired
+              ? 'Ask your main resident to add the landlord bank details in Rental Details before settling.'
+              : 'Enter your landlord or property manager’s bank details to send rent directly and get your official receipt.'}
         </p>
 
         <form onSubmit={handleSubmit(onSubmit)} className="rent-calculator__form">
@@ -326,6 +335,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
               <input
                 type="text"
                 placeholder="e.g. Alhaji Musa (Property Owner)"
+                readOnly={isLandlordLocked}
                 {...register('landlordName')}
                 className="rent-calculator__input rent-calculator__input--no-prefix"
               />
@@ -340,6 +350,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           <div className="rent-calculator__field">
             <label className="rent-calculator__label">Recipient Bank</label>
             <select
+              disabled={isLandlordLocked}
               {...register('landlordBankCode')}
               className="rent-calculator__input rent-calculator__input--no-prefix"
             >
@@ -367,6 +378,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
                 type="text"
                 maxLength={10}
                 placeholder="0123456789"
+                readOnly={isLandlordLocked}
                 {...register('landlordAccountNumber')}
                 className="rent-calculator__input rent-calculator__input--no-prefix"
               />
@@ -451,7 +463,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           <button
             type="submit"
             className="vault-btn-primary"
-            disabled={isSubmitting || settlementMutation.isPending}
+            disabled={isSubmitting || settlementMutation.isPending || isLandlordSetupRequired}
             style={{ marginTop: 8 }}
           >
             {settlementMutation.isPending
@@ -464,6 +476,34 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
         </form>
       </div>
 
+      {isCoResidentPersonalWithdrawBlocked ? (
+        <div
+          className="rent-calculator__card"
+          style={{
+            marginTop: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Landmark size={18} color="var(--clay)" />
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text)', margin: 0 }}>
+              Direct landlord settlement required
+            </h3>
+          </div>
+          <p
+            style={{
+              fontSize: '0.8125rem',
+              color: 'var(--text-secondary)',
+              margin: 0,
+              lineHeight: 1.45,
+            }}
+          >
+            As a co-resident, matured rent savings settle directly to your unit&apos;s landlord while rent is still due. Personal bank withdrawal is unavailable.
+          </p>
+        </div>
+      ) : (
       <div
         className="rent-calculator__card"
         style={{
@@ -520,6 +560,7 @@ export function SettlementHubView({ vault, onRestartVault }: SettlementHubViewPr
           )
         })()}
       </div>
+      )}
 
       {showMaturedWithdrawModal && (
         <MaturedWithdrawalModal

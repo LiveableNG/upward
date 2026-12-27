@@ -213,6 +213,19 @@ export interface VaultTransactionItem {
 
 export interface RentVaultData {
   vault_id: string
+  is_co_resident_vault?: boolean
+  can_withdraw_matured_to_personal_bank?: boolean
+  household_savings_summary?: {
+    user_property_uuid: string
+    unit_rent_target_kobo: number
+    combined_saved_kobo: number
+    contributors: Array<{
+      first_name: string
+      role: 'MAIN_RESIDENT' | 'CO_RESIDENT'
+      saved_kobo: number
+      target_kobo: number
+    }>
+  } | null
   lock_status: string
   cadence?: SavingsCadence
   product_option?: SavingsProductOption
@@ -377,6 +390,9 @@ export interface SavingsOnboardingPrefillData {
     landlord_bank_code: string | null
     landlord_bank_name: string | null
     landlord_account_number: string | null
+    membership_role?: 'MAIN_RESIDENT' | 'CO_RESIDENT'
+    landlord_locked?: boolean
+    landlord_setup_required?: boolean
   } | null
 }
 

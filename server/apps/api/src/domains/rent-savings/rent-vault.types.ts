@@ -21,6 +21,7 @@ export interface RentVault {
   id: number
   uuid: string
   userId: number
+  userPropertyId?: number | null
   targetAmountKobo: bigint
   currentPrincipalKobo: bigint
   accruedYieldKobo: bigint

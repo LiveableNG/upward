@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, UnauthorizedException, BadRequestException } from '@nestjs/common'
+import { Inject, Injectable, Logger, UnauthorizedException, BadRequestException, Optional } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import {
   PAYMENT_GATEWAY,
@@ -12,6 +12,7 @@ import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.rep
 import { ResolveDedicatedAccountUseCase } from './resolve-dedicated-account.use-case'
 import { PaymentConfigurationService } from '../../../shared/infrastructure/common/payment-config.service'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 @Injectable()
 export class InitializePaymentUseCase {
@@ -29,6 +30,7 @@ export class InitializePaymentUseCase {
     private readonly resolveDedicatedAccount: ResolveDedicatedAccountUseCase,
     private readonly paymentConfig: PaymentConfigurationService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly unitAccessService?: UnitAccessService,
   ) { }
 
   async execute(data: {
@@ -55,6 +57,20 @@ export class InitializePaymentUseCase {
     }
 
     if (!user) throw new UnauthorizedException('User context required to initialize payment')
+
+    if (pr && pr.userId && pr.userId !== user.id && this.unitAccessService) {
+      const targetPropUuid = pr.userPropertyUuid
+      if (targetPropUuid) {
+        const access = await this.unitAccessService.resolveUnitAccess(user.id, targetPropUuid)
+        this.unitAccessService.assertPermission(access, 'canPayRent')
+      } else if (pr.userPropertyId) {
+        const access = await this.unitAccessService.resolveUnitAccessById(user.id, pr.userPropertyId)
+        if (!access) {
+          throw new UnauthorizedException('You do not have access to pay this request.')
+        }
+        this.unitAccessService.assertPermission(access, 'canPayRent')
+      }
+    }
 
     if (pr) {
       const remainingRent = pr.amount - (pr.amountPaid || 0)
@@ -172,6 +188,8 @@ export class InitializePaymentUseCase {
                   amount: requestedTotal,
                   lineItems: data.metadata.lineItems,
                   excludeBenefits: data.metadata?.excludeBenefits === true,
+                  payerUserId: user.id,
+                  payerUserUuid: user.uuid,
                   timestamp: Date.now()
                 }
               }
@@ -225,6 +243,8 @@ export class InitializePaymentUseCase {
       source_app: 'upward',
       userId: user.id,
       userUuid: user.uuid,
+      payerUserId: user.id,
+      payerUserUuid: user.uuid,
       paymentRequestUuid: pr?.uuid,
       paymentRequestId: pr?.id,
       userPropertyUuid: pr?.userPropertyUuid,

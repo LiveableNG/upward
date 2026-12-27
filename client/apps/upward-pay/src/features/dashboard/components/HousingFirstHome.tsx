@@ -27,6 +27,7 @@ import { hasRentalInfo } from '../utils/profileCompletion'
 import { useHasMyHome, type GtActivityBill } from '@/features/my-home/hooks/useMyHome'
 import { useCompanyConnectionStatus } from '@/features/company-connection/hooks/useCompanyConnection'
 import { ConnectionStatusCard } from '@/features/company-connection/components/ConnectionStatusCard'
+import { PendingCoResidentInviteBanner } from '@/features/co-residents/components/PendingCoResidentInviteBanner'
 import type { TenantOrderSummaryDto, UserGoal } from '@/features/goals'
 import { AppleIcon, PlayStoreIcon } from '@/components/StoreIcons'
 import { isProofUnderReview } from './payment/propertyPayDisplay'
@@ -506,6 +507,7 @@ export function HousingFirstHome({
 
           <div className="housing-acc__body">
             {/* Estate connection status (Pending / Approved / Rejected / Connect prompt) */}
+            <PendingCoResidentInviteBanner />
             <ConnectionStatusCard
               connection={connectionStatus?.latest}
               showConnectPromptWhenEmpty={!hasRental && !connectionStatus?.latest}

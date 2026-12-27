@@ -69,6 +69,8 @@ model upward_user {
   contracts             upward_user_contract[]
   tenantJoinRequests    upward_tenant_join_request[]
   properties            upward_user_property[]
+  sentCoResidentInvites upward_co_resident[]             @relation("CoResidentInviter")
+  coResidentMemberships upward_co_resident[]             @relation("CoResidentMember")
   wallet                upward_wallet?
   walletTransactions    upward_wallet_transaction[]
   whatsappSequenceLogs  upward_whatsapp_sequence_log[]

@@ -4,6 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common'
 import { IsNotEmpty, IsNumber, IsString } from 'class-validator'
 import { Type } from 'class-transformer'
@@ -16,6 +17,7 @@ import {
   RENT_ADVANCE_REPOSITORY,
 } from '../../../domains/rent-savings/rent-advance.repository'
 import { RentSavingsCalculatorEngine } from '../../../domains/rent-savings/rent-savings-calculator.engine'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 export class DisburseEmergencyAdvanceDto {
   @IsNotEmpty()
@@ -43,6 +45,8 @@ export class DisburseEmergencyAdvanceUseCase {
     private readonly rentVaultRepo: IRentVaultRepository,
     @Inject(RENT_ADVANCE_REPOSITORY)
     private readonly rentAdvanceRepo: IRentAdvanceRepository,
+    @Optional()
+    private readonly unitAccessService?: UnitAccessService,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto: DisburseEmergencyAdvanceDto) {
@@ -55,6 +59,11 @@ export class DisburseEmergencyAdvanceUseCase {
     }
     if (vault.lockStatus === 'SETTLED' || vault.lockStatus === 'BROKEN_OUT') {
       throw new BadRequestException('Cannot borrow from a settled or closed vault.')
+    }
+
+    if (this.unitAccessService) {
+      const primaryUnit = await this.unitAccessService.resolveUserPrimaryActiveUnit(userId)
+      this.unitAccessService.assertPmConnected(primaryUnit)
     }
 
     // Check if an active advance already exists

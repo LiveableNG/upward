@@ -160,6 +160,17 @@ export default function PayRentPage() {
   }
 
   function handlePropertySelect(prop: any, pending: any[]) {
+    if (
+      prop.membershipRole === 'CO_RESIDENT' &&
+      prop.coResidentPermissions?.canPayRent === false
+    ) {
+      toast.info(
+        'Your main resident has not enabled rent payment access for your account.',
+        'Access Restricted',
+      )
+      return
+    }
+
     if (findProofUnderReviewForProperty(pending, prop.uuid)) {
       return
     }

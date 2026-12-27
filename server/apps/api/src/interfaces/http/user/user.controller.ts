@@ -132,6 +132,7 @@ export class UserController {
       dateOfBirth?: string;
       hearAboutUs?: string;
       voucherCode?: string;
+      coResidentInviteToken?: string;
     },
     @Res({ passthrough: false }) reply: FastifyReply,
   ) {
@@ -158,6 +159,7 @@ export class UserController {
       firstName?: string
       lastName?: string
       voucherCode?: string
+      coResidentInviteToken?: string
     },
     @Res({ passthrough: false }) reply: FastifyReply,
   ) {
@@ -169,7 +171,12 @@ export class UserController {
     const { refreshToken, ...rest } = await this.userAuthService.socialSignIn(
       body.provider,
       body.idToken,
-      { firstName: body.firstName, lastName: body.lastName, voucherCode: body.voucherCode },
+      {
+        firstName: body.firstName,
+        lastName: body.lastName,
+        voucherCode: body.voucherCode,
+        coResidentInviteToken: body.coResidentInviteToken,
+      },
       ipAddress,
       userAgent,
     )

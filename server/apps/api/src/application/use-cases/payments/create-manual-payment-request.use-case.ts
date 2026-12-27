@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common'
+import { Inject, Injectable, UnauthorizedException, Optional, BadRequestException } from '@nestjs/common'
 import { EVENT_BUS, EventBus } from '../../events/domain-event'
 import { PaymentRequestCreatedEvent } from '../../events/definition/payment-request-created.event'
 import {
@@ -17,6 +17,7 @@ import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.rep
 import { PROPERTY_REPOSITORY, PropertyRepository } from '../../../domains/companies/property.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
 import { RentalPeriodService } from '../../services/rental-period.service'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 @Injectable()
 export class CreateManualPaymentRequestUseCase {
@@ -39,6 +40,7 @@ export class CreateManualPaymentRequestUseCase {
     private readonly eventBus: EventBus,
     private readonly prisma: PrismaService,
     private readonly rentalPeriodService: RentalPeriodService,
+    @Optional() private readonly unitAccessService?: UnitAccessService,
   ) { }
 
   async execute(data: {
@@ -94,10 +96,34 @@ export class CreateManualPaymentRequestUseCase {
     let rentEndDate: Date | undefined
 
     if (data.propertyUuid) {
-      const prop = await this.propertyRepo.findByUuid(data.propertyUuid)
+      let prop: any = null
+      let isCoResident = false
+      if (this.unitAccessService) {
+        const access = await this.unitAccessService.resolveUnitAccess(user.id!, data.propertyUuid)
+        this.unitAccessService.assertPermission(access, 'canPayRent')
+        prop = access.property
+        isCoResident = access.role === 'CO_RESIDENT'
+      } else {
+        prop = await this.propertyRepo.findByUuid(data.propertyUuid)
+      }
+
       if (prop) {
         userPropertyId = prop.id
         manualAccountId = prop.manualAccountId || (prop as any).pmUnit?.property?.manualAccountId || (prop as any).pm?.manualAccounts?.[0]?.id
+
+        if (isCoResident) {
+          // Enforce main resident's unit landlord payout route for co-residents
+          subaccountId = prop.subaccountId ?? subaccountId
+          if (!subaccountId && this.unitAccessService) {
+            const unitPayout = this.unitAccessService.resolveUnitLandlordPayout(prop)
+            if (!unitPayout.accountNumber && !manualAccountId) {
+              throw new BadRequestException(
+                'Your main resident has not added landlord bank details for this unit yet.',
+              )
+            }
+            manualAccountId = unitPayout.manualAccountId ?? manualAccountId
+          }
+        }
 
         const activePr = await this.prisma.upward_payment_request.findFirst({
           where: {

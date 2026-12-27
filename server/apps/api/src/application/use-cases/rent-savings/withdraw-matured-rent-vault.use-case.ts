@@ -26,6 +26,7 @@ import {
   WithdrawalPayoutBankDto,
   resolveWithdrawalDestinationBank,
 } from './payout-bank.helper'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 export class WithdrawMaturedRentVaultDto extends WithdrawalPayoutBankDto {}
 
@@ -58,6 +59,8 @@ export class WithdrawMaturedRentVaultUseCase {
     private readonly paymentGateway?: IPaymentGateway,
     @Optional()
     private readonly platformRates?: PlatformRatesService,
+    @Optional()
+    private readonly unitAccessService?: UnitAccessService,
   ) {}
 
   async execute(userId: number, vaultUuid: string, dto?: WithdrawMaturedRentVaultDto) {
@@ -90,6 +93,38 @@ export class WithdrawMaturedRentVaultUseCase {
     const totalAccumulatedBalance = vault.currentPrincipalKobo + vault.accruedYieldKobo
     if (totalAccumulatedBalance <= 0n) {
       throw new BadRequestException('Vault has zero balance to withdraw.')
+    }
+
+    // Decision #2: Block matured personal bank withdrawal for active co-resident vaults
+    // while the shared unit still has unpaid rent.
+    if (vault.userPropertyId && this.unitAccessService && this.prisma?.upward_user_property) {
+      const unitAccess = await this.unitAccessService.resolveUnitAccessById(
+        userId,
+        vault.userPropertyId,
+      )
+      if (unitAccess?.role === 'CO_RESIDENT') {
+        const unitProp = unitAccess.property
+        const hasUnpaidBalance =
+          (unitProp.amountRemaining || 0) > 0 ||
+          ((unitProp.rentAmount || 0) > 0 &&
+            (unitProp.amountPaid || 0) < (unitProp.rentAmount || 0))
+        const openPr = this.prisma.upward_payment_request?.findFirst
+          ? await this.prisma.upward_payment_request
+              .findFirst({
+                where: {
+                  userPropertyId: unitProp.id,
+                  status: { in: ['PENDING', 'PARTIAL'] },
+                },
+                select: { id: true },
+              })
+              .catch(() => null)
+          : null
+        if (hasUnpaidBalance || Boolean(openPr)) {
+          throw new ForbiddenException(
+            'Matured co-resident rent savings must be settled directly to your unit landlord. Contact your main resident if rent has already been paid.',
+          )
+        }
+      }
     }
 
     // Resolve verified personal bank account (inline bank submitted at withdrawal or saved bank details)

@@ -17,6 +17,7 @@ import { InitializeUserSequenceUseCase } from '../use-cases/whatsapp-sequence/in
 import { SyncUserSequenceChannelUseCase } from '../use-cases/sequence/sync-user-sequence-channel.use-case'
 import { InitializeEmailSequenceUseCase } from '../use-cases/email-sequence/initialize-email-sequence.use-case'
 import { CreditSignupVoucherUseCase } from '../vouchers/use-cases/credit-signup-voucher.use-case'
+import { AcceptCoResidentInviteByTokenUseCase } from '../use-cases/co-residents/accept-co-resident-invite-by-token.use-case'
 
 @Module({
   imports: [
@@ -32,7 +33,7 @@ import { CreditSignupVoucherUseCase } from '../vouchers/use-cases/credit-signup-
       }),
     }),
   ],
-  providers: [AdminAuthService, UserAuthService, PmAuthService, PmEmployeeAuthService, LandlordAuthService, BaseAuthService, JwtStrategy, InitializeUserSequenceUseCase, SyncUserSequenceChannelUseCase, InitializeEmailSequenceUseCase, CreditSignupVoucherUseCase],
+  providers: [AdminAuthService, UserAuthService, PmAuthService, PmEmployeeAuthService, LandlordAuthService, BaseAuthService, JwtStrategy, InitializeUserSequenceUseCase, SyncUserSequenceChannelUseCase, InitializeEmailSequenceUseCase, CreditSignupVoucherUseCase, AcceptCoResidentInviteByTokenUseCase],
   exports: [AdminAuthService, UserAuthService, PmAuthService, PmEmployeeAuthService, LandlordAuthService, BaseAuthService, JwtModule, SyncUserSequenceChannelUseCase, CreditSignupVoucherUseCase],
 })
 export class AuthModule {}

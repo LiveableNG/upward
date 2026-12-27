@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { useInfiniteQuery, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/AuthContext'
+import type { CoResidentPermissions, UnitMembershipRole } from '@/features/co-residents/types'
 import * as myHomeService from '../services/myHomeService'
 import type { PanelState, PendingBill, GtTransaction } from '../types'
 import type { ComplaintStatusFilter } from '../constants'
@@ -17,7 +18,11 @@ export type MyHomeProperty = {
   blockName?: string
   unitName?: string
   residentType: 'TENANT' | 'LANDLORD'
+  membershipRole: UnitMembershipRole
+  mainResidentName?: string
+  coResidentPermissions?: CoResidentPermissions
   isApproved?: boolean
+  isGtLinked?: boolean
   rentStartDate?: string
   rentEndDate?: string
   rentAmount?: number
@@ -65,7 +70,11 @@ export function useMyHomeProperties() {
           blockName,
           unitName: combinedUnit || property.unitName || 'Main Unit',
           residentType: property.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
+          membershipRole: property.membershipRole === 'CO_RESIDENT' ? 'CO_RESIDENT' : 'MAIN_RESIDENT',
+          mainResidentName: property.mainResidentName,
+          coResidentPermissions: property.coResidentPermissions,
           isApproved,
+          isGtLinked: Boolean(property.externalUnitId),
           rentStartDate: property.rentStartDate,
           rentEndDate: property.rentEndDate,
           rentAmount: property.rentAmount ? Number(property.rentAmount) : undefined,

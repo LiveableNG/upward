@@ -84,6 +84,8 @@ import { TenantCompanyConnectionController } from './user/tenant-company-connect
 import { PublicCompanyConnectionController } from './public/public-company-connection.controller'
 import { GoodTenantWebhookController } from './external/good-tenant-webhook.controller'
 import { TenantAppController } from './user/tenant-app.controller'
+import { CoResidentController } from './user/co-resident.controller'
+import { PublicCoResidentInviteController } from './public/public-co-resident-invite.controller'
 import { PublicTrackingController } from './public/public-tracking.controller'
 import { EmailTrackingController } from './public/email-tracking.controller'
 import { EmailClickTrackingController } from './public/email-click-tracking.controller'
@@ -219,6 +221,8 @@ import { NotificationsGateway } from '../websockets/notifications.gateway'
     PublicCompanyConnectionController,
     GoodTenantWebhookController,
     TenantAppController,
+    CoResidentController,
+    PublicCoResidentInviteController,
     PublicTrackingController,
     EmailTrackingController,
     EmailClickTrackingController,

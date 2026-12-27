@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common'
+import { Injectable, Inject, UnauthorizedException, Optional } from '@nestjs/common'
 import {
   PAYMENT_REQUEST_REPOSITORY,
   IPaymentRequestRepository,
@@ -9,6 +9,10 @@ import {
 } from '../../../domains/payments/payment.repository'
 import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.repository'
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service'
+import {
+  CO_RESIDENT_REPOSITORY,
+  CoResidentRepository,
+} from '../../../domains/co-residents/co-resident.repository'
 
 @Injectable()
 export class GetPendingPaymentsUseCase {
@@ -22,6 +26,9 @@ export class GetPendingPaymentsUseCase {
     @Inject(PAYMENT_GATEWAY)
     private readonly gateway: IPaymentGateway,
     private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(CO_RESIDENT_REPOSITORY)
+    private readonly coResidentRepo?: CoResidentRepository,
   ) { }
 
   async execute(userId: string) {
@@ -31,13 +38,52 @@ export class GetPendingPaymentsUseCase {
     const pending = await this.paymentRequestRepo.findByUserIdAndStatus(user.id!, 'PENDING')
     const partial = await this.paymentRequestRepo.findByUserIdAndStatus(user.id!, 'PARTIAL')
 
+    const seenIds = new Set<number>([...pending, ...partial].map((p: any) => p.id))
+    const sharedRequests: any[] = []
+    if (this.coResidentRepo && user.id) {
+      const memberships = await this.coResidentRepo.findActiveMembershipsByUserId(user.id)
+      const allowedPropIds = memberships
+        .filter((m) => m.canPayRent && m.userProperty && !m.userProperty.isPastTenancy)
+        .map((m) => m.userPropertyId)
+      if (allowedPropIds.length > 0 && this.prisma.upward_payment_request?.findMany) {
+        const unitPrs = await this.prisma.upward_payment_request.findMany({
+          where: {
+            userPropertyId: { in: allowedPropIds },
+            status: { in: ['PENDING', 'PARTIAL'] },
+          },
+          include: {
+            subaccount: true,
+            userProperty: {
+              include: { location: true, company: true, manager: true },
+            },
+          },
+        })
+        for (const pr of unitPrs) {
+          if (!seenIds.has(pr.id)) {
+            seenIds.add(pr.id)
+            sharedRequests.push({
+              ...pr,
+              userPropertyUuid: pr.userProperty?.uuid ?? null,
+              propertyLocation: pr.userProperty?.location
+                ? [pr.userProperty.location.address, pr.userProperty.location.area, pr.userProperty.location.state]
+                    .filter(Boolean)
+                    .join(', ')
+                : undefined,
+              isSharedUnitBill: true,
+              membershipRole: 'CO_RESIDENT',
+            })
+          }
+        }
+      }
+    }
+
     // Fetch Refund Alerts
     const refundAlerts = await this.prisma.upward_transaction.findMany({
       where: { userId: user.id!, settlementStatus: 'PENDING_REFUND' } as any,
       include: { paymentRequest: true }
     })
 
-    const payments = [...pending, ...partial]
+    const payments = [...pending, ...partial, ...sharedRequests]
 
     const paymentsData = await Promise.all(payments.map(async (p: any) => {
       const lineItemRecords = await this.lineItemRepo.findByPaymentRequestId(p.id!)
@@ -77,6 +123,8 @@ export class GetPendingPaymentsUseCase {
         lineItemRecords,
         dueDate: p.dueDate || p.userProperty?.rentEndDate || null,
         due_date: p.dueDate || p.userProperty?.rentEndDate || null,
+        isSharedUnitBill: Boolean(p.isSharedUnitBill),
+        membershipRole: p.membershipRole || 'MAIN_RESIDENT',
         type: 'invoice',
         latestProof: latestProof ? {
           id: latestProof.id,

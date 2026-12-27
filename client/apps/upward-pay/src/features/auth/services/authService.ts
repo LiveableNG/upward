@@ -1,5 +1,9 @@
 import { request } from '@/lib/api-client'
 import { getSignupVoucherCode, clearSignupVoucherCode } from '@/lib/voucher-code'
+import {
+  readPendingCoResidentToken,
+  clearPendingCoResidentToken,
+} from '@/features/co-residents/utils/coResidentContext'
 import { type AuthResponse, type UserProfile } from '../types'
 
 export async function signup(data: {
@@ -14,6 +18,7 @@ export async function signup(data: {
   isFromInvite?: boolean
   hearAboutUs?: string
   voucherCode?: string
+  coResidentInviteToken?: string
   properties?: Array<{
     uuid?: string
     address: string
@@ -26,11 +31,18 @@ export async function signup(data: {
   }>
 }) {
   const voucherCode = data.voucherCode || getSignupVoucherCode() || undefined
+  const coResidentInviteToken =
+    data.coResidentInviteToken || readPendingCoResidentToken() || undefined
   const res = await request<AuthResponse>('/user/auth/signup', {
     method: 'POST',
-    body: JSON.stringify({ ...data, ...(voucherCode ? { voucherCode } : {}) }),
+    body: JSON.stringify({
+      ...data,
+      ...(voucherCode ? { voucherCode } : {}),
+      ...(coResidentInviteToken ? { coResidentInviteToken } : {}),
+    }),
   })
   if (voucherCode) clearSignupVoucherCode()
+  if (coResidentInviteToken) clearPendingCoResidentToken()
   return res
 }
 
@@ -40,13 +52,21 @@ export async function socialSignIn(data: {
   firstName?: string
   lastName?: string
   voucherCode?: string
+  coResidentInviteToken?: string
 }) {
   const voucherCode = data.voucherCode || getSignupVoucherCode() || undefined
+  const coResidentInviteToken =
+    data.coResidentInviteToken || readPendingCoResidentToken() || undefined
   const res = await request<AuthResponse>('/user/auth/social', {
     method: 'POST',
-    body: JSON.stringify({ ...data, ...(voucherCode ? { voucherCode } : {}) }),
+    body: JSON.stringify({
+      ...data,
+      ...(voucherCode ? { voucherCode } : {}),
+      ...(coResidentInviteToken ? { coResidentInviteToken } : {}),
+    }),
   })
   if (voucherCode) clearSignupVoucherCode()
+  if (coResidentInviteToken) clearPendingCoResidentToken()
   return res
 }
 

@@ -2,6 +2,7 @@ import { RentVault, RentVaultTransaction, RentSavingsScore } from './rent-vault.
 
 export interface CreateVaultDto {
   userId: number
+  userPropertyId?: number | null
   targetAmountKobo: bigint
   currentPrincipalKobo?: bigint
   accruedYieldKobo?: bigint

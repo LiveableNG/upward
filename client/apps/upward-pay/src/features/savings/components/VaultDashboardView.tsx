@@ -45,6 +45,19 @@ import { SAVINGS_FUND_CODE, SAVINGS_FUND_NAME } from '../constants/savingsLegal'
 interface VaultDashboardViewProps {
   vault: {
     vault_id: string
+    is_co_resident_vault?: boolean
+    can_withdraw_matured_to_personal_bank?: boolean
+    household_savings_summary?: {
+      user_property_uuid: string
+      unit_rent_target_kobo: number
+      combined_saved_kobo: number
+      contributors: Array<{
+        first_name: string
+        role: 'MAIN_RESIDENT' | 'CO_RESIDENT'
+        saved_kobo: number
+        target_kobo: number
+      }>
+    } | null
     lock_status: string
     cadence?: SavingsCadence
     product_option?: SavingsProductOption
@@ -451,6 +464,66 @@ export function VaultDashboardView({
           </div>
         </div>
       )}
+
+      {vault.household_savings_summary &&
+        vault.household_savings_summary.contributors.length > 0 && (
+          <div
+            style={{
+              background: 'var(--surface, #fff)',
+              border: '1px solid var(--border, #e7e2dc)',
+              borderRadius: 14,
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8125rem' }}>
+              <span style={{ fontWeight: 700, color: 'var(--text)' }}>Household rent savings</span>
+              <span style={{ fontWeight: 700, color: 'var(--clay)' }}>
+                {formatCurrency(vault.household_savings_summary.combined_saved_kobo / 100, 'NGN')}
+                {vault.household_savings_summary.unit_rent_target_kobo > 0
+                  ? ` / ${formatCurrency(vault.household_savings_summary.unit_rent_target_kobo / 100, 'NGN')}`
+                  : ''}
+              </span>
+            </div>
+            {vault.household_savings_summary.unit_rent_target_kobo > 0 && (
+              <div style={{ height: 7, borderRadius: 999, background: 'var(--bg, #efeae4)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    height: '100%',
+                    borderRadius: 999,
+                    background: 'var(--clay, #c2501f)',
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (vault.household_savings_summary.combined_saved_kobo /
+                          vault.household_savings_summary.unit_rent_target_kobo) *
+                          100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6, borderTop: '1px dashed var(--border, #e7e2dc)' }}>
+              {vault.household_savings_summary.contributors.map((c, idx) => (
+                <div
+                  key={`${c.first_name}-${idx}`}
+                  style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)' }}
+                >
+                  <span>
+                    {c.first_name} ({c.role === 'MAIN_RESIDENT' ? 'Main' : 'Co-resident'})
+                  </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>
+                    {formatCurrency(c.saved_kobo / 100, 'NGN')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
       <div className="vault-dashboard__hero">
         <div className="vault-dashboard__top-row">

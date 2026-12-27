@@ -36,6 +36,7 @@ import { AssetManagementProviderRegistry } from '../../../infrastructure/provide
 import { RecordSavingsConsentUseCase } from './record-savings-consent.use-case'
 import { ApplyReservedSavingsCashbackUseCase } from './apply-reserved-savings-cashback.use-case'
 import { isProductionRuntime } from '../../../shared/utils/runtime-env'
+import { UnitAccessService } from '../../services/unit-access.service'
 
 export class CreateRentVaultDto {
   @IsNotEmpty()
@@ -122,6 +123,8 @@ export class CreateRentVaultUseCase {
     private readonly applyReservedSavingsCashbackUseCase?: ApplyReservedSavingsCashbackUseCase,
     @Optional()
     private readonly providerRegistry?: AssetManagementProviderRegistry,
+    @Optional()
+    private readonly unitAccessService?: UnitAccessService,
   ) {}
 
   async execute(
@@ -141,13 +144,22 @@ export class CreateRentVaultUseCase {
       throw new ConflictException('You already have an active rent vault.')
     }
 
-    // Single Source of Truth: Active property in Settings
-    const activeProperty = this.prisma?.upward_user_property
-      ? await this.prisma.upward_user_property.findFirst({
-          where: { userId, isPastTenancy: false },
-          orderBy: { createdAt: 'desc' },
-        })
+    // Single Source of Truth: Active unit (owned property or active co-resident unit)
+    const primaryUnitAccess = this.unitAccessService
+      ? await this.unitAccessService.resolveUserPrimaryActiveUnit(userId)
       : null
+    if (primaryUnitAccess?.role === 'CO_RESIDENT') {
+      this.unitAccessService!.assertPermission(primaryUnitAccess, 'canSaveRent')
+    }
+
+    const activeProperty =
+      primaryUnitAccess?.property ??
+      (this.prisma?.upward_user_property
+        ? await this.prisma.upward_user_property.findFirst({
+            where: { userId, isPastTenancy: false },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null)
 
     const targetAmountKobo =
       dto.target_amount_kobo && dto.target_amount_kobo > 0
@@ -354,6 +366,7 @@ export class CreateRentVaultUseCase {
 
     const vault = await this.rentVaultRepo.create({
       userId,
+      userPropertyId: activeProperty?.id ?? null,
       targetAmountKobo,
       cadence: dto.cadence,
       productOption: chosenOption,

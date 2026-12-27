@@ -18,6 +18,7 @@ import {
   readPendingConnectToken,
   savePendingConnectToken,
 } from '@/features/company-connection/utils/connectContext'
+import { savePendingCoResidentToken } from '@/features/co-residents/utils/coResidentContext'
 import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
 import { Gift } from 'lucide-react'
 
@@ -42,6 +43,7 @@ function SignupPageContent() {
   const activeVoucherCode = paramVoucherCode || storedVoucherCode
 
   const paramConnectToken = searchParams.get('connectToken') || searchParams.get('code')
+  const paramCoResidentToken = searchParams.get('coResidentToken')
 
   useEffect(() => {
     if (paramVoucherCode) {
@@ -54,6 +56,12 @@ function SignupPageContent() {
       savePendingConnectToken(paramConnectToken)
     }
   }, [paramConnectToken])
+
+  useEffect(() => {
+    if (paramCoResidentToken) {
+      savePendingCoResidentToken(paramCoResidentToken)
+    }
+  }, [paramCoResidentToken])
 
   const [wasLoggedInOnMount, setWasLoggedInOnMount] = useState<boolean | null>(null)
   if (!loading && wasLoggedInOnMount === null) {

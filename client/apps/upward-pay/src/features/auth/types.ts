@@ -1,3 +1,8 @@
+import type {
+  CoResidentPermissions,
+  UnitMembershipRole,
+} from '@/features/co-residents/types'
+
 export interface BankDetails {
   accountNumber?: string
   accountName?: string
@@ -46,6 +51,13 @@ export interface UserProfile {
     rejectionReason?: string | null;
     blockName?: string;
     residentType?: 'TENANT' | 'LANDLORD';
+    membershipRole?: UnitMembershipRole;
+    coResidentUuid?: string;
+    mainResidentName?: string;
+    coResidentAccessPreset?: 'FULL' | 'CUSTOM';
+    coResidentPermissions?: CoResidentPermissions;
+    canAccessMyHome?: boolean;
+    canAccessLoans?: boolean;
     connectionEntryMethod?: string | null;
     platformId?: number;
     company?: any;
@@ -84,6 +96,7 @@ export interface UserProfile {
   }>
   isFromWaitlist: boolean
   isFromInvite: boolean
+  pendingCoResidentInvitesCount?: number
   createdAt: string
   updatedAt: string
   bankDetails?: BankDetails | null

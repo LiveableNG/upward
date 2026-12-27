@@ -23,6 +23,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
     const record = await client.upward_rent_vault.create({
       data: {
         userId: data.userId,
+        userPropertyId: data.userPropertyId ?? null,
         targetAmountKobo: data.targetAmountKobo,
         currentPrincipalKobo: data.currentPrincipalKobo ?? 0n,
         accruedYieldKobo: data.accruedYieldKobo ?? 0n,
@@ -399,6 +400,7 @@ export class PrismaRentVaultRepository implements IRentVaultRepository {
       id: record.id,
       uuid: record.uuid,
       userId: record.userId,
+      userPropertyId: record.userPropertyId ?? null,
       targetAmountKobo: record.targetAmountKobo,
       currentPrincipalKobo: record.currentPrincipalKobo,
       accruedYieldKobo: record.accruedYieldKobo,

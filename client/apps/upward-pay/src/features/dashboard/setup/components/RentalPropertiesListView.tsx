@@ -15,6 +15,7 @@ import {
   Landmark,
   MapPin,
   Plus,
+  Users,
 } from 'lucide-react'
 import { PayPageShell } from '@/features/dashboard/components/payment/PayPageShell'
 import { type UserProfile } from '@/features/auth/types'
@@ -138,6 +139,7 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
               : undefined
 
             const isLandlord = prop.residentType === 'LANDLORD'
+            const isCoResident = prop.membershipRole === 'CO_RESIDENT'
             const isPartial = Boolean(
               !isLandlord &&
                 prop.amountRemaining &&
@@ -260,14 +262,22 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                 className="rental-prop-card"
                 onClick={() => {
                   if (prop.uuid) {
-                    router.push(setupEditPropertyPath(prop.uuid))
+                    router.push(
+                      isCoResident
+                        ? `/dashboard/co-residents?propertyUuid=${encodeURIComponent(prop.uuid)}`
+                        : setupEditPropertyPath(prop.uuid),
+                    )
                   }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
                     if (prop.uuid) {
-                      router.push(setupEditPropertyPath(prop.uuid))
+                      router.push(
+                        isCoResident
+                          ? `/dashboard/co-residents?propertyUuid=${encodeURIComponent(prop.uuid)}`
+                          : setupEditPropertyPath(prop.uuid),
+                      )
                     }
                   }
                 }}
@@ -284,6 +294,10 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                     {isLandlord ? (
                       <span className="rental-prop-card__badge rental-prop-card__badge--role">
                         Landlord
+                      </span>
+                    ) : isCoResident ? (
+                      <span className="rental-prop-card__badge rental-prop-card__badge--role">
+                        Co-resident
                       </span>
                     ) : null}
                     {prop.isVerified ? (
@@ -385,6 +399,72 @@ export function RentalPropertiesListView({ properties }: RentalPropertiesListVie
                       )}
                       <span>{footerStatus.label}</span>
                     </div>
+                    {prop.uuid ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          router.push(
+                            `/dashboard/co-residents?propertyUuid=${encodeURIComponent(prop.uuid!)}`,
+                          )
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          marginLeft: 'auto',
+                          background: 'transparent',
+                          border: '1px solid var(--border, #d6cfc7)',
+                          borderRadius: 999,
+                          padding: '4px 10px',
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          color: 'var(--clay, #c2501f)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Users size={12} aria-hidden />
+                        <span>
+                          {prop.membershipRole === 'CO_RESIDENT'
+                            ? 'Co-resident'
+                            : 'Co-residents'}
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
+                ) : prop.uuid ? (
+                  <div className="rental-prop-card__footer">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        router.push(
+                          `/dashboard/co-residents?propertyUuid=${encodeURIComponent(prop.uuid!)}`,
+                        )
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        background: 'transparent',
+                        border: '1px solid var(--border, #d6cfc7)',
+                        borderRadius: 999,
+                        padding: '4px 10px',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        color: 'var(--clay, #c2501f)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Users size={12} aria-hidden />
+                      <span>
+                        {prop.membershipRole === 'CO_RESIDENT'
+                          ? `Co-resident${prop.mainResidentName ? ` of ${prop.mainResidentName}` : ''}`
+                          : 'Manage co-residents'}
+                      </span>
+                    </button>
                   </div>
                 ) : null}
               </div>
