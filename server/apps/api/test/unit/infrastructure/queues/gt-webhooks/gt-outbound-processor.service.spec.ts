@@ -100,11 +100,16 @@ describe('GtOutboundProcessorService', () => {
     )
   })
 
-  it('dead-letters permanent 400 errors without throwing retryable failure', async () => {
+  it('dead-letters permanent 400 errors, extracts propertyUuid from idempotencyKey, and marks tenant.created FAILED with GT message', async () => {
+    const gtMessage =
+      'A unit named Block 48 Flat 7 already exists on this property.'
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
       status: 400,
-      text: async () => JSON.stringify({ message: 'Invalid schema' }),
+      text: async () =>
+        JSON.stringify({
+          error: { message: gtMessage, status_code: 400 },
+        }),
     }) as any
 
     const prisma = {
@@ -117,7 +122,7 @@ describe('GtOutboundProcessorService', () => {
           idempotencyKey: 'tenant.created:prop-3:abc',
           retries: 0,
           status: 'PROCESSING',
-          payload: { event: 'tenant.created', data: { property_uuid: 'prop-3' } },
+          payload: { event: 'tenant.created', data: { unit: { name: 'Block 48 Flat 7' } } },
         }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -136,8 +141,66 @@ describe('GtOutboundProcessorService', () => {
         data: expect.objectContaining({
           status: 'DEAD_LETTER',
           responseCode: 400,
+          errorMessage: gtMessage,
         }),
       }),
     )
+    expect(prisma.upward_user_property.updateMany).toHaveBeenCalledWith({
+      where: {
+        uuid: 'prop-3',
+        isVerified: false,
+        externalUnitId: null,
+      },
+      data: {
+        gtSyncStatus: 'FAILED',
+        verificationStatus: 'FAILED',
+        rejectionReason: gtMessage,
+      },
+    })
+  })
+
+  it('marks tenant.created property FAILED when retries are exhausted on 5xx errors', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () =>
+        JSON.stringify({ error: { message: 'Internal GT error' } }),
+    }) as any
+
+    const prisma = {
+      upward_webhook_log: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'log-4',
+          url: 'https://gt.test/webhook',
+          event: 'tenant.created',
+          idempotencyKey: 'tenant.created:prop-4:xyz',
+          retries: 99,
+          status: 'PROCESSING',
+          payload: { event: 'tenant.created', data: {} },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      upward_user_property: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    } as any
+
+    const processor = new GtOutboundProcessorService(prisma)
+    await expect(processor.processOutboundLog('log-4')).rejects.toThrow(
+      'Downstream returned HTTP 500',
+    )
+    expect(prisma.upward_user_property.updateMany).toHaveBeenCalledWith({
+      where: {
+        uuid: 'prop-4',
+        isVerified: false,
+        externalUnitId: null,
+      },
+      data: {
+        gtSyncStatus: 'FAILED',
+        verificationStatus: 'FAILED',
+        rejectionReason: 'Internal GT error',
+      },
+    })
   })
 })

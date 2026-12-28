@@ -192,8 +192,19 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     }
 
     if (!res.ok) {
-      const error: any = new Error(data.message || 'Request failed')
-      error.code = data.code
+      const topMessage = Array.isArray(data?.message)
+        ? data.message.join(', ')
+        : typeof data?.message === 'string'
+          ? data.message
+          : undefined
+      const nestedErrorMessage =
+        typeof data?.error === 'string'
+          ? data.error
+          : typeof data?.error?.message === 'string'
+            ? data.error.message
+            : undefined
+      const error: any = new Error(topMessage || nestedErrorMessage || 'Request failed')
+      error.code = data?.code ?? data?.error?.code
       error.status = res.status
       error.data = data
       throw error

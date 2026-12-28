@@ -12,6 +12,8 @@ import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.s
 import Bugsnag from '@bugsnag/js'
 import { EmailService } from '../../../../shared/infrastructure/email/email.service'
 
+const DEFAULT_EXTRA_ALERT_EMAILS = ['victorawotidebe@gmail.com']
+
 function shouldExcludeFromBugsnag(
   exception: any,
   status: number,
@@ -106,7 +108,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // 3. Email Admin on Critical Errors (500s)
     if (status >= 500) {
-      this.notifyAdmins(exception, request)
+      this.notifyAdmins(exception, request, status)
     }
 
     const payload = isHttp
@@ -126,19 +128,83 @@ export class AllExceptionsFilter implements ExceptionFilter {
     })
   }
 
-  private async notifyAdmins(exception: unknown, request: FastifyRequest) {
+  private async getAlertRecipients(): Promise<string[]> {
+    const developers = await this.prisma.upward_admin.findMany({
+      where: { role: 'DEVELOPER' },
+      select: { email: true },
+    })
+
+    const envEmails = (process.env.CRITICAL_ERROR_ALERT_EMAILS || '')
+      .split(',')
+      .map((email) => email.trim())
+      .filter(Boolean)
+
+    const unique = new Set<string>()
+    for (const email of [
+      ...developers.map((a) => a.email),
+      ...DEFAULT_EXTRA_ALERT_EMAILS,
+      ...envEmails,
+    ]) {
+      const normalized = email?.trim().toLowerCase()
+      if (normalized) unique.add(normalized)
+    }
+
+    return Array.from(unique)
+  }
+
+  private formatExceptionMessage(exception: unknown, status: number): string {
+    if (exception instanceof HttpException) {
+      const resp = exception.getResponse()
+      let detail = ''
+      if (typeof resp === 'string') {
+        detail = resp
+      } else if (resp && typeof resp === 'object') {
+        const obj = resp as Record<string, any>
+        if (typeof obj.error?.message === 'string') {
+          detail = obj.error.message
+        } else if (Array.isArray(obj.message)) {
+          detail = obj.message.join(', ')
+        } else if (typeof obj.message === 'string') {
+          detail = obj.message
+        } else {
+          try {
+            detail = JSON.stringify(obj).slice(0, 800)
+          } catch {
+            detail = String(obj)
+          }
+        }
+      }
+      return detail ? `[HTTP ${status}] ${detail}` : `[HTTP ${status}] ${exception.message}`
+    }
+
+    return (exception as any)?.message || String(exception)
+  }
+
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+  }
+
+  private async notifyAdmins(
+    exception: unknown,
+    request: FastifyRequest,
+    status: number,
+  ) {
     try {
-      // Find developers
-      const developers = await this.prisma.upward_admin.findMany({
-        where: { role: 'DEVELOPER' },
-        select: { email: true },
-      })
+      const adminEmails = await this.getAlertRecipients()
+      if (adminEmails.length === 0) return
 
-      if (developers.length === 0) return
-
-      const adminEmails = developers.map((a) => a.email)
       const errorTime = new Date().toLocaleString()
       const subject = `[CRITICAL ERROR] ${request.method} ${request.url}`
+      const formattedMessage = this.escapeHtml(
+        this.formatExceptionMessage(exception, status),
+      )
+      const stackSnippet = this.escapeHtml(
+        (exception as any)?.stack?.split('\n').slice(0, 10).join('\n') ||
+          'No stack trace available',
+      )
 
       const html = `
         <div style="font-family: sans-serif; background: #fee2e2; padding: 24px; border-radius: 12px; border: 1px solid #dc2626;">
@@ -146,12 +212,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
           <p>A critical error occurred on the Upward API at <strong>${errorTime}</strong>.</p>
           
           <div style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #fca5a5; margin-top: 20px;">
-            <p style="margin: 0; font-size: 14px;"><strong>Endpoint:</strong> ${request.method} ${request.url}</p>
-            <p style="margin: 8px 0 0 0; font-size: 14px;"><strong>Message:</strong> ${(exception as any).message}</p>
+            <p style="margin: 0; font-size: 14px;"><strong>Endpoint:</strong> ${this.escapeHtml(`${request.method} ${request.url}`)}</p>
+            <p style="margin: 8px 0 0 0; font-size: 14px;"><strong>Message:</strong> ${formattedMessage}</p>
           </div>
           
           <p style="margin-top: 20px; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #991b1b;">Stack Trace Snippet:</p>
-          <pre style="background: #111827; color: #f3f4f6; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 11px;">${(exception as any).stack?.split('\n').slice(0, 10).join('\n') || 'No stack trace available'}</pre>
+          <pre style="background: #111827; color: #f3f4f6; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 11px;">${stackSnippet}</pre>
 
           
           <div style="margin-top: 24px; text-align: center;">
@@ -161,7 +227,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       `
 
       for (const email of adminEmails) {
-        await this.emailService.sendGenericEmail(email, subject, html)
+        try {
+          await this.emailService.sendGenericEmail(email, subject, html)
+        } catch (sendErr) {
+          this.logger.warn(
+            `Failed to send critical error alert to ${email}: ${(sendErr as any)?.message || sendErr}`,
+          )
+        }
       }
     } catch (err) {
       console.error('Failed to notify admins of error', err)

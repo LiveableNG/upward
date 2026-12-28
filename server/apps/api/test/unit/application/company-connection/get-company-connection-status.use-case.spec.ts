@@ -114,4 +114,82 @@ describe('GetCompanyConnectionStatusUseCase', () => {
       'Unit number not found in Block B',
     )
   })
+
+  it('normalizes FAILED status from verificationStatus or gtSyncStatus and exposes failureReason', async () => {
+    const ts = new Date('2026-12-28T14:20:00.000Z')
+    const prisma = {
+      upward_user: {
+        findUnique: jest.fn().mockResolvedValue({ id: 42 }),
+      },
+      upward_user_property: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            uuid: 'prop-failed-status',
+            isVerified: false,
+            verificationStatus: 'FAILED',
+            gtSyncStatus: 'FAILED',
+            blockName: 'Lsdpc Estate Ebutemetta',
+            unitName: 'Block 48 Flat 7',
+            connectionEntryMethod: 'CODE',
+            rentAmount: 0,
+            rejectionReason: 'A unit named Block 48 Flat 7 already exists on this property.',
+            createdAt: ts,
+            updatedAt: ts,
+            location: null,
+            companyProperty: { uuid: 'cp-1' },
+            company: {
+              uuid: 'comp-lsdpc',
+              name: 'LSDPC Estate Ebutemetta',
+              address: 'Glover Street',
+              logoUrl: null,
+              companyProperties: [
+                {
+                  uuid: 'cp-1',
+                  externalPropertyId: '6965',
+                  label: 'Lsdpc Estate Ebutemetta',
+                  address: 'Glover Street',
+                },
+              ],
+            },
+          },
+          {
+            uuid: 'prop-failed-sync',
+            isVerified: false,
+            verificationStatus: 'PENDING',
+            gtSyncStatus: 'FAILED',
+            blockName: 'Block A',
+            unitName: 'Flat 2',
+            connectionEntryMethod: 'SEARCH',
+            rentAmount: 0,
+            rejectionReason: 'Webhook timeout',
+            createdAt: ts,
+            updatedAt: ts,
+            location: null,
+            companyProperty: null,
+            company: {
+              uuid: 'comp-2',
+              name: 'Amity',
+              address: null,
+              logoUrl: null,
+              companyProperties: [],
+            },
+          },
+        ]),
+      },
+    } as any
+
+    const useCase = new GetCompanyConnectionStatusUseCase(prisma, encryption)
+    const result = await useCase.execute('user-uuid-42')
+
+    expect(result.connections.map((c) => c.status)).toEqual(['FAILED', 'FAILED'])
+    expect(result.connections[0]?.failureReason).toBe(
+      'A unit named Block 48 Flat 7 already exists on this property.',
+    )
+    expect(result.connections[0]?.rejectionReason).toBe(
+      'A unit named Block 48 Flat 7 already exists on this property.',
+    )
+    expect(result.connections[0]?.companyPropertyUuid).toBe('cp-1')
+    expect(result.connections[0]?.company.properties).toHaveLength(1)
+    expect(result.connections[1]?.failureReason).toBe('Webhook timeout')
+  })
 })

@@ -145,7 +145,13 @@ export class GoodTenantTenantAppClient {
     }
 
     if (!res.ok) {
-      this.logger.warn(`GT tenant-app ${label} → ${res.status}`)
+      const snippet = text ? text.slice(0, 500) : ''
+      const logLine = `GT tenant-app ${label} → ${res.status}${snippet ? `: ${snippet}` : ''}`
+      if (res.status >= 500) {
+        this.logger.error(logLine)
+      } else {
+        this.logger.warn(logLine)
+      }
       throw new HttpException(
         (typeof parsed === 'object' && parsed !== null
           ? parsed

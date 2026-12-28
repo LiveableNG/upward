@@ -1,4 +1,5 @@
 import { api } from '@/lib/api'
+import { request } from '@/lib/api-client'
 import type {
   CompanyConnectionRecord,
   CompanyConnectionStatusResponse,
@@ -60,4 +61,15 @@ export async function getCompanyConnectionStatus(): Promise<CompanyConnectionSta
     '/user/company-connection/status',
   )) as ApiEnvelope<CompanyConnectionStatusResponse>
   return res.data ?? { latest: null, connections: [] }
+}
+
+export async function resetCompanyConnectionRequest(
+  propertyUuid: string,
+): Promise<{ deletedPropertyUuid: string; previousStatus: string }> {
+  const res = await request<
+    ApiEnvelope<{ deletedPropertyUuid: string; previousStatus: string }>
+  >(`/user/company-connection/requests/${encodeURIComponent(propertyUuid)}`, {
+    method: 'DELETE',
+  })
+  return res.data
 }

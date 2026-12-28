@@ -6,6 +6,7 @@ import { SetupPageShell } from '@/features/dashboard/setup/components/SetupPageS
 import { SETUP_PATHS } from '@/features/dashboard/setup/setupPaths'
 import { useToast } from '@/components/common/Toast'
 import {
+  useCompanyConnectionStatus,
   useCreateCompanyConnectionRequest,
   useResolveCompanyLink,
 } from '../hooks/useCompanyConnection'
@@ -35,6 +36,7 @@ export function CompanyConnectionFlow() {
 
   const queryToken = searchParams.get('token') || searchParams.get('code')
   const queryLinkError = searchParams.get('linkError')
+  const isEditMode = searchParams.get('mode') === 'edit'
 
   const [pendingToken] = useState<string | null>(() => {
     if (queryToken) return queryToken
@@ -52,8 +54,10 @@ export function CompanyConnectionFlow() {
   const [unitFlat, setUnitFlat] = useState('')
   const [residentType, setResidentType] = useState<ResidentType>('TENANT')
   const [linkErrorDismissed, setLinkErrorDismissed] = useState(false)
+  const [hasHydratedEdit, setHasHydratedEdit] = useState(false)
 
   const linkQuery = useResolveCompanyLink(pendingToken)
+  const statusQuery = useCompanyConnectionStatus(isEditMode)
   const createMutation = useCreateCompanyConnectionRequest()
 
   useEffect(() => {
@@ -62,6 +66,46 @@ export function CompanyConnectionFlow() {
       clearPendingConnectToken()
     }
   }, [pendingToken, linkQuery.data, linkQuery.isError])
+
+  useEffect(() => {
+    if (!isEditMode || hasHydratedEdit || pendingToken) return
+    if (statusQuery.isLoading) return
+
+    const latest = statusQuery.data?.latest
+    if (!latest || latest.status === 'APPROVED') {
+      setHasHydratedEdit(true)
+      return
+    }
+
+    setCompanyOverride(latest.company)
+    setEntryMethodOverride(latest.entryMethod ?? 'SEARCH')
+    setCompanyPropertyUuid(latest.companyPropertyUuid ?? undefined)
+    setBlockName(latest.blockName ?? '')
+    setUnitName(latest.unitName ?? '')
+    setResidentType(latest.residentType ?? 'TENANT')
+
+    const unitCfg = latest.company.onboardingConfig?.unitInput
+    if (unitCfg?.mode === 'BLOCK_DROPDOWN_AND_FLAT' && latest.unitName) {
+      const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const blockPrefix = unitCfg.blockPrefix?.trim() || 'Block'
+      const flatPrefix = unitCfg.flatPrefix?.trim() || 'Flat'
+      const match = latest.unitName
+        .trim()
+        .match(
+          new RegExp(
+            `^(${escapeRegExp(blockPrefix)}\\s+\\S+)\\s+${escapeRegExp(flatPrefix)}\\s+(.+)$`,
+            'i',
+          ),
+        )
+      if (match) {
+        setUnitBlock(match[1].trim())
+        setUnitFlat(match[2].trim())
+      }
+    }
+
+    setStepOverride('unit')
+    setHasHydratedEdit(true)
+  }, [isEditMode, hasHydratedEdit, pendingToken, statusQuery.isLoading, statusQuery.data])
 
   const resolvedFromLink = pendingToken ? linkQuery.data : undefined
   const selectedCompany = companyOverride ?? resolvedFromLink?.company ?? null
@@ -185,7 +229,9 @@ export function CompanyConnectionFlow() {
         ? 'Tell your manager which property and unit you live in.'
         : undefined
 
-  const isResolvingLink = Boolean(pendingToken) && linkQuery.isLoading
+  const isResolvingLink =
+    (Boolean(pendingToken) && linkQuery.isLoading) ||
+    (isEditMode && !hasHydratedEdit && !pendingToken && statusQuery.isLoading)
 
   return (
     <SetupPageShell

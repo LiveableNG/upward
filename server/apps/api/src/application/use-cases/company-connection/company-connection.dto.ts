@@ -109,10 +109,15 @@ export interface ResolvedCompanyConnectionDto {
   company: ConnectableCompanyDto
 }
 
-export type NormalizedConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type NormalizedConnectionStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'FAILED'
 
 export interface CompanyConnectionRecordDto {
   propertyUuid: string
+  companyPropertyUuid?: string | null
   status: NormalizedConnectionStatus
   company: ConnectableCompanyDto
   blockName: string | null
@@ -121,6 +126,7 @@ export interface CompanyConnectionRecordDto {
   entryMethod: CompanyConnectionEntryMethod | null
   rentAmount: number
   rejectionReason: string | null
+  failureReason?: string | null
   createdAt: string
   updatedAt: string
 }

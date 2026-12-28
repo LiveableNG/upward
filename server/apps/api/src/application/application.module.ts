@@ -508,6 +508,7 @@ import { ResolveCompanyLinkUseCase } from './use-cases/company-connection/resolv
 import { SearchConnectableCompaniesUseCase } from './use-cases/company-connection/search-connectable-companies.use-case'
 import { CreateCompanyConnectionRequestUseCase } from './use-cases/company-connection/create-company-connection-request.use-case'
 import { GetCompanyConnectionStatusUseCase } from './use-cases/company-connection/get-company-connection-status.use-case'
+import { ResetTenantConnectionRequestUseCase } from './use-cases/company-connection/reset-tenant-connection-request.use-case'
 import { HandleGtCompanyEnabledUseCase } from './use-cases/company-connection/handle-gt-company-enabled.use-case'
 import { HandleGtUnitApprovedUseCase } from './use-cases/company-connection/handle-gt-unit-approved.use-case'
 import { HandleGtUnitRejectedUseCase } from './use-cases/company-connection/handle-gt-unit-rejected.use-case'
@@ -1200,6 +1201,7 @@ const UseCases: any[] = [
   SearchConnectableCompaniesUseCase,
   CreateCompanyConnectionRequestUseCase,
   GetCompanyConnectionStatusUseCase,
+  ResetTenantConnectionRequestUseCase,
   HandleGtCompanyEnabledUseCase,
   HandleGtUnitApprovedUseCase,
   HandleGtUnitRejectedUseCase,

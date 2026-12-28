@@ -1,6 +1,6 @@
 export type CompanyConnectionEntryMethod = 'CODE' | 'LINK' | 'SEARCH'
 
-export type CompanyConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type CompanyConnectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'FAILED'
 
 export type ResidentType = 'TENANT' | 'LANDLORD'
 
@@ -56,6 +56,7 @@ export interface ResolvedCompanyConnection {
 
 export interface CompanyConnectionRecord {
   propertyUuid: string
+  companyPropertyUuid?: string | null
   status: CompanyConnectionStatus
   company: ConnectableCompany
   blockName: string | null
@@ -64,6 +65,7 @@ export interface CompanyConnectionRecord {
   entryMethod: CompanyConnectionEntryMethod | null
   rentAmount: number
   rejectionReason: string | null
+  failureReason?: string | null
   createdAt: string
   updatedAt: string
 }

@@ -1585,13 +1585,15 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                                   backgroundColor:
                                     prop.verificationStatus === 'APPROVED' || prop.isVerified
                                       ? 'rgba(16, 185, 129, 0.12)'
-                                      : prop.verificationStatus === 'REJECTED'
+                                      : prop.verificationStatus === 'REJECTED' ||
+                                          prop.verificationStatus === 'FAILED'
                                         ? 'rgba(239, 68, 68, 0.12)'
                                         : 'rgba(245, 158, 11, 0.14)',
                                   color:
                                     prop.verificationStatus === 'APPROVED' || prop.isVerified
                                       ? '#10b981'
-                                      : prop.verificationStatus === 'REJECTED'
+                                      : prop.verificationStatus === 'REJECTED' ||
+                                          prop.verificationStatus === 'FAILED'
                                         ? '#dc2626'
                                         : '#d97706',
                                   fontWeight: 600,
@@ -1695,6 +1697,7 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                                   padding: '2px 8px',
                                   borderRadius: '6px',
                                   backgroundColor:
+                                    prop.latestWebhook.status === 'SENT' ||
                                     prop.latestWebhook.status === 'DELIVERED' ||
                                     prop.latestWebhook.status === 'SUCCESS'
                                       ? 'rgba(16, 185, 129, 0.12)'
@@ -1703,6 +1706,7 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                                         ? 'rgba(239, 68, 68, 0.12)'
                                         : 'rgba(245, 158, 11, 0.14)',
                                   color:
+                                    prop.latestWebhook.status === 'SENT' ||
                                     prop.latestWebhook.status === 'DELIVERED' ||
                                     prop.latestWebhook.status === 'SUCCESS'
                                       ? '#059669'
@@ -1731,7 +1735,8 @@ const UserDetail: React.FC<UserDetailProps> = ({ token }) => {
                             !prop.isVerified &&
                             !prop.externalUnitId &&
                             (prop.verificationStatus === 'PENDING' ||
-                              prop.verificationStatus === 'REJECTED') && (
+                              prop.verificationStatus === 'REJECTED' ||
+                              prop.verificationStatus === 'FAILED') && (
                               <div
                                 style={{
                                   display: 'flex',
