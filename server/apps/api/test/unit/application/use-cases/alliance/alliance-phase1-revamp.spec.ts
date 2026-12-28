@@ -134,6 +134,8 @@ describe('Alliance Phase 1 Revamp', () => {
         },
         upward_alliance_pm_profile: {
           findUnique: jest.fn().mockResolvedValue({
+            isEnabled: true,
+            source: 'UPWARD_PM',
             parentProfileId: null,
             subAgentStatus: null,
             verificationStatus: 'VERIFIED',

@@ -10,7 +10,6 @@ import {
   Star,
   ArrowLeft,
   Award,
-  Lock,
   UserCheck,
 } from 'lucide-react';
 import { MarketingHeader } from '@/components/layout/marketing-header';
