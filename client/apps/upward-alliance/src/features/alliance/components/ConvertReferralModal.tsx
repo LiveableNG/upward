@@ -27,6 +27,8 @@ export function ConvertReferralModal({
     referral.listing?.price ? String(referral.listing.price) : '0',
   )
   const [lockedCommission, setLockedCommission] = useState<number | null>(null)
+  const [moveInDate, setMoveInDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
+  const [tenancyDurationMonths, setTenancyDurationMonths] = useState<string>('12')
   const [transactionReference, setTransactionReference] = useState<string>('')
   const [notes, setNotes] = useState<string>('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -81,11 +83,13 @@ export function ConvertReferralModal({
         uuid: referral.uuid,
         payload: {
           sourceAmount: numAmount,
+          moveInDate: moveInDate || undefined,
+          tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
           transactionReference: transactionReference.trim() || undefined,
           notes: notes.trim() || 'Offline payment confirmed by manager',
         },
       })
-      toast.success('Offline payment confirmed — tenant onboarded and listing archived!')
+      toast.success('Offline payment confirmed. Tenant onboarded and listing archived.')
       handleReset()
     } catch (err: any) {
       const message = err.message || 'Failed to confirm deal conversion.'
@@ -224,6 +228,34 @@ export function ConvertReferralModal({
               onChange={(e) => setSourceAmount(e.target.value)}
               className="form-input"
             />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                Move-In Date
+              </label>
+              <input
+                type="date"
+                value={moveInDate}
+                onChange={(e) => setMoveInDate(e.target.value)}
+                className="form-input"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                Tenancy Duration
+              </label>
+              <select
+                value={tenancyDurationMonths}
+                onChange={(e) => setTenancyDurationMonths(e.target.value)}
+                className="form-input"
+              >
+                <option value="6">6 Months</option>
+                <option value="12">12 Months</option>
+                <option value="24">24 Months</option>
+              </select>
+            </div>
           </div>
 
           {/* Locked Commission Preview (0 for Direct Principal Lead, Fixed Fee for Agent Lead) */}

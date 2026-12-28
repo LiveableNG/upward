@@ -124,7 +124,7 @@ export function DashboardAllianceDetailClient() {
     );
   }
 
-  const referringPm = referralContext?.referringPm;
+  const referringPm = referralContext?.referringPm || listing.referringPm || undefined;
   const userName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
 
   // Tenant browse/detail always displays clean Base Annual Rent; move-in charges & one-time
@@ -302,7 +302,7 @@ export function DashboardAllianceDetailClient() {
 
               {refToken && (
                 <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '-4px 0 4px' }}>
-                  Move-in charges &amp; one-time agency fee are itemized in your Total Package offer.
+                  Standard move-in charges are itemized transparently in your offer before payment.
                 </p>
               )}
 

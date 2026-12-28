@@ -255,7 +255,7 @@ describe('Alliance Public Marketplace & Client Integration Use Cases (Stage 4)',
       expect(result.success).toBe(true);
       expect(result.referralUuid).toBe('ref-uuid-50');
       expect(mockReferralRepo.update).toHaveBeenCalledWith(50, {
-        stage: 'CONTACTED',
+        stage: 'INTERESTED',
         matchedUserId: 999,
         notes: '[Client Inquiry]: I would like to schedule a physical viewing this Saturday.',
       });
@@ -310,8 +310,109 @@ describe('Alliance Public Marketplace & Client Integration Use Cases (Stage 4)',
           listingId: mockSampleListing.id,
           referringPmId: mockSampleListing.pmId,
           clientName: 'Direct Buyer',
-          stage: 'CONTACTED',
+          stage: 'INTERESTED',
         }),
+      );
+    });
+
+    it('should resolve referringPm for open agent referral token (agt_...) on listing detail', async () => {
+      mockListingRepo.findPublicByUuid.mockResolvedValue(mockSampleListing);
+      mockRatingRepo.getRatingSummaryForSubject.mockResolvedValue({
+        averageScore: 4.9,
+        totalRatings: 4,
+      });
+
+      const mockPrisma: any = {
+        upward_alliance_pm_profile: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 7,
+            pmId: 200,
+            displayName: 'Tunde Agent',
+            companyName: 'Lagos Homes',
+            pmTitle: 'Partner Agent',
+            bio: 'Trusted agent',
+            pm: { uuid: 'pm-uuid-200', allianceQualifications: [] },
+          }),
+        },
+      };
+
+      const ucWithPrisma = new GetPublicAllianceListingDetailUseCase(
+        mockListingRepo as any,
+        mockRatingRepo as any,
+        mockS3Service as any,
+        mockReferralRepo as any,
+        mockPrisma,
+      );
+
+      const detail = await ucWithPrisma.execute('listing-uuid-1', 'agt_agent-profile-uuid');
+      expect(detail.referringPm?.displayName).toBe('Lagos Homes');
+      expect(detail.includeCommissionInTotal).toBe(false);
+    });
+
+    it('should auto-create attributed referral for open agent link (agt_...) and respect first-click exclusivity', async () => {
+      mockListingRepo.findPublicByUuid.mockResolvedValue(mockSampleListing);
+      const mockPrisma: any = {
+        upward_alliance_pm_profile: {
+          findUnique: jest.fn().mockResolvedValue({ id: 7, pmId: 200 }),
+        },
+        upward_pm_notification: { create: jest.fn().mockResolvedValue({}) },
+      };
+
+      const ucWithPrisma = new SubmitAllianceInquiryUseCase(
+        mockListingRepo as any,
+        mockReferralRepo as any,
+        mockNotificationService as any,
+        mockActivityLogService as any,
+        mockPrisma,
+      );
+
+      // Case 1: no existing active referral -> auto-creates attributed to agent 200
+      mockReferralRepo.findActiveReferral.mockResolvedValueOnce(null);
+      mockReferralRepo.create.mockResolvedValueOnce({
+        id: 120,
+        uuid: 'open-ref-uuid-120',
+        status: 'ACTIVE',
+        stage: 'INTERESTED',
+        referringPmId: 200,
+      });
+
+      const createdRes = await ucWithPrisma.execute('listing-uuid-1', {
+        clientName: 'Cold Prospect',
+        clientPhone: '08022223333',
+        referralToken: 'agt_agent-profile-uuid',
+      });
+
+      expect(createdRes.success).toBe(true);
+      expect(createdRes.referralUuid).toBe('open-ref-uuid-120');
+      expect(mockReferralRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          listingId: mockSampleListing.id,
+          referringPmId: 200,
+          clientNormalizedPhone: '+2348022223333',
+          stage: 'INTERESTED',
+        }),
+      );
+
+      // Case 2: existing active referral from agent 150 -> keeps original referring agent
+      mockReferralRepo.findActiveReferral.mockResolvedValueOnce({
+        id: 55,
+        uuid: 'first-agent-ref-55',
+        listingId: mockSampleListing.id,
+        referringPmId: 150,
+        stage: 'NEW',
+        status: 'ACTIVE',
+      });
+
+      const existingRes = await ucWithPrisma.execute('listing-uuid-1', {
+        clientName: 'Cold Prospect',
+        clientPhone: '08022223333',
+        referralToken: 'agt_agent-profile-uuid',
+      });
+
+      expect(existingRes.referralUuid).toBe('first-agent-ref-55');
+      expect(mockReferralRepo.update).toHaveBeenCalledWith(
+        55,
+        expect.objectContaining({ stage: 'INTERESTED' }),
       );
     });
   });

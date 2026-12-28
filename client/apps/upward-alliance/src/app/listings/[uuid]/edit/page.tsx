@@ -34,7 +34,7 @@ export default function EditAllianceListingPage() {
     bathrooms: undefined,
     coBrokerCommissionRate: '',
     subAgentCommissionRate: '0',
-    includeCommissionInTotal: true,
+    includeCommissionInTotal: false,
   })
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export default function EditAllianceListingPage() {
           listing.coBrokerCommissionRate != null ? String(listing.coBrokerCommissionRate) : '',
         subAgentCommissionRate:
           listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '0',
-        includeCommissionInTotal: listing.includeCommissionInTotal !== false,
+        includeCommissionInTotal: listing.includeCommissionInTotal === true,
       })
     }
   }, [listing])
@@ -103,7 +103,7 @@ export default function EditAllianceListingPage() {
             formData.subAgentCommissionRate.trim() !== ''
               ? Number(formData.subAgentCommissionRate)
               : 0,
-          includeCommissionInTotal: formData.includeCommissionInTotal !== false,
+          includeCommissionInTotal: false,
         },
       })
 

@@ -8,7 +8,12 @@ import {
   IAllianceReferralRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
-import { PublicAllianceListingDetailDto } from '../dtos/alliance-public-marketplace.dto';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import {
+  PublicAllianceListingDetailDto,
+  PublicPmProfileDto,
+} from '../dtos/alliance-public-marketplace.dto';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class GetPublicAllianceListingDetailUseCase {
@@ -21,14 +26,100 @@ export class GetPublicAllianceListingDetailUseCase {
     @Optional()
     @Inject(ALLIANCE_REFERRAL_REPOSITORY)
     private readonly referralRepo?: IAllianceReferralRepository,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, referralToken?: string): Promise<PublicAllianceListingDetailDto> {
     let listing = await this.listingRepo.findPublicByUuid(listingUuid);
+    let referringPm: PublicPmProfileDto | null = null;
+    const trimmedRef = referralToken?.trim() || '';
+
+    // Support 1-click open agent referral tokens (`agt_<agentProfileUuid>`)
+    if (trimmedRef.startsWith('agt_') && this.prisma) {
+      const agentProfileUuid = trimmedRef.slice(4).trim();
+      if (agentProfileUuid) {
+        const agentProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+          where: { uuid: agentProfileUuid },
+          select: {
+            id: true,
+            pmId: true,
+            displayName: true,
+            companyName: true,
+            pmTitle: true,
+            bio: true,
+            pm: {
+              select: {
+                uuid: true,
+                firstName: true,
+                lastName: true,
+                businessName: true,
+                allianceQualifications: {
+                  include: { qualification: true },
+                },
+              },
+            },
+          },
+        });
+
+        if (agentProfile) {
+          // If the listing is PRIVATE, allow viewing only if the agent is eligible to refer it
+          if (!listing) {
+            const candidate = await this.listingRepo.findPublicByUuid(listingUuid, true);
+            if (candidate) {
+              let eligible = candidate.pmId === agentProfile.pmId;
+              if (!eligible) {
+                const teamIds = await getAgencyTeamPmIdsForSubAgent(this.prisma, agentProfile.pmId);
+                eligible = teamIds.includes(candidate.pmId);
+              }
+              if (!eligible) {
+                const sharedAccess = await (this.prisma as any).upward_alliance_share_collection_item.findFirst({
+                  where: {
+                    listingId: candidate.id,
+                    collection: {
+                      audience: 'PM',
+                      isActive: true,
+                      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+                      events: { some: { viewerProfileId: agentProfile.id } },
+                    },
+                  },
+                  select: { id: true },
+                });
+                eligible = Boolean(sharedAccess);
+              }
+              if (eligible) {
+                listing = candidate;
+              }
+            }
+          }
+
+          const quals = ((agentProfile.pm as any)?.allianceQualifications || [])
+            .filter((q: any) => q?.qualification?.isActive)
+            .map((q: any) => ({
+              code: q.qualification?.slug || '',
+              title: q.qualification?.name || '',
+              category: q.qualification?.description || '',
+              badgeIcon: null,
+            }));
+
+          referringPm = {
+            uuid: agentProfile.pm?.uuid || '',
+            displayName:
+              agentProfile.companyName ||
+              agentProfile.displayName ||
+              'Alliance Partner',
+            companyName: agentProfile.companyName || null,
+            pmTitle: agentProfile.pmTitle || null,
+            bio: agentProfile.bio || null,
+            qualifications: quals,
+          };
+        }
+      }
+    }
 
     // Allow viewing a PRIVATE published listing if the client arrived via a valid active referral/share token
-    if (!listing && referralToken && this.referralRepo) {
-      const referral = await this.referralRepo.findByShareToken(referralToken.trim());
+    if (!listing && trimmedRef && !trimmedRef.startsWith('agt_') && this.referralRepo) {
+      const referral = await this.referralRepo.findByShareToken(trimmedRef);
       if (referral && referral.status !== 'CLOSED' && referral.listing?.uuid === listingUuid) {
         listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
       }
@@ -51,7 +142,6 @@ export class GetPublicAllianceListingDetailUseCase {
     const sortedMedia = (listing.media || []).sort(
       (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
     );
-    const primary = sortedMedia[0] || null;
 
     const pmQualifications = ((listing.pm as any)?.qualifications || []).map((q: any) => ({
       code: q.qualification?.slug || q.code || '',
@@ -82,7 +172,7 @@ export class GetPublicAllianceListingDetailUseCase {
       coBrokerCommissionType: listing.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: listing.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: listing.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: listing.includeCommissionInTotal !== false,
+      includeCommissionInTotal: false,
       propertyType: listing.propertyType,
       bedrooms: listing.bedrooms,
       bathrooms: listing.bathrooms,
@@ -103,6 +193,7 @@ export class GetPublicAllianceListingDetailUseCase {
         bio: listing.pm?.allianceProfile?.bio || null,
         qualifications: pmQualifications,
       },
+      referringPm,
       ratingSummary,
       publishedAt: listing.publishedAt,
     };

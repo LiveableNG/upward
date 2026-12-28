@@ -263,9 +263,7 @@ export class ResolveAllianceShareCollectionUseCase {
             : viewerRoleForListing === 'SUB_AGENT'
               ? subFee
               : coBrokerFee;
-        const includeInTotal = Boolean(listing.includeCommissionInTotal ?? true);
-        const totalPackageAmount =
-          applicableFee > 0 && includeInTotal ? priceNum + applicableFee : priceNum;
+        const totalPackageAmount = priceNum;
 
         return {
           ...listing,

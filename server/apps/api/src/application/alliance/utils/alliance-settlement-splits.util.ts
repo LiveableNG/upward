@@ -149,9 +149,9 @@ export async function resolvePmBankAccount(
 
 /**
  * Builds transparent, admin-readable `upward_transaction_settlement_split` rows for an Alliance Total Package:
- * 1. Base Rent -> Split according to listing/property's split profile or settlement rules (else 100% to Principal).
+ * 1. Base Rent (minus embedded agent commission for new offers) -> Split according to listing/property's split profile or settlement rules (else 100% to Principal).
  * 2. Other Custom Line Items (Caution, Service Charge, Legal, etc.) -> 100% remitted to Principal's settlement account.
- * 3. Agent Commission Fee -> 100% remitted directly to the referring agent's payout account (if configured).
+ * 3. Agent Commission Fee -> Carved out of Base Rent for embedded offers (or passed through for legacy offers that include a COMMISSION line item), remitted directly to the referring agent's payout account.
  */
 export async function buildAllianceTotalPackageSplits(
   tx: any,
@@ -176,6 +176,23 @@ export async function buildAllianceTotalPackageSplits(
   const totalPackage = Math.max(1, Number(params.totalPackageAmount || 0));
   const baseRent = Math.max(0, Math.round(Number(params.baseRent || 0)));
   const commissionAmount = Math.max(0, Math.round(Number(params.commissionAmount || 0)));
+
+  // Legacy offers included a separate COMMISSION line item added on top of base rent.
+  // New offers embed agent commission inside base rent (never shown as a separate tenant line item).
+  const commissionIsAddedOnTop = (params.offerItems || []).some(
+    (item) =>
+      String(item.category || item.type || '').toUpperCase() === 'COMMISSION' &&
+      Number(item.amount) > 0,
+  );
+  const hasAgentCommission = commissionAmount > 0 && Boolean(params.referringPmId);
+  const effectiveCommission = hasAgentCommission
+    ? commissionIsAddedOnTop
+      ? commissionAmount
+      : Math.min(commissionAmount, baseRent)
+    : 0;
+  const rentToAllocate = commissionIsAddedOnTop
+    ? baseRent
+    : Math.max(0, baseRent - effectiveCommission);
 
   // Look up property-level fallback routing if linked to Upward PM inventory
   let propertySettlementAccountId: number | null = null;
@@ -240,7 +257,7 @@ export async function buildAllianceTotalPackageSplits(
 
   let principalPayoutMissing = false;
 
-  if (baseRent > 0) {
+  if (rentToAllocate > 0) {
     const totalRulePct = rentSplitRules.reduce((sum, r) => sum + r.percentage, 0);
     if (rentSplitRules.length > 0 && totalRulePct > 0) {
       let allocated = 0;
@@ -248,8 +265,8 @@ export async function buildAllianceTotalPackageSplits(
         const isLast = idx === rentSplitRules.length - 1;
         const normalizedShare = rule.percentage / totalRulePct;
         const amount = isLast
-          ? Math.max(0, baseRent - allocated)
-          : Math.round(baseRent * normalizedShare);
+          ? Math.max(0, rentToAllocate - allocated)
+          : Math.round(rentToAllocate * normalizedShare);
         allocated += amount;
 
         if (amount > 0) {
@@ -260,8 +277,8 @@ export async function buildAllianceTotalPackageSplits(
             accountName: safeEncrypt(encryption, rule.account.accountName),
             bankName: rule.account.bankName,
             bankCode: rule.account.bankCode,
-            title: `Alliance Rent Split — ${rule.account.title}`,
-            lineItemName: `Alliance Base Rent (${rule.percentage}% — ${rule.account.title})`,
+            title: `Alliance Rent Split - ${rule.account.title}`,
+            lineItemName: `Alliance Base Rent (${rule.percentage}% - ${rule.account.title})`,
             percentage: Number(((amount / totalPackage) * 100).toFixed(2)),
             amount,
             settlementStatus: 'PENDING',
@@ -276,10 +293,10 @@ export async function buildAllianceTotalPackageSplits(
         accountName: safeEncrypt(encryption, principalAccount.accountName),
         bankName: principalAccount.bankName,
         bankCode: principalAccount.bankCode,
-        title: `Alliance Base Rent — ${principalAccount.title}`,
+        title: `Alliance Base Rent - ${principalAccount.title}`,
         lineItemName: 'Alliance Base Rent (Principal)',
-        percentage: Number(((baseRent / totalPackage) * 100).toFixed(2)),
-        amount: baseRent,
+        percentage: Number(((rentToAllocate / totalPackage) * 100).toFixed(2)),
+        amount: rentToAllocate,
         settlementStatus: 'PENDING',
       });
     } else {
@@ -329,7 +346,7 @@ export async function buildAllianceTotalPackageSplits(
 
   // ── 3. AGENT COMMISSION FEE -> 100% directly to Referring Agent's payout account ──
   let agentPayoutMissing = false;
-  if (commissionAmount > 0 && params.referringPmId) {
+  if (effectiveCommission > 0 && params.referringPmId) {
     const agentAccount = await resolvePmBankAccount(tx, encryption, params.referringPmId);
     const agentProfile = await tx.upward_alliance_pm_profile.findUnique({
       where: { pmId: params.referringPmId },
@@ -345,10 +362,10 @@ export async function buildAllianceTotalPackageSplits(
         accountName: safeEncrypt(encryption, agentAccount.accountName),
         bankName: agentAccount.bankName,
         bankCode: agentAccount.bankCode,
-        title: `Alliance Commission — ${agentLabel}`,
+        title: `Alliance Commission - ${agentLabel}`,
         lineItemName: `Alliance Commission (${agentLabel})`,
-        percentage: Number(((commissionAmount / totalPackage) * 100).toFixed(2)),
-        amount: commissionAmount,
+        percentage: Number(((effectiveCommission / totalPackage) * 100).toFixed(2)),
+        amount: effectiveCommission,
         settlementStatus: 'PENDING',
       });
     } else {

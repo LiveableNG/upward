@@ -91,8 +91,9 @@ export class SubmitAllianceInquiryDto {
   @IsString()
   clientPhone?: string;
 
+  @IsOptional()
   @IsString()
-  message!: string;
+  message?: string;
 
   @IsOptional()
   @IsString()
@@ -157,6 +158,7 @@ export interface PublicAllianceListingDetailDto extends PublicAllianceListingCar
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
+  referringPm?: PublicPmProfileDto | null;
 }
 
 export interface PublicAllianceReferralContextDto {

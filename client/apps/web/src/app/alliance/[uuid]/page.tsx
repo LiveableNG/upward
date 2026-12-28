@@ -17,6 +17,7 @@ import { MarketingHeader } from '@/components/layout/marketing-header';
 import { fetchPublicListingDetail, fetchReferralContext, getAllianceListingMediaList } from '@/lib/alliance';
 import { WebAllianceGallery } from '@/components/alliance/WebAllianceGallery';
 import { WebFlexibleRentComingSoon } from '@/components/alliance/WebFlexibleRentComingSoon';
+import { WebGuestInterestBox } from '@/components/alliance/WebGuestInterestBox';
 
 interface ListingDetailPageProps {
   params: Promise<{ uuid: string }>;
@@ -30,13 +31,14 @@ export default async function WebAllianceListingDetailPage({
   const { uuid } = await params;
   const { ref: refToken } = await searchParams;
 
-  const listing = await fetchPublicListingDetail(uuid);
+  const listing = await fetchPublicListingDetail(uuid, refToken);
   if (!listing) {
     notFound();
   }
 
-  const referralContext = refToken ? await fetchReferralContext(refToken) : null;
-  const referringPm = referralContext?.referringPm;
+  const referralContext =
+    refToken && !refToken.startsWith('agt_') ? await fetchReferralContext(refToken) : null;
+  const referringPm = referralContext?.referringPm || listing.referringPm || null;
 
   const signupParams = new URLSearchParams();
   signupParams.set('redirect', `/dashboard/alliance/${uuid}${refToken ? `?ref=${refToken}` : ''}`);
@@ -248,55 +250,15 @@ export default async function WebAllianceListingDetailPage({
                 />
               )}
 
-              {/* Primary CTA: Sign Up & Apply on Upward Pay */}
-              <Link
-                href={paySignupUrl}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  background: '#141413',
-                  color: '#fff',
-                  padding: '14px 20px',
-                  borderRadius: 14,
-                  fontSize: 14,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  textAlign: 'center',
-                  marginBottom: 10,
-                  transition: 'opacity 0.2s',
-                }}
-              >
-                <span>Sign Up to Rent on Upward Pay</span>
-              </Link>
-
-              {/* Secondary CTA: Already have an account? */}
-              <Link
-                href={payLoginUrl}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  background: '#f0ede6',
-                  color: '#141413',
-                  padding: '12px 20px',
-                  borderRadius: 14,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                  textAlign: 'center',
-                  marginBottom: 16,
-                }}
-              >
-                <span>Already have an account? Sign In</span>
-              </Link>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#685c49', justifyContent: 'center' }}>
-                <Lock size={14} />
-                <span>Protected Upward Alliance Transaction</span>
-              </div>
+              <WebGuestInterestBox
+                listingUuid={listing.uuid}
+                referralToken={refToken}
+                referringPmName={referringPm?.displayName}
+                initialName={referralContext?.clientName || ''}
+                initialEmail={referralContext?.clientEmail || ''}
+                paySignupUrl={paySignupUrl}
+                payLoginUrl={payLoginUrl}
+              />
             </div>
           </div>
         </div>

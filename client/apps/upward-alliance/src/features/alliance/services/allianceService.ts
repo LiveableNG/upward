@@ -223,6 +223,7 @@ export async function listAllianceReferrals(
   if (params?.status && params.status !== 'ALL') searchParams.set('status', params.status)
   const stageVal = params?.stage || params?.leadStage
   if (stageVal && stageVal !== 'ALL') searchParams.set('stage', stageVal)
+  if (params?.listingUuid) searchParams.set('listingUuid', params.listingUuid)
   if (params?.search) searchParams.set('search', params.search)
   if (params?.page) searchParams.set('page', String(params.page))
   if (params?.limit) searchParams.set('limit', String(params.limit))
@@ -284,6 +285,20 @@ export async function convertAllianceReferral(
 ): Promise<import('../types/alliance.types').ConvertAllianceReferralResponse> {
   const res = await request<any>(
     `/pm/alliance/referrals/${uuid}/convert`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return (res?.data ?? res) as import('../types/alliance.types').ConvertAllianceReferralResponse
+}
+
+export async function quickCloseAllianceListing(
+  listingUuid: string,
+  payload: import('../types/alliance.types').QuickCloseAllianceListingPayload,
+): Promise<import('../types/alliance.types').ConvertAllianceReferralResponse> {
+  const res = await request<any>(
+    `/pm/alliance/listings/${listingUuid}/quick-close`,
     {
       method: 'POST',
       body: JSON.stringify(payload),

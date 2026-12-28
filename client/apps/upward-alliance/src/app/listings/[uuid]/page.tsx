@@ -23,6 +23,8 @@ import {
   Info,
   Share2,
   User,
+  Check,
+  MessageCircle,
 } from 'lucide-react'
 import {
   useAllianceListing,
@@ -33,6 +35,12 @@ import {
 } from '@/features/alliance/hooks/useAlliance'
 import { ListingReviewModal } from '@/features/alliance/components/ListingReviewModal'
 import { ShareReferralModal } from '@/features/alliance/components/ShareReferralModal'
+import { QuickCloseListingModal } from '@/features/alliance/components/QuickCloseListingModal'
+import {
+  buildQuickReferralUrl,
+  buildWhatsAppShareUrl,
+  copyReferralUrl,
+} from '@/features/alliance/utils/referralLink'
 import { ConfirmationModal } from '@upward/ui'
 import { ListingMediaManager } from '@/features/alliance/components/ListingMediaManager'
 import { useToast } from '@upward/ui'
@@ -51,6 +59,8 @@ export default function AllianceListingDetailPage() {
   const archiveMutation = useArchiveAllianceListing()
 
   const [showShareModal, setShowShareModal] = useState(false)
+  const [showQuickCloseModal, setShowQuickCloseModal] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
   const [showReviewModal, setShowReviewModal] = useState(false)
   const [showUnpublishModal, setShowUnpublishModal] = useState(false)
   const [showArchiveModal, setShowArchiveModal] = useState(false)
@@ -265,15 +275,63 @@ export default function AllianceListingDetailPage() {
               </div>
 
               {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 {isPublished && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = buildQuickReferralUrl(listing.uuid, profile?.uuid)
+                        const ok = await copyReferralUrl(url)
+                        if (ok) {
+                          setCopiedLink(true)
+                          toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                          setTimeout(() => setCopiedLink(false), 2500)
+                        } else {
+                          toast.error('Failed to copy link')
+                        }
+                      }}
+                      className="alliance-btn alliance-btn--secondary"
+                      style={{ height: '34px', padding: '0 12px', fontSize: '12px', color: 'var(--forest)', fontWeight: 600 }}
+                    >
+                      {copiedLink ? <Check size={13} /> : <Share2 size={13} />}
+                      {copiedLink ? 'Copied' : 'Copy Link'}
+                    </button>
+                    <a
+                      href={buildWhatsAppShareUrl({
+                        title: listing.title,
+                        priceLabel: `${formatPrice(listing.price, listing.currency)}${listing.intent === 'RENT' ? ' / yr' : ''}`,
+                        location: [listing.address, listing.city, listing.state].filter(Boolean).join(', '),
+                        url: buildQuickReferralUrl(listing.uuid, profile?.uuid),
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="alliance-btn alliance-btn--secondary"
+                      style={{ height: '34px', padding: '0 10px', fontSize: '12px', color: '#15803d', textDecoration: 'none' }}
+                      title="Share on WhatsApp"
+                    >
+                      <MessageCircle size={13} />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setShowShareModal(true)}
+                      className="alliance-btn alliance-btn--secondary"
+                      style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
+                      title="Log a specific client manually"
+                    >
+                      Log Client
+                    </button>
+                  </>
+                )}
+
+                {!isArchived && (
                   <button
                     type="button"
-                    onClick={() => setShowShareModal(true)}
-                    className="alliance-btn alliance-btn--secondary"
-                    style={{ height: '34px', padding: '0 12px', fontSize: '12px', color: 'var(--forest)', fontWeight: 600 }}
+                    onClick={() => setShowQuickCloseModal(true)}
+                    className="alliance-btn alliance-btn--primary"
+                    style={{ height: '34px', padding: '0 12px', fontSize: '12px' }}
                   >
-                    <Share2 size={13} /> Refer Client
+                    <CheckCircle2 size={13} /> Mark as Rented
                   </button>
                 )}
 
@@ -491,7 +549,6 @@ export default function AllianceListingDetailPage() {
                     ? Math.round(((listing.price || 0) * extRaw) / 100)
                     : Math.round(extRaw)
                   : 0
-              const includeInTotal = listing.includeCommissionInTotal !== false
               const hasAnyFee = subFee > 0 || extFee > 0
 
               return (
@@ -531,11 +588,9 @@ export default function AllianceListingDetailPage() {
 
                     {hasAnyFee && (
                       <div className="alliance-meta-item" style={{ alignItems: 'flex-start' }}>
-                        <span className="alliance-meta-item__label">Total Package</span>
+                        <span className="alliance-meta-item__label">Settlement</span>
                         <span className="alliance-meta-item__value" style={{ maxWidth: '180px', textAlign: 'right', fontSize: '12px', lineHeight: 1.4 }}>
-                          {includeInTotal
-                            ? `${formatPrice((listing.price || 0) + (extFee || subFee), listing.currency)} (fee added on top)`
-                            : `${formatPrice(listing.price, listing.currency)} (fee absorbed)`}
+                          Deducted from rent (hidden from tenant)
                         </span>
                       </div>
                     )}
@@ -574,6 +629,13 @@ export default function AllianceListingDetailPage() {
             )}
           </div>
         </div>
+
+        {/* Quick Offline Close Modal */}
+        <QuickCloseListingModal
+          isOpen={showQuickCloseModal}
+          onClose={() => setShowQuickCloseModal(false)}
+          listing={listing}
+        />
 
         {/* Share / Refer Client Modal */}
         <ShareReferralModal

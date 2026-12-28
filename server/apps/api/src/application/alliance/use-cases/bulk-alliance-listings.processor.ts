@@ -120,7 +120,7 @@ export async function createSingleAllianceBulkListing(
       coBrokerCommissionType: unit.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: unit.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: unit.includeCommissionInTotal ?? true,
+      includeCommissionInTotal: unit.includeCommissionInTotal ?? false,
       shareWithParent: unit.shareWithParent ?? true,
       settlementAccountId: resolvedSettlementAccountId,
       splitProfileId: resolvedSplitProfileId,

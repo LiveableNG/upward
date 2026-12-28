@@ -140,6 +140,7 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   media: PublicAllianceListingMedia[];
   unitName?: string | null;
   propertyName?: string | null;
+  referringPm?: PublicPmProfile | null;
 }
 
 export interface PublicAllianceReferralContext {
@@ -184,9 +185,11 @@ export async function fetchPublicListings(
 
 export async function fetchPublicListingDetail(
   uuid: string,
+  refToken?: string,
 ): Promise<PublicAllianceListingDetail | null> {
   try {
-    const url = `${getApiUrl()}/public/alliance/listings/${uuid}`;
+    const qs = refToken ? `?ref=${encodeURIComponent(refToken)}` : '';
+    const url = `${getApiUrl()}/public/alliance/listings/${uuid}${qs}`;
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return null;
     const payload = await res.json();
@@ -218,7 +221,7 @@ export async function submitInquiry(
     clientName: string;
     clientEmail?: string;
     clientPhone?: string;
-    message: string;
+    message?: string;
     referralToken?: string;
   },
 ): Promise<{ success: boolean; message: string }> {

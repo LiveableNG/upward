@@ -477,6 +477,7 @@ export interface ListAllianceReferralsParams {
   status?: AllianceReferralStatus | 'ALL'
   stage?: AllianceLeadStage | 'ALL'
   leadStage?: AllianceLeadStage | 'ALL'
+  listingUuid?: string
   search?: string
   page?: number
   limit?: number
@@ -570,6 +571,20 @@ export interface ConvertAllianceReferralPayload {
   transactionReference?: string
   commissionRate?: number
   commissionType?: AllianceCommissionType
+  moveInDate?: string
+  tenancyDurationMonths?: number
+  notes?: string
+}
+
+export interface QuickCloseAllianceListingPayload {
+  referralUuid?: string
+  tenantName?: string
+  tenantEmail?: string
+  tenantPhone?: string
+  amountPaid: number
+  moveInDate?: string
+  tenancyDurationMonths?: number
+  transactionReference?: string
   notes?: string
 }
 

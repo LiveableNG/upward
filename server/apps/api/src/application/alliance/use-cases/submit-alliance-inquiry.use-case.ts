@@ -13,12 +13,14 @@ import {
   IAllianceListingRepository,
   IAllianceReferralRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
+import { USER_REPOSITORY, UserRepository } from '../../../domains/users/user.repository';
 import { SubmitAllianceInquiryDto } from '../dtos/alliance-public-marketplace.dto';
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
+import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 
 @Injectable()
 export class SubmitAllianceInquiryUseCase {
@@ -39,6 +41,9 @@ export class SubmitAllianceInquiryUseCase {
     private readonly emailService?: EmailService,
     @Optional()
     private readonly encryption?: EncryptionService,
+    @Optional()
+    @Inject(USER_REPOSITORY)
+    private readonly userRepo?: UserRepository,
   ) {}
 
   private escapeHtml(value: string): string {
@@ -195,11 +200,57 @@ export class SubmitAllianceInquiryUseCase {
     dto: SubmitAllianceInquiryDto,
     userId?: number,
   ): Promise<{ success: boolean; message: string; referralUuid?: string }> {
+    const rawToken = dto.referralToken?.trim() || '';
+    const isOpenAgentToken = rawToken.startsWith('agt_');
+    let openAgentProfile: { id: number; pmId: number } | null = null;
+
+    if (isOpenAgentToken && this.prisma) {
+      const agentProfileUuid = rawToken.slice(4).trim();
+      if (agentProfileUuid) {
+        openAgentProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
+          where: { uuid: agentProfileUuid },
+          select: { id: true, pmId: true },
+        });
+      }
+    }
+
     let listing = await this.listingRepo.findPublicByUuid(listingUuid);
-    if (!listing && dto.referralToken && dto.referralToken.trim().length > 0) {
-      const referral = await this.referralRepo.findByShareToken(dto.referralToken.trim());
-      if (referral && referral.status === 'ACTIVE' && referral.listing?.uuid === listingUuid) {
-        listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
+    if (!listing && rawToken.length > 0) {
+      if (isOpenAgentToken && openAgentProfile && this.prisma) {
+        const candidate = await this.listingRepo.findPublicByUuid(listingUuid, true);
+        if (candidate) {
+          let eligible = candidate.pmId === openAgentProfile.pmId;
+          if (!eligible) {
+            const teamIds = await getAgencyTeamPmIdsForSubAgent(
+              this.prisma,
+              openAgentProfile.pmId,
+            );
+            eligible = teamIds.includes(candidate.pmId);
+          }
+          if (!eligible) {
+            const sharedAccess = await (this.prisma as any).upward_alliance_share_collection_item.findFirst({
+              where: {
+                listingId: candidate.id,
+                collection: {
+                  audience: 'PM',
+                  isActive: true,
+                  OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+                  events: { some: { viewerProfileId: openAgentProfile.id } },
+                },
+              },
+              select: { id: true },
+            });
+            eligible = Boolean(sharedAccess);
+          }
+          if (eligible) {
+            listing = candidate;
+          }
+        }
+      } else if (!isOpenAgentToken) {
+        const referral = await this.referralRepo.findByShareToken(rawToken);
+        if (referral && referral.status === 'ACTIVE' && referral.listing?.uuid === listingUuid) {
+          listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
+        }
       }
     }
     if (!listing) {
@@ -214,12 +265,32 @@ export class SubmitAllianceInquiryUseCase {
       throw new BadRequestException('Please provide a contact email or phone number');
     }
 
+    const inquiryMessage =
+      dto.message?.trim() || 'I am interested in this apartment and would like to proceed.';
     const normalizedEmail = this.normalizeEmail(dto.clientEmail);
     const normalizedPhone = this.normalizePhone(dto.clientPhone);
 
+    // Resolve existing Upward user when guest submits email or phone so attribution & identity key stay canonical
+    let resolvedUserId: number | undefined = userId;
+    if (!resolvedUserId && this.userRepo) {
+      try {
+        let matchedUser = normalizedEmail
+          ? await this.userRepo.findByEmail(normalizedEmail)
+          : null;
+        if (!matchedUser && normalizedPhone) {
+          matchedUser = await this.userRepo.findByPhone(normalizedPhone);
+        }
+        if (matchedUser && !matchedUser.email?.endsWith('@upward.com')) {
+          resolvedUserId = matchedUser.id;
+        }
+      } catch (err) {
+        this.logger.warn('Failed to match existing Upward user for inquiry', err);
+      }
+    }
+
     let clientIdentityKey: string;
-    if (userId) {
-      clientIdentityKey = `usr:${userId}`;
+    if (resolvedUserId) {
+      clientIdentityKey = `usr:${resolvedUserId}`;
     } else if (normalizedEmail) {
       clientIdentityKey = `email:${normalizedEmail}`;
     } else {
@@ -229,23 +300,97 @@ export class SubmitAllianceInquiryUseCase {
     let referralUuid: string | undefined;
     let notifiedReferringPmId: number | undefined;
 
-    // Handle referral context if token is provided
-    if (dto.referralToken && dto.referralToken.trim().length > 0) {
-      const referral = await this.referralRepo.findByShareToken(dto.referralToken.trim());
+    // Handle 1-click open agent referral token (`agt_<agentProfileUuid>`)
+    if (isOpenAgentToken && openAgentProfile?.pmId) {
+      const existingReferral = await this.referralRepo.findActiveReferral(
+        listing.id,
+        clientIdentityKey,
+      );
+      if (existingReferral) {
+        // First-click exclusivity: keep original referring agent and advance stage
+        referralUuid = existingReferral.uuid;
+        notifiedReferringPmId = existingReferral.referringPmId;
+        const updateData: any = {};
+        if (existingReferral.stage === 'NEW' || existingReferral.stage === 'CONTACTED') {
+          updateData.stage = 'INTERESTED';
+        }
+        if (resolvedUserId && !existingReferral.matchedUserId) {
+          updateData.matchedUserId = resolvedUserId;
+        }
+        const prevNotes = existingReferral.notes ? `${existingReferral.notes}\n\n` : '';
+        updateData.notes = `${prevNotes}[Client Inquiry]: ${inquiryMessage}`;
+        await this.referralRepo.update(existingReferral.id, updateData);
+      } else {
+        const created = await this.referralRepo.create({
+          listingId: listing.id,
+          referringPmId: openAgentProfile.pmId,
+          matchedUserId: resolvedUserId ?? null,
+          clientIdentityKey,
+          clientName: dto.clientName.trim(),
+          clientEmail: dto.clientEmail?.trim() ?? null,
+          clientPhone: dto.clientPhone?.trim() ?? null,
+          clientNormalizedEmail: normalizedEmail,
+          clientNormalizedPhone: normalizedPhone,
+          shareToken: randomUUID(),
+          status: 'ACTIVE',
+          stage: 'INTERESTED',
+          notes: `[Referral Link Inquiry]: ${inquiryMessage}`,
+        });
+        referralUuid = created.uuid;
+        notifiedReferringPmId = openAgentProfile.pmId;
+
+        if (this.activityLogService) {
+          await this.activityLogService
+            .log({
+              pmId: openAgentProfile.pmId,
+              ownerPmId: openAgentProfile.pmId,
+              action: 'ALLIANCE_REFERRAL_INQUIRY_RECEIVED',
+              entityType: 'ALLIANCE_REFERRAL',
+              entityId: String(created.id),
+              description: `Prospect ${dto.clientName.trim()} expressed interest via referral link for "${listing.title}"`,
+              metadata: {
+                listingUuid: listing.uuid,
+                clientName: dto.clientName.trim(),
+                referralToken: rawToken,
+              },
+            })
+            .catch((err: any) =>
+              this.logger.warn('Failed to log open referral link inquiry activity', err),
+            );
+        }
+      }
+
+      if (notifiedReferringPmId) {
+        await this.notifyPmOfInquiry({
+          pmId: notifiedReferringPmId,
+          role: notifiedReferringPmId === listing.pmId ? 'LISTING_OWNER' : 'REFERRING_PM',
+          listingTitle: listing.title,
+          clientName: dto.clientName.trim(),
+          clientEmail: dto.clientEmail?.trim() ?? null,
+          clientPhone: dto.clientPhone?.trim() ?? null,
+          message: inquiryMessage,
+          referralUuid,
+        });
+      }
+    }
+
+    // Handle pre-registered referral context if token is provided
+    if (!referralUuid && !isOpenAgentToken && rawToken.length > 0) {
+      const referral = await this.referralRepo.findByShareToken(rawToken);
       if (referral && referral.listingId === listing.id && referral.status === 'ACTIVE') {
         referralUuid = referral.uuid;
 
-        // Progress stage to CONTACTED if currently NEW
+        // Progress stage to INTERESTED if currently NEW or CONTACTED
         const updateData: any = {};
-        if (referral.stage === 'NEW') {
-          updateData.stage = 'CONTACTED';
+        if (referral.stage === 'NEW' || referral.stage === 'CONTACTED') {
+          updateData.stage = 'INTERESTED';
         }
-        if (userId && !referral.matchedUserId) {
-          updateData.matchedUserId = userId;
+        if (resolvedUserId && !referral.matchedUserId) {
+          updateData.matchedUserId = resolvedUserId;
         }
-        if (dto.message && dto.message.trim().length > 0) {
+        if (inquiryMessage) {
           const prevNotes = referral.notes ? `${referral.notes}\n\n` : '';
-          updateData.notes = `${prevNotes}[Client Inquiry]: ${dto.message.trim()}`;
+          updateData.notes = `${prevNotes}[Client Inquiry]: ${inquiryMessage}`;
         }
         if (Object.keys(updateData).length > 0) {
           await this.referralRepo.update(referral.id, updateData);
@@ -264,7 +409,7 @@ export class SubmitAllianceInquiryUseCase {
               listingUuid: listing.uuid,
               clientName: dto.clientName,
               clientEmail: dto.clientEmail,
-              message: dto.message,
+              message: inquiryMessage,
             },
           }).catch((err: any) => this.logger.warn('Failed to log referral inquiry activity', err));
         }
@@ -279,7 +424,7 @@ export class SubmitAllianceInquiryUseCase {
             clientName: dto.clientName.trim(),
             clientEmail: dto.clientEmail?.trim() ?? null,
             clientPhone: dto.clientPhone?.trim() ?? null,
-            message: dto.message?.trim() ?? null,
+            message: inquiryMessage,
             referralUuid: referral.uuid,
           });
         }
@@ -292,15 +437,15 @@ export class SubmitAllianceInquiryUseCase {
       if (existingReferral) {
         referralUuid = existingReferral.uuid;
         const updateData: any = {};
-        if (existingReferral.stage === 'NEW') {
-          updateData.stage = 'CONTACTED';
+        if (existingReferral.stage === 'NEW' || existingReferral.stage === 'CONTACTED') {
+          updateData.stage = 'INTERESTED';
         }
-        if (userId && !existingReferral.matchedUserId) {
-          updateData.matchedUserId = userId;
+        if (resolvedUserId && !existingReferral.matchedUserId) {
+          updateData.matchedUserId = resolvedUserId;
         }
-        if (dto.message && dto.message.trim().length > 0) {
+        if (inquiryMessage) {
           const prevNotes = existingReferral.notes ? `${existingReferral.notes}\n\n` : '';
-          updateData.notes = `${prevNotes}[Marketplace Inquiry]: ${dto.message.trim()}`;
+          updateData.notes = `${prevNotes}[Marketplace Inquiry]: ${inquiryMessage}`;
         }
         if (Object.keys(updateData).length > 0) {
           await this.referralRepo.update(existingReferral.id, updateData);
@@ -310,7 +455,7 @@ export class SubmitAllianceInquiryUseCase {
         const created = await this.referralRepo.create({
           listingId: listing.id,
           referringPmId: listing.pmId,
-          matchedUserId: userId ?? null,
+          matchedUserId: resolvedUserId ?? null,
           clientIdentityKey,
           clientName: dto.clientName.trim(),
           clientEmail: dto.clientEmail?.trim() ?? null,
@@ -319,8 +464,8 @@ export class SubmitAllianceInquiryUseCase {
           clientNormalizedPhone: normalizedPhone,
           shareToken,
           status: 'ACTIVE',
-          stage: 'CONTACTED',
-          notes: dto.message?.trim() ? `[Direct Inquiry]: ${dto.message.trim()}` : 'Direct Marketplace Inquiry',
+          stage: 'INTERESTED',
+          notes: `[Direct Inquiry]: ${inquiryMessage}`,
         });
         referralUuid = created.uuid;
       }

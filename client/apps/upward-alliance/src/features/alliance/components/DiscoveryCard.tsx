@@ -1,7 +1,6 @@
 'use client'
 
-import React from 'react'
-import Link from 'next/link'
+import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Building2,
@@ -14,11 +13,22 @@ import {
   Bookmark,
   BookmarkCheck,
   Share2,
+  Check,
+  MessageCircle,
   Star,
 } from 'lucide-react'
 import { AllianceDiscoveredListingSummary } from '../types/alliance.types'
-import { useTrackAllianceListing, useUntrackAllianceListing } from '../hooks/useAlliance'
+import {
+  useAllianceProfile,
+  useTrackAllianceListing,
+  useUntrackAllianceListing,
+} from '../hooks/useAlliance'
 import { useToast } from '@upward/ui'
+import {
+  buildQuickReferralUrl,
+  buildWhatsAppShareUrl,
+  copyReferralUrl,
+} from '../utils/referralLink'
 
 import { getAllianceListingImage, ALLIANCE_REAL_ESTATE_PLACEHOLDERS } from '../utils/allianceImages'
 
@@ -31,8 +41,10 @@ interface DiscoveryCardProps {
 export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardProps) {
   const router = useRouter()
   const toast = useToast()
+  const { data: profile } = useAllianceProfile()
   const trackMutation = useTrackAllianceListing()
   const untrackMutation = useUntrackAllianceListing()
+  const [copied, setCopied] = useState(false)
 
   const isTracked = Boolean(listing.isTrackedByCurrentPm)
   const isPending = trackMutation.isPending || untrackMutation.isPending
@@ -184,7 +196,7 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
           )}
         </div>
 
-        {/* Commission Fee Breakdown (unified label; small Sub-Agent pill for Principal's listings) */}
+        {/* Commission Fee Breakdown (embedded in rent, never shown to tenants) */}
         {(() => {
           const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
           const rawFee = isSubAgentViewer
@@ -197,7 +209,6 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
                 : Math.round(rawFee)
               : 0
           if (agentFee <= 0 && !isSubAgentViewer) return null
-          const includeInTotal = listing.includeCommissionInTotal !== false
           return (
             <div
               style={{
@@ -217,7 +228,7 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 {agentFee > 0 ? (
                   <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
-                    Commission Fee: {formatPrice(agentFee, listing.currency)}
+                    You earn: {formatPrice(agentFee, listing.currency)}
                   </span>
                 ) : (
                   <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -240,9 +251,9 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
                   </span>
                 )}
               </div>
-              {agentFee > 0 && includeInTotal && listing.price > 0 && (
+              {agentFee > 0 && (
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-                  Total package: {formatPrice(listing.price + agentFee, listing.currency)}
+                  Deducted from rent
                 </span>
               )}
             </div>
@@ -395,17 +406,52 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
           )}
         </div>
 
-        {/* Action Button Row (clicking anywhere else on card opens details) */}
+        {/* Action Button Row (1-click referral link copy + WhatsApp share + Track) */}
         <div
-          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}
+          style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '6px', marginTop: '8px' }}
           onClick={(e) => e.stopPropagation()}
         >
-          <Link
-            href={
-              shareToken
-                ? `/discover/${listing.uuid}?action=refer&shareToken=${encodeURIComponent(shareToken)}`
-                : `/discover/${listing.uuid}?action=refer`
-            }
+          <button
+            type="button"
+            onClick={async (e) => {
+              e.stopPropagation()
+              onInspect?.(listing.uuid)
+              const url = buildQuickReferralUrl(listing.uuid, profile?.uuid)
+              const ok = await copyReferralUrl(url)
+              if (ok) {
+                setCopied(true)
+                toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                setTimeout(() => setCopied(false), 2500)
+              } else {
+                toast.error('Unable to copy referral link')
+              }
+            }}
+            className="btn btn--secondary"
+            style={{
+              height: '36px',
+              padding: '0 10px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+              color: 'var(--forest)',
+            }}
+            title="Copy your personal referral link"
+          >
+            {copied ? <Check size={13} /> : <Share2 size={13} />}
+            <span>{copied ? 'Copied' : 'Refer'}</span>
+          </button>
+          <a
+            href={buildWhatsAppShareUrl({
+              title: listing.title,
+              priceLabel: `${formatPrice(listing.price, listing.currency)}${listing.intent === 'RENT' ? ' / yr' : ''}`,
+              location: locationText,
+              url: buildQuickReferralUrl(listing.uuid, profile?.uuid),
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={(e) => {
               e.stopPropagation()
               onInspect?.(listing.uuid)
@@ -413,21 +459,19 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             className="btn btn--secondary"
             style={{
               height: '36px',
-              padding: '0 12px',
-              fontSize: '12.5px',
-              fontWeight: 600,
+              width: '36px',
+              padding: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
-              color: 'var(--forest)',
+              color: '#15803d',
               textDecoration: 'none',
             }}
-            title="Refer Client / Share Listing"
+            title="Share referral link on WhatsApp"
+            aria-label="Share on WhatsApp"
           >
-            <Share2 size={13} />
-            <span>Refer</span>
-          </Link>
+            <MessageCircle size={15} />
+          </a>
           <button
             type="button"
             onClick={handleToggleTrack}
@@ -435,7 +479,7 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             className={`btn ${isTracked ? 'btn--primary' : 'btn--secondary'}`}
             style={{
               height: '36px',
-              padding: '0 12px',
+              padding: '0 10px',
               justifyContent: 'center',
               fontSize: '12px',
               fontWeight: 600,

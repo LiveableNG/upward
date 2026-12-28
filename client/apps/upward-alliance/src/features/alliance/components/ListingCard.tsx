@@ -18,6 +18,8 @@ import {
   Image as ImageIcon,
   Share2,
   User,
+  CheckCircle2,
+  Check,
 } from 'lucide-react'
 import { AllianceListing } from '../types/alliance.types'
 
@@ -27,6 +29,8 @@ interface ListingCardProps {
   onUnpublish?: (uuid: string) => void
   onArchive?: (uuid: string) => void
   onShare?: (listing: AllianceListing) => void
+  onCopyLink?: (listing: AllianceListing) => void
+  onMarkRented?: (listing: AllianceListing) => void
   isPublishing?: boolean
   isUnpublishing?: boolean
   isArchiving?: boolean
@@ -38,10 +42,13 @@ export function ListingCard({
   onUnpublish,
   onArchive,
   onShare,
+  onCopyLink,
+  onMarkRented,
   isPublishing,
   isUnpublishing,
   isArchiving,
 }: ListingCardProps) {
+  const [copied, setCopied] = React.useState(false)
   const isActionPending = isPublishing || isUnpublishing || isArchiving
 
   const formatPrice = (amount: number, currency: string = 'NGN') => {
@@ -355,16 +362,37 @@ export function ListingCard({
         </div>
 
         {/* Action Buttons Row */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
-          {listing.status === 'PUBLISHED' && onShare && (
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', width: '100%', flexWrap: 'wrap' }}>
+          {listing.status === 'PUBLISHED' && (onCopyLink || onShare) && (
             <button
               type="button"
-              onClick={() => onShare(listing)}
+              onClick={() => {
+                if (onCopyLink) {
+                  onCopyLink(listing)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 2500)
+                } else if (onShare) {
+                  onShare(listing)
+                }
+              }}
               className="alliance-btn alliance-btn--primary"
-              style={{ flex: 1, height: '34px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              title="Refer client or generate share link"
+              style={{ flex: 1, minWidth: '108px', height: '34px', fontSize: '12px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
+              title="Copy personal referral link"
             >
-              <Share2 size={13} /> Refer Client
+              {copied ? <Check size={13} /> : <Share2 size={13} />}
+              {copied ? 'Copied' : 'Copy Link'}
+            </button>
+          )}
+
+          {listing.status !== 'ARCHIVED' && onMarkRented && (
+            <button
+              type="button"
+              onClick={() => onMarkRented(listing)}
+              className="alliance-btn alliance-btn--secondary"
+              style={{ height: '34px', padding: '0 10px', fontSize: '12px', fontWeight: 600, color: 'var(--forest)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              title="Mark as rented and close offline deal"
+            >
+              <CheckCircle2 size={13} /> Mark Rented
             </button>
           )}
 

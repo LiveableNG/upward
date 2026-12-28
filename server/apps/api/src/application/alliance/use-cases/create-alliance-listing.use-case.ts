@@ -142,7 +142,7 @@ export class CreateAllianceListingUseCase {
       coBrokerCommissionType: dto.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: dto.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: dto.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: dto.includeCommissionInTotal ?? true,
+      includeCommissionInTotal: dto.includeCommissionInTotal ?? false,
       shareWithParent: dto.shareWithParent ?? true,
     });
 

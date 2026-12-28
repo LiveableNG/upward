@@ -10,8 +10,8 @@ interface ListingSharingCommissionSectionProps {
   onCoBrokerRateChange: (next: string) => void;
   subAgentCommissionRate: string;
   onSubAgentRateChange: (next: string) => void;
-  includeCommissionInTotal: boolean;
-  onIncludeCommissionInTotalChange: (next: boolean) => void;
+  includeCommissionInTotal?: boolean;
+  onIncludeCommissionInTotalChange?: (next: boolean) => void;
   price: number;
   intent: 'RENT' | 'SALE';
   isSubAgent?: boolean;
@@ -31,8 +31,6 @@ export function ListingSharingCommissionSection({
   onCoBrokerRateChange,
   subAgentCommissionRate,
   onSubAgentRateChange,
-  includeCommissionInTotal,
-  onIncludeCommissionInTotalChange,
   price,
   intent,
   isSubAgent = false,
@@ -223,101 +221,35 @@ export function ListingSharingCommissionSection({
         </div>
       )}
 
-      {/* 3. Include Agent Fee in Client's Total First Payment (only shown when a fee > 0 is set) */}
-      {hasAnyPositiveFee && (
-        <>
-          <div style={{ borderTop: '1px solid var(--border)' }} />
-
-          <div className="alliance-switch-row">
-            <div className="alliance-switch-row__text">
-              <div className="alliance-switch-row__title">
-                <span>Add agent fee to client&apos;s total package</span>
-                <span
-                  className="alliance-info-tip"
-                  tabIndex={0}
-                  aria-label="How does adding the agent fee to the first payment work?"
-                >
-                  <Info size={14} />
-                  <span className="alliance-info-tip__bubble">
-                    <strong>ON:</strong> Direct visitors see your base {baseLabel}, while clients
-                    referred by an agent see the total package ({baseLabel} + one-time agent fee).
-                    <br />
-                    <strong>OFF:</strong> All clients see the base {baseLabel}, and you cover the
-                    one-time agent fee from what you receive.
-                  </span>
-                </span>
-              </div>
-              <span className="alliance-switch-row__desc">
-                {includeCommissionInTotal
-                  ? 'Agent-referred clients see the breakdown (base rent + one-time agent fee).'
-                  : 'All clients see the base price only — you absorb the one-time agent fee.'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={includeCommissionInTotal}
-              aria-label="Add agent fee to client's total first payment"
-              disabled={disabled}
-              className={`alliance-toggle ${includeCommissionInTotal ? 'alliance-toggle--on' : ''}`}
-              onClick={() => onIncludeCommissionInTotalChange(!includeCommissionInTotal)}
-            >
-              <span className="alliance-toggle__thumb" />
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* 4. Live Naira Client & Agent Preview */}
+      {/* 3. Live Naira Client & Agent Preview (Commission always embedded in rent) */}
       {price > 0 && (
         <div className="alliance-commission-preview">
           {!hasAnyPositiveFee ? (
             <div>
-              <strong>Client view:</strong> No agent fee set (₦0) — all visitors and referred
-              clients see <strong>{formatNaira(price)}</strong> with no extra fee breakdown.
+              <strong>Client view:</strong> No agent fee set (₦0). All visitors and referred
+              clients see <strong>{formatNaira(price)}</strong>.
             </div>
           ) : (
             <>
               <div>
-                <strong>What clients see:</strong> Direct visitors see{' '}
-                <strong>{formatNaira(price)}</strong>.
+                <strong>What clients see:</strong> All clients see{' '}
+                <strong>{formatNaira(price)}</strong> (agent fees are never added as a separate
+                line item).
               </div>
               {subAgentFee > 0 && (
                 <div>
-                  • {isSubAgent ? `Via ${agencyLabel} team` : 'Via your sub-agent'} →{' '}
-                  {includeCommissionInTotal ? (
-                    <>
-                      Total package{' '}
-                      <strong>{formatNaira(price + subAgentFee)}</strong> ({formatNaira(price)} +{' '}
-                      {formatNaira(subAgentFee)} one-time fee)
-                    </>
-                  ) : (
-                    <>
-                      Client pays <strong>{formatNaira(price)}</strong> (
-                      {isSubAgent ? 'agency agent earns' : 'sub-agent earns'}{' '}
-                      <strong>{formatNaira(subAgentFee)}</strong> one-time)
-                    </>
-                  )}
-                  .
+                  • {isSubAgent ? `Via ${agencyLabel} team` : 'Via your sub-agent'}: Client pays{' '}
+                  <strong>{formatNaira(price)}</strong>.{' '}
+                  {isSubAgent ? 'Agency agent earns' : 'Sub-agent earns'}{' '}
+                  <strong>{formatNaira(subAgentFee)}</strong> deducted privately from the{' '}
+                  {baseLabel} at settlement.
                 </div>
               )}
               {isPublicToNetwork && externalFee > 0 && (
                 <div>
-                  • Via external Alliance agent →{' '}
-                  {includeCommissionInTotal ? (
-                    <>
-                      Total package{' '}
-                      <strong>{formatNaira(price + externalFee)}</strong> ({formatNaira(price)} +{' '}
-                      {formatNaira(externalFee)} one-time fee)
-                    </>
-                  ) : (
-                    <>
-                      Client pays <strong>{formatNaira(price)}</strong> (partner agent earns{' '}
-                      <strong>{formatNaira(externalFee)}</strong> one-time)
-                    </>
-                  )}
-                  .
+                  • Via external Alliance agent: Client pays <strong>{formatNaira(price)}</strong>.
+                  Partner agent earns <strong>{formatNaira(externalFee)}</strong> deducted
+                  privately from the {baseLabel} at settlement.
                 </div>
               )}
             </>

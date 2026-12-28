@@ -249,8 +249,7 @@ export function TotalPackageOfferModal({
   };
 
   const otherFeesTotal = customFees.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const totalPackage =
-    (context?.lockedBaseRent || 0) + (context?.lockedCommissionAmount || 0) + otherFeesTotal;
+  const totalPackage = (context?.lockedBaseRent || 0) + otherFeesTotal;
 
   const latestStatus = context?.latestOffer?.status;
   const isOfferPaid = latestStatus === 'PAID';
@@ -683,26 +682,32 @@ export function TotalPackageOfferModal({
                   ))}
                 </div>
 
-                {/* Locked One-Time Commission */}
+                {/* Internal Agent Payout (deducted from rent, hidden from tenant) */}
                 {context.lockedCommissionAmount > 0 && (
                   <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      gap: 10,
                       padding: '10px 12px',
                       borderRadius: 8,
                       background: 'var(--forest-faint)',
                       border: '1px solid rgba(13, 107, 68, 0.2)',
-                      fontSize: 13,
+                      fontSize: 12.5,
                       marginTop: 4,
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
-                      <Lock size={13} />
-                      <span>One-Time Agency Commission (Locked)</span>
-                    </span>
-                    <strong style={{ color: 'var(--forest)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--forest)', fontWeight: 600 }}>
+                        <Lock size={13} />
+                        <span>Agent Commission (Deducted from Rent)</span>
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        Internal payout hidden from tenant. Not added to Total Package.
+                      </span>
+                    </div>
+                    <strong style={{ color: 'var(--forest)', whiteSpace: 'nowrap' }}>
                       {formatAllianceCurrency(context.lockedCommissionAmount, context.currency)}
                     </strong>
                   </div>

@@ -20,8 +20,11 @@ import {
   Layers,
   Info,
   Star,
+  MessageCircle,
+  UserPlus,
 } from 'lucide-react'
 import {
+  useAllianceProfile,
   useDiscoveredAllianceListing,
   useTrackAllianceListing,
   useUntrackAllianceListing,
@@ -32,6 +35,11 @@ import {
   getAllianceListingMediaList,
   ALLIANCE_REAL_ESTATE_PLACEHOLDERS,
 } from '@/features/alliance/utils/allianceImages'
+import {
+  buildQuickReferralUrl,
+  buildWhatsAppShareUrl,
+  copyReferralUrl,
+} from '@/features/alliance/utils/referralLink'
 
 export default function DiscoveredListingDetailPage() {
   const params = useParams()
@@ -41,12 +49,14 @@ export default function DiscoveredListingDetailPage() {
   const uuid = params?.uuid as string
   const shareToken = searchParams?.get('shareToken') || undefined
 
+  const { data: profile } = useAllianceProfile()
   const { data: listing, isLoading, isError, error } = useDiscoveredAllianceListing(uuid, shareToken)
   const trackMutation = useTrackAllianceListing()
   const untrackMutation = useUntrackAllianceListing()
 
   const [activeMediaIndex, setActiveMediaIndex] = useState(0)
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
+  const [copiedRefLink, setCopiedRefLink] = useState(false)
   const [isLightboxOpen, setIsLightboxOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
 
@@ -426,7 +436,6 @@ export default function DiscoveredListingDetailPage() {
                     ? Math.round(((listing.price || 0) * rawFee) / 100)
                     : Math.round(rawFee)
                   : 0
-              const includeInTotal = listing.includeCommissionInTotal !== false
 
               if (agentFee <= 0) {
                 return (
@@ -480,7 +489,7 @@ export default function DiscoveredListingDetailPage() {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
-                      Commission Fee: {formatPrice(agentFee, listing.currency)}
+                      You earn: {formatPrice(agentFee, listing.currency)}
                     </span>
                     {isSubAgentViewer && (
                       <span
@@ -499,47 +508,88 @@ export default function DiscoveredListingDetailPage() {
                     )}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <span>{listing.intent === 'SALE' ? 'Asking Price' : 'Annual Rent'}</span>
+                    <span>{listing.intent === 'SALE' ? 'Client pays' : 'Annual Rent'}</span>
                     <strong>{formatPrice(listing.price, listing.currency)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <span>Commission Fee</span>
-                    <strong>{formatPrice(agentFee, listing.currency)}</strong>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: '12.5px',
-                      color: 'var(--dark)',
-                      paddingTop: '6px',
-                      borderTop: '1px solid rgba(22, 101, 52, 0.16)',
-                    }}
-                  >
-                    <span>Total Package</span>
-                    <strong>
-                      {formatPrice(
-                        includeInTotal ? (listing.price || 0) + agentFee : listing.price,
-                        listing.currency,
-                      )}
-                    </strong>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    Your commission is deducted privately from the rent at settlement. Clients never see it as a separate fee.
                   </div>
                 </div>
               )
             })()}
 
             <p className="alliance-action-card__text">
-              Share this listing with a client and create a referral relationship for this opportunity.
+              Copy your personal link and share it directly. Any prospect who shows interest through your link is automatically attributed to you.
             </p>
 
-            <button
-              type="button"
-              onClick={() => setIsShareModalOpen(true)}
-              className="alliance-action-card__cta"
-            >
-              <Share2 size={16} />
-              <span>Share listing</span>
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = buildQuickReferralUrl(listing.uuid, profile?.uuid)
+                  const ok = await copyReferralUrl(url)
+                  if (ok) {
+                    setCopiedRefLink(true)
+                    toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                    setTimeout(() => setCopiedRefLink(false), 2500)
+                  } else {
+                    toast.error('Unable to copy referral link')
+                  }
+                }}
+                className="alliance-action-card__cta"
+              >
+                {copiedRefLink ? <Check size={16} /> : <Share2 size={16} />}
+                <span>{copiedRefLink ? 'Referral link copied' : 'Copy referral link'}</span>
+              </button>
+
+              <a
+                href={buildWhatsAppShareUrl({
+                  title: listing.title,
+                  priceLabel: `${formatPrice(listing.price, listing.currency)}${listing.intent === 'RENT' ? ' / yr' : ''}`,
+                  location: locationText,
+                  url: buildQuickReferralUrl(listing.uuid, profile?.uuid),
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn--secondary"
+                style={{
+                  width: '100%',
+                  height: '40px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  color: '#15803d',
+                  textDecoration: 'none',
+                }}
+              >
+                <MessageCircle size={15} />
+                <span>Share on WhatsApp</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(true)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '6px 4px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '5px',
+                }}
+              >
+                <UserPlus size={13} />
+                <span>Manually log a client (optional)</span>
+              </button>
+            </div>
           </div>
 
           {/* 2. Opportunity Tracking State Card */}

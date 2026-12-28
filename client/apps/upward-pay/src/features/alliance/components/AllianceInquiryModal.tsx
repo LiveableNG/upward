@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Send, CheckCircle2, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { Send, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useSubmitAllianceInquiry } from '../hooks/useAllianceMarketplace';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import type { PublicPmProfile } from '../types/alliance.types';
@@ -15,6 +16,9 @@ interface AllianceInquiryModalProps {
   referringPm?: PublicPmProfile;
   initialClientName?: string;
   initialClientEmail?: string;
+  isGuest?: boolean;
+  signupHref?: string;
+  loginHref?: string;
 }
 
 export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
@@ -26,6 +30,9 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   referringPm,
   initialClientName = '',
   initialClientEmail = '',
+  isGuest = false,
+  signupHref,
+  loginHref,
 }) => {
   const [clientName, setClientName] = useState(initialClientName);
   const [clientEmail, setClientEmail] = useState(initialClientEmail);
@@ -42,9 +49,7 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       setClientEmail(initialClientEmail);
     }
   }, [initialClientEmail]);
-  const [message, setMessage] = useState(
-    'Hello, I am interested in this listing and would like to receive more details and arrange an inspection.',
-  );
+  const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -61,7 +66,7 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       return;
     }
     if (!clientEmail.trim() && !clientPhone.trim()) {
-      setErrorMessage('Please provide an email or phone number.');
+      setErrorMessage('Please provide a WhatsApp/phone number or email address.');
       return;
     }
 
@@ -72,7 +77,9 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
           clientName: clientName.trim(),
           clientEmail: clientEmail.trim() || undefined,
           clientPhone: clientPhone.trim() || undefined,
-          message: message.trim(),
+          message:
+            message.trim() ||
+            'I am interested in this apartment and would like to arrange an inspection or proceed.',
           referralToken: referralToken || undefined,
         },
       },
@@ -103,9 +110,9 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
             <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(22, 163, 74, 0.1)', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CheckCircle2 size={32} />
             </div>
-            <h3 className="pay-alliance-modal__title">Inquiry Sent Successfully</h3>
+            <h3 className="pay-alliance-modal__title">Interest Sent</h3>
             <p className="pay-alliance-modal__subtitle" style={{ maxWidth: '380px' }}>
-              The property manager has received your message and will reach out to you shortly.
+              The property manager has received your request and will reach out to you shortly.
             </p>
             {referringPm && (
               <div
@@ -119,20 +126,53 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
                   padding: '10px 14px',
                   fontSize: '12px',
                   color: 'var(--text)',
-                  marginTop: '8px',
+                  marginTop: '4px',
                 }}
               >
                 <ShieldCheck size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
                 <span>
-                  Your referral by <strong>{referringPm.displayName}</strong> has been preserved.
+                  Your referral from <strong>{referringPm.displayName}</strong> has been linked.
                 </span>
               </div>
             )}
+
+            {isGuest && signupHref && (
+              <Link
+                href={(() => {
+                  const sep = signupHref.includes('?') ? '&' : '?';
+                  const extra = new URLSearchParams();
+                  if (clientName.trim()) extra.set('name', clientName.trim());
+                  if (clientEmail.trim()) extra.set('email', clientEmail.trim());
+                  const qs = extra.toString();
+                  return qs ? `${signupHref}${sep}${qs}` : signupHref;
+                })()}
+                className="pay-alliance-modal__submit-btn"
+                style={{ width: '100%', marginTop: '10px', textDecoration: 'none' }}
+              >
+                <span>Create Free Upward Account</span>
+                <ArrowRight size={15} />
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={handleClose}
-              className="pay-alliance-modal__submit-btn"
-              style={{ width: '100%', marginTop: '16px' }}
+              className={isGuest && signupHref ? undefined : 'pay-alliance-modal__submit-btn'}
+              style={
+                isGuest && signupHref
+                  ? {
+                      width: '100%',
+                      height: '42px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border-solid, #e2ddd7)',
+                      background: '#ffffff',
+                      color: 'var(--text-secondary)',
+                      fontWeight: 600,
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                    }
+                  : { width: '100%', marginTop: '16px' }
+              }
             >
               Done
             </button>
@@ -196,6 +236,17 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
                 <div className="pay-alliance-modal__field">
+                  <label className="pay-alliance-modal__label">Phone / WhatsApp Number</label>
+                  <input
+                    type="tel"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    placeholder="0801 234 5678"
+                    className="pay-alliance-modal__input"
+                  />
+                </div>
+
+                <div className="pay-alliance-modal__field">
                   <label className="pay-alliance-modal__label">Email Address</label>
                   <input
                     type="email"
@@ -205,29 +256,29 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
                     className="pay-alliance-modal__input"
                   />
                 </div>
-
-                <div className="pay-alliance-modal__field">
-                  <label className="pay-alliance-modal__label">Phone Number</label>
-                  <input
-                    type="tel"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="+234..."
-                    className="pay-alliance-modal__input"
-                  />
-                </div>
               </div>
 
               <div className="pay-alliance-modal__field">
-                <label className="pay-alliance-modal__label">Message</label>
+                <label className="pay-alliance-modal__label">
+                  Message <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(optional)</span>
+                </label>
                 <textarea
-                  rows={3}
-                  required
+                  rows={2}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Preferred inspection date or any quick questions..."
                   className="pay-alliance-modal__textarea"
                 />
               </div>
+
+              {isGuest && loginHref && (
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                  No account required to reach out.{' '}
+                  <Link href={loginHref} style={{ color: 'var(--skin-primary, var(--clay))', fontWeight: 600, textDecoration: 'none' }}>
+                    Sign in instead
+                  </Link>
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
                 <button

@@ -73,15 +73,26 @@ export class GetUserAllianceOfferUseCase {
 
     const rawOffer = referral.offers?.[0] || null;
     let offer = rawOffer;
-    if (rawOffer && this.isS3DocumentKey(rawOffer.contractContent)) {
-      const contractPreviewUrl = this.s3Service
-        ? await this.s3Service.getDownloadUrl(rawOffer.contractContent).catch(() => null)
-        : null;
-      offer = {
-        ...rawOffer,
-        contractPreviewUrl,
-        isExternalDocument: true,
-      };
+    if (rawOffer) {
+      const hasLegacyCommissionItem = (rawOffer.items || []).some(
+        (item: any) =>
+          String(item.category || '').toUpperCase() === 'COMMISSION' &&
+          Number(item.amount) > 0,
+      );
+      offer = hasLegacyCommissionItem
+        ? { ...rawOffer }
+        : { ...rawOffer, commissionAmount: 0 };
+
+      if (this.isS3DocumentKey(rawOffer.contractContent)) {
+        const contractPreviewUrl = this.s3Service
+          ? await this.s3Service.getDownloadUrl(rawOffer.contractContent).catch(() => null)
+          : null;
+        offer = {
+          ...offer,
+          contractPreviewUrl,
+          isExternalDocument: true,
+        };
+      }
     }
 
     return {

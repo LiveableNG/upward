@@ -210,7 +210,7 @@ function createEmptyUnit(
     allowBiannual: FLEXIBLE_RENT_ENABLED,
     coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '',
     subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '0',
-    includeCommissionInTotal: defaults?.includeCommissionInTotal ?? true,
+    includeCommissionInTotal: defaults?.includeCommissionInTotal ?? false,
     targetPropertyUuid: linkedProperty?.uuid,
     targetUnitUuid: undefined,
     settlementAccountId:
@@ -266,7 +266,7 @@ export function UnifiedListingComposer() {
     visibility: 'PRIVATE',
     coBrokerCommissionRate: '',
     subAgentCommissionRate: '0',
-    includeCommissionInTotal: true,
+    includeCommissionInTotal: false,
     settlementAccountId: null,
   });
   const [showDefaults, setShowDefaults] = useState(false);
@@ -812,7 +812,7 @@ export function UnifiedListingComposer() {
               u.subAgentCommissionRate.trim() !== ''
                 ? Number(u.subAgentCommissionRate)
                 : 0,
-            includeCommissionInTotal: u.includeCommissionInTotal,
+            includeCommissionInTotal: false,
             publishImmediately,
             media: u.media
               .filter((m) => m.status === 'uploaded' && m.storageKey && m.publicUrl)

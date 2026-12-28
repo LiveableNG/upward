@@ -326,8 +326,14 @@ export class ConvertAllianceReferralUseCase {
           const isGoodTenants =
             (ownerProfile?.parentProfile?.source || ownerProfile?.source) === 'GOOD_TENANTS';
 
-          const rentStartDate = latestOffer?.moveInDate ? new Date(latestOffer.moveInDate) : now;
-          const durationMonths = Number(latestOffer?.tenancyDurationMonths || 12);
+          const parsedDtoMoveIn = dto.moveInDate ? new Date(dto.moveInDate) : null;
+          const validDtoMoveIn =
+            parsedDtoMoveIn && !Number.isNaN(parsedDtoMoveIn.getTime()) ? parsedDtoMoveIn : null;
+          const rentStartDate =
+            validDtoMoveIn || (latestOffer?.moveInDate ? new Date(latestOffer.moveInDate) : now);
+          const durationMonths = Number(
+            dto.tenancyDurationMonths || latestOffer?.tenancyDurationMonths || 12,
+          );
           const rentEndDate = new Date(rentStartDate);
           rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
           rentEndDate.setDate(rentEndDate.getDate() - 1);
@@ -435,8 +441,14 @@ export class ConvertAllianceReferralUseCase {
                   data: {
                     uuid: randomUUID(),
                     pmId: principalPmId,
-                    firstName,
-                    lastName,
+                    firstNameEncrypted: this.encryption
+                      ? this.encryption.encrypt(firstName)
+                      : firstName,
+                    firstNameSearch: firstName.toLowerCase(),
+                    lastNameEncrypted: this.encryption
+                      ? this.encryption.encrypt(lastName || 'Tenant')
+                      : lastName || 'Tenant',
+                    lastNameSearch: (lastName || 'tenant').toLowerCase(),
                     emailEncrypted:
                       userEmail && this.encryption ? this.encryption.encrypt(userEmail) : userEmail,
                     emailHash,
@@ -472,10 +484,10 @@ export class ConvertAllianceReferralUseCase {
               await tx.upward_pm_rent_payment.create({
                 data: {
                   uuid: randomUUID(),
-                  pmId: principalPmId,
                   unitId: listingRecord.targetUnitId,
                   tenantId: pmTenant.id,
                   amount: baseRent,
+                  rentAmountAtPayment: baseRent,
                   paymentDate: now,
                   periodStart: rentStartDate,
                   periodEnd: rentEndDate,

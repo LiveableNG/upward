@@ -20,6 +20,8 @@ import { ListingFilters } from '@/features/alliance/components/ListingFilters'
 import { ListingCard } from '@/features/alliance/components/ListingCard'
 import { ListingReviewModal } from '@/features/alliance/components/ListingReviewModal'
 import { ShareReferralModal } from '@/features/alliance/components/ShareReferralModal'
+import { QuickCloseListingModal } from '@/features/alliance/components/QuickCloseListingModal'
+import { buildQuickReferralUrl, copyReferralUrl } from '@/features/alliance/utils/referralLink'
 import { ConfirmationModal } from '@upward/ui'
 import { useToast } from '@upward/ui'
 
@@ -45,6 +47,7 @@ export default function AllianceListingsPage() {
   // Active modals state
   const [reviewListing, setReviewListing] = useState<AllianceListing | null>(null)
   const [shareListing, setShareListing] = useState<AllianceListing | null>(null)
+  const [quickCloseListing, setQuickCloseListing] = useState<AllianceListing | null>(null)
   const [unpublishUuid, setUnpublishUuid] = useState<string | null>(null)
   const [archiveUuid, setArchiveUuid] = useState<string | null>(null)
 
@@ -273,6 +276,16 @@ export default function AllianceListingsPage() {
                 onUnpublish={(uuid) => setUnpublishUuid(uuid)}
                 onArchive={(uuid) => setArchiveUuid(uuid)}
                 onShare={(l) => setShareListing(l)}
+                onCopyLink={async (l) => {
+                  const url = buildQuickReferralUrl(l.uuid, profile?.uuid)
+                  const ok = await copyReferralUrl(url)
+                  if (ok) {
+                    toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                  } else {
+                    toast.error('Failed to copy referral link')
+                  }
+                }}
+                onMarkRented={(l) => setQuickCloseListing(l)}
                 isPublishing={publishMutation.isPending}
                 isUnpublishing={unpublishMutation.isPending}
                 isArchiving={archiveMutation.isPending}
@@ -316,6 +329,13 @@ export default function AllianceListingsPage() {
           )}
         </>
       )}
+
+      {/* Quick Offline Close Modal */}
+      <QuickCloseListingModal
+        isOpen={Boolean(quickCloseListing)}
+        onClose={() => setQuickCloseListing(null)}
+        listing={quickCloseListing}
+      />
 
       {/* Share / Refer Client Modal */}
       <ShareReferralModal

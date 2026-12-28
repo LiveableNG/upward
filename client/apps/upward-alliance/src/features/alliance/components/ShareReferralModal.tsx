@@ -15,11 +15,17 @@ import {
   AlertCircle,
   ExternalLink,
   ShieldCheck,
+  MessageCircle,
 } from 'lucide-react'
-import { useCreateAllianceReferral } from '../hooks/useAlliance'
+import { useAllianceProfile, useCreateAllianceReferral } from '../hooks/useAlliance'
 import { AllianceReferral } from '../types/alliance.types'
 import { useToast } from '@upward/ui'
 import Link from 'next/link'
+import {
+  buildQuickReferralUrl,
+  buildWhatsAppShareUrl,
+  copyReferralUrl,
+} from '../utils/referralLink'
 
 interface ShareReferralModalProps {
   isOpen: boolean
@@ -41,6 +47,7 @@ export function ShareReferralModal({
   listingLocation,
 }: ShareReferralModalProps) {
   const toast = useToast()
+  const { data: profile } = useAllianceProfile()
   const createReferralMutation = useCreateAllianceReferral()
 
   const [mounted, setMounted] = useState(false)
@@ -50,6 +57,7 @@ export function ShareReferralModal({
   const [clientNotes, setClientNotes] = useState('')
   const [createdReferral, setCreatedReferral] = useState<AllianceReferral | null>(null)
   const [isCopied, setIsCopied] = useState(false)
+  const [isQuickCopied, setIsQuickCopied] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -362,6 +370,81 @@ export function ShareReferralModal({
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--forest-faint)',
+                  border: '1px solid rgba(22, 101, 52, 0.18)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--forest)' }}>
+                  Quick share without entering client details
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = buildQuickReferralUrl(listingUuid, profile?.uuid)
+                      const ok = await copyReferralUrl(url)
+                      if (ok) {
+                        setIsQuickCopied(true)
+                        toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                        setTimeout(() => setIsQuickCopied(false), 2500)
+                      } else {
+                        toast.error('Failed to copy link')
+                      }
+                    }}
+                    className="btn btn--primary"
+                    style={{
+                      flex: 1,
+                      height: '36px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    {isQuickCopied ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{isQuickCopied ? 'Copied' : 'Copy Referral Link'}</span>
+                  </button>
+                  <a
+                    href={buildWhatsAppShareUrl({
+                      title: listingTitle,
+                      priceLabel: listingPrice ? formatPrice(listingPrice, listingCurrency) : undefined,
+                      location: listingLocation,
+                      url: buildQuickReferralUrl(listingUuid, profile?.uuid),
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--secondary"
+                    style={{
+                      height: '36px',
+                      padding: '0 12px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      color: '#15803d',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <MessageCircle size={14} />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', textAlign: 'center', margin: '-4px 0' }}>
+                Or log a specific client below to pre-register them
+              </div>
+
               {formError && (
                 <div
                   style={{

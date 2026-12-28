@@ -61,6 +61,7 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
+  referringPm?: PublicPmProfile | null;
 }
 
 export interface PublicAllianceReferralContext {
@@ -68,6 +69,8 @@ export interface PublicAllianceReferralContext {
   shareToken: string;
   status: string;
   clientName: string;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
   listing: PublicAllianceListingDetail;
   referringPm: PublicPmProfile;
 }
@@ -92,7 +95,7 @@ export interface SubmitAllianceInquiryData {
   clientName: string;
   clientEmail?: string;
   clientPhone?: string;
-  message: string;
+  message?: string;
   referralToken?: string;
 }
 

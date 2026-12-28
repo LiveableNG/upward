@@ -97,11 +97,11 @@ An audit of the current Alliance + Upward Pay codebase surfaced **7 major fricti
 
 ## 3. Suggested Implementation Phases
 
-### Phase 1 — Quick Wins & Immediate Friction Removal (High Impact, Low Risk)
-1. **1-Click Refer Link Copy** (no client form upfront; capture lead when prospect opens link & clicks "I'm Interested").
-2. **Commission Embedded in Rent** (remove `COMMISSION` as a separate tenant-facing line item; deduct internally from Rent/Agency split).
-3. **Public-First Tenant Listing View** (show full Total Package upfront; allow guest "I'm Interested" without forcing login).
-4. **Quick Offline Close Flow** (1-screen "Mark as Rented / Log Offline Deal" from listing or lead).
+### Phase 1 — Quick Wins & Immediate Friction Removal (High Impact, Low Risk) — Completed
+1. [x] **1-Click Refer Link Copy** (no client form upfront; capture lead when prospect opens link & clicks "I'm Interested").
+2. [x] **Commission Embedded in Rent** (remove `COMMISSION` as a separate tenant-facing line item; deduct internally from Rent/Agency split).
+3. [x] **Public-First Tenant Listing View** (show full Total Package upfront; allow guest "I'm Interested" without forcing login).
+4. [x] **Quick Offline Close Flow** (1-screen "Mark as Rented / Log Offline Deal" from listing or lead).
 
 ### Phase 2 — Core Structural Revamp
 5. **Lite vs. Full PM/Agent Packages** (role/tier-driven workspace navigation + clean in-app upgrade flow).

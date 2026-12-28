@@ -155,7 +155,7 @@ export function ListingBasicsForm({
         onCoBrokerRateChange={(next) => onChange('coBrokerCommissionRate', next)}
         subAgentCommissionRate={data.subAgentCommissionRate ?? ''}
         onSubAgentRateChange={(next) => onChange('subAgentCommissionRate', next)}
-        includeCommissionInTotal={data.includeCommissionInTotal !== false}
+        includeCommissionInTotal={false}
         onIncludeCommissionInTotalChange={(next) => onChange('includeCommissionInTotal', next)}
         price={Number(data.price) || 0}
         intent={data.intent}

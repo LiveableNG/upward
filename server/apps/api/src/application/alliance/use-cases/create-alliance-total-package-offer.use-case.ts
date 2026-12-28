@@ -151,9 +151,12 @@ export class CreateAllianceTotalPackageOfferUseCase {
       }
     }
 
+    // Clamp embedded commission so it never exceeds base rent; never expose as a separate tenant line item.
+    commissionAmount = baseRent > 0 ? Math.min(commissionAmount, baseRent) : 0;
+
     const customItems = (dto.items || []).filter((it) => Number(it.amount) > 0);
     const otherFeesTotal = customItems.reduce((sum, it) => sum + Number(it.amount), 0);
-    const totalPackageAmount = baseRent + commissionAmount + otherFeesTotal;
+    const totalPackageAmount = baseRent + otherFeesTotal;
 
     const lineItemsToCreate: Array<{
       label: string;
@@ -177,16 +180,6 @@ export class CreateAllianceTotalPackageOfferUseCase {
         sortOrder: idx + 1,
       })),
     ];
-
-    if (commissionAmount > 0) {
-      lineItemsToCreate.push({
-        label: 'One-Time Agency Commission',
-        category: 'COMMISSION',
-        amount: commissionAmount,
-        isLocked: true,
-        sortOrder: lineItemsToCreate.length,
-      });
-    }
 
     const expiresAt = new Date(Date.now() + (dto.expiresInDays || 14) * 24 * 60 * 60 * 1000);
     const parsedMoveInDate = dto.moveInDate ? new Date(dto.moveInDate) : null;
