@@ -369,11 +369,11 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
               {!isCollapsed && (
                 <div
                   style={{
-                    margin: '16px 12px 4px',
+                    margin: '16px 8px 4px',
                     padding: '12px 14px',
-                    borderRadius: '12px',
-                    background: 'var(--forest-faint)',
-                    border: '1px solid rgba(22, 101, 52, 0.16)',
+                    borderRadius: '10px',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border-strong)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '8px',
@@ -442,12 +442,14 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="alliance-shell__header-right" ref={headerMenusRef}>
-            {effectiveMode === 'FULL' ? (
+            {effectiveMode === 'FULL' &&
+            pathname !== '/listings/new' &&
+            pathname !== '/listings/bulk' ? (
               <Link href="/listings/new" className="alliance-shell__quick-cta">
                 <Plus size={15} />
                 <span>New Listing</span>
               </Link>
-            ) : !canPublishListings ? (
+            ) : effectiveMode !== 'FULL' && !canPublishListings ? (
               <Link
                 href="/upgrade"
                 className="btn btn--secondary"

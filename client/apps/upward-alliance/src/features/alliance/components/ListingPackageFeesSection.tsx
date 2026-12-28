@@ -2,7 +2,7 @@
 
 import React from 'react'
 import Link from 'next/link'
-import { Plus, Trash2, FileText } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { AllianceListingPackageFee } from '../types/alliance.types'
 
 export interface AllianceDocumentTemplateOption {
@@ -28,8 +28,8 @@ const FEE_PRESETS: Array<{
   category: AllianceListingPackageFee['category']
 }> = [
   { label: 'Service Charge', category: 'SERVICE_CHARGE' },
-  { label: 'Caution / Security Deposit', category: 'CAUTION' },
-  { label: 'Legal / Agreement Fee', category: 'LEGAL' },
+  { label: 'Caution Fee', category: 'CAUTION' },
+  { label: 'Legal Fee', category: 'LEGAL' },
   { label: 'Other Fee', category: 'OTHER' },
 ]
 
@@ -69,51 +69,43 @@ export function ListingPackageFeesSection({
   }
 
   const validFeesTotal = packageFees.reduce(
-    (sum, item) => sum + (Number.isFinite(Number(item.amount)) && Number(item.amount) > 0 ? Number(item.amount) : 0),
+    (sum, item) =>
+      sum +
+      (Number.isFinite(Number(item.amount)) && Number(item.amount) > 0
+        ? Number(item.amount)
+        : 0),
     0,
   )
   const totalPackage = Math.max(0, Number(basePrice) || 0) + validFeesTotal
 
   return (
-    <div
-      style={{
-        border: '1px solid var(--border)',
-        borderRadius: '12px',
-        padding: '16px',
-        background: 'var(--bg)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '12px',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
         <div>
-          <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text)' }}>
-            Upfront Total Package &amp; Default Contract
+          <div style={{ fontSize: '14px', fontWeight: 650, color: 'var(--dark)' }}>
+            Total package fees
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Shown transparently to tenants at listing view. When a tenant expresses interest, an offer is generated automatically.
+          <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            Shown transparently to tenants on the listing page.
           </div>
         </div>
         {totalPackage > 0 && (
-          <div
-            style={{
-              padding: '5px 10px',
-              borderRadius: '8px',
-              background: 'var(--forest-faint)',
-              color: 'var(--forest)',
-              fontSize: '12px',
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Total Package: {formatMoney(totalPackage, currency)}
+          <div style={{ fontSize: '13px', fontWeight: 650, color: 'var(--dark)', whiteSpace: 'nowrap' }}>
+            Total: {formatMoney(totalPackage, currency)}
           </div>
         )}
       </div>
 
       {packageFees.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {packageFees.map((fee, index) => (
             <div
               key={`${fee.category}-${index}`}
@@ -131,7 +123,6 @@ export function ListingPackageFeesSection({
                 onChange={(e) => updateFee(index, { label: e.target.value })}
                 placeholder="Fee label (e.g. Service Charge)"
                 className="form-input"
-                style={{ fontSize: '13px', background: 'var(--surface)' }}
               />
               <input
                 type="number"
@@ -142,43 +133,30 @@ export function ListingPackageFeesSection({
                 onChange={(e) => updateFee(index, { amount: Number(e.target.value) || 0 })}
                 placeholder="Amount (₦)"
                 className="form-input"
-                style={{ fontSize: '13px', background: 'var(--surface)' }}
               />
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => removeFee(index)}
-                className="btn btn--secondary"
-                style={{ padding: '8px 10px', color: '#b91c1c' }}
+                className="unit-tabs__icon-btn unit-tabs__icon-btn--danger"
+                style={{ width: 34, height: 34, margin: 0 }}
                 aria-label="Remove fee"
               >
-                <Trash2 size={14} />
+                <Trash2 size={15} />
               </button>
             </div>
           ))}
         </div>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
         {FEE_PRESETS.map((preset) => (
           <button
             key={preset.label}
             type="button"
             disabled={disabled}
             onClick={() => addPresetFee(preset)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '5px 10px',
-              borderRadius: '999px',
-              border: '1px dashed var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--forest)',
-              fontSize: '11.5px',
-              fontWeight: 600,
-              cursor: disabled ? 'not-allowed' : 'pointer',
-            }}
+            className="ds-chip"
           >
             <Plus size={12} />
             <span>{preset.label}</span>
@@ -186,41 +164,28 @@ export function ListingPackageFeesSection({
         ))}
       </div>
 
-      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+      <div
+        style={{
+          borderTop: '1px solid var(--border)',
+          paddingTop: '16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+        }}
+      >
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '8px',
-            marginBottom: '6px',
           }}
         >
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              color: 'var(--text)',
-              margin: 0,
-            }}
-          >
-            <FileText size={14} color="var(--forest)" />
-            <span>Default Tenancy Agreement Template (optional)</span>
+          <label className="ds-label" style={{ margin: 0 }}>
+            Default tenancy agreement (optional)
           </label>
-          <Link
-            href="/templates"
-            style={{
-              fontSize: '11.5px',
-              fontWeight: 600,
-              color: 'var(--forest)',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Manage Templates
+          <Link href="/templates" className="ds-text-btn">
+            Manage templates
           </Link>
         </div>
         <select
@@ -230,7 +195,6 @@ export function ListingPackageFeesSection({
             onDocumentTemplateIdChange(e.target.value ? Number(e.target.value) : null)
           }
           className="form-input"
-          style={{ fontSize: '13px', background: 'var(--surface)' }}
         >
           <option value="">No default template attached</option>
           {documentTemplates.map((tpl) => (
@@ -239,11 +203,6 @@ export function ListingPackageFeesSection({
             </option>
           ))}
         </select>
-        {documentTemplates.length === 0 && (
-          <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            Create a tenancy template in Upward PM Documents or when sending a Total Package offer.
-          </p>
-        )}
       </div>
     </div>
   )

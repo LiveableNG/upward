@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  FileText,
   Plus,
   Trash2,
   Eye,
@@ -17,6 +16,8 @@ import {
   ShieldAlert,
   Upload,
   Search,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ConfirmationModal, useToast } from '@upward/ui';
 import {
@@ -200,6 +201,7 @@ export default function ContractTemplatesStudioPage() {
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [deleteTarget, setDeleteTarget] = useState<TemplateRecord | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [showPlaceholdersRef, setShowPlaceholdersRef] = useState(false);
 
   const loadTemplates = async (preferUuid?: string | null) => {
     setLoading(true);
@@ -438,27 +440,15 @@ export default function ContractTemplatesStudioPage() {
 
   return (
     <div className="alliance-page">
-      <div
-        className="page-header"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
+      <div className="ds-page-header">
         <div>
-          <h1 className="page-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <FileText size={22} color="var(--forest)" />
-            <span>Contract Studio</span>
-          </h1>
-          <p className="page-subtitle">
-            Create rich A4 tenancy agreements, import Word (.docx) files, and auto-fill tenant and package placeholders.
+          <h1 className="ds-page-title">Contract Studio</h1>
+          <p className="ds-page-sub">
+            Create reusable tenancy agreements, import Word (.docx) files, and auto-fill tenant and package fields.
           </p>
         </div>
         {canManage && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="ds-page-actions">
             <input
               ref={importInputRef}
               type="file"
@@ -468,31 +458,28 @@ export default function ContractTemplatesStudioPage() {
             />
             <button
               type="button"
-              className="btn btn--secondary"
+              className="ds-neutral-btn"
               disabled={importing}
               onClick={() => importInputRef.current?.click()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Upload size={14} />
-              <span>{importing ? 'Importing...' : 'Import Word (.docx)'}</span>
+              <span>{importing ? 'Importing...' : 'Import .docx'}</span>
             </button>
             <button
               type="button"
-              className="btn btn--secondary"
+              className="ds-neutral-btn"
               onClick={handleNewBlank}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Plus size={14} />
-              <span>New Blank</span>
+              <span>New</span>
             </button>
             <button
               type="button"
-              className="btn btn--primary"
+              className="ds-neutral-btn"
               onClick={handleLoadDefault}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Copy size={14} />
-              <span>Load Default Nigerian Tenancy Agreement</span>
+              <span>Default template</span>
             </button>
           </div>
         )}
@@ -616,49 +603,65 @@ export default function ContractTemplatesStudioPage() {
 
           {canManage && !selectedTemplate?.isFile && groupedPlaceholders.length > 0 && (
             <div className="bulk-workspace__panel-card" style={{ gap: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dark)' }}>
-                Quick Placeholder Chips
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {groupedPlaceholders.map(([category, items]) => (
-                  <div key={category} className="contract-studio__chip-group">
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        color: 'var(--text-muted)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.04em',
-                      }}
-                    >
-                      {category}
-                    </span>
-                    <div className="contract-studio__chips">
-                      {items.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          className="contract-studio__chip"
-                          title={`Inserts ${item.token} (e.g. ${item.example})`}
-                          onClick={() => handleInsertPlaceholder(item.token)}
-                        >
-                          <Plus size={11} />
-                          <span>{item.label}</span>
-                        </button>
-                      ))}
+              <button
+                type="button"
+                className="ds-disclosure-btn"
+                aria-expanded={showPlaceholdersRef}
+                onClick={() => setShowPlaceholdersRef((v) => !v)}
+              >
+                <div className="ds-disclosure-btn__left">
+                  <span style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--dark)' }}>
+                    Placeholder chips
+                  </span>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Also available in editor toolbar
+                  </span>
+                </div>
+                {showPlaceholdersRef ? <ChevronUp size={15} color="var(--text-muted)" /> : <ChevronDown size={15} color="var(--text-muted)" />}
+              </button>
+              {showPlaceholdersRef && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                  {groupedPlaceholders.map(([category, items]) => (
+                    <div key={category} className="contract-studio__chip-group">
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: 'var(--text-muted)',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.04em',
+                        }}
+                      >
+                        {category}
+                      </span>
+                      <div className="contract-studio__chips">
+                        {items.map((item) => (
+                          <button
+                            key={item.key}
+                            type="button"
+                            className="ds-chip"
+                            style={{ height: 26, fontSize: 11.5, padding: '0 9px' }}
+                            title={`Inserts ${item.token} (e.g. ${item.example})`}
+                            onClick={() => handleInsertPlaceholder(item.token)}
+                          >
+                            <Plus size={10} />
+                            <span>{item.label}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </aside>
 
         {/* Right Workspace: Shared A4 Canvas Editor & Live Auto-Fill Preview */}
         <section className="bulk-workspace__panel-card" style={{ gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 230px', gap: 12 }}>
-            <div>
-              <label className="bulk-workspace__label">Template Name</label>
+          <div className="ds-grid-2">
+            <div className="ds-field">
+              <label className="ds-label">Template Name</label>
               <input
                 type="text"
                 className="form-input"
@@ -668,8 +671,8 @@ export default function ContractTemplatesStudioPage() {
                 placeholder="e.g., Standard 12-Month Residential Lease"
               />
             </div>
-            <div>
-              <label className="bulk-workspace__label">Document Type</label>
+            <div className="ds-field">
+              <label className="ds-label">Document Type</label>
               <select
                 className="form-input"
                 disabled={!canManage || Boolean(selectedTemplate?.isFile)}

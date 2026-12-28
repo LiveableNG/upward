@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Info, EyeOff, Users, ShieldCheck } from 'lucide-react';
+import { Info } from 'lucide-react';
 
 interface ListingSharingCommissionSectionProps {
   visibility: 'ALLIANCE' | 'PRIVATE';
@@ -55,47 +55,37 @@ export function ListingSharingCommissionSection({
   const baseLabel = intent === 'SALE' ? 'sale price' : 'first rent';
 
   return (
-    <div className="alliance-switch-card">
-      {/* 1. Internal Sub-Agents (Automatic & Compulsory One-Time Fixed Fee) */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* 1. Internal Team Commission */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div
           style={{
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'baseline',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 8,
           }}
         >
-          <div className="alliance-switch-row__title">
-            <ShieldCheck size={15} color="var(--forest)" />
-            <span>{isSubAgent ? 'Agency Sharing (Automatic)' : 'Your Sub-Agents (Automatic)'}</span>
-          </div>
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: 999,
-              background: 'var(--forest-faint)',
-              color: 'var(--forest)',
-            }}
-          >
-            {isSubAgent ? `Shared with ${agencyLabel} & team` : 'Always shared with your team'}
+          <span style={{ fontSize: 14, fontWeight: 650, color: 'var(--dark)' }}>
+            {isSubAgent ? 'Agency team commission' : 'Sub-agent commission'}
+          </span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {isSubAgent ? `Shared with ${agencyLabel}` : 'Always shared with your team'}
           </span>
         </div>
 
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)',
-            gap: 12,
-            alignItems: 'center',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 14,
+            alignItems: 'start',
           }}
         >
-          <div>
-            <label className="bulk-workspace__label">
-              <span>{isSubAgent ? 'Commission Fee (₦) *' : 'Sub-Agent One-Time Fee (₦) *'}</span>
+          <div className="ds-field">
+            <label className="ds-label">
+              {isSubAgent ? 'One-Time Commission (₦) *' : 'Sub-Agent One-Time Fee (₦) *'}
             </label>
             <input
               type="number"
@@ -109,150 +99,111 @@ export function ListingSharingCommissionSection({
               className="form-input"
             />
           </div>
-          <p className="alliance-switch-row__desc" style={{ margin: '14px 0 0' }}>
-            {isSubAgent ? (
-              <>
-                This listing is automatically shared with <strong>{agencyLabel}</strong> and fellow
-                sub-agents on your team. Set a <strong>one-time fixed fee</strong> earned on the
-                client&apos;s {baseLabel} (not recurring). Enter <strong>0</strong> if no fee
-                applies.
-              </>
-            ) : (
-              <>
-                Your approved sub-agents automatically see your published listings. Set a{' '}
-                <strong>one-time fixed fee</strong> they earn on the client&apos;s {baseLabel} (not
-                recurring). Enter <strong>0</strong> if no fee applies.
-              </>
-            )}
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5, margin: '22px 0 0' }}>
+            Paid once from the {baseLabel} at settlement. Never added as a separate fee to tenants.
           </p>
         </div>
       </div>
 
-      <div style={{ borderTop: '1px solid var(--border)' }} />
-
-      {/* 2. External Alliance Network (Optional Toggle Switch) */}
-      <div className="alliance-switch-row">
-        <div className="alliance-switch-row__text">
-          <div className="alliance-switch-row__title">
-            {isPublicToNetwork ? (
-              <Users size={15} color="var(--forest)" />
-            ) : (
-              <EyeOff size={15} color="var(--text-muted)" />
-            )}
-            <span>Open to other agents in the Alliance network</span>
-            <span
-              className="alliance-info-tip"
-              tabIndex={0}
-              aria-label="What does opening to the Alliance network mean?"
-            >
-              <Info size={14} />
-              <span className="alliance-info-tip__bubble">
-                <strong>ON:</strong> Other verified agents &amp; PMs outside your team can see this
-                listing in Discover, see the rent and one-time fee breakdown, and share it with
-                their clients.
-                <br />
-                <strong>OFF:</strong>{' '}
-                {isSubAgent
-                  ? `Visible to ${agencyLabel}, fellow sub-agents on your team, and direct house hunters only.`
-                  : 'Private to your sub-agents and direct house hunters only.'}
+      {/* 2. External Alliance Network Switch */}
+      <div
+        style={{
+          borderTop: '1px solid var(--border)',
+          paddingTop: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+        }}
+      >
+        <div className="alliance-switch-row" style={{ alignItems: 'center' }}>
+          <div className="alliance-switch-row__text">
+            <div className="alliance-switch-row__title">
+              <span>Share with external Alliance agents</span>
+              <span
+                className="alliance-info-tip"
+                tabIndex={0}
+                aria-label="What does sharing with external agents mean?"
+              >
+                <Info size={14} />
+                <span className="alliance-info-tip__bubble">
+                  <strong>ON:</strong> Verified agents outside your team can discover and refer this listing.
+                  <br />
+                  <strong>OFF:</strong> Visible only to your team and direct house hunters.
+                </span>
               </span>
+            </div>
+            <span className="alliance-switch-row__desc">
+              {isPublicToNetwork
+                ? 'Visible in Discover to verified partner agents.'
+                : 'Private to your team and direct house hunters.'}
             </span>
           </div>
-          <span className="alliance-switch-row__desc">
-            {isPublicToNetwork
-              ? 'Public to verified partner agents across Upward Alliance and direct house hunters.'
-              : isSubAgent
-                ? `Optional — currently visible to ${agencyLabel}, fellow sub-agents, and direct house hunters only.`
-                : 'Optional — currently private to your sub-agents and direct house hunters only.'}
-          </span>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isPublicToNetwork}
+            aria-label="Share with external Alliance agents"
+            disabled={disabled}
+            className={`alliance-toggle ${isPublicToNetwork ? 'alliance-toggle--on' : ''}`}
+            onClick={() => onVisibilityChange(isPublicToNetwork ? 'PRIVATE' : 'ALLIANCE')}
+          >
+            <span className="alliance-toggle__thumb" />
+          </button>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isPublicToNetwork}
-          aria-label="Open to other agents in the Alliance network"
-          disabled={disabled}
-          className={`alliance-toggle ${isPublicToNetwork ? 'alliance-toggle--on' : ''}`}
-          onClick={() => onVisibilityChange(isPublicToNetwork ? 'PRIVATE' : 'ALLIANCE')}
-        >
-          <span className="alliance-toggle__thumb" />
-        </button>
+        {isPublicToNetwork && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 14,
+              alignItems: 'start',
+            }}
+          >
+            <div className="ds-field">
+              <label className="ds-label">External Agent One-Time Fee (₦)</label>
+              <input
+                type="number"
+                min={0}
+                step="1000"
+                disabled={disabled}
+                value={coBrokerCommissionRate}
+                onChange={(e) => onCoBrokerRateChange(e.target.value)}
+                placeholder="e.g. 20000 (or 0)"
+                className="form-input"
+              />
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5, margin: '22px 0 0' }}>
+              Deducted privately from the {baseLabel} when an outside agent closes the deal.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Conditional External Co-Broker Fixed One-Time Fee */}
-      {!isPublicToNetwork ? (
-        <div className="alliance-commission-note">
-          <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>
-            {isSubAgent
-              ? `Only ${agencyLabel}, fellow sub-agents on your team, and direct house hunters will see this listing. Turn this switch on anytime to let outside Alliance agents market it too.`
-              : 'Only your sub-agents and direct house hunters will see this listing. Turn this switch on anytime to let outside Alliance agents market it too.'}
-          </span>
-        </div>
-      ) : (
+      {/* 3. Subtle Plain-Text Summary */}
+      {price > 0 && (
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)',
-            gap: 12,
-            alignItems: 'center',
+            borderTop: '1px solid var(--border)',
+            paddingTop: 12,
+            fontSize: 12.5,
+            color: 'var(--text-secondary)',
+            lineHeight: 1.55,
           }}
         >
-          <div>
-            <label className="bulk-workspace__label">
-              <span>External Agent One-Time Fee (₦)</span>
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="1000"
-              disabled={disabled}
-              value={coBrokerCommissionRate}
-              onChange={(e) => onCoBrokerRateChange(e.target.value)}
-              placeholder="e.g. 20000 (or 0)"
-              className="form-input"
-            />
-          </div>
-          <p className="alliance-switch-row__desc" style={{ margin: '14px 0 0' }}>
-            One-time fixed fee an outside partner agent earns on the client&apos;s {baseLabel}.
-            Shown clearly in Discover so agents know what they earn.
-          </p>
-        </div>
-      )}
-
-      {/* 3. Live Naira Client & Agent Preview (Commission always embedded in rent) */}
-      {price > 0 && (
-        <div className="alliance-commission-preview">
           {!hasAnyPositiveFee ? (
-            <div>
-              <strong>Client view:</strong> No agent fee set (₦0). All visitors and referred
-              clients see <strong>{formatNaira(price)}</strong>.
-            </div>
+            <span>
+              Tenants see <strong>{formatNaira(price)}</strong> with no agent commission deducted.
+            </span>
           ) : (
-            <>
-              <div>
-                <strong>What clients see:</strong> All clients see{' '}
-                <strong>{formatNaira(price)}</strong> (agent fees are never added as a separate
-                line item).
-              </div>
-              {subAgentFee > 0 && (
-                <div>
-                  • {isSubAgent ? `Via ${agencyLabel} team` : 'Via your sub-agent'}: Client pays{' '}
-                  <strong>{formatNaira(price)}</strong>.{' '}
-                  {isSubAgent ? 'Agency agent earns' : 'Sub-agent earns'}{' '}
-                  <strong>{formatNaira(subAgentFee)}</strong> deducted privately from the{' '}
-                  {baseLabel} at settlement.
-                </div>
-              )}
-              {isPublicToNetwork && externalFee > 0 && (
-                <div>
-                  • Via external Alliance agent: Client pays <strong>{formatNaira(price)}</strong>.
-                  Partner agent earns <strong>{formatNaira(externalFee)}</strong> deducted
-                  privately from the {baseLabel} at settlement.
-                </div>
-              )}
-            </>
+            <span>
+              Tenants always see <strong>{formatNaira(price)}</strong>.{' '}
+              {subAgentFee > 0 ? `Team earns ${formatNaira(subAgentFee)}. ` : ''}
+              {isPublicToNetwork && externalFee > 0
+                ? `External agent earns ${formatNaira(externalFee)}.`
+                : ''}
+            </span>
           )}
         </div>
       )}

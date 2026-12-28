@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, ShieldCheck, CheckCircle2, ArrowRight, Check } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, ArrowRight, Check } from 'lucide-react';
 import { useToast } from '@upward/ui';
 import { request } from '@/lib/api-client';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -96,15 +96,14 @@ export default function UpgradeToUpwardPmPage() {
 
   return (
     <div className="alliance-page" style={{ maxWidth: 780 }}>
-      <div className="page-header">
-        <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Building2 size={22} color="var(--forest)" />
-          <span>Choose Your Alliance Package</span>
-        </h1>
-        <p className="page-subtitle">
-          Start free with Lite mode to refer and earn, or unlock Full mode to publish listings,
-          attach tenancy contracts, and manage your team.
-        </p>
+      <div className="ds-page-header">
+        <div>
+          <h1 className="ds-page-title">Choose Your Alliance Package</h1>
+          <p className="ds-page-sub">
+            Start free with Lite mode to refer and earn, or unlock Full mode to publish listings,
+            attach tenancy contracts, and manage your team.
+          </p>
+        </div>
       </div>
 
       {/* Lite vs. Full Package Comparison */}
@@ -165,11 +164,11 @@ export default function UpgradeToUpwardPmPage() {
         <div
           className="alliance-card"
           style={{
-            padding: 20,
+            padding: 22,
             border: canPublishListings
               ? '1.5px solid var(--forest)'
-              : '1px solid var(--border)',
-            background: 'var(--forest-faint)',
+              : '1px solid var(--border-strong)',
+            background: 'var(--surface)',
             display: 'flex',
             flexDirection: 'column',
             gap: 12,
