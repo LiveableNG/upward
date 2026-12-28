@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common'
 import { InviteCoResidentUseCase } from '../../../../src/application/use-cases/co-residents/invite-co-resident.use-case'
+import { buildCoResidentInviteUrl } from '../../../../src/application/use-cases/co-residents/co-resident.mapper'
 
 describe('InviteCoResidentUseCase', () => {
   const encryption = {
@@ -178,5 +179,34 @@ describe('InviteCoResidentUseCase', () => {
         accessPreset: 'FULL',
       }),
     ).rejects.toThrow(ConflictException)
+  })
+
+  it('uses only the first origin when FRONTEND_URL is comma-separated', () => {
+    const prevPayApp = process.env['PAY_APP_URL']
+    const prevUpwardPay = process.env['UPWARD_PAY_URL']
+    const prevPayFrontend = process.env['PAY_FRONTEND_URL']
+    const prevFrontend = process.env['FRONTEND_URL']
+    delete process.env['PAY_APP_URL']
+    delete process.env['UPWARD_PAY_URL']
+    delete process.env['PAY_FRONTEND_URL']
+    process.env['FRONTEND_URL'] =
+      'https://upward-pay-dev-ophm25xona-ew.a.run.app,https://upward-admin-dev-ophm25xona-ew.a.run.app'
+
+    try {
+      const url = buildCoResidentInviteUrl('tok-123')
+      expect(url).toBe(
+        'https://upward-pay-dev-ophm25xona-ew.a.run.app/co-resident-invite?token=tok-123',
+      )
+      expect(url).not.toContain(',')
+    } finally {
+      if (prevPayApp !== undefined) process.env['PAY_APP_URL'] = prevPayApp
+      else delete process.env['PAY_APP_URL']
+      if (prevUpwardPay !== undefined) process.env['UPWARD_PAY_URL'] = prevUpwardPay
+      else delete process.env['UPWARD_PAY_URL']
+      if (prevPayFrontend !== undefined) process.env['PAY_FRONTEND_URL'] = prevPayFrontend
+      else delete process.env['PAY_FRONTEND_URL']
+      if (prevFrontend !== undefined) process.env['FRONTEND_URL'] = prevFrontend
+      else delete process.env['FRONTEND_URL']
+    }
   })
 })

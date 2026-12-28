@@ -8,12 +8,19 @@ import {
 } from '../../../domains/co-residents/co-resident.entity'
 
 export function buildCoResidentInviteUrl(inviteToken: string): string {
-  const baseUrl = (
+  const rawBase =
+    process.env['PAY_APP_URL'] ||
+    process.env['UPWARD_PAY_URL'] ||
     process.env['PAY_FRONTEND_URL'] ||
     process.env['FRONTEND_URL'] ||
     process.env['NEXT_PUBLIC_APP_URL'] ||
-    'http://localhost:3002'
-  ).replace(/\/$/, '')
+    'https://upward.goodtenants.io'
+  const baseUrl =
+    rawBase
+      .split(',')
+      .map((s) => s.trim())
+      .find(Boolean)
+      ?.replace(/\/$/, '') || 'https://upward.goodtenants.io'
   return `${baseUrl}/co-resident-invite?token=${encodeURIComponent(inviteToken)}`
 }
 

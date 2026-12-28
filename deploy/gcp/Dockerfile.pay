@@ -39,6 +39,9 @@ ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID_WEB=$NEXT_PUBLIC_GOOGLE_CLIENT_ID_WEB
 ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID_MOBILE=$NEXT_PUBLIC_GOOGLE_CLIENT_ID_MOBILE
 ENV NODE_ENV=production
 
+COPY common ./common
+COPY client/libs/core ./client/libs/core
+COPY client/libs/shared ./client/libs/shared
 COPY client/apps/upward-pay ./client/apps/upward-pay
 
 RUN pnpm --filter upward-pay build \
