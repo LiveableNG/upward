@@ -36,6 +36,11 @@ import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import { request } from '@/lib/api-client';
 import { compressImageForUpload } from '@/features/alliance/utils/imageCompression';
 import { ListingSharingCommissionSection } from '@/features/alliance/components/ListingSharingCommissionSection';
+import {
+  AllianceDocumentTemplateOption,
+  ListingPackageFeesSection,
+} from '@/features/alliance/components/ListingPackageFeesSection';
+import type { AllianceListingPackageFee } from '@/features/alliance/types/alliance.types';
 
 interface ComposerPolicy {
   source: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
@@ -103,6 +108,7 @@ interface ComposerContextData {
   settlementAccounts: ComposerSettlementAccount[];
   splitProfiles: ComposerSplitProfile[];
   properties: ComposerProperty[];
+  documentTemplates?: AllianceDocumentTemplateOption[];
 }
 
 interface UploadedMediaItem {
@@ -139,6 +145,8 @@ interface BulkUnitDraft {
   targetUnitUuid?: string;
   settlementAccountId?: number | null;
   splitProfileId?: number | null;
+  packageFees: AllianceListingPackageFee[];
+  documentTemplateId: number | null;
   media: UploadedMediaItem[];
 }
 
@@ -216,6 +224,8 @@ function createEmptyUnit(
     settlementAccountId:
       linkedProperty?.settlementAccountId ?? defaults?.settlementAccountId ?? null,
     splitProfileId: linkedProperty?.splitProfileId ?? null,
+    packageFees: [],
+    documentTemplateId: null,
     media: [],
   };
 }
@@ -813,6 +823,10 @@ export function UnifiedListingComposer() {
                 ? Number(u.subAgentCommissionRate)
                 : 0,
             includeCommissionInTotal: false,
+            packageFees: u.packageFees.filter(
+              (f) => f.label.trim().length > 0 && Number(f.amount) > 0,
+            ),
+            documentTemplateId: u.documentTemplateId ?? undefined,
             publishImmediately,
             media: u.media
               .filter((m) => m.status === 'uploaded' && m.storageKey && m.publicUrl)
@@ -2093,6 +2107,21 @@ export function UnifiedListingComposer() {
                 intent={activeUnit.intent}
                 isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
                 principalName={policy?.principalDisplayName}
+              />
+
+              {/* Upfront Total Package Fees & Default Contract Template */}
+              <ListingPackageFeesSection
+                basePrice={Number(activeUnit.price) || 0}
+                currency="NGN"
+                packageFees={activeUnit.packageFees}
+                onPackageFeesChange={(next) =>
+                  updateUnit(activeUnit.id, { packageFees: next })
+                }
+                documentTemplateId={activeUnit.documentTemplateId}
+                onDocumentTemplateIdChange={(next) =>
+                  updateUnit(activeUnit.id, { documentTemplateId: next })
+                }
+                documentTemplates={context?.documentTemplates || []}
               />
             </div>
 

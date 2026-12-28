@@ -18,6 +18,7 @@ import {
   AllianceListingVisibility,
   AllianceTargetType,
 } from '../../../domains/alliance/alliance.entity';
+import { AllianceListingPackageFeeDto } from './alliance-listing.dto';
 
 export class PresignTempAllianceMediaDto {
   @IsString()
@@ -183,6 +184,17 @@ export class BulkUnitItemDto {
   @IsBoolean()
   @IsOptional()
   shareWithParent?: boolean;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllianceListingPackageFeeDto)
+  @IsOptional()
+  packageFees?: AllianceListingPackageFeeDto[];
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  documentTemplateId?: number | null;
 
   @IsBoolean()
   @IsOptional()

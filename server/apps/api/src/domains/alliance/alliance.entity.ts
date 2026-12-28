@@ -63,6 +63,12 @@ export type AllianceListingIntent = 'RENT' | 'SALE';
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE';
 
+export interface AllianceListingPackageFee {
+  label: string;
+  category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+  amount: number;
+}
+
 export interface AllianceListingEntity {
   id: number;
   uuid: string;
@@ -94,6 +100,8 @@ export interface AllianceListingEntity {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  packageFees?: AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;

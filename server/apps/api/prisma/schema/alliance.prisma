@@ -246,6 +246,10 @@ model upward_alliance_listing {
   settlementAccountId      Int?
   splitProfileId           Int?
 
+  // Upfront Total Package Fees & Stage-1 Default Contract Template
+  packageFees              Json?
+  documentTemplateId       Int?
+
   // Timestamps
   createdAt              DateTime                         @default(now())
   updatedAt              DateTime                         @updatedAt
@@ -275,6 +279,7 @@ model upward_alliance_listing {
   @@index([targetUnitId])
   @@index([settlementAccountId])
   @@index([splitProfileId])
+  @@index([documentTemplateId])
   @@index([createdAt])
 }
 

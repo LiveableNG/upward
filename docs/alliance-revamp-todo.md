@@ -103,10 +103,10 @@ An audit of the current Alliance + Upward Pay codebase surfaced **7 major fricti
 3. [x] **Public-First Tenant Listing View** (show full Total Package upfront; allow guest "I'm Interested" without forcing login).
 4. [x] **Quick Offline Close Flow** (1-screen "Mark as Rented / Log Offline Deal" from listing or lead).
 
-### Phase 2 — Core Structural Revamp
-5. **Lite vs. Full PM/Agent Packages** (role/tier-driven workspace navigation + clean in-app upgrade flow).
-6. **Upfront Total Package & Stage-1 Contract** (move fee breakdown + default template onto `upward_alliance_listing`; auto-generate contract when tenant proceeds).
-7. **Verified Sub-Agent Independent Publishing** (update `resolveAlliancePublishPolicy` so verified sub-agents publish as their own entity while keeping `upward_pm_employee` team rules intact).
+### Phase 2 — Core Structural Revamp — Completed
+5. [x] **Lite vs. Full PM/Agent Packages** (role/tier-driven workspace navigation + clean in-app upgrade flow).
+6. [x] **Upfront Total Package & Stage-1 Contract** (move fee breakdown + default template onto `upward_alliance_listing`; auto-generate contract when tenant proceeds) + simplified 4-stage lead pipeline.
+7. [x] **Verified Sub-Agent Independent Publishing** (update `resolveAlliancePublishPolicy` so verified sub-agents publish as their own entity while keeping `upward_pm_employee` team rules intact).
 
 ### Phase 3 — Power UX Redesigns
 8. **2-Column Listing Composer with Shared Photo Library** (upload once on left, reuse across multiple units on right, collapse advanced settings).

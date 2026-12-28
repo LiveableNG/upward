@@ -56,6 +56,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       subAgentCommissionRate: item.subAgentCommissionRate ?? null,
       includeCommissionInTotal: Boolean(item.includeCommissionInTotal),
       shareWithParent: item.shareWithParent !== false,
+      packageFees: Array.isArray(item.packageFees) ? item.packageFees : [],
+      documentTemplateId: item.documentTemplateId ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       publishedAt: item.publishedAt,
@@ -103,7 +105,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       pm: item.pm
         ? (() => {
             const parentProfile =
-              item.pm.allianceProfile?.subAgentStatus === 'APPROVED'
+              item.pm.allianceProfile?.subAgentStatus === 'APPROVED' &&
+              item.pm.allianceProfile?.verificationStatus !== 'VERIFIED'
                 ? item.pm.allianceProfile?.parentProfile
                 : null;
             const agencyName = parentProfile
@@ -189,6 +192,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         subAgentCommissionRate: data.subAgentCommissionRate ?? null,
         includeCommissionInTotal: data.includeCommissionInTotal ?? false,
         shareWithParent: data.shareWithParent ?? true,
+        packageFees: data.packageFees?.length ? data.packageFees : undefined,
+        documentTemplateId: data.documentTemplateId ?? null,
       },
       include: {
         targetProperty: { select: { id: true, uuid: true, name: true, address: true } },
@@ -597,6 +602,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 bio: true,
                 isEnabled: true,
                 subAgentStatus: true,
+                verificationStatus: true,
                 parentProfile: {
                   select: {
                     companyName: true,
@@ -806,6 +812,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 bio: true,
                 isEnabled: true,
                 subAgentStatus: true,
+                verificationStatus: true,
                 parentProfile: {
                   select: {
                     companyName: true,

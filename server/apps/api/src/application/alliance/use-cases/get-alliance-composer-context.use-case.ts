@@ -41,11 +41,12 @@ export class GetAllianceComposerContextUseCase {
       | 'GOOD_TENANTS'
       | 'ALLIANCE_DIRECT';
     const verificationStatus = profile.verificationStatus || 'UNVERIFIED';
-    const isSupervisedSubAgent = Boolean(
+    const hasApprovedParent = Boolean(
       profile.parentProfileId &&
         profile.subAgentStatus === 'APPROVED' &&
         profile.parentProfile?.pmId,
     );
+    const isSupervisedSubAgent = hasApprovedParent && verificationStatus !== 'VERIFIED';
     const isApprovedHostPm =
       (source === 'UPWARD_PM' || source === 'GOOD_TENANTS') && Boolean(profile.isEnabled);
     const isVerifiedPrincipal =
@@ -86,23 +87,33 @@ export class GetAllianceComposerContextUseCase {
         settlementAccounts: [],
         splitProfiles: [],
         properties: [],
+        documentTemplates: [],
       };
     }
 
-    const rawAccounts = await (this.prisma as any).upward_settlement_account.findMany({
-      where: { pmId: effectiveInventoryPmId },
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-      include: {
-        manualAccount: {
-          select: {
-            bankName: true,
-            bankCode: true,
-            accountNumber: true,
-            accountName: true,
+    const [rawAccounts, documentTemplates] = await Promise.all([
+      (this.prisma as any).upward_settlement_account.findMany({
+        where: { pmId: effectiveInventoryPmId },
+        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+        include: {
+          manualAccount: {
+            select: {
+              bankName: true,
+              bankCode: true,
+              accountNumber: true,
+              accountName: true,
+            },
           },
         },
-      },
-    });
+      }),
+      (this.prisma as any).upward_pm_document_template
+        .findMany({
+          where: { pmId: effectiveInventoryPmId },
+          orderBy: { updatedAt: 'desc' },
+          select: { id: true, uuid: true, name: true, type: true },
+        })
+        .catch(() => []),
+    ]);
 
     const settlementAccounts = rawAccounts.map((acc: any) => ({
       id: acc.id,
@@ -122,6 +133,7 @@ export class GetAllianceComposerContextUseCase {
         settlementAccounts,
         splitProfiles: [],
         properties: [],
+        documentTemplates,
       };
     }
 
@@ -226,6 +238,7 @@ export class GetAllianceComposerContextUseCase {
       settlementAccounts,
       splitProfiles,
       properties,
+      documentTemplates,
     };
   }
 }

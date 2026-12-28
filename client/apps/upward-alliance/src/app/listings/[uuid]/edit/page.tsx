@@ -8,6 +8,8 @@ import { useAllianceListing, useUpdateAllianceListing } from '@/features/allianc
 import { ListingBasicsForm, ListingFormData } from '@/features/alliance/components/ListingBasicsForm'
 import { ListingMediaManager } from '@/features/alliance/components/ListingMediaManager'
 import { useToast } from '@upward/ui'
+import { request } from '@/lib/api-client'
+import type { AllianceDocumentTemplateOption } from '@/features/alliance/components/ListingPackageFeesSection'
 
 export default function EditAllianceListingPage() {
   const params = useParams()
@@ -17,6 +19,23 @@ export default function EditAllianceListingPage() {
 
   const { data: listing, isLoading: loadingListing, error: listingError } = useAllianceListing(uuid)
   const updateMutation = useUpdateAllianceListing()
+  const [documentTemplates, setDocumentTemplates] = useState<AllianceDocumentTemplateOption[]>([])
+
+  useEffect(() => {
+    let active = true
+    request<{ data: { documentTemplates?: AllianceDocumentTemplateOption[] } }>(
+      '/pm/alliance/composer-context',
+    )
+      .then((res) => {
+        if (active && Array.isArray(res.data?.documentTemplates)) {
+          setDocumentTemplates(res.data.documentTemplates)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
 
   const [formData, setFormData] = useState<ListingFormData>({
     title: '',
@@ -35,6 +54,8 @@ export default function EditAllianceListingPage() {
     coBrokerCommissionRate: '',
     subAgentCommissionRate: '0',
     includeCommissionInTotal: false,
+    packageFees: [],
+    documentTemplateId: null,
   })
 
   useEffect(() => {
@@ -58,6 +79,8 @@ export default function EditAllianceListingPage() {
         subAgentCommissionRate:
           listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '0',
         includeCommissionInTotal: listing.includeCommissionInTotal === true,
+        packageFees: Array.isArray(listing.packageFees) ? listing.packageFees : [],
+        documentTemplateId: listing.documentTemplateId ?? null,
       })
     }
   }, [listing])
@@ -104,6 +127,10 @@ export default function EditAllianceListingPage() {
               ? Number(formData.subAgentCommissionRate)
               : 0,
           includeCommissionInTotal: false,
+          packageFees: (formData.packageFees || []).filter(
+            (f) => f.label.trim().length > 0 && Number(f.amount) > 0,
+          ),
+          documentTemplateId: formData.documentTemplateId ?? null,
         },
       })
 
@@ -198,6 +225,7 @@ export default function EditAllianceListingPage() {
             data={formData}
             onChange={handleFormFieldChange}
             disabled={updateMutation.isPending}
+            documentTemplates={documentTemplates}
             canonicalReference={
               listing.sourceType === 'LINKED_INVENTORY'
                 ? {

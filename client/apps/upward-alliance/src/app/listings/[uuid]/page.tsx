@@ -534,6 +534,59 @@ export default function AllianceListingDetailPage() {
 
             {/* Agent Fees & Sharing Card */}
             {(() => {
+              const fees = Array.isArray(listing.packageFees)
+                ? listing.packageFees.filter((f) => Number(f.amount) > 0)
+                : []
+              const feesTotal = fees.reduce((s, f) => s + Number(f.amount || 0), 0)
+              const hasTemplate = Boolean(listing.documentTemplateId)
+              if (fees.length === 0 && !hasTemplate) return null
+              return (
+                <div className="alliance-detail-card" style={{ padding: '18px' }}>
+                  <div className="alliance-detail-card__header" style={{ marginBottom: '12px', paddingBottom: '10px' }}>
+                    <h2 className="alliance-detail-card__title" style={{ fontSize: '13.5px' }}>
+                      Upfront Total Package
+                    </h2>
+                  </div>
+                  <div className="alliance-meta-list">
+                    <div className="alliance-meta-item">
+                      <span className="alliance-meta-item__label">Base Rent</span>
+                      <span className="alliance-meta-item__value">
+                        {formatPrice(listing.price, listing.currency)}
+                      </span>
+                    </div>
+                    {fees.map((fee, idx) => (
+                      <div key={idx} className="alliance-meta-item">
+                        <span className="alliance-meta-item__label">{fee.label}</span>
+                        <span className="alliance-meta-item__value">
+                          {formatPrice(fee.amount, listing.currency)}
+                        </span>
+                      </div>
+                    ))}
+                    <div
+                      className="alliance-meta-item"
+                      style={{ paddingTop: '8px', borderTop: '1px solid var(--border)' }}
+                    >
+                      <span className="alliance-meta-item__label" style={{ fontWeight: 700, color: 'var(--text)' }}>
+                        Total Package
+                      </span>
+                      <span className="alliance-meta-item__value" style={{ fontWeight: 700, color: 'var(--forest)' }}>
+                        {formatPrice((listing.price || 0) + feesTotal, listing.currency)}
+                      </span>
+                    </div>
+                    {hasTemplate && (
+                      <div className="alliance-meta-item">
+                        <span className="alliance-meta-item__label">Default Contract</span>
+                        <span className="alliance-meta-item__value" style={{ color: 'var(--forest)' }}>
+                          Attached
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+
+            {(() => {
               const isPublic = listing.visibility === 'ALLIANCE'
               const subFee =
                 listing.subAgentCommissionRate != null && listing.subAgentCommissionRate > 0

@@ -9,6 +9,7 @@ import {
   BulkAllianceListingsJobError,
   BulkAllianceListingsJobProgress,
 } from '../../../shared/infrastructure/queue/queue.constants';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
 
 export async function createSingleAllianceBulkListing(
   prisma: PrismaService,
@@ -94,6 +95,21 @@ export async function createSingleAllianceBulkListing(
     }
   }
 
+  const sanitizedFees = sanitizePackageFees(unit.packageFees);
+  let validatedTemplateId: number | null = null;
+  if (unit.documentTemplateId) {
+    const tplOwnerPmId = unit.inventoryOwnerPmId || pmId;
+    const tpl = await (prisma as any).upward_pm_document_template
+      .findFirst({
+        where: { id: unit.documentTemplateId, pmId: tplOwnerPmId },
+        select: { id: true },
+      })
+      .catch(() => null);
+    if (tpl) {
+      validatedTemplateId = tpl.id;
+    }
+  }
+
   const created = await (prisma as any).upward_alliance_listing.create({
     data: {
       pmId,
@@ -122,6 +138,8 @@ export async function createSingleAllianceBulkListing(
       subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
       includeCommissionInTotal: unit.includeCommissionInTotal ?? false,
       shareWithParent: unit.shareWithParent ?? true,
+      packageFees: sanitizedFees.length ? sanitizedFees : undefined,
+      documentTemplateId: validatedTemplateId,
       settlementAccountId: resolvedSettlementAccountId,
       splitProfileId: resolvedSplitProfileId,
       publishedAt: shouldPublish ? now : null,

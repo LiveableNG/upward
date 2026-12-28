@@ -28,6 +28,8 @@ export interface AllianceAuthProfile {
   subAgentStatus?: 'PENDING' | 'APPROVED' | 'REVOKED' | null;
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null;
   isEnabled: boolean;
+  canPublishListings?: boolean;
+  workspaceMode?: 'LITE' | 'FULL';
   pmTitle: string | null;
   bio: string | null;
 }
@@ -46,6 +48,8 @@ interface AllianceAuthContextValue {
   actor: AllianceActorInfo;
   identitySource: AllianceIdentitySource | null;
   canLinkInventory: boolean;
+  canPublishListings: boolean;
+  workspaceMode: 'LITE' | 'FULL';
   returnUrl: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -134,6 +138,20 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
     queryClient.clear();
   }, [setReturnUrl, queryClient]);
 
+  const canPublishListings = (() => {
+    if (!profile) return false;
+    if (typeof profile.canPublishListings === 'boolean') return profile.canPublishListings;
+    const src = profile.source || identitySource || 'UPWARD_PM';
+    const isHost = (src === 'UPWARD_PM' || src === 'GOOD_TENANTS') && profile.isEnabled;
+    const isVerified = profile.verificationStatus === 'VERIFIED' && profile.isEnabled;
+    const isSubAgent = Boolean(
+      profile.parentProfileId && profile.subAgentStatus === 'APPROVED' && profile.isEnabled,
+    );
+    return isHost || isVerified || isSubAgent;
+  })();
+  const workspaceMode: 'LITE' | 'FULL' =
+    profile?.workspaceMode || (canPublishListings ? 'FULL' : 'LITE');
+
   return (
     <AllianceAuthContext.Provider
       value={{
@@ -141,6 +159,8 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
         actor,
         identitySource,
         canLinkInventory,
+        canPublishListings,
+        workspaceMode,
         returnUrl,
         isLoading,
         isAuthenticated: Boolean(profile),

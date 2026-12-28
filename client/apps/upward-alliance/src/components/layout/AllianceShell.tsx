@@ -21,7 +21,7 @@ import {
   PanelLeft,
   MoreVertical,
   BadgeCheck,
-  Sparkles,
+  ArrowUpRight,
 } from 'lucide-react';
 import { UpwardLogo, NotificationsMenu, NotificationPopup } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -45,17 +45,57 @@ const BROKERAGE_NAV = [
   { href: '/commissions', label: 'Commissions', icon: Coins },
 ];
 
+const LITE_NAV = [
+  { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/referrals', label: 'My Referrals', icon: Share2 },
+  { href: '/commissions', label: 'Commissions', icon: Coins },
+  { href: '/settings', label: 'Payout & Profile', icon: UserCog },
+];
+
 export function AllianceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, actor, identitySource, returnUrl, isLoading, isAuthenticated, logout } =
-    useAllianceAuth();
+  const {
+    profile,
+    actor,
+    identitySource,
+    canPublishListings,
+    returnUrl,
+    isLoading,
+    isAuthenticated,
+    logout,
+  } = useAllianceAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [referFocusMode, setReferFocusMode] = useState(false);
   const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const headerMenusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      setReferFocusMode(localStorage.getItem('upward_alliance_focus_mode') === '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleReferFocusMode = () => {
+    setReferFocusMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('upward_alliance_focus_mode', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    setOpenMenu(null);
+  };
+
+  const effectiveMode: 'LITE' | 'FULL' =
+    !canPublishListings || referFocusMode ? 'LITE' : 'FULL';
 
   useEffect(() => {
     setAvatarImgFailed(false);
@@ -119,7 +159,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
           <h1>Launch from your Property Manager Dashboard</h1>
           <p>
-            Upward Alliance is accessed seamlessly from your Upward PM or Good Tenants dashboard —
+            Upward Alliance is accessed seamlessly from your Upward PM or Good Tenants dashboard,
             no separate password required.
           </p>
           <div className="alliance-shell__unauth-actions">
@@ -277,15 +317,64 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="alliance-shell__nav">
-          <div className="alliance-shell__nav-group">
-            {MARKETPLACE_NAV.map(renderNavItem)}
-          </div>
-          <div className="alliance-shell__nav-divider" />
-          <div className="alliance-shell__nav-group">
-            {BROKERAGE_NAV.filter((item) => !(isCustomEmployee && item.href === '/team')).map(
-              renderNavItem,
-            )}
-          </div>
+          {effectiveMode === 'LITE' ? (
+            <>
+              <div className="alliance-shell__nav-group">
+                {LITE_NAV.map(renderNavItem)}
+              </div>
+              {!isCollapsed && !canPublishListings && (
+                <div
+                  style={{
+                    margin: '16px 12px 4px',
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--forest-faint)',
+                    border: '1px solid rgba(22, 101, 52, 0.16)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>
+                    Want to publish your own listings?
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    Upgrade to Full mode to list units, attach contracts, and manage teams.
+                  </div>
+                  <Link
+                    href="/upgrade"
+                    onClick={() => setMobileOpen(false)}
+                    className="btn btn--primary"
+                    style={{
+                      height: '32px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <span>Upgrade to Full</span>
+                    <ArrowUpRight size={13} />
+                  </Link>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="alliance-shell__nav-group">
+                {MARKETPLACE_NAV.map(renderNavItem)}
+              </div>
+              <div className="alliance-shell__nav-divider" />
+              <div className="alliance-shell__nav-group">
+                {BROKERAGE_NAV.filter((item) => !(isCustomEmployee && item.href === '/team')).map(
+                  renderNavItem,
+                )}
+              </div>
+            </>
+          )}
         </nav>
       </aside>
 
@@ -304,10 +393,31 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="alliance-shell__header-right" ref={headerMenusRef}>
-            <Link href="/listings/new" className="alliance-shell__quick-cta">
-              <Plus size={15} />
-              <span>New Listing</span>
-            </Link>
+            {effectiveMode === 'FULL' ? (
+              <Link href="/listings/new" className="alliance-shell__quick-cta">
+                <Plus size={15} />
+                <span>New Listing</span>
+              </Link>
+            ) : !canPublishListings ? (
+              <Link
+                href="/upgrade"
+                className="btn btn--secondary"
+                style={{
+                  height: '34px',
+                  padding: '0 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  color: 'var(--forest)',
+                }}
+              >
+                <Building2 size={14} />
+                <span>Publish Listings</span>
+              </Link>
+            ) : null}
 
             <NotificationsMenu
               notifications={notifData?.notifications ?? []}
@@ -351,10 +461,27 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         <ShieldCheck size={14} color="var(--forest)" aria-label="Verified" />
                       )}
                     </span>
-                    <span className="alliance-shell__popover-sub">{sourceLabel}</span>
+                    <span className="alliance-shell__popover-sub">
+                      {sourceLabel} · {effectiveMode === 'LITE' ? 'Lite (Refer & Earn)' : 'Full Package'}
+                    </span>
                   </div>
 
                   <div className="alliance-shell__popover-group">
+                    {canPublishListings && (
+                      <button
+                        type="button"
+                        className="alliance-shell__popover-item"
+                        onClick={toggleReferFocusMode}
+                      >
+                        <ArrowLeftRight size={16} />
+                        <span>
+                          {referFocusMode
+                            ? 'Switch to Full Workspace'
+                            : 'Switch to Lite View (Refer & Earn)'}
+                        </span>
+                      </button>
+                    )}
+
                     <Link
                       href="/settings"
                       className="alliance-shell__popover-item"
@@ -388,7 +515,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         className="alliance-shell__popover-item"
                         onClick={() => setOpenMenu(null)}
                       >
-                        <Sparkles size={16} color="var(--forest)" />
+                        <ArrowUpRight size={16} color="var(--forest)" />
                         <span>Upgrade to Upward PM</span>
                       </Link>
                     ) : (

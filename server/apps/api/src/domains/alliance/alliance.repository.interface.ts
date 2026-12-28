@@ -68,6 +68,8 @@ export interface CreateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
 }
 
 export interface UpdateAllianceListingData {
@@ -91,6 +93,8 @@ export interface UpdateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;

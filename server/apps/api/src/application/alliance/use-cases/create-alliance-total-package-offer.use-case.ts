@@ -73,6 +73,7 @@ export class CreateAllianceTotalPackageOfferUseCase {
       select: {
         parentProfileId: true,
         subAgentStatus: true,
+        verificationStatus: true,
         parentProfile: { select: { pmId: true } },
       },
     });
@@ -80,6 +81,7 @@ export class CreateAllianceTotalPackageOfferUseCase {
     const principalPmId: number =
       ownerProfile?.parentProfileId &&
       ownerProfile?.subAgentStatus === 'APPROVED' &&
+      ownerProfile?.verificationStatus !== 'VERIFIED' &&
       ownerProfile?.parentProfile?.pmId
         ? ownerProfile.parentProfile.pmId
         : listingOwnerPmId;

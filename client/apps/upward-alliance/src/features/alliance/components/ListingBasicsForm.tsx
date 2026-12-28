@@ -4,9 +4,14 @@ import React from 'react'
 import {
   AllianceSourceType,
   AllianceListingIntent,
+  AllianceListingPackageFee,
 } from '../types/alliance.types'
 import { Info, Tag, Home } from 'lucide-react'
 import { ListingSharingCommissionSection } from './ListingSharingCommissionSection'
+import {
+  AllianceDocumentTemplateOption,
+  ListingPackageFeesSection,
+} from './ListingPackageFeesSection'
 
 export interface ListingFormData {
   title: string
@@ -25,6 +30,8 @@ export interface ListingFormData {
   coBrokerCommissionRate?: string
   subAgentCommissionRate?: string
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
 }
 
 interface ListingBasicsFormProps {
@@ -32,6 +39,7 @@ interface ListingBasicsFormProps {
   data: ListingFormData
   onChange: (field: keyof ListingFormData, value: any) => void
   disabled?: boolean
+  documentTemplates?: AllianceDocumentTemplateOption[]
   canonicalReference?: {
     name?: string
     address?: string
@@ -44,6 +52,7 @@ export function ListingBasicsForm({
   data,
   onChange,
   disabled = false,
+  documentTemplates = [],
   canonicalReference,
 }: ListingBasicsFormProps) {
   const currentVisibility = data.visibility || 'ALLIANCE'
@@ -159,6 +168,18 @@ export function ListingBasicsForm({
         onIncludeCommissionInTotalChange={(next) => onChange('includeCommissionInTotal', next)}
         price={Number(data.price) || 0}
         intent={data.intent}
+        disabled={disabled}
+      />
+
+      {/* Upfront Total Package Fees & Default Contract Template */}
+      <ListingPackageFeesSection
+        basePrice={Number(data.price) || 0}
+        currency={data.currency}
+        packageFees={data.packageFees || []}
+        onPackageFeesChange={(next) => onChange('packageFees', next)}
+        documentTemplateId={data.documentTemplateId ?? null}
+        onDocumentTemplateIdChange={(next) => onChange('documentTemplateId', next)}
+        documentTemplates={documentTemplates}
         disabled={disabled}
       />
 

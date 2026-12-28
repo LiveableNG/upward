@@ -140,6 +140,17 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   media: PublicAllianceListingMedia[];
   unitName?: string | null;
   propertyName?: string | null;
+  packageFees?: Array<{
+    label: string;
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+    amount: number;
+  }>;
+  totalPackageAmount?: number;
+  contractPreview?: {
+    title: string;
+    previewUrl?: string | null;
+    excerpt?: string | null;
+  } | null;
   referringPm?: PublicPmProfile | null;
 }
 

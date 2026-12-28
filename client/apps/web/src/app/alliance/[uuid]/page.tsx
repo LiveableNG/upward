@@ -11,6 +11,8 @@ import {
   ArrowLeft,
   Award,
   UserCheck,
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { MarketingHeader } from '@/components/layout/marketing-header';
 import { fetchPublicListingDetail, fetchReferralContext, getAllianceListingMediaList } from '@/lib/alliance';
@@ -247,6 +249,77 @@ export default async function WebAllianceListingDetailPage({
                   annualRent={listing.price}
                   currency={listing.currency}
                 />
+              )}
+
+              {Array.isArray(listing.packageFees) && listing.packageFees.length > 0 && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    background: '#faf9f5',
+                    border: '1px solid rgba(20, 20, 19, 0.08)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    marginBottom: 12,
+                    fontSize: 12.5,
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#685c49' }}>
+                    Total Package Breakdown
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#685c49' }}>
+                    <span>Base Rent</span>
+                    <strong style={{ color: '#141413' }}>{formatPrice(listing.price, listing.currency)}</strong>
+                  </div>
+                  {listing.packageFees.map((fee, idx) => (
+                    <div key={`${fee.label}-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', color: '#685c49' }}>
+                      <span>{fee.label}</span>
+                      <strong style={{ color: '#141413' }}>{formatPrice(fee.amount, listing.currency)}</strong>
+                    </div>
+                  ))}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px solid rgba(20, 20, 19, 0.08)', fontSize: 13.5 }}>
+                    <strong style={{ color: '#141413' }}>Total Package</strong>
+                    <strong style={{ color: '#d97757' }}>
+                      {formatPrice(listing.totalPackageAmount ?? listing.price, listing.currency)}
+                    </strong>
+                  </div>
+                </div>
+              )}
+
+              {listing.contractPreview && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: '#faf9f5',
+                    border: '1px solid rgba(20, 20, 19, 0.08)',
+                    marginBottom: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 12,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#141413', minWidth: 0 }}>
+                    <FileText size={14} color="#d97757" style={{ flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {listing.contractPreview.title}
+                    </span>
+                  </span>
+                  {listing.contractPreview.previewUrl && (
+                    <a
+                      href={listing.contractPreview.previewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#d97757', fontWeight: 700, textDecoration: 'none', flexShrink: 0 }}
+                    >
+                      <span>Preview</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                </div>
               )}
 
               <WebGuestInterestBox

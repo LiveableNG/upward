@@ -8,6 +8,7 @@ import {
   IsInt,
   IsBoolean,
   IsArray,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -16,6 +17,20 @@ import {
   AllianceListingIntent,
   AllianceListingStatus,
 } from '../../../domains/alliance/alliance.entity';
+
+export class AllianceListingPackageFeeDto {
+  @IsString()
+  @IsNotEmpty()
+  label!: string;
+
+  @IsEnum(['SERVICE_CHARGE', 'CAUTION', 'LEGAL', 'OTHER'] as const)
+  category!: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  amount!: number;
+}
 
 export class CreateAllianceListingDto {
   @IsEnum(['LINKED_INVENTORY', 'INDEPENDENT'] as const, {
@@ -132,6 +147,17 @@ export class CreateAllianceListingDto {
   @IsBoolean()
   @IsOptional()
   shareWithParent?: boolean;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllianceListingPackageFeeDto)
+  @IsOptional()
+  packageFees?: AllianceListingPackageFeeDto[];
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  documentTemplateId?: number | null;
 }
 
 export class UpdateAllianceListingDto {
@@ -229,6 +255,17 @@ export class UpdateAllianceListingDto {
   @IsBoolean()
   @IsOptional()
   shareWithParent?: boolean;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllianceListingPackageFeeDto)
+  @IsOptional()
+  packageFees?: AllianceListingPackageFeeDto[];
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  documentTemplateId?: number | null;
 }
 
 export class ListAllianceListingsQueryDto {

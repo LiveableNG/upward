@@ -50,6 +50,12 @@ export interface BulkAllianceListingUnitInput {
   splitProfileId?: number | null
   includeCommissionInTotal?: boolean
   shareWithParent?: boolean
+  packageFees?: Array<{
+    label: string
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER'
+    amount: number
+  }>
+  documentTemplateId?: number | null
   publishImmediately?: boolean
   media?: BulkAllianceListingMediaInput[]
 }

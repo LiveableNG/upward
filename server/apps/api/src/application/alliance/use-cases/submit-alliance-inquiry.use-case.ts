@@ -21,6 +21,7 @@ import { EncryptionService } from '../../../shared/infrastructure/common/encrypt
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
+import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
 
 @Injectable()
 export class SubmitAllianceInquiryUseCase {
@@ -199,7 +200,7 @@ export class SubmitAllianceInquiryUseCase {
     listingUuid: string,
     dto: SubmitAllianceInquiryDto,
     userId?: number,
-  ): Promise<{ success: boolean; message: string; referralUuid?: string }> {
+  ): Promise<{ success: boolean; message: string; referralUuid?: string; offerGenerated?: boolean }> {
     const rawToken = dto.referralToken?.trim() || '';
     const isOpenAgentToken = rawToken.startsWith('agt_');
     let openAgentProfile: { id: number; pmId: number } | null = null;
@@ -297,6 +298,7 @@ export class SubmitAllianceInquiryUseCase {
       clientIdentityKey = `phone:${normalizedPhone}`;
     }
 
+    let referralIdForOffer: number | undefined;
     let referralUuid: string | undefined;
     let notifiedReferringPmId: number | undefined;
 
@@ -308,6 +310,7 @@ export class SubmitAllianceInquiryUseCase {
       );
       if (existingReferral) {
         // First-click exclusivity: keep original referring agent and advance stage
+        referralIdForOffer = existingReferral.id;
         referralUuid = existingReferral.uuid;
         notifiedReferringPmId = existingReferral.referringPmId;
         const updateData: any = {};
@@ -336,6 +339,7 @@ export class SubmitAllianceInquiryUseCase {
           stage: 'INTERESTED',
           notes: `[Referral Link Inquiry]: ${inquiryMessage}`,
         });
+        referralIdForOffer = created.id;
         referralUuid = created.uuid;
         notifiedReferringPmId = openAgentProfile.pmId;
 
@@ -378,6 +382,7 @@ export class SubmitAllianceInquiryUseCase {
     if (!referralUuid && !isOpenAgentToken && rawToken.length > 0) {
       const referral = await this.referralRepo.findByShareToken(rawToken);
       if (referral && referral.listingId === listing.id && referral.status === 'ACTIVE') {
+        referralIdForOffer = referral.id;
         referralUuid = referral.uuid;
 
         // Progress stage to INTERESTED if currently NEW or CONTACTED
@@ -435,6 +440,7 @@ export class SubmitAllianceInquiryUseCase {
     if (!referralUuid && listing.pmId) {
       const existingReferral = await this.referralRepo.findActiveReferral(listing.id, clientIdentityKey);
       if (existingReferral) {
+        referralIdForOffer = existingReferral.id;
         referralUuid = existingReferral.uuid;
         const updateData: any = {};
         if (existingReferral.stage === 'NEW' || existingReferral.stage === 'CONTACTED') {
@@ -467,7 +473,24 @@ export class SubmitAllianceInquiryUseCase {
           stage: 'INTERESTED',
           notes: `[Direct Inquiry]: ${inquiryMessage}`,
         });
+        referralIdForOffer = created.id;
         referralUuid = created.uuid;
+      }
+    }
+
+    // Stage-1 auto-offer generation when the listing defines upfront Total Package fees or contract template
+    let offerGenerated = false;
+    if (referralIdForOffer && this.prisma) {
+      try {
+        const autoOffer = await autoGenerateStage1OfferIfConfigured(
+          this.prisma,
+          referralIdForOffer,
+        );
+        offerGenerated = Boolean(autoOffer);
+      } catch (err: any) {
+        this.logger.warn(
+          `Stage-1 auto offer generation skipped for referral ${referralUuid}: ${err?.message}`,
+        );
       }
     }
 
@@ -575,6 +598,7 @@ export class SubmitAllianceInquiryUseCase {
       success: true,
       message: 'Your inquiry has been successfully sent to the property manager.',
       referralUuid,
+      offerGenerated,
     };
   }
 }

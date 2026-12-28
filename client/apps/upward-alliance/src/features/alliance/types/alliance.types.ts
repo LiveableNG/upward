@@ -39,6 +39,12 @@ export interface AllianceParentProfileSummary {
   companyName?: string | null
 }
 
+export interface AllianceListingPackageFee {
+  label: string
+  category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER'
+  amount: number
+}
+
 export interface AlliancePmProfile {
   id: number
   uuid: string
@@ -63,6 +69,8 @@ export interface AlliancePmProfile {
   payoutAccount?: AlliancePayoutAccount | null
   settlementAccounts?: AllianceSettlementAccount[]
   isEnabled: boolean
+  canPublishListings?: boolean
+  workspaceMode?: 'LITE' | 'FULL'
   enabledAt?: string | null
   disabledAt?: string | null
   pmTitle?: string | null
@@ -107,6 +115,8 @@ export interface AllianceListing {
   coBrokerCommissionRate?: number | null
   subAgentCommissionRate?: number | null
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
   createdAt: string
   updatedAt: string
   publishedAt: string | null
@@ -200,6 +210,8 @@ export interface CreateAllianceListingPayload {
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
 }
 
 export interface UpdateAllianceListingPayload {
@@ -220,6 +232,8 @@ export interface UpdateAllianceListingPayload {
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
 }
 
 export interface ListAllianceListingsParams {

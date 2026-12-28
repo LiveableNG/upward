@@ -176,12 +176,26 @@ export class GetPmAllianceProfileUseCase {
       }
     }
 
+    const resolvedSource = profile.source || 'UPWARD_PM';
+    const isApprovedHostPm =
+      (resolvedSource === 'UPWARD_PM' || resolvedSource === 'GOOD_TENANTS') &&
+      Boolean(profile.isEnabled);
+    const isVerifiedAgent =
+      profile.verificationStatus === 'VERIFIED' && Boolean(profile.isEnabled);
+    const isApprovedSubAgent = Boolean(
+      profile.parentProfileId &&
+        profile.subAgentStatus === 'APPROVED' &&
+        profile.isEnabled,
+    );
+    const canPublishListings = isApprovedHostPm || isVerifiedAgent || isApprovedSubAgent;
+    const workspaceMode: 'LITE' | 'FULL' = canPublishListings ? 'FULL' : 'LITE';
+
     return {
       id: profile.id,
       uuid: profile.uuid,
       pmId: profile.pmId,
       pmUuid,
-      source: profile.source || 'UPWARD_PM',
+      source: resolvedSource,
       externalPmId: profile.externalPmId ?? null,
       displayName: resolvedDisplayName,
       email: resolvedEmail,
@@ -204,6 +218,8 @@ export class GetPmAllianceProfileUseCase {
       payoutAccount,
       settlementAccounts: mappedSettlementAccounts,
       isEnabled: profile.isEnabled,
+      canPublishListings,
+      workspaceMode,
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,
       pmTitle: profile.pmTitle,

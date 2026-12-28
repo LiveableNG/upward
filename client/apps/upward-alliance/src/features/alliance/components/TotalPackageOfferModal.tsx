@@ -47,6 +47,12 @@ interface OfferContextData {
     content?: string | null;
     previewUrl?: string | null;
   }>;
+  listingPackageFees?: Array<{
+    label: string;
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+    amount: number;
+  }>;
+  listingDocumentTemplateId?: number | null;
   latestOffer?: {
     uuid: string;
     status: string;
@@ -125,12 +131,14 @@ export function TotalPackageOfferModal({
       const latest = res.data?.latestOffer;
       const defaultTplId = latest?.documentTemplateId
         ? String(latest.documentTemplateId)
-        : res.data?.availableTemplates?.length
-          ? String(res.data.availableTemplates[0].id)
-          : '';
+        : res.data?.listingDocumentTemplateId
+          ? String(res.data.listingDocumentTemplateId)
+          : res.data?.availableTemplates?.length
+            ? String(res.data.availableTemplates[0].id)
+            : '';
       setSelectedTemplateId(defaultTplId);
 
-      // Pre-populate custom fees & notes from latestOffer if editing/resending
+      // Pre-populate custom fees from latestOffer, else fall back to upfront listing packageFees
       const existingCustom: CustomFeeRow[] = latest?.items?.length
         ? latest.items
             .filter((i) => !i.isLocked && i.category !== 'RENT' && i.category !== 'COMMISSION')
@@ -142,7 +150,12 @@ export function TotalPackageOfferModal({
                 : 'OTHER') as CustomFeeRow['category'],
               amount: String(i.amount),
             }))
-        : [];
+        : (res.data?.listingPackageFees || []).map((f, idx) => ({
+            id: `listing-fee-${idx}`,
+            label: f.label,
+            category: f.category,
+            amount: String(f.amount),
+          }));
       const existingNotes = latest?.notes || '';
       const todayIso = new Date().toISOString().slice(0, 10);
       const existingMoveIn = latest?.moveInDate

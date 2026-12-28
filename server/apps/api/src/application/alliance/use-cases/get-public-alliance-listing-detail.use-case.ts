@@ -14,6 +14,7 @@ import {
   PublicPmProfileDto,
 } from '../dtos/alliance-public-marketplace.dto';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
 
 @Injectable()
 export class GetPublicAllianceListingDetailUseCase {
@@ -160,6 +161,47 @@ export class GetPublicAllianceListingDetailUseCase {
     );
 
     const primaryMedia = signedMedia[0] || null;
+    const packageFees = sanitizePackageFees(listing.packageFees);
+    const totalPackageAmount =
+      Math.max(0, Math.round(Number(listing.price || 0))) +
+      packageFees.reduce((sum, f) => sum + f.amount, 0);
+
+    let contractPreview: {
+      title: string;
+      previewUrl?: string | null;
+      excerpt?: string | null;
+    } | null = null;
+    if (listing.documentTemplateId && this.prisma) {
+      try {
+        const tpl = await (this.prisma as any).upward_pm_document_template.findUnique({
+          where: { id: listing.documentTemplateId },
+          select: { name: true, content: true },
+        });
+        if (tpl) {
+          const content = String(tpl.content || '').trim();
+          const isS3Key =
+            content.length > 0 &&
+            !content.includes('\n') &&
+            !content.startsWith('<') &&
+            (content.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(content));
+          if (isS3Key) {
+            const previewUrl = await this.s3Service
+              .getDownloadUrl(content)
+              .catch(() => null);
+            contractPreview = { title: tpl.name, previewUrl, excerpt: null };
+          } else {
+            const plain = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            contractPreview = {
+              title: tpl.name,
+              previewUrl: null,
+              excerpt: plain.length > 600 ? `${plain.slice(0, 600)}...` : plain || null,
+            };
+          }
+        }
+      } catch {
+        contractPreview = null;
+      }
+    }
 
     return {
       uuid: listing.uuid,
@@ -173,6 +215,9 @@ export class GetPublicAllianceListingDetailUseCase {
       coBrokerCommissionRate: listing.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: listing.subAgentCommissionRate ?? null,
       includeCommissionInTotal: false,
+      packageFees,
+      totalPackageAmount,
+      contractPreview,
       propertyType: listing.propertyType,
       bedrooms: listing.bedrooms,
       bathrooms: listing.bathrooms,

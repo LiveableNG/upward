@@ -29,6 +29,7 @@ import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleR
 import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInquiryModal';
 import { AllianceRatingModal } from '@/features/alliance/components/AllianceRatingModal';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
+import { StageOnePackagePreview } from '@/features/alliance/components/StageOnePackagePreview';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getPublicWebUrl, copyTextToClipboard } from '@/lib/utils';
 
@@ -247,6 +248,17 @@ export function DashboardAllianceDetailClient() {
               </div>
             )}
 
+            {/* Mobile Upfront Package & Contract Preview */}
+            <div className="pay-flex-rent__mobile-only">
+              <StageOnePackagePreview
+                basePrice={displayPrice}
+                currency={listing.currency}
+                packageFees={listing.packageFees}
+                totalPackageAmount={listing.totalPackageAmount}
+                contractPreview={listing.contractPreview}
+              />
+            </div>
+
             {/* Referring PM Card */}
             {listing.intent === 'RENT' && (
               <div className="pay-flex-rent__mobile-only">
@@ -291,6 +303,14 @@ export function DashboardAllianceDetailClient() {
                   </span>
                 )}
               </div>
+
+              <StageOnePackagePreview
+                basePrice={displayPrice}
+                currency={listing.currency}
+                packageFees={listing.packageFees}
+                totalPackageAmount={listing.totalPackageAmount}
+                contractPreview={listing.contractPreview}
+              />
 
               {listing.intent === 'RENT' && (
                 <FlexibleRentComingSoon

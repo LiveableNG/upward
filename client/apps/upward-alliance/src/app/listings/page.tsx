@@ -238,11 +238,11 @@ export default function AllianceListingsPage() {
             You can browse Discover, share partner listings, refer clients, and earn commissions right away. Complete verification to publish your own listings on Upward Alliance.
           </p>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '8px' }}>
-            <Link href="/verify" className="alliance-btn alliance-btn--primary">
-              Verify My Account
+            <Link href="/upgrade" className="alliance-btn alliance-btn--primary">
+              Upgrade to Full Package
             </Link>
-            <Link href="/discover" className="alliance-btn alliance-btn--secondary">
-              Browse &amp; Earn in Discover
+            <Link href="/verify" className="alliance-btn alliance-btn--secondary">
+              Verify Account
             </Link>
           </div>
         </div>

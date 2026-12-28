@@ -8,6 +8,7 @@ import {
   isPrincipalOfListingOwner,
   resolveAlliancePublishPolicy,
 } from '../utils/alliance-actor-policy';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
 
 function maskEmail(email?: string | null): string | null {
   if (!email || !email.includes('@')) return null;
@@ -56,6 +57,8 @@ export class GetAllianceReferralVettingUseCase {
             title: true,
             price: true,
             currency: true,
+            packageFees: true,
+            documentTemplateId: true,
             coBrokerCommissionType: true,
             coBrokerCommissionRate: true,
             subAgentCommissionRate: true,
@@ -91,19 +94,22 @@ export class GetAllianceReferralVettingUseCase {
       actorPolicy = null;
     }
 
-    // Determine Principal PM ID (who owns templates & settlement accounts)
+    // Determine Principal PM ID (who owns templates & settlement accounts).
+    // Independently verified sub-agents own their own listings/templates/payouts.
     let principalPmId = listingOwnerPmId;
     const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: listingOwnerPmId },
       select: {
         parentProfileId: true,
         subAgentStatus: true,
+        verificationStatus: true,
         parentProfile: { select: { pmId: true } },
       },
     });
     if (
       ownerProfile?.parentProfileId &&
       ownerProfile?.subAgentStatus === 'APPROVED' &&
+      ownerProfile?.verificationStatus !== 'VERIFIED' &&
       ownerProfile?.parentProfile?.pmId
     ) {
       principalPmId = ownerProfile.parentProfile.pmId;
@@ -247,6 +253,8 @@ export class GetAllianceReferralVettingUseCase {
         isVerifiedUser,
       },
       availableTemplates,
+      listingPackageFees: sanitizePackageFees(referral.listing.packageFees),
+      listingDocumentTemplateId: referral.listing.documentTemplateId ?? null,
       latestOffer,
     };
   }

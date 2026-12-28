@@ -26,6 +26,7 @@ import { AlliancePmProfileCard } from '@/features/alliance/components/AlliancePm
 import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInquiryModal';
 import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleRentComingSoon';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
+import { StageOnePackagePreview } from '@/features/alliance/components/StageOnePackagePreview';
 import { UpwardLogo } from '@/components/PoweredByUpward';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getPublicWebUrl, copyTextToClipboard } from '@/lib/utils';
@@ -294,19 +295,13 @@ export function AllianceListingDetailClient() {
               )}
             </div>
 
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '10px',
-                background: 'var(--bg)',
-                border: '1px solid var(--border-solid, #e7e5e4)',
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-                lineHeight: 1.45,
-              }}
-            >
-              No hidden agent fees. Standard move-in charges are itemized clearly before you sign or pay.
-            </div>
+            <StageOnePackagePreview
+              basePrice={listing.price}
+              currency={listing.currency}
+              packageFees={listing.packageFees}
+              totalPackageAmount={listing.totalPackageAmount}
+              contractPreview={listing.contractPreview}
+            />
 
             {listing.intent === 'RENT' && (
               <FlexibleRentComingSoon

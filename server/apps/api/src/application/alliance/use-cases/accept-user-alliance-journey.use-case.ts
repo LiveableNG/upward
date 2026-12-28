@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
+import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
 
 @Injectable()
 export class AcceptUserAllianceJourneyUseCase {
@@ -89,6 +90,15 @@ export class AcceptUserAllianceJourneyUseCase {
       },
       select: { uuid: true, status: true, stage: true },
     });
+
+    try {
+      const autoOffer = await autoGenerateStage1OfferIfConfigured(this.prisma, referral.id);
+      if (autoOffer) {
+        updated.stage = 'APPLICATION';
+      }
+    } catch {
+      // Non-blocking Stage-1 auto-offer generation
+    }
 
     if (this.allianceNotifications) {
       const listingTitle = referral.listing?.title || 'your listing';

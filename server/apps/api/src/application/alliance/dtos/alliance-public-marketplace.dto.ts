@@ -158,6 +158,17 @@ export interface PublicAllianceListingDetailDto extends PublicAllianceListingCar
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
+  packageFees?: Array<{
+    label: string;
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+    amount: number;
+  }>;
+  totalPackageAmount?: number;
+  contractPreview?: {
+    title: string;
+    previewUrl?: string | null;
+    excerpt?: string | null;
+  } | null;
   referringPm?: PublicPmProfileDto | null;
 }
 

@@ -16,6 +16,7 @@ import { ActivityLogService } from '../../../shared/application/activity-log.ser
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
 
 @Injectable()
 export class CreateAllianceListingUseCase {
@@ -117,6 +118,24 @@ export class CreateAllianceListingUseCase {
       }
     }
 
+    const sanitizedPackageFees = sanitizePackageFees(dto.packageFees);
+    let validatedTemplateId: number | null = null;
+    if (dto.documentTemplateId) {
+      const effectiveTemplateOwnerPmId = policy.isSupervisedSubAgent
+        ? (policy.principalPmId as number)
+        : pmId;
+      const tpl = await (this.prisma as any).upward_pm_document_template.findFirst({
+        where: { id: dto.documentTemplateId, pmId: effectiveTemplateOwnerPmId },
+        select: { id: true },
+      });
+      if (!tpl) {
+        throw new BadRequestException(
+          'Selected contract template does not belong to your account.',
+        );
+      }
+      validatedTemplateId = tpl.id;
+    }
+
     // 3. Create listing in DRAFT status
     const listing = await this.listingRepo.create({
       pmId,
@@ -144,6 +163,8 @@ export class CreateAllianceListingUseCase {
       subAgentCommissionRate: dto.subAgentCommissionRate ?? null,
       includeCommissionInTotal: dto.includeCommissionInTotal ?? false,
       shareWithParent: dto.shareWithParent ?? true,
+      packageFees: sanitizedPackageFees,
+      documentTemplateId: validatedTemplateId,
     });
 
     // 4. Activity Log

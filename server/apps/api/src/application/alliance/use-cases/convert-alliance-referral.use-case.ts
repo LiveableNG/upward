@@ -318,9 +318,17 @@ export class ConvertAllianceReferralUseCase {
           principalPmId = latestOffer?.principalPmId ?? listingRecord.pmId;
           const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
             where: { pmId: principalPmId },
-            select: { source: true, parentProfile: { select: { pmId: true, source: true } } },
+            select: {
+              source: true,
+              verificationStatus: true,
+              parentProfile: { select: { pmId: true, source: true } },
+            },
           });
-          if (ownerProfile?.parentProfile?.pmId && !latestOffer?.principalPmId) {
+          if (
+            ownerProfile?.parentProfile?.pmId &&
+            ownerProfile?.verificationStatus !== 'VERIFIED' &&
+            !latestOffer?.principalPmId
+          ) {
             principalPmId = ownerProfile.parentProfile.pmId;
           }
           const isGoodTenants =
