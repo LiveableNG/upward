@@ -77,3 +77,23 @@ export function useCreateCompanyConnectionRequest() {
     },
   })
 }
+
+export function useResetCompanyConnectionRequest() {
+  const queryClient = useQueryClient()
+  const { refreshUser } = useAuth()
+
+  return useMutation({
+    mutationFn: (propertyUuid: string) =>
+      service.resetCompanyConnectionRequest(propertyUuid),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: COMPANY_CONNECTION_QUERY_KEYS.status,
+        }),
+        queryClient.invalidateQueries({ queryKey: ['user'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-home'] }),
+      ])
+      await refreshUser?.()
+    },
+  })
+}

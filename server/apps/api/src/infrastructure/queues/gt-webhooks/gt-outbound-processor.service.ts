@@ -55,10 +55,7 @@ export class GtOutboundProcessorService {
       payloadObj.data && typeof payloadObj.data === 'object'
         ? (payloadObj.data as Record<string, any>)
         : {}
-    const propertyUuid =
-      typeof eventData.property_uuid === 'string'
-        ? eventData.property_uuid
-        : undefined
+    const propertyUuid = this.extractPropertyUuid(eventData, log.idempotencyKey)
 
     const bodyString = JSON.stringify(log.payload)
     const headers: Record<string, string> = {
@@ -148,36 +145,43 @@ export class GtOutboundProcessorService {
         response.status !== 429
 
       if (isPermanent4xx) {
+        const downstreamError = this.extractDownstreamErrorMessage(
+          parsedBody,
+          `Permanent ${response.status} response from downstream webhook`,
+        )
+
         await this.prisma.upward_webhook_log.update({
           where: { id: log.id },
           data: {
             status: 'DEAD_LETTER',
             responseCode: response.status,
             responseBody: parsedBody ?? undefined,
-            errorMessage: `Permanent ${response.status} response from downstream webhook`,
+            errorMessage: downstreamError,
             lockedAt: null,
             lastTriedAt: new Date(),
           },
         })
 
         if (propertyUuid) {
-          await this.prisma.upward_user_property
-            .updateMany({
-              where: { uuid: propertyUuid },
-              data: { gtSyncStatus: 'FAILED' },
-            })
-            .catch(() => undefined)
+          await this.markPropertySyncFailed(
+            propertyUuid,
+            log.event,
+            downstreamError,
+          )
         }
 
         this.logger.warn(
-          `Outbound GT webhook ${log.id} (${log.event}) permanent ${response.status}; marked DEAD_LETTER`,
+          `Outbound GT webhook ${log.id} (${log.event}) permanent ${response.status}; marked DEAD_LETTER: ${downstreamError}`,
         )
         return { status: 'dead_letter' }
       }
 
       const nextRetries = log.retries + 1
       const exhausted = nextRetries >= GT_WEBHOOK_MAX_ATTEMPTS
-      const errMsg = `Downstream returned HTTP ${response.status}`
+      const errMsg = this.extractDownstreamErrorMessage(
+        parsedBody,
+        `Downstream returned HTTP ${response.status}`,
+      )
 
       await this.prisma.upward_webhook_log.update({
         where: { id: log.id },
@@ -193,15 +197,10 @@ export class GtOutboundProcessorService {
       })
 
       if (exhausted && propertyUuid) {
-        await this.prisma.upward_user_property
-          .updateMany({
-            where: { uuid: propertyUuid },
-            data: { gtSyncStatus: 'FAILED' },
-          })
-          .catch(() => undefined)
+        await this.markPropertySyncFailed(propertyUuid, log.event, errMsg)
       }
 
-      throw new Error(errMsg)
+      throw new Error(`Downstream returned HTTP ${response.status}`)
     } catch (error: any) {
       const nextRetries = log.retries + 1
       const exhausted = nextRetries >= GT_WEBHOOK_MAX_ATTEMPTS
@@ -222,15 +221,76 @@ export class GtOutboundProcessorService {
         .catch(() => undefined)
 
       if (exhausted && propertyUuid) {
-        await this.prisma.upward_user_property
-          .updateMany({
-            where: { uuid: propertyUuid },
-            data: { gtSyncStatus: 'FAILED' },
-          })
-          .catch(() => undefined)
+        await this.markPropertySyncFailed(propertyUuid, log.event, errMsg)
       }
 
       throw error
     }
+  }
+
+  private extractPropertyUuid(
+    eventData: Record<string, any>,
+    idempotencyKey?: string | null,
+  ): string | undefined {
+    if (
+      typeof eventData.property_uuid === 'string' &&
+      eventData.property_uuid.trim()
+    ) {
+      return eventData.property_uuid.trim()
+    }
+    if (typeof idempotencyKey === 'string') {
+      const match = idempotencyKey.match(/^tenant\.created:([^:]+):/)
+      if (match?.[1]?.trim()) {
+        return match[1].trim()
+      }
+    }
+    return undefined
+  }
+
+  private extractDownstreamErrorMessage(
+    parsedBody: any,
+    fallback: string,
+  ): string {
+    const candidate =
+      typeof parsedBody?.error?.message === 'string'
+        ? parsedBody.error.message
+        : Array.isArray(parsedBody?.message)
+          ? parsedBody.message.join(', ')
+          : typeof parsedBody?.message === 'string'
+            ? parsedBody.message
+            : typeof parsedBody?.error === 'string'
+              ? parsedBody.error
+              : null
+
+    const trimmed = candidate?.trim()
+    if (trimmed) {
+      return trimmed.slice(0, 500)
+    }
+    return fallback
+  }
+
+  private async markPropertySyncFailed(
+    propertyUuid: string,
+    event: string,
+    errorMessage: string,
+  ): Promise<void> {
+    await this.prisma.upward_user_property
+      .updateMany({
+        where: {
+          uuid: propertyUuid,
+          isVerified: false,
+          externalUnitId: null,
+        },
+        data: {
+          gtSyncStatus: 'FAILED',
+          ...(event === 'tenant.created'
+            ? {
+                verificationStatus: 'FAILED',
+                rejectionReason: errorMessage,
+              }
+            : {}),
+        },
+      })
+      .catch(() => undefined)
   }
 }

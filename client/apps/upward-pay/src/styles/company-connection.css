@@ -415,6 +415,11 @@
   border-color: rgba(239, 68, 68, 0.28);
 }
 
+.connection-status--failed {
+  background: #fff8f6;
+  border-color: rgba(234, 88, 12, 0.35);
+}
+
 .connection-status__top {
   display: flex;
   align-items: flex-start;
@@ -452,6 +457,11 @@
 .connection-status__icon--rejected {
   background: rgba(239, 68, 68, 0.12);
   color: #b91c1c;
+}
+
+.connection-status__icon--failed {
+  background: rgba(234, 88, 12, 0.14);
+  color: #c2410c;
 }
 
 .connection-status__icon--prompt {
@@ -502,6 +512,17 @@
   color: #b91c1c;
 }
 
+.connection-status__badge--failed {
+  background: rgba(234, 88, 12, 0.14);
+  color: #c2410c;
+}
+
+.connection-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .connection-status__message {
   font-size: var(--text-xs);
   color: var(--text-secondary);
@@ -550,7 +571,8 @@
 
 .connection-status--banner.connection-status--pending,
 .connection-status--banner.connection-status--approved,
-.connection-status--banner.connection-status--rejected {
+.connection-status--banner.connection-status--rejected,
+.connection-status--banner.connection-status--failed {
   background: var(--oat, #faf9f5);
   border-color: var(--shell-border, #f0e9df);
 }

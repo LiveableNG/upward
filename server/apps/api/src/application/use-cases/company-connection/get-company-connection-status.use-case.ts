@@ -37,7 +37,15 @@ export class GetCompanyConnectionStatusUseCase {
         OR: [{ companyId: { not: null } }, { pmId: { not: null } }],
       },
       include: {
-        company: true,
+        company: {
+          include: {
+            companyProperties: {
+              where: { isActive: true },
+              orderBy: { label: 'asc' },
+            },
+          },
+        },
+        companyProperty: { select: { uuid: true } },
         pm: true,
         location: true,
       },
@@ -47,7 +55,11 @@ export class GetCompanyConnectionStatusUseCase {
     const connections: CompanyConnectionRecordDto[] = properties
       .filter((p) => Boolean(p.company || p.pm))
       .map((p) => {
-        const status = this.normalizeStatus(p.isVerified, p.verificationStatus)
+        const status = this.normalizeStatus(
+          p.isVerified,
+          p.verificationStatus,
+          p.gtSyncStatus,
+        )
         const entryMethod = this.normalizeEntryMethod(p.connectionEntryMethod)
 
         let companySummary: CompanyConnectionRecordDto['company']
@@ -57,6 +69,12 @@ export class GetCompanyConnectionStatusUseCase {
             name: this.safeDecrypt(p.company.name) || 'Property',
             address: p.company.address ? this.safeDecrypt(p.company.address) : null,
             logoUrl: p.company.logoUrl ?? null,
+            properties: (p.company.companyProperties || []).map((cp) => ({
+              uuid: cp.uuid,
+              externalPropertyId: cp.externalPropertyId,
+              label: cp.label,
+              address: cp.address ?? null,
+            })),
             onboardingConfig: normalizeCompanyOnboardingConfig(
               (p.company as any).onboardingConfig,
             ),
@@ -78,6 +96,7 @@ export class GetCompanyConnectionStatusUseCase {
 
         return {
           propertyUuid: p.uuid,
+          companyPropertyUuid: p.companyProperty?.uuid ?? null,
           status,
           company: companySummary,
           blockName: p.blockName ?? p.location?.subarea ?? null,
@@ -85,7 +104,11 @@ export class GetCompanyConnectionStatusUseCase {
           residentType: p.residentType === 'LANDLORD' ? 'LANDLORD' : 'TENANT',
           entryMethod,
           rentAmount: p.rentAmount ?? 0,
-          rejectionReason: status === 'REJECTED' ? (p.rejectionReason ?? null) : null,
+          rejectionReason:
+            status === 'REJECTED' || status === 'FAILED'
+              ? (p.rejectionReason ?? null)
+              : null,
+          failureReason: status === 'FAILED' ? (p.rejectionReason ?? null) : null,
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
         }
@@ -100,6 +123,7 @@ export class GetCompanyConnectionStatusUseCase {
   private normalizeStatus(
     isVerified: boolean,
     verificationStatus?: string | null,
+    gtSyncStatus?: string | null,
   ): NormalizedConnectionStatus {
     const upper = (verificationStatus || '').toUpperCase()
     if (isVerified || upper === 'VERIFIED' || upper === 'APPROVED') {
@@ -107,6 +131,9 @@ export class GetCompanyConnectionStatusUseCase {
     }
     if (upper === 'REJECTED') {
       return 'REJECTED'
+    }
+    if (upper === 'FAILED' || (gtSyncStatus || '').toUpperCase() === 'FAILED') {
+      return 'FAILED'
     }
     return 'PENDING'
   }
