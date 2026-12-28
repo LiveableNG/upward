@@ -78,6 +78,24 @@ export class CreateAllianceDocumentTemplateDto {
   type?: string;
 }
 
+export class UpdateAllianceDocumentTemplateDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(180)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  content?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  type?: string;
+}
+
 export class SignAllianceOfferDto {
   @IsString()
   @IsNotEmpty()

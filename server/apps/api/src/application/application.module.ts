@@ -729,6 +729,9 @@ import { WithdrawUserAllianceJourneyUseCase } from './alliance/use-cases/withdra
 import { AcceptUserAllianceJourneyUseCase } from './alliance/use-cases/accept-user-alliance-journey.use-case'
 import { GetAllianceReferralVettingUseCase } from './alliance/use-cases/get-alliance-referral-vetting.use-case'
 import { CreateAllianceDocumentTemplateUseCase } from './alliance/use-cases/create-alliance-document-template.use-case'
+import { ListAllianceDocumentTemplatesUseCase } from './alliance/use-cases/list-alliance-document-templates.use-case'
+import { UpdateAllianceDocumentTemplateUseCase } from './alliance/use-cases/update-alliance-document-template.use-case'
+import { DeleteAllianceDocumentTemplateUseCase } from './alliance/use-cases/delete-alliance-document-template.use-case'
 import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
 import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
@@ -848,6 +851,9 @@ const UseCases: any[] = [
   AcceptUserAllianceJourneyUseCase,
   GetAllianceReferralVettingUseCase,
   CreateAllianceDocumentTemplateUseCase,
+  ListAllianceDocumentTemplatesUseCase,
+  UpdateAllianceDocumentTemplateUseCase,
+  DeleteAllianceDocumentTemplateUseCase,
   CreateAllianceTotalPackageOfferUseCase,
   GetUserAllianceOfferUseCase,
   SignAllianceOfferUseCase,

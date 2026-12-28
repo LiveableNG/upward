@@ -754,6 +754,23 @@ export function TotalPackageOfferModal({
                       </button>
                     )}
 
+                    {context.canCreateTemplate ? (
+                      <a
+                        href="/templates"
+                        style={{
+                          color: 'var(--forest)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <span>Open Contract Studio</span>
+                      </a>
+                    ) : null}
+
                     {context.canCreateTemplate && context.principalSource === 'UPWARD_PM' ? (
                       <a
                         href={`${process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002'}/dashboard/documents`}

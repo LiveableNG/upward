@@ -22,6 +22,7 @@ import {
   MoreVertical,
   BadgeCheck,
   ArrowUpRight,
+  FileText,
 } from 'lucide-react';
 import { UpwardLogo, NotificationsMenu, NotificationPopup } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
@@ -41,6 +42,7 @@ const MARKETPLACE_NAV = [
 const BROKERAGE_NAV = [
   { href: '/shares', label: 'Shared Links', icon: Link2 },
   { href: '/referrals', label: 'Referrals & Leads', icon: Share2 },
+  { href: '/templates', label: 'Contracts', icon: FileText },
   { href: '/team', label: 'Team & Sub-Agents', icon: Users },
   { href: '/commissions', label: 'Commissions', icon: Coins },
 ];

@@ -67,10 +67,14 @@ import { ReviewSubAgentUseCase } from '../../../application/alliance/use-cases/r
 import { ResolvePrincipalInviteUseCase } from '../../../application/alliance/use-cases/resolve-principal-invite.use-case';
 import { GetAllianceReferralVettingUseCase } from '../../../application/alliance/use-cases/get-alliance-referral-vetting.use-case';
 import { CreateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/create-alliance-document-template.use-case';
+import { ListAllianceDocumentTemplatesUseCase } from '../../../application/alliance/use-cases/list-alliance-document-templates.use-case';
+import { UpdateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/update-alliance-document-template.use-case';
+import { DeleteAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/delete-alliance-document-template.use-case';
 import { CreateAllianceTotalPackageOfferUseCase } from '../../../application/alliance/use-cases/create-alliance-total-package-offer.use-case';
 import {
   CreateAllianceDocumentTemplateDto,
   CreateAllianceTotalPackageOfferDto,
+  UpdateAllianceDocumentTemplateDto,
 } from '../../../application/alliance/dtos/alliance-offer.dto';
 
 @Controller()
@@ -104,6 +108,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly resolvePrincipalInviteUc: ResolvePrincipalInviteUseCase,
     private readonly getReferralVettingUc: GetAllianceReferralVettingUseCase,
     private readonly createTemplateUc: CreateAllianceDocumentTemplateUseCase,
+    private readonly listTemplatesUc: ListAllianceDocumentTemplatesUseCase,
+    private readonly updateTemplateUc: UpdateAllianceDocumentTemplateUseCase,
+    private readonly deleteTemplateUc: DeleteAllianceDocumentTemplateUseCase,
     private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
   ) {}
 
@@ -391,6 +398,13 @@ export class AllianceMarketplaceExtendedController {
     return { data };
   }
 
+  @Get('pm/alliance/templates')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listDocumentTemplates(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listTemplatesUc.execute(actor);
+    return { data };
+  }
+
   @Post('pm/alliance/templates')
   @UseGuards(AllianceJwtAuthGuard)
   @HttpCode(HttpStatus.CREATED)
@@ -399,6 +413,29 @@ export class AllianceMarketplaceExtendedController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.createTemplateUc.execute(dto, actor);
+    return { data };
+  }
+
+  @Patch('pm/alliance/templates/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async updateDocumentTemplate(
+    @Param('uuid') uuid: string,
+    @Body() dto: UpdateAllianceDocumentTemplateDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.updateTemplateUc.execute(uuid, dto, actor);
+    return { data };
+  }
+
+  @Delete('pm/alliance/templates/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async deleteDocumentTemplate(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.deleteTemplateUc.execute(uuid, actor);
     return { data };
   }
 }

@@ -28,8 +28,9 @@ import {
   ShieldCheck,
   Landmark,
   Compass,
-  Sparkles,
   MapPin,
+  Check,
+  FileText,
 } from 'lucide-react';
 import { FormSelect, Modal, useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
@@ -199,7 +200,20 @@ const PROPERTY_TYPE_SUGGESTIONS = [
 function createEmptyUnit(
   defaults?: Partial<SharedDefaults>,
   linkedProperty?: ComposerProperty | null,
+  sharedExtras?: {
+    packageFees?: AllianceListingPackageFee[];
+    documentTemplateId?: number | null;
+    sharedMedia?: UploadedMediaItem[];
+  },
 ): BulkUnitDraft {
+  const inheritedMedia = (sharedExtras?.sharedMedia || [])
+    .filter((m) => m.status === 'uploaded' && m.storageKey)
+    .slice(0, 10)
+    .map((m) => ({
+      ...m,
+      localId: `shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    }));
+
   return {
     id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     title: '',
@@ -224,9 +238,9 @@ function createEmptyUnit(
     settlementAccountId:
       linkedProperty?.settlementAccountId ?? defaults?.settlementAccountId ?? null,
     splitProfileId: linkedProperty?.splitProfileId ?? null,
-    packageFees: [],
-    documentTemplateId: null,
-    media: [],
+    packageFees: (sharedExtras?.packageFees || []).map((f) => ({ ...f })),
+    documentTemplateId: sharedExtras?.documentTemplateId ?? null,
+    media: inheritedMedia,
   };
 }
 
@@ -279,7 +293,14 @@ export function UnifiedListingComposer() {
     includeCommissionInTotal: false,
     settlementAccountId: null,
   });
-  const [showDefaults, setShowDefaults] = useState(false);
+  const [showDefaults, setShowDefaults] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Reusable Building / Shared Photo Library & Default Total Package (Phase 3)
+  const [sharedMedia, setSharedMedia] = useState<UploadedMediaItem[]>([]);
+  const [isDraggingSharedMedia, setIsDraggingSharedMedia] = useState(false);
+  const [defaultPackageFees, setDefaultPackageFees] = useState<AllianceListingPackageFee[]>([]);
+  const [defaultDocumentTemplateId, setDefaultDocumentTemplateId] = useState<number | null>(null);
 
   const [units, setUnits] = useState<BulkUnitDraft[]>(() => [createEmptyUnit()]);
   const [activeUnitId, setActiveUnitId] = useState<string>(() => units[0]!.id);
@@ -339,8 +360,10 @@ export function UnifiedListingComposer() {
 
   const readyUnits = useMemo(() => units.filter(isUnitReady), [units]);
   const anyUploading = useMemo(
-    () => units.some((u) => u.media.some((m) => m.status === 'uploading')),
-    [units],
+    () =>
+      sharedMedia.some((m) => m.status === 'uploading') ||
+      units.some((u) => u.media.some((m) => m.status === 'uploading')),
+    [sharedMedia, units],
   );
   const totalUploadedPhotos = useMemo(
     () =>
@@ -472,8 +495,12 @@ export function UnifiedListingComposer() {
   const handleImportVacantUnit = (vacant: ComposerVacantUnit) => {
     if (!selectedProperty || importedUnitUuids.has(vacant.uuid)) return;
     const imported: BulkUnitDraft = {
-      ...createEmptyUnit(sharedDefaults, selectedProperty),
-      title: `${vacant.unitName} — ${selectedProperty.name}`,
+      ...createEmptyUnit(sharedDefaults, selectedProperty, {
+        packageFees: defaultPackageFees,
+        documentTemplateId: defaultDocumentTemplateId,
+        sharedMedia,
+      }),
+      title: `${vacant.unitName} - ${selectedProperty.name}`,
       price: vacant.rentAmount > 0 ? String(vacant.rentAmount) : '',
       propertyType: vacant.unitType || selectedProperty.propertyType || 'Apartment',
       bedrooms: String(vacant.bedrooms ?? 2),
@@ -506,8 +533,12 @@ export function UnifiedListingComposer() {
     if (toImport.length === 0) return;
 
     const newDrafts: BulkUnitDraft[] = toImport.map((vacant) => ({
-      ...createEmptyUnit(sharedDefaults, selectedProperty),
-      title: `${vacant.unitName} — ${selectedProperty.name}`,
+      ...createEmptyUnit(sharedDefaults, selectedProperty, {
+        packageFees: defaultPackageFees,
+        documentTemplateId: defaultDocumentTemplateId,
+        sharedMedia,
+      }),
+      title: `${vacant.unitName} - ${selectedProperty.name}`,
       price: vacant.rentAmount > 0 ? String(vacant.rentAmount) : '',
       propertyType: vacant.unitType || selectedProperty.propertyType || 'Apartment',
       bedrooms: String(vacant.bedrooms ?? 2),
@@ -603,7 +634,11 @@ export function UnifiedListingComposer() {
       toast.error(`You can queue up to ${MAX_BATCH_UNITS} units per batch`);
       return;
     }
-    const next = createEmptyUnit(sharedDefaults, selectedProperty);
+    const next = createEmptyUnit(sharedDefaults, selectedProperty, {
+      packageFees: defaultPackageFees,
+      documentTemplateId: defaultDocumentTemplateId,
+      sharedMedia,
+    });
     setUnits((prev) => [...prev, next]);
     setActiveUnitId(next.id);
     focusTitleInput();
@@ -628,7 +663,7 @@ export function UnifiedListingComposer() {
       return next;
     });
     setActiveUnitId(copy.id);
-    toast.success('Unit details duplicated — update title & photos');
+    toast.success('Unit details duplicated. Update title and photos.');
     focusTitleInput();
   };
 
@@ -768,6 +803,159 @@ export function UnifiedListingComposer() {
         u.id === unitId ? { ...u, media: u.media.filter((m) => m.localId !== localId) } : u,
       ),
     );
+  };
+
+  const handleSelectSharedFiles = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    const remainingSlots = Math.max(0, 20 - sharedMedia.length);
+    if (remainingSlots === 0) {
+      toast.error('Shared photo library supports up to 20 images');
+      return;
+    }
+    const imageFiles = Array.from(files)
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, remainingSlots);
+
+    if (imageFiles.length === 0) {
+      toast.error('Please select image files (JPG, PNG, WEBP)');
+      return;
+    }
+
+    const pendingItems: UploadedMediaItem[] = imageFiles.map((file, idx) => ({
+      localId: `slib-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      previewUrl: URL.createObjectURL(file),
+      status: 'uploading',
+      mimeType: file.type || 'image/jpeg',
+      fileSize: file.size,
+    }));
+
+    setSharedMedia((prev) => [...prev, ...pendingItems].slice(0, 20));
+
+    await Promise.all(
+      imageFiles.map(async (file, idx) => {
+        const item = pendingItems[idx]!;
+        try {
+          const compressed = await compressImageForUpload(file, {
+            maxDimension: 2048,
+            quality: 0.85,
+          });
+
+          const uploaded = await request<{
+            data: {
+              storageKey: string;
+              publicUrl: string;
+              mimeType: string;
+              fileSize: number;
+            };
+          }>('/pm/alliance/listings/media/upload-temp', {
+            method: 'POST',
+            body: JSON.stringify({
+              base64Data: compressed.base64Data,
+              contentType: compressed.contentType,
+              filename: compressed.filename,
+            }),
+          });
+
+          setSharedMedia((prev) =>
+            prev.map((m) =>
+              m.localId === item.localId
+                ? {
+                    ...m,
+                    status: 'uploaded',
+                    storageKey: uploaded.data.storageKey,
+                    publicUrl: uploaded.data.publicUrl,
+                    mimeType: uploaded.data.mimeType,
+                    fileSize: uploaded.data.fileSize,
+                  }
+                : m,
+            ),
+          );
+        } catch (err: any) {
+          const message = err?.message || 'Upload failed';
+          toast.error(`Failed to upload ${file.name}: ${message}`);
+          setSharedMedia((prev) =>
+            prev.map((m) =>
+              m.localId === item.localId
+                ? { ...m, status: 'error', error: message }
+                : m,
+            ),
+          );
+        }
+      }),
+    );
+  };
+
+  const removeSharedMedia = (localId: string) => {
+    const target = sharedMedia.find((m) => m.localId === localId);
+    setSharedMedia((prev) => prev.filter((m) => m.localId !== localId));
+    if (target?.storageKey) {
+      setUnits((prev) =>
+        prev.map((u) => ({
+          ...u,
+          media: u.media.filter((m) => m.storageKey !== target.storageKey),
+        })),
+      );
+    }
+  };
+
+  const toggleSharedPhotoOnActiveUnit = (photo: UploadedMediaItem) => {
+    if (photo.status !== 'uploaded' || !photo.storageKey) return;
+    setUnits((prev) =>
+      prev.map((u) => {
+        if (u.id !== activeUnit.id) return u;
+        const exists = u.media.some((m) => m.storageKey === photo.storageKey);
+        if (exists) {
+          return { ...u, media: u.media.filter((m) => m.storageKey !== photo.storageKey) };
+        }
+        if (u.media.length >= 10) {
+          toast.error('Each unit supports up to 10 photos');
+          return u;
+        }
+        return {
+          ...u,
+          media: [
+            ...u.media,
+            {
+              ...photo,
+              localId: `shared-unit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            },
+          ],
+        };
+      }),
+    );
+  };
+
+  const applyAllSharedPhotosToAllUnits = () => {
+    const readyPhotos = sharedMedia.filter((m) => m.status === 'uploaded' && m.storageKey);
+    if (readyPhotos.length === 0) return;
+
+    setUnits((prev) =>
+      prev.map((u) => {
+        const existingKeys = new Set(u.media.map((m) => m.storageKey).filter(Boolean));
+        const additions: UploadedMediaItem[] = [];
+        for (const p of readyPhotos) {
+          if (existingKeys.has(p.storageKey)) continue;
+          if (u.media.length + additions.length >= 10) break;
+          additions.push({
+            ...p,
+            localId: `shared-all-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          });
+        }
+        return additions.length > 0 ? { ...u, media: [...u.media, ...additions] } : u;
+      }),
+    );
+    toast.success(`Applied shared photos to all ${units.length} unit${units.length === 1 ? '' : 's'}`);
+  };
+
+  const applySharedPackageToAllUnits = () => {
+    setUnits((prev) =>
+      prev.map((u) => ({
+        ...u,
+        packageFees: defaultPackageFees.map((f) => ({ ...f })),
+        documentTemplateId: defaultDocumentTemplateId,
+      })),
+    );
+    toast.success(`Applied Total Package & contract to all ${units.length} unit${units.length === 1 ? '' : 's'}`);
   };
 
   const handleSubmit = async (publishImmediately: boolean) => {
@@ -1018,7 +1206,7 @@ export function UnifiedListingComposer() {
               </h2>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '2px 0 0' }}>
                 {!isDone
-                  ? 'Processing in background queue — each unit is saved independently.'
+                  ? 'Processing in background queue. Each unit is saved independently.'
                   : 'Your listings are now available in My Listings.'}
               </p>
             </div>
@@ -1169,8 +1357,8 @@ export function UnifiedListingComposer() {
           </h1>
           <p className="page-subtitle">
             {selectedProperty
-              ? `Publishing multiple units under ${selectedProperty.name} — switch property below or choose Independent for standalone listings.`
-              : 'Add 1 unit or multiple units in one fast workspace — photos upload automatically in the background.'}
+              ? `Publishing units under ${selectedProperty.name}. Switch property or upload shared building photos on the left.`
+              : 'Add 1 or multiple units in one fast 2-column workspace. Upload shared photos once on the left.'}
           </p>
         </div>
 
@@ -1236,411 +1424,449 @@ export function UnifiedListingComposer() {
         </div>
       )}
 
-      {/* 2. Upward PM Canonical Property & Vacant Unit Bar */}
-      {policy?.canLinkInventory && (
-        <div className="bulk-workspace__defaults" style={{ padding: '14px 16px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 260 }}>
-              <div style={{ flex: 1, maxWidth: 380 }}>
-                <FormSelect
-                  value={selectedPropertyUuid}
-                  onChange={handleSelectProperty}
-                  searchable
-                  portalOnDesktop
-                  searchPlaceholder="Search your properties..."
-                  icon={<Building2 size={16} color="var(--forest)" />}
-                  options={[
-                    {
-                      value: '',
-                      label: 'Independent listing (no property linked)',
-                    },
-                    ...properties.map((p) => ({
-                      value: p.uuid,
-                      label: `${p.name}${p.area ? ` — ${p.area}` : ''}${
-                        p.vacantUnits.length > 0 ? ` (${p.vacantUnits.length} vacant)` : ''
-                      }`,
-                    })),
-                  ]}
-                />
-              </div>
-
-              <button
-                type="button"
-                className="bulk-workspace__rail-add-btn"
-                onClick={() => setIsQuickPropOpen(true)}
-              >
-                <Plus size={14} />
-                <span>Quick-Create Property</span>
-              </button>
-            </div>
-
-            {selectedProperty && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  fontSize: 12.5,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <MapPin size={13} color="var(--forest)" />
-                  {[selectedProperty.address, selectedProperty.area, selectedProperty.state]
-                    .filter(Boolean)
-                    .join(', ') || 'Location inherited'}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Landmark size={13} color="var(--forest)" />
-                  <strong>{payoutSummaryLabel}</strong>
-                </span>
-                {!policy.isSupervisedSubAgent && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPayoutOverride((v) => !v)}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--forest)',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                    }}
-                  >
-                    {showPayoutOverride ? 'Hide override' : 'Override payout'}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 1-Click Vacant Unit Import Chips */}
-          {selectedProperty && selectedProperty.vacantUnits.length > 0 && (
-            <div
-              style={{
-                marginTop: 12,
-                paddingTop: 12,
-                borderTop: '1px solid var(--border)',
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 8,
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Sparkles size={13} color="var(--forest)" />
-                Import vacant units:
-              </span>
-              {selectedProperty.vacantUnits.map((vu) => {
-                const alreadyAdded = importedUnitUuids.has(vu.uuid);
-                return (
-                  <button
-                    key={vu.uuid}
-                    type="button"
-                    disabled={alreadyAdded}
-                    onClick={() => handleImportVacantUnit(vu)}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      border: '1px solid var(--border-strong)',
-                      background: alreadyAdded ? 'var(--ivory-dim)' : 'var(--bg)',
-                      color: alreadyAdded ? 'var(--text-muted)' : 'var(--dark)',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: alreadyAdded ? 'default' : 'pointer',
-                    }}
-                  >
-                    {alreadyAdded ? `✓ ${vu.unitName}` : `+ ${vu.unitName}`}
-                  </button>
-                );
-              })}
-              {selectedProperty.vacantUnits.some((vu) => !importedUnitUuids.has(vu.uuid)) && (
+      {/* 2-Column Workspace: Sticky Shared Left Column + Focused Unit Right Column */}
+      <div className="bulk-workspace__two-col">
+        {/* LEFT COLUMN: Shared Property, Reusable Photos, Default Total Package & Contract */}
+        <aside className="bulk-workspace__left-col" aria-label="Shared property and defaults">
+          {/* 1. Property Selection / Independent Building Defaults */}
+          {policy?.canLinkInventory ? (
+            <div className="bulk-workspace__panel-card">
+              <div className="bulk-workspace__panel-header">
+                <h2 className="bulk-workspace__panel-title">
+                  <Building2 size={15} color="var(--forest)" />
+                  <span>Property &amp; Building</span>
+                </h2>
                 <button
                   type="button"
                   className="bulk-workspace__rail-add-btn"
-                  style={{ padding: '4px 10px', fontSize: 11.5 }}
-                  onClick={handleImportAllVacantUnits}
+                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                  onClick={() => setIsQuickPropOpen(true)}
                 >
-                  Import All Vacant
+                  <Plus size={13} />
+                  <span>New Property</span>
                 </button>
+              </div>
+
+              <FormSelect
+                value={selectedPropertyUuid}
+                onChange={handleSelectProperty}
+                searchable
+                portalOnDesktop
+                searchPlaceholder="Search your properties..."
+                icon={<Building2 size={15} color="var(--forest)" />}
+                options={[
+                  {
+                    value: '',
+                    label: 'Independent listing (no property linked)',
+                  },
+                  ...properties.map((p) => ({
+                    value: p.uuid,
+                    label: `${p.name}${p.area ? ` - ${p.area}` : ''}${
+                      p.vacantUnits.length > 0 ? ` (${p.vacantUnits.length} vacant)` : ''
+                    }`,
+                  })),
+                ]}
+              />
+
+              {selectedProperty && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    fontSize: 12,
+                    color: 'var(--text-secondary)',
+                    paddingTop: 4,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <MapPin size={13} color="var(--forest)" />
+                    {[selectedProperty.address, selectedProperty.area, selectedProperty.state]
+                      .filter(Boolean)
+                      .join(', ') || 'Location inherited'}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Landmark size={13} color="var(--forest)" />
+                    <strong>{payoutSummaryLabel}</strong>
+                  </span>
+                </div>
+              )}
+
+              {selectedProperty && selectedProperty.vacantUnits.length > 0 && (
+                <div
+                  style={{
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 7,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <Layers size={13} color="var(--forest)" />
+                      Import vacant units
+                    </span>
+                    {selectedProperty.vacantUnits.some((vu) => !importedUnitUuids.has(vu.uuid)) && (
+                      <button
+                        type="button"
+                        className="bulk-workspace__rail-add-btn"
+                        style={{ padding: '3px 8px', fontSize: 11 }}
+                        onClick={handleImportAllVacantUnits}
+                      >
+                        Import All
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {selectedProperty.vacantUnits.map((vu) => {
+                      const alreadyAdded = importedUnitUuids.has(vu.uuid);
+                      return (
+                        <button
+                          key={vu.uuid}
+                          type="button"
+                          disabled={alreadyAdded}
+                          onClick={() => handleImportVacantUnit(vu)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 999,
+                            border: '1px solid var(--border-strong)',
+                            background: alreadyAdded ? 'var(--ivory-dim)' : 'var(--bg)',
+                            color: alreadyAdded ? 'var(--text-muted)' : 'var(--dark)',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: alreadyAdded ? 'default' : 'pointer',
+                          }}
+                        >
+                          {alreadyAdded ? `✓ ${vu.unitName}` : `+ ${vu.unitName}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {!selectedProperty && (
+            <div className="bulk-workspace__panel-card">
+              <button
+                type="button"
+                className="bulk-workspace__defaults-toggle"
+                style={{ padding: 0 }}
+                onClick={() => setShowDefaults((prev) => !prev)}
+              >
+                <span className="bulk-workspace__panel-title">
+                  <SlidersHorizontal size={15} color="var(--forest)" />
+                  <span>Shared Building Details</span>
+                </span>
+                {showDefaults ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+
+              {showDefaults && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="bulk-workspace__row-equal">
+                    <div>
+                      <label className="bulk-workspace__label bulk-workspace__label--muted">
+                        Listing Type
+                      </label>
+                      <FormSelect
+                        portalOnDesktop
+                        value={sharedDefaults.intent}
+                        onChange={(val) =>
+                          setSharedDefaults((p) => ({
+                            ...p,
+                            intent: val as 'RENT' | 'SALE',
+                          }))
+                        }
+                        options={[
+                          { value: 'RENT', label: 'For Rent' },
+                          { value: 'SALE', label: 'For Sale' },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="bulk-workspace__label bulk-workspace__label--muted">
+                        State
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={sharedDefaults.state}
+                        onChange={(e) =>
+                          setSharedDefaults((p) => ({ ...p, state: e.target.value }))
+                        }
+                        placeholder="Lagos"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="bulk-workspace__label bulk-workspace__label--muted">
+                      City / Area
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={sharedDefaults.city}
+                      onChange={(e) =>
+                        setSharedDefaults((p) => ({ ...p, city: e.target.value }))
+                      }
+                      placeholder="e.g. Lekki Phase 1"
+                    />
+                  </div>
+                  <div>
+                    <label className="bulk-workspace__label bulk-workspace__label--muted">
+                      Street / Estate Address
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={sharedDefaults.address}
+                      onChange={(e) =>
+                        setSharedDefaults((p) => ({ ...p, address: e.target.value }))
+                      }
+                      placeholder="Estate or street name"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    style={{ width: '100%', fontSize: 12.5, padding: '7px 12px' }}
+                    onClick={applyDefaultsToAll}
+                  >
+                    Apply to All {units.length} Unit{units.length === 1 ? '' : 's'}
+                  </button>
+                </div>
               )}
             </div>
           )}
 
-          {/* Optional Per-Unit Payout Override (Upward PM) */}
-          {selectedProperty && showPayoutOverride && (
-            <div
-              style={{
-                marginTop: 12,
-                paddingTop: 12,
-                borderTop: '1px solid var(--border)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <label className="bulk-workspace__label" style={{ margin: 0 }}>
-                Override payout for Unit #{activeIndex + 1}:
-              </label>
-              <div style={{ flex: 1, maxWidth: 360 }}>
+          {/* Non-Upward-PM Settlement Account Summary */}
+          {policy && !policy.canLinkInventory && (policy.isVerifiedPrincipal || policy.isSupervisedSubAgent) && (
+            <div className="bulk-workspace__panel-card">
+              <div className="bulk-workspace__panel-header">
+                <h2 className="bulk-workspace__panel-title">
+                  <Landmark size={15} color="var(--forest)" />
+                  <span>Rent Settlement</span>
+                </h2>
+                {!policy.isSupervisedSubAgent && (
+                  <Link
+                    href="/settings"
+                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--forest)', textDecoration: 'none' }}
+                  >
+                    Manage
+                  </Link>
+                )}
+              </div>
+              {settlementAccounts.length === 0 ? (
+                <p className="bulk-workspace__panel-subtitle">
+                  {policy.isSupervisedSubAgent ? (
+                    <>
+                      Rent settles to <strong>{policy.principalDisplayName}</strong>&apos;s default
+                      account.
+                    </>
+                  ) : (
+                    <>
+                      No rent settlement account added yet.{' '}
+                      <Link href="/settings" style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                        Add one in Settings
+                      </Link>
+                    </>
+                  )}
+                </p>
+              ) : settlementAccounts.length === 1 ? (
+                <p className="bulk-workspace__panel-subtitle" style={{ color: 'var(--dark)' }}>
+                  {settlementAccounts[0]!.bankName} ••••
+                  {settlementAccounts[0]!.accountNumber.slice(-4)} ({settlementAccounts[0]!.accountName})
+                </p>
+              ) : (
                 <FormSelect
                   portalOnDesktop
-                  value={
-                    activeUnit.splitProfileId
-                      ? `split:${activeUnit.splitProfileId}`
-                      : activeUnit.settlementAccountId
-                        ? `acc:${activeUnit.settlementAccountId}`
-                        : ''
-                  }
+                  value={activeUnit.settlementAccountId ? String(activeUnit.settlementAccountId) : ''}
                   onChange={(val) => {
-                    if (val.startsWith('split:')) {
-                      updateUnit(activeUnit.id, {
-                        splitProfileId: Number(val.slice(6)),
-                        settlementAccountId: null,
-                      });
-                    } else if (val.startsWith('acc:')) {
-                      updateUnit(activeUnit.id, {
-                        settlementAccountId: Number(val.slice(4)),
-                        splitProfileId: null,
-                      });
-                    } else {
-                      updateUnit(activeUnit.id, {
-                        settlementAccountId: selectedProperty.settlementAccountId,
-                        splitProfileId: selectedProperty.splitProfileId,
-                      });
-                    }
+                    const id = val ? Number(val) : null;
+                    updateUnit(activeUnit.id, { settlementAccountId: id });
                   }}
-                  options={[
-                    { value: '', label: `Inherit from ${selectedProperty.name}` },
-                    ...splitProfiles.map((sp) => ({
-                      value: `split:${sp.id}`,
-                      label: `Split: ${sp.name}`,
-                    })),
-                    ...settlementAccounts.map((acc) => ({
-                      value: `acc:${acc.id}`,
-                      label: `${acc.title} — ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
-                    })),
-                  ]}
+                  options={settlementAccounts.map((acc) => ({
+                    value: String(acc.id),
+                    label: `${acc.title} - ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
+                  }))}
                 />
-              </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* 3. Good Tenants PM, Verified Independent Principal, or Sub-Agent under non-Upward-PM Principal */}
-      {policy && !policy.canLinkInventory && (policy.isVerifiedPrincipal || policy.isSupervisedSubAgent) && (
-        <div
-          className="bulk-workspace__defaults"
-          style={{
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Landmark size={16} color="var(--forest)" />
-            {settlementAccounts.length === 0 ? (
-              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                {policy.isSupervisedSubAgent ? (
-                  <>
-                    Rent settles to <strong>{policy.principalDisplayName}</strong>&apos;s default
-                    account.
-                  </>
-                ) : (
-                  <>
-                    No rent settlement account added yet.{' '}
-                    <Link href="/settings" style={{ color: 'var(--forest)', fontWeight: 600 }}>
-                      Add one in Settings
-                    </Link>
-                  </>
-                )}
-              </span>
-            ) : settlementAccounts.length === 1 ? (
-              <span style={{ fontSize: 13, color: 'var(--dark)' }}>
-                <strong>Rent settles to:</strong> {settlementAccounts[0]!.bankName} ••••
-                {settlementAccounts[0]!.accountNumber.slice(-4)} ({settlementAccounts[0]!.accountName}
-                )
-              </span>
-            ) : (
-              <>
-                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--dark)' }}>
-                  {policy.isSupervisedSubAgent
-                    ? `${policy.principalDisplayName} Settlement Account (Unit #${activeIndex + 1}):`
-                    : `Rent Settlement Account (Unit #${activeIndex + 1}):`}
+          {/* 2. Reusable Shared Photo Library */}
+          <div className="bulk-workspace__panel-card">
+            <div className="bulk-workspace__panel-header">
+              <h2 className="bulk-workspace__panel-title">
+                <ImageIcon size={15} color="var(--forest)" />
+                <span>Shared Photos</span>
+                <span className="bulk-workspace__rail-count">
+                  {sharedMedia.filter((m) => m.status === 'uploaded').length}
                 </span>
-                <div style={{ minWidth: 260, maxWidth: 340, flex: 1 }}>
-                  <FormSelect
-                    portalOnDesktop
-                    value={activeUnit.settlementAccountId ? String(activeUnit.settlementAccountId) : ''}
-                    onChange={(val) => {
-                      const id = val ? Number(val) : null;
-                      updateUnit(activeUnit.id, { settlementAccountId: id });
-                    }}
-                    options={settlementAccounts.map((acc) => ({
-                      value: String(acc.id),
-                      label: `${acc.title} — ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
-                    }))}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-          {!policy.isSupervisedSubAgent && (
-            <Link
-              href="/settings"
-              style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--forest)', textDecoration: 'none' }}
-            >
-              Manage Accounts →
-            </Link>
-          )}
-        </div>
-      )}
-
-      {/* Collapsible Shared Estate / Building Defaults (for independent listings / GT / Sub-agents) */}
-      {!selectedProperty && (
-        <div className="bulk-workspace__defaults">
-          <button
-            type="button"
-            className="bulk-workspace__defaults-toggle"
-            onClick={() => setShowDefaults((prev) => !prev)}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <SlidersHorizontal size={15} color="var(--forest)" />
-              <span>Shared Estate / Building Defaults</span>
-              <span className="bulk-workspace__defaults-hint">
-                — Set location or one-time fee once for multiple units
-              </span>
-            </span>
-            {showDefaults ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
-
-          {showDefaults && (
-            <div className="bulk-workspace__defaults-body">
-              <div className="bulk-workspace__defaults-grid">
-              <div>
-                <label className="bulk-workspace__label bulk-workspace__label--muted">
-                  Listing Type
-                </label>
-                <FormSelect
-                  portalOnDesktop
-                  value={sharedDefaults.intent}
-                  onChange={(val) =>
-                    setSharedDefaults((p) => ({
-                      ...p,
-                      intent: val as 'RENT' | 'SALE',
-                    }))
-                  }
-                  options={[
-                    { value: 'RENT', label: 'For Rent' },
-                    { value: 'SALE', label: 'For Sale' },
-                  ]}
-                />
-              </div>
-                <div>
-                  <label className="bulk-workspace__label bulk-workspace__label--muted">
-                    City / Area
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={sharedDefaults.city}
-                    onChange={(e) =>
-                      setSharedDefaults((p) => ({ ...p, city: e.target.value }))
-                    }
-                    placeholder="e.g. Lekki Phase 1"
-                  />
-                </div>
-                <div>
-                  <label className="bulk-workspace__label bulk-workspace__label--muted">
-                    State
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={sharedDefaults.state}
-                    onChange={(e) =>
-                      setSharedDefaults((p) => ({ ...p, state: e.target.value }))
-                    }
-                    placeholder="Lagos"
-                  />
-                </div>
-                <div>
-                  <label className="bulk-workspace__label bulk-workspace__label--muted">
-                    Street / Estate Address
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={sharedDefaults.address}
-                    onChange={(e) =>
-                      setSharedDefaults((p) => ({ ...p, address: e.target.value }))
-                    }
-                    placeholder="Estate or street name"
-                  />
-                </div>
-                <div>
-                  <label className="bulk-workspace__label bulk-workspace__label--muted">
-                    Sub-Agent One-Time Fee (₦)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="1000"
-                    className="form-input"
-                    value={sharedDefaults.subAgentCommissionRate}
-                    onChange={(e) =>
-                      setSharedDefaults((p) => ({
-                        ...p,
-                        subAgentCommissionRate: e.target.value,
-                      }))
-                    }
-                    placeholder="e.g. 20000"
-                  />
-                </div>
-              </div>
-              <div className="bulk-workspace__defaults-footer">
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  New units automatically inherit these defaults.
-                </span>
+              </h2>
+              {sharedMedia.some((m) => m.status === 'uploaded') && (
                 <button
                   type="button"
-                  className="btn btn--secondary"
-                  onClick={applyDefaultsToAll}
+                  className="bulk-workspace__rail-add-btn"
+                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                  onClick={applyAllSharedPhotosToAllUnits}
                 >
-                  Apply to All {units.length} Unit{units.length === 1 ? '' : 's'}
+                  Apply to All Units
                 </button>
-              </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+            <p className="bulk-workspace__panel-subtitle">
+              Upload building, compound, or shared interior photos once. Click a photo to toggle it
+              on Unit #{activeIndex + 1}.
+            </p>
 
-      {/* Full-Width Workspace: Horizontal Unit Strip + Focused Editor */}
-      <div className="bulk-workspace__grid">
+            <label
+              className={`bulk-workspace__dropzone ${
+                isDraggingSharedMedia ? 'bulk-workspace__dropzone--dragging' : ''
+              }`}
+              style={{ padding: '14px 12px' }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingSharedMedia(true);
+              }}
+              onDragLeave={() => setIsDraggingSharedMedia(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingSharedMedia(false);
+                handleSelectSharedFiles(e.dataTransfer.files);
+              }}
+            >
+              <Upload size={18} color="var(--forest)" />
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dark)' }}>
+                Upload shared building photos
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Up to 20 images (reused across units without re-uploading)
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  handleSelectSharedFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            {sharedMedia.length > 0 && (
+              <div className="bulk-workspace__shared-grid">
+                {sharedMedia.map((photo, idx) => {
+                  const isAttached = Boolean(
+                    photo.storageKey &&
+                      activeUnit.media.some((m) => m.storageKey === photo.storageKey),
+                  );
+                  return (
+                    <div
+                      key={photo.localId}
+                      className={`bulk-workspace__shared-thumb ${
+                        isAttached ? 'bulk-workspace__shared-thumb--selected' : ''
+                      }`}
+                      role="button"
+                      tabIndex={0}
+                      title={
+                        photo.status === 'uploaded'
+                          ? isAttached
+                            ? 'Click to remove from active unit'
+                            : 'Click to attach to active unit'
+                          : photo.error || 'Uploading...'
+                      }
+                      onClick={() => toggleSharedPhotoOnActiveUnit(photo)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleSharedPhotoOnActiveUnit(photo);
+                        }
+                      }}
+                    >
+                      <img src={photo.previewUrl} alt={`Shared photo ${idx + 1}`} />
+                      {photo.status === 'uploading' && (
+                        <div className="bulk-workspace__media-status bulk-workspace__media-status--uploading">
+                          <Loader2 size={10} className="alliance-settings__spin" />
+                        </div>
+                      )}
+                      {photo.status === 'error' && (
+                        <div className="bulk-workspace__media-status bulk-workspace__media-status--error">
+                          <AlertCircle size={10} />
+                        </div>
+                      )}
+                      {isAttached && (
+                        <span className="bulk-workspace__shared-check" aria-label="Attached">
+                          <Check size={11} />
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="bulk-workspace__shared-remove"
+                        aria-label="Remove shared photo"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeSharedMedia(photo.localId);
+                        }}
+                      >
+                        <X size={10} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Default Total Package & Contract */}
+          <div className="bulk-workspace__panel-card">
+            <div className="bulk-workspace__panel-header">
+              <h2 className="bulk-workspace__panel-title">
+                <FileText size={15} color="var(--forest)" />
+                <span>Default Package &amp; Contract</span>
+              </h2>
+              <button
+                type="button"
+                className="bulk-workspace__rail-add-btn"
+                style={{ padding: '4px 9px', fontSize: 11.5 }}
+                onClick={applySharedPackageToAllUnits}
+              >
+                Apply to All
+              </button>
+            </div>
+            <ListingPackageFeesSection
+              basePrice={Number(activeUnit.price) || 0}
+              currency="NGN"
+              packageFees={defaultPackageFees}
+              onPackageFeesChange={setDefaultPackageFees}
+              documentTemplateId={defaultDocumentTemplateId}
+              onDocumentTemplateIdChange={setDefaultDocumentTemplateId}
+              documentTemplates={context?.documentTemplates || []}
+            />
+          </div>
+        </aside>
+
+        {/* RIGHT COLUMN: Compact Units Strip + Focused Unit Editor */}
+        <div className="bulk-workspace__right-col">
         <div className="bulk-workspace__rail" aria-label="Units queue">
           <div className="bulk-workspace__rail-header">
             <div className="bulk-workspace__rail-title">
@@ -1845,10 +2071,10 @@ export function UnifiedListingComposer() {
                     onChange={(e) => updateUnit(activeUnit.id, { title: e.target.value })}
                     placeholder={
                       selectedProperty
-                        ? `e.g., Flat 2B — ${selectedProperty.name}`
+                        ? `e.g., Flat 2B - ${selectedProperty.name}`
                         : activeUnit.intent === 'SALE'
-                          ? 'e.g., 4 Bedroom Terrace Duplex — Lekki Phase 1'
-                          : 'e.g., 2 Bedroom Serviced Flat — Lekki Phase 1'
+                          ? 'e.g., 4 Bedroom Terrace Duplex - Lekki Phase 1'
+                          : 'e.g., 2 Bedroom Serviced Flat - Lekki Phase 1'
                     }
                     className="form-input"
                   />
@@ -1939,62 +2165,6 @@ export function UnifiedListingComposer() {
                 </div>
               </div>
 
-              {/* Location Fields (hidden cleanly when inherited from Upward PM Property unless expanded) */}
-              {hideInheritedLocation ? (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-                  <span>
-                    Location inherited from <strong>{selectedProperty?.name}</strong>.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomAddress(true)}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--forest)',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      fontSize: 12,
-                    }}
-                  >
-                    Customize address
-                  </button>
-                </div>
-              ) : (
-                <div className="bulk-workspace__row-3">
-                  <div>
-                    <label className="bulk-workspace__label">City / Area</label>
-                    <input
-                      type="text"
-                      value={activeUnit.city}
-                      onChange={(e) => updateUnit(activeUnit.id, { city: e.target.value })}
-                      placeholder="e.g. Lekki"
-                      className="form-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="bulk-workspace__label">State</label>
-                    <input
-                      type="text"
-                      value={activeUnit.state}
-                      onChange={(e) => updateUnit(activeUnit.id, { state: e.target.value })}
-                      placeholder="Lagos"
-                      className="form-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="bulk-workspace__label">Street / Estate Address</label>
-                    <input
-                      type="text"
-                      value={activeUnit.address}
-                      onChange={(e) => updateUnit(activeUnit.id, { address: e.target.value })}
-                      placeholder="Street or estate name"
-                      className="form-input"
-                    />
-                  </div>
-                </div>
-              )}
-
               <div>
                 <label className="bulk-workspace__label">Description &amp; Highlights</label>
                 <textarea
@@ -2006,123 +2176,268 @@ export function UnifiedListingComposer() {
                 />
               </div>
 
-              {FLEXIBLE_RENT_ENABLED && activeUnit.intent === 'RENT' && (
-                <div className="bulk-workspace__panel">
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 8,
-                    }}
-                  >
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={activeUnit.allowFlexibleRent}
-                        onChange={(e) =>
-                          updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
-                        }
-                      />
-                      <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
-                    </label>
+              {/* Collapsed Advanced Settings Accordion */}
+              <div>
+                <button
+                  type="button"
+                  className="bulk-workspace__advanced-toggle"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <SlidersHorizontal size={15} color="var(--forest)" />
+                    <span>Advanced settings</span>
+                    <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-muted)' }}>
+                      Sharing, commission, unit package override, location &amp; payout
+                    </span>
+                  </span>
+                  {showAdvanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
 
-                    {activeUnit.allowFlexibleRent && (
-                      <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {showAdvanced && (
+                  <div className="bulk-workspace__advanced-body" style={{ marginTop: 10 }}>
+                    {/* Per-unit Location Fields */}
+                    {hideInheritedLocation ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                        <span>
+                          Location inherited from <strong>{selectedProperty?.name}</strong>.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomAddress(true)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--forest)',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            fontSize: 12,
+                          }}
+                        >
+                          Customize address
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="bulk-workspace__row-3">
+                        <div>
+                          <label className="bulk-workspace__label">City / Area</label>
                           <input
-                            type="checkbox"
-                            checked={activeUnit.allowQuarterly}
-                            onChange={(e) =>
-                              updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
-                            }
+                            type="text"
+                            value={activeUnit.city}
+                            onChange={(e) => updateUnit(activeUnit.id, { city: e.target.value })}
+                            placeholder="e.g. Lekki"
+                            className="form-input"
                           />
-                          Quarterly
-                        </label>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        </div>
+                        <div>
+                          <label className="bulk-workspace__label">State</label>
                           <input
-                            type="checkbox"
-                            checked={activeUnit.allowBiannual}
-                            onChange={(e) =>
-                              updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
-                            }
+                            type="text"
+                            value={activeUnit.state}
+                            onChange={(e) => updateUnit(activeUnit.id, { state: e.target.value })}
+                            placeholder="Lagos"
+                            className="form-input"
                           />
-                          Biannual
-                        </label>
+                        </div>
+                        <div>
+                          <label className="bulk-workspace__label">Street / Estate Address</label>
+                          <input
+                            type="text"
+                            value={activeUnit.address}
+                            onChange={(e) => updateUnit(activeUnit.id, { address: e.target.value })}
+                            placeholder="Street or estate name"
+                            className="form-input"
+                          />
+                        </div>
                       </div>
                     )}
-                  </div>
 
-                  {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
-                      {activeBreakdown.options
-                        .filter((o) => o.plan !== 'ANNUAL')
-                        .map((opt) => (
-                          <span
-                            key={opt.plan}
+                    {/* Per-unit Payout Override (Upward PM) */}
+                    {policy?.canLinkInventory && selectedProperty && !policy.isSupervisedSubAgent && (
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <label className="bulk-workspace__label" style={{ margin: 0 }}>
+                            Payout Account / Split Override (Unit #{activeIndex + 1})
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setShowPayoutOverride((v) => !v)}
                             style={{
-                              padding: '4px 10px',
-                              borderRadius: 999,
-                              background: '#fff7ed',
-                              color: '#9a3412',
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--forest)',
+                              fontSize: 12,
                               fontWeight: 600,
+                              cursor: 'pointer',
                             }}
                           >
-                            {opt.label}: {opt.formattedInstallment}
-                            {opt.periodSuffix}
-                          </span>
-                        ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                            {showPayoutOverride ? 'Hide' : 'Customize'}
+                          </button>
+                        </div>
+                        {showPayoutOverride && (
+                          <FormSelect
+                            portalOnDesktop
+                            value={
+                              activeUnit.splitProfileId
+                                ? `split:${activeUnit.splitProfileId}`
+                                : activeUnit.settlementAccountId
+                                  ? `acc:${activeUnit.settlementAccountId}`
+                                  : ''
+                            }
+                            onChange={(val) => {
+                              if (val.startsWith('split:')) {
+                                updateUnit(activeUnit.id, {
+                                  splitProfileId: Number(val.slice(6)),
+                                  settlementAccountId: null,
+                                });
+                              } else if (val.startsWith('acc:')) {
+                                updateUnit(activeUnit.id, {
+                                  settlementAccountId: Number(val.slice(4)),
+                                  splitProfileId: null,
+                                });
+                              } else {
+                                updateUnit(activeUnit.id, {
+                                  settlementAccountId: selectedProperty.settlementAccountId,
+                                  splitProfileId: selectedProperty.splitProfileId,
+                                });
+                              }
+                            }}
+                            options={[
+                              { value: '', label: `Inherit from ${selectedProperty.name}` },
+                              ...splitProfiles.map((sp) => ({
+                                value: `split:${sp.id}`,
+                                label: `Split: ${sp.name}`,
+                              })),
+                              ...settlementAccounts.map((acc) => ({
+                                value: `acc:${acc.id}`,
+                                label: `${acc.title} - ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
+                              })),
+                            ]}
+                          />
+                        )}
+                      </div>
+                    )}
 
-              {/* Agent Sharing Switch & Plain-English One-Time Fee Preview */}
-              <ListingSharingCommissionSection
-                visibility={activeUnit.visibility}
-                onVisibilityChange={(next) => updateUnit(activeUnit.id, { visibility: next })}
-                coBrokerCommissionRate={activeUnit.coBrokerCommissionRate}
-                onCoBrokerRateChange={(next) =>
-                  updateUnit(activeUnit.id, { coBrokerCommissionRate: next })
-                }
-                subAgentCommissionRate={activeUnit.subAgentCommissionRate}
-                onSubAgentRateChange={(next) =>
-                  updateUnit(activeUnit.id, { subAgentCommissionRate: next })
-                }
-                includeCommissionInTotal={activeUnit.includeCommissionInTotal}
-                onIncludeCommissionInTotalChange={(next) =>
-                  updateUnit(activeUnit.id, { includeCommissionInTotal: next })
-                }
-                price={Number(activeUnit.price) || 0}
-                intent={activeUnit.intent}
-                isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
-                principalName={policy?.principalDisplayName}
-              />
+                    {/* Flexible Rent Toggle */}
+                    {FLEXIBLE_RENT_ENABLED && activeUnit.intent === 'RENT' && (
+                      <div className="bulk-workspace__panel">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                          }}
+                        >
+                          <label
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              fontSize: 13,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={activeUnit.allowFlexibleRent}
+                              onChange={(e) =>
+                                updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
+                              }
+                            />
+                            <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
+                          </label>
 
-              {/* Upfront Total Package Fees & Default Contract Template */}
-              <ListingPackageFeesSection
-                basePrice={Number(activeUnit.price) || 0}
-                currency="NGN"
-                packageFees={activeUnit.packageFees}
-                onPackageFeesChange={(next) =>
-                  updateUnit(activeUnit.id, { packageFees: next })
-                }
-                documentTemplateId={activeUnit.documentTemplateId}
-                onDocumentTemplateIdChange={(next) =>
-                  updateUnit(activeUnit.id, { documentTemplateId: next })
-                }
-                documentTemplates={context?.documentTemplates || []}
-              />
+                          {activeUnit.allowFlexibleRent && (
+                            <div style={{ display: 'flex', gap: 12, fontSize: 12 }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={activeUnit.allowQuarterly}
+                                  onChange={(e) =>
+                                    updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
+                                  }
+                                />
+                                Quarterly
+                              </label>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={activeUnit.allowBiannual}
+                                  onChange={(e) =>
+                                    updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
+                                  }
+                                />
+                                Biannual
+                              </label>
+                            </div>
+                          )}
+                        </div>
+
+                        {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                            {activeBreakdown.options
+                              .filter((o) => o.plan !== 'ANNUAL')
+                              .map((opt) => (
+                                <span
+                                  key={opt.plan}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    background: '#fff7ed',
+                                    color: '#9a3412',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {opt.label}: {opt.formattedInstallment}
+                                  {opt.periodSuffix}
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Agent Sharing Switch & Plain-English One-Time Fee Preview */}
+                    <ListingSharingCommissionSection
+                      visibility={activeUnit.visibility}
+                      onVisibilityChange={(next) => updateUnit(activeUnit.id, { visibility: next })}
+                      coBrokerCommissionRate={activeUnit.coBrokerCommissionRate}
+                      onCoBrokerRateChange={(next) =>
+                        updateUnit(activeUnit.id, { coBrokerCommissionRate: next })
+                      }
+                      subAgentCommissionRate={activeUnit.subAgentCommissionRate}
+                      onSubAgentRateChange={(next) =>
+                        updateUnit(activeUnit.id, { subAgentCommissionRate: next })
+                      }
+                      includeCommissionInTotal={activeUnit.includeCommissionInTotal}
+                      onIncludeCommissionInTotalChange={(next) =>
+                        updateUnit(activeUnit.id, { includeCommissionInTotal: next })
+                      }
+                      price={Number(activeUnit.price) || 0}
+                      intent={activeUnit.intent}
+                      isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
+                      principalName={policy?.principalDisplayName}
+                    />
+
+                    {/* Per-Unit Total Package & Contract Override */}
+                    <ListingPackageFeesSection
+                      basePrice={Number(activeUnit.price) || 0}
+                      currency="NGN"
+                      packageFees={activeUnit.packageFees}
+                      onPackageFeesChange={(next) =>
+                        updateUnit(activeUnit.id, { packageFees: next })
+                      }
+                      documentTemplateId={activeUnit.documentTemplateId}
+                      onDocumentTemplateIdChange={(next) =>
+                        updateUnit(activeUnit.id, { documentTemplateId: next })
+                      }
+                      documentTemplates={context?.documentTemplates || []}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Eager Multi-Image Uploader */}
@@ -2241,6 +2556,7 @@ export function UnifiedListingComposer() {
             </button>
           </div>
         </section>
+        </div>
       </div>
 
       {/* Quick-Create Canonical Upward PM Property Modal */}

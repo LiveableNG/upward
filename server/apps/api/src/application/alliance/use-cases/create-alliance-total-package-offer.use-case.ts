@@ -16,6 +16,11 @@ import {
 } from '../utils/alliance-actor-policy';
 import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
+import {
+  isS3DocumentTemplateKey,
+  mergeAllianceContractPlaceholders,
+  summarizeOfferFeeCategories,
+} from '../utils/alliance-contract-template.util';
 
 @Injectable()
 export class CreateAllianceTotalPackageOfferUseCase {
@@ -42,6 +47,9 @@ export class CreateAllianceTotalPackageOfferUseCase {
             title: true,
             price: true,
             currency: true,
+            address: true,
+            city: true,
+            state: true,
             targetPropertyId: true,
             targetUnitId: true,
             coBrokerCommissionType: true,
@@ -188,6 +196,79 @@ export class CreateAllianceTotalPackageOfferUseCase {
     const validMoveInDate =
       parsedMoveInDate && !Number.isNaN(parsedMoveInDate.getTime()) ? parsedMoveInDate : null;
     const tenancyDurationMonths = dto.tenancyDurationMonths || 12;
+
+    if (contractContent && !isS3DocumentTemplateKey(contractContent)) {
+      const principalProfile = await (this.prisma as any).upward_alliance_pm_profile
+        ?.findUnique?.({
+          where: { pmId: principalPmId },
+          select: {
+            displayName: true,
+            companyName: true,
+            email: true,
+            phone: true,
+          },
+        })
+        ?.catch?.(() => null);
+
+      let propertyName: string | null = referral.listing.title || null;
+      let propertyAddress: string | null = [
+        referral.listing.address,
+        referral.listing.city,
+        referral.listing.state,
+      ]
+        .filter(Boolean)
+        .join(', ') || null;
+      let unitName: string | null = null;
+
+      if (referral.listing.targetPropertyId && (this.prisma as any).upward_pm_property?.findUnique) {
+        const prop = await (this.prisma as any).upward_pm_property
+          .findUnique({
+            where: { id: referral.listing.targetPropertyId },
+            select: { name: true, address: true },
+          })
+          .catch(() => null);
+        if (prop?.name) propertyName = prop.name;
+        if (prop?.address) propertyAddress = prop.address;
+      }
+
+      if (referral.listing.targetUnitId && (this.prisma as any).upward_pm_unit?.findUnique) {
+        const unit = await (this.prisma as any).upward_pm_unit
+          .findUnique({
+            where: { id: referral.listing.targetUnitId },
+            select: { unitName: true },
+          })
+          .catch(() => null);
+        if (unit?.unitName) unitName = unit.unitName;
+      }
+
+      const feeSummary = summarizeOfferFeeCategories(customItems);
+      const pmCompanyName =
+        principalProfile?.companyName || principalProfile?.displayName || null;
+
+      const merged = mergeAllianceContractPlaceholders(contractContent, {
+        tenantName: referral.clientName,
+        tenantEmail: referral.clientEmail,
+        tenantPhone: referral.clientPhone,
+        propertyName,
+        unitName,
+        propertyAddress,
+        rentAmount: baseRent,
+        serviceCharge: feeSummary.serviceCharge,
+        cautionFee: feeSummary.cautionFee,
+        legalFee: feeSummary.legalFee,
+        otherFees: feeSummary.otherFees,
+        totalPackage: totalPackageAmount,
+        currency: referral.listing.currency || 'NGN',
+        leaseStartDate: validMoveInDate,
+        tenancyDurationMonths,
+        agreementDate: new Date(),
+        landlordName: pmCompanyName,
+        pmCompanyName,
+        pmEmail: principalProfile?.email || null,
+        pmPhone: principalProfile?.phone || null,
+      });
+      contractContent = merged.content;
+    }
 
     const offer = await this.prisma.$transaction(async (tx: any) => {
       // Cancel any pending upward_payment_request tied to superseded offers

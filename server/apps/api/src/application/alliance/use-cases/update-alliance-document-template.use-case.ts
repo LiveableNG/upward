@@ -1,0 +1,52 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
+import { UpdateAllianceDocumentTemplateDto } from '../dtos/alliance-offer.dto';
+import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+
+@Injectable()
+export class UpdateAllianceDocumentTemplateUseCase {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async execute(
+    uuid: string,
+    dto: UpdateAllianceDocumentTemplateDto,
+    actor: PmActorContext,
+  ) {
+    const policy = await resolveAlliancePublishPolicy(this.prisma, actor.ownerPmId);
+    if (policy.isSupervisedSubAgent || !policy.isVerifiedPrincipal) {
+      throw new ForbiddenException(
+        'Only Principal property managers can update contract templates.',
+      );
+    }
+
+    const existing = await (this.prisma as any).upward_pm_document_template.findFirst({
+      where: { uuid, pmId: actor.ownerPmId },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Contract template not found');
+    }
+
+    const data: Record<string, any> = {};
+    if (dto.name !== undefined) data.name = dto.name.trim();
+    if (dto.content !== undefined) data.content = dto.content;
+    if (dto.type !== undefined) data.type = dto.type.trim() || 'LEASE_AGREEMENT';
+
+    return (this.prisma as any).upward_pm_document_template.update({
+      where: { id: existing.id },
+      data,
+      select: {
+        id: true,
+        uuid: true,
+        name: true,
+        type: true,
+        content: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+}

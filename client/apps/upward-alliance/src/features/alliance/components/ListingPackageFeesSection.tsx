@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import Link from 'next/link'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { AllianceListingPackageFee } from '../types/alliance.types'
 
@@ -186,20 +187,42 @@ export function ListingPackageFeesSection({
       </div>
 
       <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
-        <label
+        <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            color: 'var(--text)',
+            justifyContent: 'space-between',
+            gap: '8px',
             marginBottom: '6px',
           }}
         >
-          <FileText size={14} color="var(--forest)" />
-          <span>Default Tenancy Agreement Template (optional)</span>
-        </label>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: 'var(--text)',
+              margin: 0,
+            }}
+          >
+            <FileText size={14} color="var(--forest)" />
+            <span>Default Tenancy Agreement Template (optional)</span>
+          </label>
+          <Link
+            href="/templates"
+            style={{
+              fontSize: '11.5px',
+              fontWeight: 600,
+              color: 'var(--forest)',
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Manage Templates
+          </Link>
+        </div>
         <select
           disabled={disabled}
           value={documentTemplateId ? String(documentTemplateId) : ''}

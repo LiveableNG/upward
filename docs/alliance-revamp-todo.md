@@ -8,21 +8,21 @@
 
 ### A. Tenant Experience (Public-First & Zero-Surprise Pricing)
 
-- [ ] **Make the Tenant Journey Public-First (No Mandatory Sign-In Wall)**
+- [x] **Make the Tenant Journey Public-First (No Mandatory Sign-In Wall)**
   - **Current friction:** Visiting `/alliance/[uuid]` or `/alliance/ref/[token]` shows a read-only preview and forces `/signup` or `/login` before the tenant can see the full breakdown, inspect the contract, or take action. Cold WhatsApp prospects drop off immediately.
   - **Target flow:**
     1. Prospect opens a listing link (direct or via an agent's referral link) and immediately sees **photos, full Total Package breakdown, and contract preview** without logging in.
     2. Prospect can click **"I'm Interested" / "Proceed to Rent"** with just Name + Phone/Email (lightweight lead capture or quick OTP verification only at the moment of signing/payment).
     3. Account creation into Upward Pay happens seamlessly **in the background or post-action** (e.g., auto-provisioned on payment/signature via email/phone OTP) so the user never hits a hard registration wall upfront.
 
-- [ ] **Move Total Package & Contract Upfront to Stage 1 (Listing View)**
+- [x] **Move Total Package & Contract Upfront to Stage 1 (Listing View)**
   - **Current friction:** Total Package fees (`Service Charge`, `Caution`, `Legal`, `Other`) and the tenancy agreement are only drafted *later* inside `TotalPackageOfferModal` after a lead moves through `NEW → INTERESTED → APPLICATION`.
   - **Target flow:**
     1. The PM defines the **complete Total Package** (Rent + Service Charge + Caution + Legal + Other) and attaches their **Contract Template** directly when creating/editing the listing.
     2. The tenant sees the exact, transparent Total Package immediately on the listing page (Stage 1).
     3. When the tenant clicks **Proceed / Reserve**, the contract is generated immediately from Stage 1 using the listing's Total Package + the tenant's details—eliminating the separate "Draft Offer" step for standard deals (PM can still optionally tweak custom terms if needed).
 
-- [ ] **Embed Co-Broker / Sub-Agent Commission Inside Rent (Never a Separate Tenant Line Item)**
+- [x] **Embed Co-Broker / Sub-Agent Commission Inside Rent (Never a Separate Tenant Line Item)**
   - **Current friction:** `TotalPackageOfferModal` and `pay-alliance-offer.use-case.ts` expose `COMMISSION` as a separate line item (`includeCommissionInTotal`) on top of rent, which inflates the tenant's visible total and causes pushback during review.
   - **Target flow:**
     1. Tenants **never** see an "External Agent Fee" or "Sub-Agent Fee" line item.
@@ -33,7 +33,7 @@
 
 ### B. Property Manager & Agent Experience (Simpler, Modular, Built for Low-Tech Users)
 
-- [ ] **Split PM/Agent Experience into Two Packages with Clean Upgrade Path**
+- [x] **Split PM/Agent Experience into Two Packages with Clean Upgrade Path**
   - **Current friction:** Every PM/agent lands in the same heavy workspace (`My Listings`, `Create Listings`, `Team & Sub-Agents`, `Settlement Splits`, `Verification Gates`), overwhelming agents who only want to refer clients and earn.
   - **Target packages:**
     1. **Lite Package (Refer & Earn / Agent Mode):**
@@ -44,7 +44,7 @@
        - Unlocks **My Listings**, **Bulk / 2-Column Listing Composer**, **Contract Templates**, **Team & Sub-Agents**, and **Multi-Account Settlement Splits**.
        - Seamless 1-click upgrade flow (verification + plan tier if applicable) with zero data loss.
 
-- [ ] **Simplify the Refer Flow to 1-Click Link Copy (Zero Pre-Capture Form)**
+- [x] **Simplify the Refer Flow to 1-Click Link Copy (Zero Pre-Capture Form)**
   - **Current friction:** Clicking **Refer** opens `ShareReferralModal` (534 lines) requiring the agent to manually type the prospect's Name, Email, and Phone before generating a shareable link. Agents on WhatsApp hate filling forms before knowing if a client even likes the apartment.
   - **Target flow:**
     1. Clicking **Refer** on any Discover listing **instantly copies** a personal referral URL for that agent + listing (e.g. `/alliance/[uuid]?ref=[agentCode]` or `/r/[shortCode]`) with a quick toast (`"Referral link copied — share on WhatsApp"`), plus an optional 1-tap **"Share on WhatsApp"** button.
@@ -52,7 +52,7 @@
     3. When any prospect opens that link and clicks **"I'm Interested"** (or submits their phone/email / starts the contract), the lead is **automatically created and attributed** to that referring agent, and both the referring agent and listing owner are notified.
     4. Keep optional "Manually log a client" as a secondary link for agents who *want* to pre-register a lead for exclusivity.
 
-- [ ] **Redesign Create Listing into a 2-Column Flow with Shared / Reusable Unit Media**
+- [x] **Redesign Create Listing into a 2-Column Flow with Shared / Reusable Unit Media**
   - **Current friction:** `UnifiedListingComposer.tsx` (2,329 lines) is a long single-column scroll where photos uploaded for Unit 1 cannot be reused for Unit 2, 3, etc. PMs with 10 similar flats in one building end up re-uploading the same exterior, compound, living room, and kitchen photos repeatedly.
   - **Target flow (2-Column Layout):**
     - **Left Column — Property & Shared Media Library:**
@@ -63,7 +63,7 @@
       - **1-Click Image Reuse:** Each unit lets the PM tick/select photos directly from the Left Column's Shared Photo Tray (or "Apply to all units") plus optionally add unit-specific photos.
       - Save as Draft or Publish immediately with sensible defaults (no mandatory advanced commission/split screens blocking publish).
 
-- [ ] **Redesign Document & Contract Management (Dynamic Placeholder Templates)**
+- [x] **Redesign Document & Contract Management (Dynamic Placeholder Templates)**
   - **Current friction:** Templates are static documents attached to an offer; PMs still manually edit Word/PDF files outside the app to plug in tenant names, dates, and rent figures.
   - **Target flow:**
     1. **Template Authoring / Upload:** PM creates or uploads a tenancy agreement template containing standard placeholders (e.g., `{{tenant_name}}`, `{{tenant_email}}`, `{{tenant_phone}}`, `{{property_address}}`, `{{unit_name}}`, `{{rent_amount}}`, `{{service_charge}}`, `{{caution_fee}}`, `{{total_package}}`, `{{lease_start_date}}`, `{{lease_end_date}}`, `{{landlord_name}}`, `{{pm_company_name}}`).
@@ -71,7 +71,7 @@
     3. **Auto-Fill at Contract Generation:** The moment a tenant proceeds (or PM clicks "Generate Contract"), the system automatically populates every known field from the listing, PM profile, and tenant info, highlights only missing blanks (like Move-In Date), renders a clean preview + downloadable PDF, and supports e-signature.
     4. **Ready-to-Use Upward Default Template:** Provide a pre-built Nigerian Residential Tenancy Agreement template out of the box so PMs don't have to write one from scratch.
 
-- [ ] **Verified Sub-Agents Can Publish as Their Own Entity (While Preserving Team Member Roles)**
+- [x] **Verified Sub-Agents Can Publish as Their Own Entity (While Preserving Team Member Roles)**
   - **Current friction:** `resolveAlliancePublishPolicy` currently forces sub-agents to operate strictly under their Principal's entity (`isSupervisedSubAgent`, Principal-owned inventory/payouts).
   - **Target flow:**
     1. **Verified Sub-Agent (`verificationStatus === 'VERIFIED'`):** Can publish independent listings **under their own brand/entity** (not forced under their Principal's name or payout lock), while optionally still choosing to co-list/share with their Principal if desired.
@@ -108,9 +108,9 @@ An audit of the current Alliance + Upward Pay codebase surfaced **7 major fricti
 6. [x] **Upfront Total Package & Stage-1 Contract** (move fee breakdown + default template onto `upward_alliance_listing`; auto-generate contract when tenant proceeds) + simplified 4-stage lead pipeline.
 7. [x] **Verified Sub-Agent Independent Publishing** (update `resolveAlliancePublishPolicy` so verified sub-agents publish as their own entity while keeping `upward_pm_employee` team rules intact).
 
-### Phase 3 — Power UX Redesigns
-8. **2-Column Listing Composer with Shared Photo Library** (upload once on left, reuse across multiple units on right, collapse advanced settings).
-9. **Dynamic Placeholder Contract Studio** (default Nigerian tenancy template + placeholder chips + automatic data merge at signing time).
+### Phase 3 — Power UX Redesigns — Completed
+8. [x] **2-Column Listing Composer with Shared Photo Library** (upload once on left, reuse across multiple units on right, collapse advanced settings).
+9. [x] **Dynamic Placeholder Contract Studio** (default Nigerian tenancy template + placeholder chips + automatic data merge at signing time).
 
 ---
 
