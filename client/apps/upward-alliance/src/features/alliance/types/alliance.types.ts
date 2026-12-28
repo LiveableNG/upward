@@ -71,6 +71,9 @@ export interface AlliancePmProfile {
   isEnabled: boolean
   canPublishListings?: boolean
   workspaceMode?: 'LITE' | 'FULL'
+  selectedWorkspaceMode?: 'LITE' | 'FULL' | null
+  workspaceModeSelectedAt?: string | null
+  hasSelectedWorkspaceMode?: boolean
   enabledAt?: string | null
   disabledAt?: string | null
   pmTitle?: string | null

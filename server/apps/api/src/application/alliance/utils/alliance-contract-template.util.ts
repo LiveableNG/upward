@@ -21,11 +21,13 @@ export const ALLIANCE_CONTRACT_PLACEHOLDERS: AllianceContractPlaceholderDef[] = 
 
   // Financials
   { key: 'rent_amount', token: '{{rent_amount}}', label: 'Annual Rent', category: 'Financials', example: '₦3,500,000' },
+  { key: 'rent_amount_in_words', token: '{{rent_amount_in_words}}', label: 'Rent in Words', category: 'Financials', example: 'Three Million Five Hundred Thousand Naira Only' },
   { key: 'service_charge', token: '{{service_charge}}', label: 'Service Charge', category: 'Financials', example: '₦450,000' },
   { key: 'caution_fee', token: '{{caution_fee}}', label: 'Caution Fee', category: 'Financials', example: '₦350,000' },
   { key: 'legal_fee', token: '{{legal_fee}}', label: 'Legal / Agreement Fee', category: 'Financials', example: '₦175,000' },
   { key: 'other_fees', token: '{{other_fees}}', label: 'Other Fees', category: 'Financials', example: '₦100,000' },
   { key: 'total_package', token: '{{total_package}}', label: 'Total Package', category: 'Financials', example: '₦4,575,000' },
+  { key: 'total_package_in_words', token: '{{total_package_in_words}}', label: 'Total Package in Words', category: 'Financials', example: 'Four Million Five Hundred Seventy Five Thousand Naira Only' },
 
   // Dates
   { key: 'lease_start_date', token: '{{lease_start_date}}', label: 'Lease Start Date', category: 'Dates', example: '1 February 2027' },
@@ -43,65 +45,79 @@ export const ALLIANCE_CONTRACT_PLACEHOLDERS: AllianceContractPlaceholderDef[] = 
 export const DEFAULT_NIGERIAN_TENANCY_TEMPLATE = {
   name: 'Standard Nigerian Residential Tenancy Agreement',
   type: 'LEASE_AGREEMENT',
-  content: `RESIDENTIAL TENANCY AGREEMENT
+  content: `<h1 style="text-align:center;">RESIDENTIAL TENANCY AGREEMENT</h1>
+<p><strong>THIS TENANCY AGREEMENT</strong> is made this <strong>{{date}}</strong></p>
 
-THIS TENANCY AGREEMENT is made this {{date}}
+<h2>BETWEEN</h2>
+<p><strong>{{landlord_name}}</strong> (represented by {{pm_company_name}}, Email: {{pm_email}}, Phone: {{pm_phone}}), hereinafter referred to as the <strong>"LANDLORD"</strong> (which expression shall where the context so admits include its successors-in-title and assigns) of the ONE PART;</p>
 
-BETWEEN:
-{{landlord_name}} (represented by {{pm_company_name}}, Email: {{pm_email}}, Phone: {{pm_phone}}), hereinafter referred to as the "LANDLORD" (which expression shall where the context so admits include its successors-in-title and assigns) of the ONE PART;
+<h2>AND</h2>
+<p><strong>{{tenant_name}}</strong> (Email: {{tenant_email}}, Phone: {{tenant_phone}}), hereinafter referred to as the <strong>"TENANT"</strong> (which expression shall where the context so admits include his or her heirs, personal representatives, and permitted assigns) of the OTHER PART.</p>
 
-AND:
-{{tenant_name}} (Email: {{tenant_email}}, Phone: {{tenant_phone}}), hereinafter referred to as the "TENANT" (which expression shall where the context so admits include his or her heirs, personal representatives, and permitted assigns) of the OTHER PART.
+<h2>1. PREMISES</h2>
+<p>The Landlord agrees to let and the Tenant agrees to take the residential apartment known as <strong>{{unit_name}}</strong> at <strong>{{property_name}}</strong>, situated at <strong>{{property_address}}</strong> (the "Premises"), together with the fixtures and fittings therein, for residential use only.</p>
 
-1. PREMISES
-The Landlord agrees to let and the Tenant agrees to take the residential apartment known as {{unit_name}} at {{property_name}}, situated at {{property_address}} (the "Premises"), together with the fixtures and fittings therein, for residential use only.
+<h2>2. TERM AND COMMENCEMENT</h2>
+<p>This Tenancy shall be for a fixed term of <strong>{{tenancy_duration}}</strong>, commencing on <strong>{{lease_start_date}}</strong> and expiring on <strong>{{lease_end_date}}</strong>. Any renewal shall be by mutual written agreement of the parties prior to expiry.</p>
 
-2. TERM AND COMMENCEMENT
-This Tenancy shall be for a fixed term of {{tenancy_duration}}, commencing on {{lease_start_date}} and expiring on {{lease_end_date}}. Any renewal shall be by mutual written agreement of the parties prior to expiry.
+<h2>3. RENT AND TOTAL PACKAGE BREAKDOWN</h2>
+<p>The Tenant agrees to pay the Total Package sum summarized below in advance before taking possession:</p>
+<table border="1" cellpadding="8" cellspacing="0" style="width:100%;border-collapse:collapse;margin:12px 0;">
+  <thead>
+    <tr style="background:#f2f1eb;">
+      <th style="text-align:left;">Component</th>
+      <th style="text-align:right;">Amount</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Base Annual Rent</td><td style="text-align:right;">{{rent_amount}}</td></tr>
+    <tr><td>Service Charge</td><td style="text-align:right;">{{service_charge}}</td></tr>
+    <tr><td>Refundable Caution Fee</td><td style="text-align:right;">{{caution_fee}}</td></tr>
+    <tr><td>Legal / Agreement Fee</td><td style="text-align:right;">{{legal_fee}}</td></tr>
+    <tr><td>Other Applicable Fees</td><td style="text-align:right;">{{other_fees}}</td></tr>
+    <tr style="font-weight:700;background:#faf9f5;"><td>Total Package Payable</td><td style="text-align:right;">{{total_package}}</td></tr>
+  </tbody>
+</table>
+<p>Total Package in words: <strong>{{total_package_in_words}}</strong> (Annual Rent in words: {{rent_amount_in_words}}).</p>
+<p>All payments made through Upward Pay shall be duly receipted and recorded as conclusive evidence of payment. The Caution Fee shall be refunded to the Tenant within thirty (30) days after vacant possession is yielded, less any documented cost of repairing damage beyond fair wear and tear or settling unpaid utility bills.</p>
 
-3. RENT AND TOTAL PACKAGE BREAKDOWN
-The Tenant agrees to pay the Total Package sum summarized below in advance before taking possession:
-- Base Annual Rent: {{rent_amount}}
-- Service Charge: {{service_charge}}
-- Refundable Caution Fee: {{caution_fee}}
-- Legal / Agreement Fee: {{legal_fee}}
-- Other Applicable Fees: {{other_fees}}
-- Total Package Payable: {{total_package}}
+<h2>4. TENANT COVENANTS</h2>
+<ol>
+  <li>To pay all agreed rent, service charges, and utility bills (including electricity, water, waste disposal, and estate dues) promptly as they fall due.</li>
+  <li>To use the Premises strictly for lawful residential purposes and not to cause nuisance or annoyance to neighbouring occupants.</li>
+  <li>To keep the interior of the Premises, fixtures, and fittings in good, tenantable repair (fair wear and tear excepted).</li>
+  <li>Not to sublet, assign, or part with possession of the Premises or any part thereof without the prior written consent of the Landlord or {{pm_company_name}}.</li>
+  <li>Not to carry out structural alterations without prior written consent.</li>
+  <li>To permit the Landlord or authorized representatives of {{pm_company_name}} to inspect the Premises at reasonable times upon giving at least forty-eight (48) hours notice, except in emergencies.</li>
+</ol>
 
-All payments made through Upward Pay shall be duly receipted and recorded as conclusive evidence of payment. The Caution Fee shall be refunded to the Tenant within thirty (30) days after vacant possession is yielded, less any documented cost of repairing damage beyond fair wear and tear or settling unpaid utility bills.
+<h2>5. LANDLORD AND MANAGER COVENANTS</h2>
+<ol>
+  <li>That the Tenant, paying the agreed rent and observing the covenants herein, shall peaceably hold and enjoy the Premises without unlawful interruption.</li>
+  <li>To maintain the external structure, roof, and main structural elements of the building in good repair, provided damage was not caused by the Tenant's negligence.</li>
+  <li>To keep any common areas managed under the Service Charge clean, safe, and operational.</li>
+</ol>
 
-4. TENANT COVENANTS
-The Tenant covenants with the Landlord as follows:
-(a) To pay all agreed rent, service charges, and utility bills (including electricity, water, waste disposal, and estate dues) promptly as they fall due.
-(b) To use the Premises strictly for lawful residential purposes and not to cause nuisance or annoyance to neighbouring occupants.
-(c) To keep the interior of the Premises, fixtures, and fittings in good, tenantable repair (fair wear and tear excepted).
-(d) Not to sublet, assign, or part with possession of the Premises or any part thereof without the prior written consent of the Landlord or {{pm_company_name}}.
-(e) Not to carry out structural alterations without prior written consent.
-(f) To permit the Landlord or authorized representatives of {{pm_company_name}} to inspect the Premises at reasonable times upon giving at least forty-eight (48) hours notice, except in emergencies.
+<h2>6. MAINTENANCE, TERMINATION, AND NOTICE</h2>
+<p>Either party seeking not to renew this Tenancy at expiry shall give written notice in accordance with the applicable Tenancy Law of the State in which the Premises is located. Upon termination or expiry, the Tenant shall yield up vacant possession peacefully in good condition and return all keys and access cards to {{pm_company_name}}.</p>
 
-5. LANDLORD AND MANAGER COVENANTS
-The Landlord covenants with the Tenant as follows:
-(a) That the Tenant, paying the agreed rent and observing the covenants herein, shall peaceably hold and enjoy the Premises without unlawful interruption.
-(b) To maintain the external structure, roof, and main structural elements of the building in good repair, provided damage was not caused by the Tenant's negligence.
-(c) To keep any common areas managed under the Service Charge clean, safe, and operational.
+<h2>7. DISPUTE RESOLUTION AND GOVERNING LAW</h2>
+<p>This Agreement shall be governed by and construed in accordance with the laws of the Federal Republic of Nigeria and the applicable Tenancy Law of the State where the Premises is situated. The parties shall first attempt to resolve any dispute amicably within fourteen (14) days before resorting to mediation or a court of competent jurisdiction.</p>
 
-6. MAINTENANCE, TERMINATION, AND NOTICE
-Either party seeking not to renew this Tenancy at expiry shall give written notice in accordance with the applicable Tenancy Law of the State in which the Premises is located. Upon termination or expiry, the Tenant shall yield up vacant possession peacefully in good condition and return all keys and access cards to {{pm_company_name}}.
+<p><strong>IN WITNESS WHEREOF</strong> the parties have electronically or physically executed this Agreement on the date first written above.</p>
 
-7. DISPUTE RESOLUTION AND GOVERNING LAW
-This Agreement shall be governed by and construed in accordance with the laws of the Federal Republic of Nigeria and the applicable Tenancy Law of the State where the Premises is situated. The parties shall first attempt to resolve any dispute amicably within fourteen (14) days before resorting to mediation or a court of competent jurisdiction.
-
-IN WITNESS WHEREOF the parties have electronically or physically executed this Agreement on the date first written above.
-
-SIGNED FOR AND ON BEHALF OF THE LANDLORD:
-Name: {{pm_company_name}}
-Email: {{pm_email}}
-Date: {{date}}
-
-SIGNED BY THE TENANT:
-Name: {{tenant_name}}
-Email: {{tenant_email}}
-Date: {{date}}`,
+<table style="width:100%;border-collapse:collapse;margin-top:20px;">
+  <tr>
+    <td style="width:50%;vertical-align:top;padding-right:16px;">
+      <p><strong>SIGNED FOR AND ON BEHALF OF THE LANDLORD:</strong></p>
+      <p>Name: {{pm_company_name}}<br/>Email: {{pm_email}}<br/>Date: {{date}}</p>
+    </td>
+    <td style="width:50%;vertical-align:top;padding-left:16px;">
+      <p><strong>SIGNED BY THE TENANT:</strong></p>
+      <p>Name: {{tenant_name}}<br/>Email: {{tenant_email}}<br/>Date: {{date}}</p>
+    </td>
+  </tr>
+</table>`,
 };
 
 export interface AllianceContractMergeContext {
@@ -149,6 +165,10 @@ const LEGACY_BRACKET_ALIASES: Record<string, string> = {
   'rent amount': 'rent_amount',
   rentamount: 'rent_amount',
   rent: 'rent_amount',
+  amountinwords: 'rent_amount_in_words',
+  'amount in words': 'rent_amount_in_words',
+  rentamountinwords: 'rent_amount_in_words',
+  'rent amount in words': 'rent_amount_in_words',
   'service charge': 'service_charge',
   servicecharge: 'service_charge',
   'caution fee': 'caution_fee',
@@ -161,6 +181,8 @@ const LEGACY_BRACKET_ALIASES: Record<string, string> = {
   totalamount: 'total_package',
   'total package': 'total_package',
   totalpackage: 'total_package',
+  totalpackageinwords: 'total_package_in_words',
+  'total package in words': 'total_package_in_words',
   'lease start date': 'lease_start_date',
   leasestartdate: 'lease_start_date',
   'start date': 'lease_start_date',
@@ -215,6 +237,78 @@ function formatMoney(amount: number | null | undefined, currency?: string | null
   return `${symbol}${Math.round(num).toLocaleString('en-NG')}`;
 }
 
+export function numberToWords(value: number): string {
+  const num = Math.floor(Math.abs(Number(value) || 0));
+  if (num === 0) return 'Zero';
+
+  const small = [
+    'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const scales = [
+    { value: 1_000_000_000_000, label: 'Trillion' },
+    { value: 1_000_000_000, label: 'Billion' },
+    { value: 1_000_000, label: 'Million' },
+    { value: 1_000, label: 'Thousand' },
+  ];
+
+  const underThousand = (n: number): string => {
+    const parts: string[] = [];
+    const hundreds = Math.floor(n / 100);
+    const rem = n % 100;
+    if (hundreds > 0) parts.push(`${small[hundreds]} Hundred`);
+    if (rem > 0) {
+      if (rem < 20) parts.push(small[rem] ?? '');
+      else {
+        const t = Math.floor(rem / 10);
+        const o = rem % 10;
+        parts.push(o > 0 ? `${tens[t] ?? ''} ${small[o] ?? ''}`.trim() : (tens[t] ?? ''));
+      }
+    }
+    return parts.join(' ');
+  };
+
+  let remaining = num;
+  const parts: string[] = [];
+  for (const scale of scales) {
+    if (remaining >= scale.value) {
+      const count = Math.floor(remaining / scale.value);
+      parts.push(`${underThousand(count)} ${scale.label}`);
+      remaining %= scale.value;
+    }
+  }
+  if (remaining > 0) parts.push(underThousand(remaining));
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function formatAmountInWords(amount: number | null | undefined, currency?: string | null): string {
+  const num = Number(amount ?? 0);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const unit = !currency || currency.toUpperCase() === 'NGN' ? 'Naira' : currency.toUpperCase();
+  return `${numberToWords(Math.round(num))} ${unit} Only`;
+}
+
+export function stripHtmlToExcerpt(content: string | null | undefined, maxLen = 400): string {
+  const raw = String(content || '');
+  if (!raw) return '';
+  const plain = raw
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return '';
+  return plain.length > maxLen ? `${plain.slice(0, maxLen).trim()}...` : plain;
+}
+
 function formatDate(value: Date | string | null | undefined): string {
   if (!value) return '';
   const d = value instanceof Date ? value : new Date(value);
@@ -267,12 +361,14 @@ export function mergeAllianceContractPlaceholders(
     unit_name: String(ctx.unitName || '').trim(),
     property_address: String(ctx.propertyAddress || '').trim(),
     rent_amount: ctx.rentAmount != null ? formatMoney(ctx.rentAmount, ctx.currency) : '',
+    rent_amount_in_words: formatAmountInWords(ctx.rentAmount, ctx.currency),
     service_charge: formatMoney(ctx.serviceCharge ?? 0, ctx.currency),
     caution_fee: formatMoney(ctx.cautionFee ?? 0, ctx.currency),
     legal_fee: formatMoney(ctx.legalFee ?? 0, ctx.currency),
     other_fees: formatMoney(ctx.otherFees ?? 0, ctx.currency),
     total_package:
       ctx.totalPackage != null ? formatMoney(ctx.totalPackage, ctx.currency) : '',
+    total_package_in_words: formatAmountInWords(ctx.totalPackage, ctx.currency),
     lease_start_date: formatDate(ctx.leaseStartDate),
     lease_end_date: formatDate(computedEnd),
     tenancy_duration: `${durationMonths} ${durationMonths === 1 ? 'month' : 'months'}`,

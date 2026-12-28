@@ -80,6 +80,8 @@ model upward_alliance_pm_profile {
   disabledAt              DateTime?
   pmTitle                 String?
   bio                     String?
+  selectedWorkspaceMode   String?                           @db.VarChar(16)
+  workspaceModeSelectedAt DateTime?
 
   // Verification & Company Directory
   verificationStatus      UpwardAllianceVerificationStatus  @default(UNVERIFIED)

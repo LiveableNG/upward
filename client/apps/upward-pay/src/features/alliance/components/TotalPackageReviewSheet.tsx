@@ -15,6 +15,7 @@ import {
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { FlexibleRentComingSoon } from './FlexibleRentComingSoon';
 import { useToast } from '@/components/common/Toast';
+import { isHtmlContract, sanitizeContractHtml } from '../utils/sanitizeContractHtml';
 import { request } from '@/lib/api-client';
 import { useAuth } from '@/features/auth/AuthContext';
 import { openPaystackInline } from '@/features/goals/utils/paystackInline';
@@ -613,6 +614,23 @@ export function TotalPackageReviewSheet({
                     <ExternalLink size={13} />
                   </span>
                 </a>
+              ) : isHtmlContract(offer.contractContent) ? (
+                <div
+                  style={{
+                    maxHeight: 240,
+                    overflowY: 'auto',
+                    padding: 16,
+                    borderRadius: 12,
+                    border: '1px solid var(--shell-border, var(--border-solid))',
+                    background: '#ffffff',
+                    fontSize: 12.5,
+                    lineHeight: 1.65,
+                    color: 'var(--text, #0a0a0f)',
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeContractHtml(offer.contractContent),
+                  }}
+                />
               ) : (
                 <div
                   style={{

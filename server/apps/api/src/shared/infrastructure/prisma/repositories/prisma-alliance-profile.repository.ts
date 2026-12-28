@@ -37,6 +37,8 @@ export class PrismaAllianceProfileRepository implements IAllianceProfileReposito
       disabledAt: raw.disabledAt,
       pmTitle: raw.pmTitle,
       bio: raw.bio,
+      selectedWorkspaceMode: raw.selectedWorkspaceMode ?? null,
+      workspaceModeSelectedAt: raw.workspaceModeSelectedAt ?? null,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
     };

@@ -15,6 +15,7 @@ import {
 } from '../dtos/alliance-public-marketplace.dto';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { stripHtmlToExcerpt } from '../utils/alliance-contract-template.util';
 
 @Injectable()
 export class GetPublicAllianceListingDetailUseCase {
@@ -190,11 +191,10 @@ export class GetPublicAllianceListingDetailUseCase {
               .catch(() => null);
             contractPreview = { title: tpl.name, previewUrl, excerpt: null };
           } else {
-            const plain = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
             contractPreview = {
               title: tpl.name,
               previewUrl: null,
-              excerpt: plain.length > 600 ? `${plain.slice(0, 600)}...` : plain || null,
+              excerpt: stripHtmlToExcerpt(content, 600) || null,
             };
           }
         }

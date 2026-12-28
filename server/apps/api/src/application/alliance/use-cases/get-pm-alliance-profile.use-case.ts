@@ -188,7 +188,10 @@ export class GetPmAllianceProfileUseCase {
         profile.isEnabled,
     );
     const canPublishListings = isApprovedHostPm || isVerifiedAgent || isApprovedSubAgent;
-    const workspaceMode: 'LITE' | 'FULL' = canPublishListings ? 'FULL' : 'LITE';
+    const rawSelectedMode = profile.selectedWorkspaceMode;
+    const selectedWorkspaceMode: 'LITE' | 'FULL' | null =
+      rawSelectedMode === 'LITE' || rawSelectedMode === 'FULL' ? rawSelectedMode : null;
+    const workspaceMode: 'LITE' | 'FULL' = selectedWorkspaceMode ?? (canPublishListings ? 'FULL' : 'LITE');
 
     return {
       id: profile.id,
@@ -220,6 +223,9 @@ export class GetPmAllianceProfileUseCase {
       isEnabled: profile.isEnabled,
       canPublishListings,
       workspaceMode,
+      selectedWorkspaceMode,
+      workspaceModeSelectedAt: profile.workspaceModeSelectedAt ?? null,
+      hasSelectedWorkspaceMode: Boolean(selectedWorkspaceMode),
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,
       pmTitle: profile.pmTitle,

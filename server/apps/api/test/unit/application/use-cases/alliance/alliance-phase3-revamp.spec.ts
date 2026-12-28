@@ -4,11 +4,14 @@ import {
   DEFAULT_NIGERIAN_TENANCY_TEMPLATE,
   isS3DocumentTemplateKey,
   mergeAllianceContractPlaceholders,
+  stripHtmlToExcerpt,
 } from '../../../../../src/application/alliance/utils/alliance-contract-template.util';
 import { ListAllianceDocumentTemplatesUseCase } from '../../../../../src/application/alliance/use-cases/list-alliance-document-templates.use-case';
 import { UpdateAllianceDocumentTemplateUseCase } from '../../../../../src/application/alliance/use-cases/update-alliance-document-template.use-case';
 import { DeleteAllianceDocumentTemplateUseCase } from '../../../../../src/application/alliance/use-cases/delete-alliance-document-template.use-case';
 import { DeleteAllianceListingMediaUseCase } from '../../../../../src/application/alliance/use-cases/delete-alliance-listing-media.use-case';
+import { SelectAllianceWorkspaceModeUseCase } from '../../../../../src/application/alliance/use-cases/select-alliance-workspace-mode.use-case';
+import { GetPmAllianceProfileUseCase } from '../../../../../src/application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { PmActorContext } from '../../../../../src/domains/pm/types/pm-actor-context';
 
 describe('Alliance Phase 3 Revamp', () => {
@@ -75,8 +78,26 @@ describe('Alliance Phase 3 Revamp', () => {
       expect(result.missingFields).toEqual([]);
       expect(result.content).toContain('Chinedu Okafor');
       expect(result.content).toContain('₦4,475,000');
+      expect(result.content).toContain('Three Million Five Hundred Thousand Naira Only');
+      expect(result.content).toContain('Four Million Four Hundred Seventy Five Thousand Naira Only');
       expect(result.content).toContain('Federal Republic of Nigeria');
+      expect(result.content).toContain('<table');
       expect(result.content).not.toContain('{{');
+    });
+
+    it('strips HTML tags cleanly for short contract excerpts', () => {
+      const html = '<h1>Tenancy Agreement</h1><p>Rent is <strong>₦3,500,000</strong>.</p>';
+      expect(stripHtmlToExcerpt(html, 80)).toBe('Tenancy Agreement Rent is ₦3,500,000 .');
+    });
+
+    it('replaces legacy [AmountInWords] and {{total_package_in_words}} tokens', () => {
+      const res = mergeAllianceContractPlaceholders(
+        'Rent: [AmountInWords] | Total: {{total_package_in_words}}',
+        { rentAmount: 2000000, totalPackage: 2500000, currency: 'NGN' },
+      );
+      expect(res.content).toContain('Two Million Naira Only');
+      expect(res.content).toContain('Two Million Five Hundred Thousand Naira Only');
+      expect(res.missingFields).toEqual([]);
     });
 
     it('detects S3 document keys and leaves them untouched', () => {
@@ -270,6 +291,78 @@ describe('Alliance Phase 3 Revamp', () => {
       expect(res).toEqual({ success: true });
       expect(mediaRepo.delete).toHaveBeenCalledWith(90);
       expect(s3Service.deleteObject).toHaveBeenCalledWith('alliance/shared-exterior.jpg');
+    });
+  });
+
+  describe('Workspace Mode Selection & Profile Flags', () => {
+    it('persists LITE / FULL workspace mode via SelectAllianceWorkspaceModeUseCase', async () => {
+      const profileRepo = { ensureProfile: jest.fn().mockResolvedValue({ id: 1, pmId: 101 }) };
+      const prisma = {
+        upward_alliance_pm_profile: {
+          update: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      const uc = new SelectAllianceWorkspaceModeUseCase(profileRepo as any, prisma as any);
+      const res = await uc.execute(principalActor, { mode: 'LITE' });
+
+      expect(profileRepo.ensureProfile).toHaveBeenCalledWith(101);
+      expect(prisma.upward_alliance_pm_profile.update).toHaveBeenCalledWith({
+        where: { pmId: 101 },
+        data: expect.objectContaining({
+          selectedWorkspaceMode: 'LITE',
+          workspaceModeSelectedAt: expect.any(Date),
+        }),
+      });
+      expect(res.selectedWorkspaceMode).toBe('LITE');
+      expect(res.hasSelectedWorkspaceMode).toBe(true);
+    });
+
+    it('returns hasSelectedWorkspaceMode=false initially and true once selected in GetPmAllianceProfileUseCase', async () => {
+      const baseProfile = {
+        id: 1,
+        uuid: 'prof-1',
+        pmId: 101,
+        source: 'UPWARD_PM',
+        isEnabled: true,
+        verificationStatus: 'VERIFIED',
+        selectedWorkspaceMode: null as string | null,
+        workspaceModeSelectedAt: null as Date | null,
+        parentProfileId: null,
+        subAgentStatus: null,
+      };
+      const profileRepo = {
+        ensureProfile: jest.fn().mockResolvedValue(baseProfile),
+      };
+      const pmQualRepo = { findByPmId: jest.fn().mockResolvedValue([]) };
+      const pmRepo = { findById: jest.fn().mockResolvedValue({ firstName: 'Ade', lastName: 'Bola', email: 'ade@test.com' }) };
+      const settlementRepo = { findByPmId: jest.fn().mockResolvedValue([]) };
+      const prisma = {
+        upward_property_manager: { findUnique: jest.fn().mockResolvedValue({ uuid: 'pm-uuid-1' }) },
+        upward_subscription: { findUnique: jest.fn().mockResolvedValue({ tier: 'TIER_2' }) },
+      };
+
+      const uc = new GetPmAllianceProfileUseCase(
+        profileRepo as any,
+        pmQualRepo as any,
+        pmRepo as any,
+        settlementRepo as any,
+        prisma as any,
+      );
+
+      const initial = await uc.execute(101);
+      expect(initial.hasSelectedWorkspaceMode).toBe(false);
+      expect(initial.workspaceMode).toBe('FULL');
+
+      profileRepo.ensureProfile.mockResolvedValueOnce({
+        ...baseProfile,
+        selectedWorkspaceMode: 'LITE',
+        workspaceModeSelectedAt: new Date('2026-12-28T17:00:00Z'),
+      });
+      const afterSelect = await uc.execute(101);
+      expect(afterSelect.hasSelectedWorkspaceMode).toBe(true);
+      expect(afterSelect.selectedWorkspaceMode).toBe('LITE');
+      expect(afterSelect.workspaceMode).toBe('LITE');
     });
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   FileText,
   Plus,
@@ -14,9 +15,36 @@ import {
   CheckCircle2,
   Loader2,
   ShieldAlert,
+  Upload,
+  Search,
 } from 'lucide-react';
 import { ConfirmationModal, useToast } from '@upward/ui';
+import {
+  getImportableDocumentAccept,
+  importDocumentToHtml,
+  type PlaceholderCatalog,
+  type UpwardDocumentEditorHandle,
+} from '@upward/document-editor';
+import '@upward/document-editor/styles/editor.css';
 import { request } from '@/lib/api-client';
+
+const UpwardDocumentEditor = dynamic(
+  () => import('@upward/document-editor').then((mod) => mod.UpwardDocumentEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="animate-pulse"
+        style={{
+          height: 640,
+          borderRadius: 12,
+          background: 'var(--ivory-dim, #f2f1eb)',
+          border: '1px solid var(--border)',
+        }}
+      />
+    ),
+  },
+);
 
 interface PlaceholderDef {
   key: string;
@@ -54,6 +82,7 @@ const TEMPLATE_TYPES = [
   { value: 'LEASE_AGREEMENT', label: 'Tenancy / Lease Agreement' },
   { value: 'OFFER_LETTER', label: 'Offer Letter' },
   { value: 'TENANCY_ADDENDUM', label: 'Tenancy Addendum' },
+  { value: 'CUSTOM', label: 'Custom Template' },
 ];
 
 const SAMPLE_PREVIEW_VALUES: Record<string, string> = {
@@ -64,11 +93,13 @@ const SAMPLE_PREVIEW_VALUES: Record<string, string> = {
   unit_name: 'Flat 2B',
   property_address: '14 Admiralty Way, Lekki Phase 1, Lagos',
   rent_amount: '₦3,500,000',
+  rent_amount_in_words: 'Three Million Five Hundred Thousand Naira Only',
   service_charge: '₦450,000',
   caution_fee: '₦350,000',
   legal_fee: '₦175,000',
   other_fees: '₦100,000',
   total_package: '₦4,575,000',
+  total_package_in_words: 'Four Million Five Hundred Seventy Five Thousand Naira Only',
   lease_start_date: '1 February 2027',
   lease_end_date: '31 January 2028',
   tenancy_duration: '12 months',
@@ -92,6 +123,8 @@ const LEGACY_ALIASES: Record<string, string> = {
   unitname: 'unit_name',
   'property address': 'property_address',
   'rent amount': 'rent_amount',
+  amountinwords: 'rent_amount_in_words',
+  rentamountinwords: 'rent_amount_in_words',
   'service charge': 'service_charge',
   'caution fee': 'caution_fee',
   'legal fee': 'legal_fee',
@@ -106,6 +139,19 @@ const LEGACY_ALIASES: Record<string, string> = {
   companyphone: 'pm_phone',
   'company email': 'pm_email',
 };
+
+function isHtmlString(raw: string): boolean {
+  return /<\/?(p|div|h[1-6]|table|ul|ol|li|strong|em|br|span)\b[^>]*>/i.test(raw);
+}
+
+function sanitizePreviewHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<(iframe|object|embed|form|input|button|textarea|select|meta|link)[\s\S]*?>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, '');
+}
 
 function renderPreviewContent(raw: string): string {
   if (!raw) return '';
@@ -122,17 +168,30 @@ function renderPreviewContent(raw: string): string {
   return out;
 }
 
+function hasMeaningfulContent(html: string): boolean {
+  const plain = String(html || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  return plain.length > 0;
+}
+
 export default function ContractTemplatesStudioPage() {
   const toast = useToast();
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorRef = useRef<UpwardDocumentEditorHandle | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [defaultTemplate, setDefaultTemplate] = useState<DefaultTemplateDef | null>(null);
   const [placeholders, setPlaceholders] = useState<PlaceholderDef[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
 
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -140,6 +199,7 @@ export default function ContractTemplatesStudioPage() {
   const [content, setContent] = useState('');
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [deleteTarget, setDeleteTarget] = useState<TemplateRecord | null>(null);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
   const loadTemplates = async (preferUuid?: string | null) => {
     setLoading(true);
@@ -185,6 +245,15 @@ export default function ContractTemplatesStudioPage() {
     [templates, selectedUuid],
   );
 
+  const filteredTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return templates.filter((tpl) => {
+      const matchesType = typeFilter === 'ALL' || tpl.type === typeFilter;
+      const matchesSearch = !q || tpl.name.toLowerCase().includes(q);
+      return matchesType && matchesSearch;
+    });
+  }, [templates, searchQuery, typeFilter]);
+
   const groupedPlaceholders = useMemo(() => {
     const map = new Map<string, PlaceholderDef[]>();
     for (const ph of placeholders) {
@@ -195,7 +264,17 @@ export default function ContractTemplatesStudioPage() {
     return Array.from(map.entries());
   }, [placeholders]);
 
-  const previewText = useMemo(() => renderPreviewContent(content), [content]);
+  const placeholderCatalog = useMemo<PlaceholderCatalog>(() => {
+    const catalog: PlaceholderCatalog = {};
+    for (const ph of placeholders) {
+      if (!catalog[ph.category]) catalog[ph.category] = {};
+      catalog[ph.category]![ph.key] = ph.label;
+    }
+    return catalog;
+  }, [placeholders]);
+
+  const previewMerged = useMemo(() => renderPreviewContent(content), [content]);
+  const previewIsHtml = useMemo(() => isHtmlString(previewMerged), [previewMerged]);
 
   const handleSelectTemplate = (tpl: TemplateRecord) => {
     setSelectedUuid(tpl.uuid);
@@ -209,9 +288,8 @@ export default function ContractTemplatesStudioPage() {
     setSelectedUuid(null);
     setName('');
     setType('LEASE_AGREEMENT');
-    setContent('');
+    setContent('<p></p>');
     setMode('edit');
-    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const handleLoadDefault = () => {
@@ -226,25 +304,44 @@ export default function ContractTemplatesStudioPage() {
 
   const handleInsertPlaceholder = (token: string) => {
     if (selectedTemplate?.isFile || !canManage) return;
-    const el = textareaRef.current;
-    if (!el || mode !== 'edit') {
-      setContent((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${token}`);
+    if (mode !== 'edit') {
       setMode('edit');
+      setTimeout(() => editorRef.current?.insertText(token), 120);
       return;
     }
-    const start = el.selectionStart ?? content.length;
-    const end = el.selectionEnd ?? content.length;
-    const next = content.slice(0, start) + token + content.slice(end);
-    setContent(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const cursor = start + token.length;
-      el.setSelectionRange(cursor, cursor);
-    });
+    editorRef.current?.insertText(token);
+  };
+
+  const runDocxImport = async (file: File) => {
+    setImporting(true);
+    try {
+      const result = await importDocumentToHtml(file);
+      setContent(result.html);
+      if (!name.trim()) {
+        setName(file.name.replace(/\.(docx|doc)$/i, ''));
+      }
+      setMode('edit');
+      toast.success('Word document imported. Review and save when ready.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to import Word document');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleDocxFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (hasMeaningfulContent(content)) {
+      setPendingImportFile(file);
+      return;
+    }
+    void runDocxImport(file);
   };
 
   const handleSave = async () => {
-    if (!name.trim() || !content.trim()) {
+    if (!name.trim() || !hasMeaningfulContent(content)) {
       toast.error('Please enter both a template name and contract text');
       return;
     }
@@ -305,22 +402,27 @@ export default function ContractTemplatesStudioPage() {
   };
 
   const handlePrint = () => {
-    const win = window.open('', '_blank', 'width=840,height=920');
+    const win = window.open('', '_blank', 'width=880,height=960');
     if (!win) {
       toast.error('Pop-up blocked. Please allow pop-ups to print or save as PDF.');
       return;
     }
-    const escaped = previewText
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    const safeTitle = (name || 'Contract Template').replace(/</g, '&lt;');
+    const bodyHtml = previewIsHtml
+      ? sanitizePreviewHtml(previewMerged)
+      : `<pre style="white-space:pre-wrap;font-family:Inter,sans-serif;font-size:13.5px;margin:0;">${previewMerged
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')}</pre>`;
     win.document.write(`<!doctype html>
-<html><head><title>${name || 'Contract Template'}</title>
+<html><head><title>${safeTitle}</title>
 <style>
-  body { font-family: Georgia, serif; line-height: 1.7; padding: 48px; color: #18181b; max-width: 780px; margin: 0 auto; }
-  h1 { font-size: 18px; margin-bottom: 18px; border-bottom: 1px solid #d4d4d8; padding-bottom: 10px; }
-  pre { white-space: pre-wrap; font-family: Georgia, serif; font-size: 13.5px; margin: 0; }
-</style></head><body><h1>${(name || 'Contract Template').replace(/</g, '&lt;')}</h1><pre>${escaped}</pre></body></html>`);
+  body { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.7; padding: 48px; color: #0a0a0f; max-width: 794px; margin: 0 auto; font-size: 13.5px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #d4d4d8; padding: 8px 10px; }
+</style></head><body>${bodyHtml}</body></html>`);
     win.document.close();
     win.focus();
     setTimeout(() => win.print(), 250);
@@ -336,25 +438,61 @@ export default function ContractTemplatesStudioPage() {
 
   return (
     <div className="alliance-page">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+      <div
+        className="page-header"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
         <div>
           <h1 className="page-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <FileText size={22} color="var(--forest)" />
             <span>Contract Studio</span>
           </h1>
           <p className="page-subtitle">
-            Build reusable tenancy agreements with dynamic placeholders. Values auto-fill when an offer is sent to a tenant.
+            Create rich A4 tenancy agreements, import Word (.docx) files, and auto-fill tenant and package placeholders.
           </p>
         </div>
         {canManage && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn--secondary" onClick={handleNewBlank} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} />
-              <span>New Blank Template</span>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept={getImportableDocumentAccept()}
+              style={{ display: 'none' }}
+              onChange={handleDocxFileChange}
+            />
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={importing}
+              onClick={() => importInputRef.current?.click()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Upload size={14} />
+              <span>{importing ? 'Importing...' : 'Import Word (.docx)'}</span>
             </button>
-            <button type="button" className="btn btn--primary" onClick={handleLoadDefault} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={handleNewBlank}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={14} />
+              <span>New Blank</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={handleLoadDefault}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
               <Copy size={14} />
-              <span>Load Upward Default Nigerian Tenancy Agreement</span>
+              <span>Load Default Nigerian Tenancy Agreement</span>
             </button>
           </div>
         )}
@@ -383,7 +521,7 @@ export default function ContractTemplatesStudioPage() {
       )}
 
       <div className="contract-studio__grid">
-        {/* Left Sidebar: Saved Templates */}
+        {/* Left Sidebar: Searchable Templates + Quick Placeholder Chips */}
         <aside className="contract-studio__sidebar">
           <div className="bulk-workspace__panel-card">
             <div className="bulk-workspace__panel-header">
@@ -393,13 +531,46 @@ export default function ContractTemplatesStudioPage() {
               </h2>
             </div>
 
-            {templates.length === 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={14}
+                  color="var(--text-muted)"
+                  style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
+                />
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ paddingLeft: 32, fontSize: 12.5, height: 36 }}
+                  placeholder="Search templates..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <select
+                className="form-input"
+                style={{ fontSize: 12.5, height: 36 }}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="ALL">All Types</option>
+                {TEMPLATE_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {filteredTemplates.length === 0 ? (
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                No contract templates saved yet. Click &ldquo;Load Upward Default Nigerian Tenancy Agreement&rdquo; to start quickly.
+                {templates.length === 0
+                  ? 'No contract templates saved yet. Load the default Nigerian Tenancy Agreement or import a .docx file to start.'
+                  : 'No templates match your filter.'}
               </div>
             ) : (
               <div className="contract-studio__list">
-                {templates.map((tpl) => {
+                {filteredTemplates.map((tpl) => {
                   const isActive = tpl.uuid === selectedUuid;
                   return (
                     <div
@@ -442,11 +613,50 @@ export default function ContractTemplatesStudioPage() {
               </div>
             )}
           </div>
+
+          {canManage && !selectedTemplate?.isFile && groupedPlaceholders.length > 0 && (
+            <div className="bulk-workspace__panel-card" style={{ gap: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--dark)' }}>
+                Quick Placeholder Chips
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {groupedPlaceholders.map(([category, items]) => (
+                  <div key={category} className="contract-studio__chip-group">
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'var(--text-muted)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      {category}
+                    </span>
+                    <div className="contract-studio__chips">
+                      {items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          className="contract-studio__chip"
+                          title={`Inserts ${item.token} (e.g. ${item.example})`}
+                          onClick={() => handleInsertPlaceholder(item.token)}
+                        >
+                          <Plus size={11} />
+                          <span>{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
 
-        {/* Right Workspace: Editor & Live Auto-Fill Preview */}
+        {/* Right Workspace: Shared A4 Canvas Editor & Live Auto-Fill Preview */}
         <section className="bulk-workspace__panel-card" style={{ gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 220px', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 230px', gap: 12 }}>
             <div>
               <label className="bulk-workspace__label">Template Name</label>
               <input
@@ -476,12 +686,22 @@ export default function ContractTemplatesStudioPage() {
           </div>
 
           {selectedTemplate?.isFile ? (
-            <div style={{ padding: 20, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div
+              style={{
+                padding: 20,
+                borderRadius: 12,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
               <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--dark)' }}>
                 Uploaded File Template
               </div>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                This template is backed by an uploaded file ({selectedTemplate.content}). File templates are attached as-is to offers. To use dynamic placeholder auto-fill, create an inline text template.
+                This template is backed by an uploaded file ({selectedTemplate.content}). File templates are attached as-is to offers. To use dynamic placeholder auto-fill, create a template in the editor or import a .docx file.
               </p>
               {selectedTemplate.previewUrl && (
                 <div>
@@ -500,7 +720,6 @@ export default function ContractTemplatesStudioPage() {
             </div>
           ) : (
             <>
-              {/* Toolbar: Edit vs Live Auto-Fill Preview */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div className="alliance-intent-switch" style={{ maxWidth: 320 }}>
                   <button
@@ -509,7 +728,7 @@ export default function ContractTemplatesStudioPage() {
                     onClick={() => setMode('edit')}
                   >
                     <Pencil size={13} />
-                    <span>Edit Template</span>
+                    <span>Edit Document</span>
                   </button>
                   <button
                     type="button"
@@ -526,7 +745,7 @@ export default function ContractTemplatesStudioPage() {
                     type="button"
                     className="btn btn--secondary"
                     onClick={handlePrint}
-                    disabled={!content.trim()}
+                    disabled={!hasMeaningfulContent(content)}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
                     <Printer size={14} />
@@ -537,7 +756,7 @@ export default function ContractTemplatesStudioPage() {
                       type="button"
                       className="btn btn--primary"
                       onClick={handleSave}
-                      disabled={saving || !name.trim() || !content.trim()}
+                      disabled={saving || !name.trim() || !hasMeaningfulContent(content)}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                       {saving ? <Loader2 size={14} className="alliance-settings__spin" /> : <Save size={14} />}
@@ -547,65 +766,65 @@ export default function ContractTemplatesStudioPage() {
                 </div>
               </div>
 
-              {/* Dynamic Placeholder Chips */}
-              {canManage && mode === 'edit' && (
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dark)' }}>
-                    Click any field to insert its placeholder at the cursor
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {groupedPlaceholders.map(([category, items]) => (
-                      <div key={category} className="contract-studio__chip-group">
-                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          {category}
-                        </span>
-                        <div className="contract-studio__chips">
-                          {items.map((item) => (
-                            <button
-                              key={item.key}
-                              type="button"
-                              className="contract-studio__chip"
-                              title={`Inserts ${item.token} (e.g. ${item.example})`}
-                              onClick={() => handleInsertPlaceholder(item.token)}
-                            >
-                              <Plus size={11} />
-                              <span>{item.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {mode === 'edit' ? (
-                <textarea
-                  ref={textareaRef}
-                  className="contract-studio__editor"
-                  disabled={!canManage}
+                <UpwardDocumentEditor
+                  ref={editorRef}
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Write your tenancy agreement here and click placeholder chips above to insert dynamic fields like {{tenant_name}}, {{rent_amount}}, and {{total_package}}..."
+                  onChange={setContent}
+                  mode="document"
+                  height={680}
+                  disabled={!canManage}
+                  defaultFont="Inter"
+                  placeholders={placeholderCatalog}
+                  placeholderSyntax="mustache"
+                  autosaveKey={`alliance_tpl_${selectedUuid || 'draft'}`}
+                  placeholder="Write your tenancy agreement here or click Load Default Nigerian Tenancy Agreement..."
+                  onError={(msg) => toast.error(msg)}
                 />
               ) : (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--forest)', fontWeight: 600, marginBottom: 8 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--forest)',
+                      fontWeight: 600,
+                      marginBottom: 8,
+                    }}
+                  >
                     <CheckCircle2 size={14} />
-                    <span>Showing sample tenant and property data merged into your template</span>
+                    <span>Showing sample tenant, property, and package data merged into your template</span>
                   </div>
-                  <div className="contract-studio__preview">
-                    {previewText || 'Nothing to preview yet.'}
+                  <div
+                    style={{
+                      background: 'var(--ivory-dim)',
+                      padding: '24px 16px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div
+                      className="contract-studio__preview"
+                      style={{
+                        maxWidth: 794,
+                        margin: '0 auto',
+                        boxShadow: 'var(--shadow-md)',
+                        fontFamily: 'var(--font-main, Inter, sans-serif)',
+                        whiteSpace: previewIsHtml ? 'normal' : 'pre-wrap',
+                      }}
+                    >
+                      {previewIsHtml ? (
+                        <div
+                          dangerouslySetInnerHTML={{
+                            __html: sanitizePreviewHtml(previewMerged),
+                          }}
+                        />
+                      ) : (
+                        previewMerged || 'Nothing to preview yet.'
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -624,6 +843,22 @@ export default function ContractTemplatesStudioPage() {
         isLoading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => !deleting && setDeleteTarget(null)}
+      />
+
+      <ConfirmationModal
+        isOpen={Boolean(pendingImportFile)}
+        title="Replace Current Template?"
+        message={`Importing "${pendingImportFile?.name || ''}" will replace the content currently in the editor. Continue?`}
+        confirmLabel="Replace & Import"
+        cancelText="Cancel"
+        confirmVariant="primary"
+        isLoading={importing}
+        onConfirm={() => {
+          const file = pendingImportFile;
+          setPendingImportFile(null);
+          if (file) void runDocxImport(file);
+        }}
+        onCancel={() => setPendingImportFile(null)}
       />
     </div>
   );

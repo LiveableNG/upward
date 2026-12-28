@@ -32,6 +32,8 @@ export interface AlliancePmProfileEntity {
   disabledAt: Date | null;
   pmTitle: string | null;
   bio: string | null;
+  selectedWorkspaceMode?: 'LITE' | 'FULL' | null;
+  workspaceModeSelectedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

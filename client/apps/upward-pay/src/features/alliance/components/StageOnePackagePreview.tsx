@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { FileText, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import { isHtmlContract, sanitizeContractHtml } from '../utils/sanitizeContractHtml';
 
 interface PackageFeeItem {
   label: string;
@@ -192,19 +193,36 @@ export function StageOnePackagePreview({
           </div>
 
           {showExcerpt && contractPreview.excerpt && (
-            <div
-              style={{
-                fontSize: '11.5px',
-                lineHeight: 1.5,
-                color: 'var(--text-secondary)',
-                paddingTop: '6px',
-                borderTop: '1px solid var(--border-solid, #e7e5e4)',
-                maxHeight: '140px',
-                overflowY: 'auto',
-              }}
-            >
-              {contractPreview.excerpt}
-            </div>
+            isHtmlContract(contractPreview.excerpt) ? (
+              <div
+                style={{
+                  fontSize: '11.5px',
+                  lineHeight: 1.5,
+                  color: 'var(--text-secondary)',
+                  paddingTop: '6px',
+                  borderTop: '1px solid var(--border-solid, #e7e5e4)',
+                  maxHeight: '160px',
+                  overflowY: 'auto',
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeContractHtml(contractPreview.excerpt),
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  fontSize: '11.5px',
+                  lineHeight: 1.5,
+                  color: 'var(--text-secondary)',
+                  paddingTop: '6px',
+                  borderTop: '1px solid var(--border-solid, #e7e5e4)',
+                  maxHeight: '140px',
+                  overflowY: 'auto',
+                }}
+              >
+                {contractPreview.excerpt}
+              </div>
+            )
           )}
         </div>
       )}
