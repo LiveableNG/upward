@@ -2842,6 +2842,7 @@ body {
   border-bottom: 1px solid var(--border-strong);
   margin-bottom: 18px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 
@@ -3164,4 +3165,277 @@ body {
   .media-gallery__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ==========================================================================
+   Adaptive Sticky Right Rail (Media Gallery + Live Preview)
+   Automatically fills right column when sidebar is collapsed (>= 1160px);
+   cleanly hides when sidebar is open, falling back to header Preview & modal.
+   ========================================================================== */
+
+.composer-page {
+  max-width: 1320px;
+  width: 100%;
+}
+
+.composer-layout {
+  display: block;
+  max-width: 960px;
+}
+
+.composer-main {
+  min-width: 0;
+}
+
+.composer-rail {
+  display: none;
+}
+
+.composer-rail-only-fallback {
+  display: flex;
+}
+
+button.composer-rail-only-fallback {
+  display: inline-flex;
+}
+
+@container alliance-main (min-width: 1120px) {
+  .composer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 24px;
+    align-items: start;
+    max-width: none;
+  }
+
+  .composer-rail {
+    display: block;
+    position: sticky;
+    top: 88px;
+  }
+
+  .composer-rail-only-fallback,
+  button.composer-rail-only-fallback {
+    display: none;
+  }
+}
+
+.composer-rail__tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--border);
+  padding: 0 8px;
+}
+
+.composer-rail__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 46px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 130ms ease, border-color 130ms ease;
+}
+
+.composer-rail__tab:hover {
+  color: var(--dark);
+}
+
+.composer-rail__tab--active {
+  color: var(--dark);
+  font-weight: 650;
+  border-bottom-color: var(--forest);
+}
+
+.composer-rail__body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100vh - 156px);
+  overflow-y: auto;
+}
+
+.media-gallery__grid--rail {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.media-gallery__tile-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.media-gallery__tile:hover .media-gallery__tile-actions,
+.media-gallery__tile:focus-within .media-gallery__tile-actions {
+  opacity: 1;
+}
+
+.media-gallery__action-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(10, 10, 15, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.media-gallery__action-btn:hover {
+  background: rgba(10, 10, 15, 0.9);
+}
+
+@media (hover: none) {
+  .media-gallery__tile-actions {
+    opacity: 1;
+  }
+}
+
+/* Live Tenant-Facing Listing Preview */
+.composer-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.composer-preview__hero {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--ivory-dim);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.composer-preview__hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.composer-preview__count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(10, 10, 15, 0.72);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.composer-preview__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composer-preview__title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--dark);
+  margin: 0;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.composer-preview__location {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.composer-preview__meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.composer-preview__price {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 20px;
+  font-weight: 750;
+  color: var(--dark);
+  letter-spacing: -0.02em;
+}
+
+.composer-preview__price span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.composer-preview__fees {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composer-preview__fee-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.composer-preview__fee-row--total {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+  color: var(--dark);
+}
+
+.composer-preview__contract {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.composer-preview__desc {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

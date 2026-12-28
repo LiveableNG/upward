@@ -21,6 +21,8 @@ import {
   RotateCcw,
   Building2,
   ShieldCheck,
+  Eye,
+  FileText,
 } from 'lucide-react';
 import { FormSelect, Modal, useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
@@ -264,6 +266,9 @@ export function UnifiedListingComposer() {
   // Shared Config Modals (Progressive Disclosure: Play Store Media Gallery + Total Package)
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
+  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
+  const [railTab, setRailTab] = useState<'gallery' | 'preview'>('gallery');
+  const [lightboxPhoto, setLightboxPhoto] = useState<UploadedMediaItem | null>(null);
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showCustomAddress, setShowCustomAddress] = useState(false);
@@ -1102,8 +1107,254 @@ export function UnifiedListingComposer() {
   const hideInheritedLocation = Boolean(selectedProperty) && !showCustomAddress;
   const namedUnitsCount = units.filter((u) => u.title.trim().length > 0).length;
 
+  const activeUnitFees = activeUnit.packageFees.filter(
+    (f) => f.label.trim().length > 0 && Number.isFinite(Number(f.amount)) && Number(f.amount) > 0,
+  );
+  const activeBasePrice = Math.max(0, Number(activeUnit.price) || 0);
+  const activeFeesTotal = activeUnitFees.reduce((sum, f) => sum + Number(f.amount), 0);
+  const activeTotalPackage = activeBasePrice + activeFeesTotal;
+  const activeTemplateName =
+    templates.find((t) => t.id === activeUnit.documentTemplateId)?.name || null;
+  const activeUnitSelectedCount = galleryMedia.filter(
+    (p) => p.storageKey && activeUnit.media.some((m) => m.storageKey === p.storageKey),
+  ).length;
+
+  const renderMediaGalleryBody = (variant: 'rail' | 'modal') => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <p className="ds-page-sub" style={{ margin: 0, fontSize: 12.5 }}>
+        Upload once. Click any photo to attach or remove it on{' '}
+        <strong>{activeUnit.title.trim() || `Unit ${activeIndex + 1}`}</strong>.
+      </p>
+
+      <label
+        className={`media-gallery__dropzone ${
+          isDraggingGallery ? 'media-gallery__dropzone--dragging' : ''
+        }`}
+        style={variant === 'rail' ? { padding: '14px 12px', fontSize: 12.5 } : undefined}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDraggingGallery(true);
+        }}
+        onDragLeave={() => setIsDraggingGallery(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingGallery(false);
+          void handleUploadToGallery(e.dataTransfer.files, false);
+        }}
+      >
+        <Upload size={15} />
+        <span>
+          {variant === 'rail'
+            ? `Upload photos (max ${MAX_GALLERY_PHOTOS})`
+            : `Upload photos to gallery (up to ${MAX_GALLERY_PHOTOS} images)`}
+        </span>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            void handleUploadToGallery(e.target.files, false);
+            e.target.value = '';
+          }}
+        />
+      </label>
+
+      {galleryMedia.length === 0 ? (
+        <div
+          style={{
+            padding: variant === 'rail' ? '22px 10px' : '28px 16px',
+            textAlign: 'center',
+            fontSize: 12.5,
+            color: 'var(--text-muted)',
+            lineHeight: 1.5,
+          }}
+        >
+          No photos uploaded yet. Upload exterior, living room, or kitchen photos to reuse across units.
+        </div>
+      ) : (
+        <div
+          className={`media-gallery__grid ${
+            variant === 'rail' ? 'media-gallery__grid--rail' : ''
+          }`}
+        >
+          {galleryMedia.map((photo, idx) => {
+            const isSelected = Boolean(
+              photo.storageKey && activeUnit.media.some((m) => m.storageKey === photo.storageKey),
+            );
+            return (
+              <div
+                key={photo.localId}
+                className={`media-gallery__tile ${
+                  isSelected ? 'media-gallery__tile--selected' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  className="media-gallery__select-btn"
+                  onClick={() => toggleGalleryPhotoOnActiveUnit(photo)}
+                  aria-label={
+                    isSelected
+                      ? `Remove gallery photo ${idx + 1} from active unit`
+                      : `Add gallery photo ${idx + 1} to active unit`
+                  }
+                >
+                  <img src={photo.previewUrl} alt={`Gallery photo ${idx + 1}`} />
+                </button>
+                {photo.status === 'uploading' && (
+                  <div className="media-gallery__state">
+                    <Loader2 size={15} className="alliance-settings__spin" />
+                  </div>
+                )}
+                {photo.status === 'error' && (
+                  <div className="media-gallery__state" style={{ color: '#dc2626' }}>
+                    <AlertCircle size={15} />
+                  </div>
+                )}
+                {isSelected && (
+                  <span className="media-gallery__check" aria-hidden="true">
+                    <Check size={12} />
+                  </span>
+                )}
+                <div className="media-gallery__tile-actions">
+                  <button
+                    type="button"
+                    className="media-gallery__action-btn"
+                    onClick={() => setLightboxPhoto(photo)}
+                    aria-label={`Preview gallery photo ${idx + 1}`}
+                    title="Preview full size"
+                  >
+                    <Eye size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="media-gallery__action-btn"
+                    onClick={() => removeFromGallery(photo)}
+                    aria-label={`Delete gallery photo ${idx + 1}`}
+                    title="Delete photo"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {galleryMedia.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            paddingTop: 10,
+            borderTop: '1px solid var(--border)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {activeUnitSelectedCount} selected for Unit {activeIndex + 1}
+          </span>
+          {units.length > 1 && activeUnit.media.some((m) => m.status === 'uploaded') && (
+            <button
+              type="button"
+              className="ds-text-btn"
+              onClick={applyActivePhotosToAllUnits}
+            >
+              Apply to all units
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderUnitPreview = () => {
+    const cover = activeUnit.media[0]?.previewUrl || null;
+    const locationLine = [activeUnit.address, activeUnit.city, activeUnit.state]
+      .filter((s) => s && s.trim().length > 0)
+      .join(', ');
+    const specsLine = [
+      activeUnit.propertyType || 'Apartment',
+      activeUnit.bedrooms ? `${activeUnit.bedrooms} bed` : null,
+      activeUnit.bathrooms ? `${activeUnit.bathrooms} bath` : null,
+      activeUnit.intent === 'SALE' ? 'For Sale' : 'For Rent',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return (
+      <div className="composer-preview">
+        <div className="composer-preview__hero">
+          {cover ? (
+            <>
+              <img src={cover} alt={activeUnit.title || 'Listing preview'} />
+              {activeUnit.media.length > 1 && (
+                <span className="composer-preview__count">
+                  1 / {activeUnit.media.length}
+                </span>
+              )}
+            </>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+              <ImageIcon size={22} />
+              <span style={{ fontSize: 12 }}>No cover photo yet</span>
+            </div>
+          )}
+        </div>
+
+        <div className="composer-preview__body">
+          <h3 className="composer-preview__title">
+            {activeUnit.title.trim() || 'Untitled unit'}
+          </h3>
+          {locationLine && (
+            <p className="composer-preview__location">{locationLine}</p>
+          )}
+          <p className="composer-preview__meta">{specsLine}</p>
+        </div>
+
+        <div className="composer-preview__price">
+          {activeBasePrice > 0 ? formatNaira(activeBasePrice) : '₦0'}
+          <span>{activeUnit.intent === 'SALE' ? 'outright' : '/ year'}</span>
+        </div>
+
+        {activeUnitFees.length > 0 && (
+          <div className="composer-preview__fees">
+            <div className="composer-preview__fee-row">
+              <span>{activeUnit.intent === 'SALE' ? 'Asking price' : 'Annual rent'}</span>
+              <span>{formatNaira(activeBasePrice)}</span>
+            </div>
+            {activeUnitFees.map((fee, idx) => (
+              <div key={`${fee.category}-${idx}`} className="composer-preview__fee-row">
+                <span>{fee.label}</span>
+                <span>{formatNaira(fee.amount)}</span>
+              </div>
+            ))}
+            <div className="composer-preview__fee-row composer-preview__fee-row--total">
+              <span>Total package</span>
+              <span>{formatNaira(activeTotalPackage)}</span>
+            </div>
+          </div>
+        )}
+
+        {activeTemplateName && (
+          <div className="composer-preview__contract">
+            <FileText size={14} color="var(--text-muted)" />
+            <span>Includes contract: {activeTemplateName}</span>
+          </div>
+        )}
+
+        {activeUnit.description.trim() && (
+          <p className="composer-preview__desc">{activeUnit.description.trim()}</p>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="alliance-page" style={{ maxWidth: 960 }}>
+    <div className="alliance-page composer-page">
       {/* Clean Single-Row Page Header */}
       <header className="ds-page-header">
         <div>
@@ -1117,6 +1368,14 @@ export function UnifiedListingComposer() {
           <span className="ds-readiness">
             {readyUnits.length} of {units.length} ready
           </span>
+          <button
+            type="button"
+            className="ds-neutral-btn composer-rail-only-fallback"
+            onClick={() => setIsPreviewModalOpen(true)}
+          >
+            <Eye size={14} />
+            <span>Preview</span>
+          </button>
           <button
             type="button"
             className="ds-neutral-btn"
@@ -1160,6 +1419,9 @@ export function UnifiedListingComposer() {
         </div>
       )}
 
+      {/* Adaptive Layout: Left Form + Sticky Right Rail when sidebar is collapsed */}
+      <div className="composer-layout">
+        <div className="composer-main">
       {/* Flat Underline Unit Tabs (No nested boxes, no nested buttons) */}
       <div className="unit-tabs" role="tablist" aria-label="Units">
         {units.map((unit, idx) => {
@@ -1388,7 +1650,7 @@ export function UnifiedListingComposer() {
               </button>
             </div>
 
-            <div className="ds-config-row">
+            <div className="ds-config-row composer-rail-only-fallback">
               <div className="ds-config-row__meta">
                 <span className="ds-config-row__label">Shared media gallery</span>
                 <span className="ds-config-row__value">
@@ -1580,7 +1842,7 @@ export function UnifiedListingComposer() {
               </label>
               <button
                 type="button"
-                className="ds-neutral-btn"
+                className="ds-neutral-btn composer-rail-only-fallback"
                 style={{ height: 38 }}
                 onClick={() => setIsGalleryOpen(true)}
               >
@@ -1847,8 +2109,46 @@ export function UnifiedListingComposer() {
           </div>
         )}
       </div>
+        </div>
 
-      {/* Play Store–Style Shared Media Gallery Modal */}
+        {/* Sticky Right Rail (auto-visible when sidebar is collapsed) */}
+        <aside className="composer-rail" aria-label="Media gallery and live preview">
+          <div className="ds-sheet" style={{ overflow: 'hidden' }}>
+            <div className="composer-rail__tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={railTab === 'gallery'}
+                className={`composer-rail__tab ${
+                  railTab === 'gallery' ? 'composer-rail__tab--active' : ''
+                }`}
+                onClick={() => setRailTab('gallery')}
+              >
+                <ImageIcon size={14} />
+                <span>Gallery ({uploadedGalleryCount})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={railTab === 'preview'}
+                className={`composer-rail__tab ${
+                  railTab === 'preview' ? 'composer-rail__tab--active' : ''
+                }`}
+                onClick={() => setRailTab('preview')}
+              >
+                <Eye size={14} />
+                <span>Preview</span>
+              </button>
+            </div>
+
+            <div className="composer-rail__body">
+              {railTab === 'gallery' ? renderMediaGalleryBody('rail') : renderUnitPreview()}
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Fallback Media Gallery Modal (used when sidebar is open / rail hidden) */}
       <Modal
         isOpen={isGalleryOpen}
         onClose={() => setIsGalleryOpen(false)}
@@ -1856,110 +2156,8 @@ export function UnifiedListingComposer() {
         maxWidth="720px"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <p className="ds-page-sub" style={{ margin: 0 }}>
-            Upload photos once and click any photo to attach or remove it on{' '}
-            <strong>{activeUnit.title.trim() || `Unit ${activeIndex + 1}`}</strong>.
-          </p>
-
-          <label
-            className={`media-gallery__dropzone ${
-              isDraggingGallery ? 'media-gallery__dropzone--dragging' : ''
-            }`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDraggingGallery(true);
-            }}
-            onDragLeave={() => setIsDraggingGallery(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDraggingGallery(false);
-              void handleUploadToGallery(e.dataTransfer.files, false);
-            }}
-          >
-            <Upload size={16} />
-            <span>Upload photos to gallery (up to {MAX_GALLERY_PHOTOS} images)</span>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                void handleUploadToGallery(e.target.files, false);
-                e.target.value = '';
-              }}
-            />
-          </label>
-
-          {galleryMedia.length === 0 ? (
-            <div style={{ padding: '28px 16px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-              No photos uploaded yet. Upload building exteriors, living rooms, or kitchens to reuse across units.
-            </div>
-          ) : (
-            <div className="media-gallery__grid">
-              {galleryMedia.map((photo, idx) => {
-                const isSelected = Boolean(
-                  photo.storageKey && activeUnit.media.some((m) => m.storageKey === photo.storageKey),
-                );
-                return (
-                  <div
-                    key={photo.localId}
-                    className={`media-gallery__tile ${
-                      isSelected ? 'media-gallery__tile--selected' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      className="media-gallery__select-btn"
-                      onClick={() => toggleGalleryPhotoOnActiveUnit(photo)}
-                      aria-label={
-                        isSelected
-                          ? `Remove gallery photo ${idx + 1} from active unit`
-                          : `Add gallery photo ${idx + 1} to active unit`
-                      }
-                    >
-                      <img src={photo.previewUrl} alt={`Gallery photo ${idx + 1}`} />
-                    </button>
-                    {photo.status === 'uploading' && (
-                      <div className="media-gallery__state">
-                        <Loader2 size={16} className="alliance-settings__spin" />
-                      </div>
-                    )}
-                    {photo.status === 'error' && (
-                      <div className="media-gallery__state" style={{ color: '#dc2626' }}>
-                        <AlertCircle size={16} />
-                      </div>
-                    )}
-                    {isSelected && (
-                      <span className="media-gallery__check" aria-hidden="true">
-                        <Check size={13} />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="media-gallery__remove"
-                      onClick={() => removeFromGallery(photo)}
-                      aria-label="Delete photo from gallery"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 10, borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
-            <div>
-              {units.length > 1 && activeUnit.media.some((m) => m.status === 'uploaded') && (
-                <button
-                  type="button"
-                  className="ds-neutral-btn"
-                  onClick={applyActivePhotosToAllUnits}
-                >
-                  Apply selected to all units
-                </button>
-              )}
-            </div>
+          {renderMediaGalleryBody('modal')}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
               type="button"
               className="btn btn--primary"
@@ -1970,6 +2168,96 @@ export function UnifiedListingComposer() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Fallback Live Preview Modal (used when sidebar is open / rail hidden) */}
+      <Modal
+        isOpen={isPreviewModalOpen}
+        onClose={() => setIsPreviewModalOpen(false)}
+        title="Listing preview"
+        maxWidth="520px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {renderUnitPreview()}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="ds-neutral-btn"
+              onClick={() => setIsPreviewModalOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Full-Size Photo Lightbox Preview Modal */}
+      <Modal
+        isOpen={Boolean(lightboxPhoto)}
+        onClose={() => setLightboxPhoto(null)}
+        title="Photo preview"
+        maxWidth="760px"
+      >
+        {lightboxPhoto && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div
+              style={{
+                borderRadius: 10,
+                overflow: 'hidden',
+                background: 'var(--ivory-dim)',
+                border: '1px solid var(--border)',
+                maxHeight: '65vh',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={lightboxPhoto.previewUrl}
+                alt="Full size preview"
+                style={{ width: '100%', maxHeight: '65vh', objectFit: 'contain', display: 'block' }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="ds-neutral-btn"
+                onClick={() => {
+                  removeFromGallery(lightboxPhoto);
+                  setLightboxPhoto(null);
+                }}
+                style={{ color: '#dc2626' }}
+              >
+                <Trash2 size={14} />
+                <span>Delete from gallery</span>
+              </button>
+              <div style={{ display: 'flex', gap: 10 }}>
+                {lightboxPhoto.status === 'uploaded' && lightboxPhoto.storageKey && (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    style={{ height: 36, padding: '0 16px', fontSize: 13 }}
+                    onClick={() => {
+                      toggleGalleryPhotoOnActiveUnit(lightboxPhoto);
+                      setLightboxPhoto(null);
+                    }}
+                  >
+                    {activeUnit.media.some((m) => m.storageKey === lightboxPhoto.storageKey)
+                      ? `Remove from Unit ${activeIndex + 1}`
+                      : `Attach to Unit ${activeIndex + 1}`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ds-neutral-btn"
+                  onClick={() => setLightboxPhoto(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Default Total Package & Contract Modal */}
