@@ -2022,118 +2022,274 @@ body {
 }
 
 /* Dynamic Placeholder Contract Studio (/templates) */
-.contract-studio__grid {
+.contract-studio__layout {
   display: grid;
-  grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
-.contract-studio__sidebar {
+.contract-studio__rail {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+}
+
+.contract-studio__rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.contract-studio__rail-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--dark);
+}
+
+.contract-studio__rail-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.contract-studio__rail-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.contract-studio__search {
+  position: relative;
+}
+
+.contract-studio__search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.contract-studio__search-input {
+  padding-left: 30px;
+  font-size: 12.5px;
+  height: 34px;
+}
+
+.contract-studio__filter-select {
+  font-size: 12.5px;
+  height: 34px;
 }
 
 .contract-studio__list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  max-height: 540px;
+  overflow-y: auto;
 }
 
-.contract-studio__item {
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 12px;
-  padding: 11px 13px;
+.contract-studio__empty {
+  padding: 20px 16px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.contract-studio__row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease-out;
-}
-
-.contract-studio__item:hover {
-  border-color: var(--border-strong);
-  background: var(--bg);
-}
-
-.contract-studio__item:active {
-  transform: scale(0.99);
-}
-
-.contract-studio__item--active {
-  border-color: rgba(22, 101, 52, 0.45);
-  background: var(--forest-faint);
-}
-
-.contract-studio__chip-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.contract-studio__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.contract-studio__chip {
-  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
-  color: var(--dark);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 100ms ease-out;
+  gap: 6px;
+  padding: 0 8px 0 0;
+  border-left: 2px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.contract-studio__chip:hover {
-  background: var(--forest-faint);
-  border-color: rgba(22, 101, 52, 0.35);
+.contract-studio__row + .contract-studio__row {
+  border-top: 1px solid var(--border);
+}
+
+.contract-studio__row:hover {
+  background: var(--ivory);
+}
+
+.contract-studio__row--active {
+  background: var(--ivory);
+  border-left-color: var(--forest);
+}
+
+.contract-studio__row-select {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 8px 11px 14px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-main);
+}
+
+.contract-studio__row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-studio__row--active .contract-studio__row-name {
   color: var(--forest);
 }
 
-.contract-studio__chip:active {
-  transform: scale(0.96);
+.contract-studio__row-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.contract-studio__editor {
+.contract-studio__row-delete {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.contract-studio__row-delete:hover {
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+}
+
+.contract-studio__rail-foot {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--ivory);
+}
+
+.contract-studio__starter-btn {
   width: 100%;
-  min-height: 440px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.65;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--dark);
-  resize: vertical;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--forest);
+  font-family: var(--font-main);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
-.contract-studio__preview {
-  min-height: 440px;
-  white-space: pre-wrap;
+.contract-studio__starter-btn:hover {
+  background: var(--forest-faint);
+}
+
+.contract-studio__canvas-sheet {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.contract-studio__doc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.contract-studio__doc-fields {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 240px;
+  flex-wrap: wrap;
+}
+
+.contract-studio__doc-name {
+  flex: 1.5;
+  min-width: 180px;
+  height: 36px;
   font-size: 13.5px;
-  line-height: 1.7;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.contract-studio__doc-type {
+  flex: 1;
+  min-width: 170px;
+  max-width: 240px;
+  height: 36px;
+  font-size: 13px;
+}
+
+.contract-studio__doc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.contract-studio__preview-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--ivory);
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.contract-studio__preview-desk {
+  background: var(--ivory-dim);
+  padding: 24px 16px 32px;
+  overflow-x: auto;
+}
+
+.contract-studio__preview-paper {
+  max-width: 794px;
+  min-height: 620px;
+  margin: 0 auto;
+  padding: 48px 52px;
   background: #ffffff;
+  border-radius: 2px;
+  box-shadow: var(--shadow-md);
   color: var(--dark);
+  font-family: var(--font-main);
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 @media (max-width: 960px) {
-  .contract-studio__grid {
+  .contract-studio__layout {
     grid-template-columns: 1fr;
   }
 }
@@ -3168,8 +3324,8 @@ body {
   }
 }
 
-@container alliance-main (max-width: 980px) {
-  .contract-studio__grid {
+@container alliance-main (max-width: 960px) {
+  .contract-studio__layout {
     grid-template-columns: 1fr;
   }
 }

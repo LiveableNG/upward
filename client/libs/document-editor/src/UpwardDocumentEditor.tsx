@@ -13,7 +13,7 @@ import Editor, {
   getElementListByHTML,
 } from '@hufe921/canvas-editor';
 import type { IEditorOption, IElement } from '@hufe921/canvas-editor';
-import { ChevronDown, FileText, PenLine, Braces, Printer, Search } from 'lucide-react';
+import { ChevronDown, PenLine, Braces } from 'lucide-react';
 import { bindDemoMenu } from './demo/bindMenu';
 import { shellBeforeHtml } from './demo/shellBefore';
 import { shellAfterHtml } from './demo/shellAfter';
@@ -104,7 +104,6 @@ export const UpwardDocumentEditor = forwardRef<
   ref,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const editorHostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const lastEmittedRef = useRef<string>(value || '');
   const onChangeRef = useRef(onChange);
@@ -123,6 +122,9 @@ export const UpwardDocumentEditor = forwardRef<
 
   const resolvedChrome: EditorChromeConfig =
     chrome ?? (mode === 'email' ? emailChrome : documentChrome);
+  const chromeKey = JSON.stringify(resolvedChrome);
+  const resolvedChromeRef = useRef<EditorChromeConfig>(resolvedChrome);
+  resolvedChromeRef.current = resolvedChrome;
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -176,17 +178,26 @@ export const UpwardDocumentEditor = forwardRef<
     [value],
   );
 
-  // Mount Canvas Editor once per surface mode / disabled toggle
+  // Mount Canvas Editor once per surface mode / disabled / chrome config
   useEffect(() => {
     const root = rootRef.current;
-    const host = editorHostRef.current;
-    if (!root || !host) return;
+    if (!root) return;
 
     let cancelled = false;
     let releaseMenu = () => {};
     setError(null);
 
     try {
+      // Populate imperative editor shell once so React re-renders never wipe
+      // bindDemoMenu listeners, applyChrome visibility flags, or font labels.
+      root.innerHTML = `${shellBeforeHtml}<div class="editor"></div>${shellAfterHtml}`;
+      const host = root.querySelector<HTMLDivElement>('.editor');
+      if (!host) {
+        setError('Could not mount document editor surface');
+        return;
+      }
+
+      const activeChrome = resolvedChromeRef.current;
       ensureEditorFonts();
       const fontListEl = root.querySelector('[data-editor-fonts]');
       if (fontListEl) {
@@ -197,9 +208,8 @@ export const UpwardDocumentEditor = forwardRef<
         fontSelectLabel.textContent = defaultFont;
       }
 
-      applyChrome(root, resolvedChrome);
+      applyChrome(root, activeChrome);
 
-      host.replaceChildren();
       const isDocument = mode === 'document';
       const width = 794;
       const heightPx = 1123;
@@ -254,7 +264,7 @@ export const UpwardDocumentEditor = forwardRef<
       editorRef.current = editor;
       const catalogEl = root.querySelector<HTMLElement>('.catalog__main');
       registerEditorPlugins(editor, {
-        catalog: resolvedChrome.catalog ? catalogEl : null,
+        catalog: activeChrome.catalog ? catalogEl : null,
         autosaveKey: autosaveKey || `upward_doc_editor_${mode}`,
       });
 
@@ -263,7 +273,7 @@ export const UpwardDocumentEditor = forwardRef<
       releaseMenu = bindDemoMenu(
         editor,
         {
-          externalCatalog: Boolean(resolvedChrome.catalog),
+          externalCatalog: Boolean(activeChrome.catalog),
           onUploadImage: (file) =>
             onUploadImageRef.current
               ? onUploadImageRef.current(file)
@@ -291,8 +301,9 @@ export const UpwardDocumentEditor = forwardRef<
       releaseMenu();
       editorRef.current?.destroy();
       editorRef.current = null;
+      root.replaceChildren();
     };
-  }, [mode, disabled, defaultFont, placeholder, autosaveKey]);
+  }, [mode, disabled, defaultFont, placeholder, autosaveKey, chromeKey]);
 
   // Sync external value updates (switching templates, loading default, .docx import)
   useEffect(() => {
@@ -332,11 +343,6 @@ export const UpwardDocumentEditor = forwardRef<
       const trigger = rootRef.current?.querySelector<HTMLElement>('.menu-item__signature');
       trigger?.click();
     }
-  };
-
-  const handleToggleSearch = () => {
-    const btn = rootRef.current?.querySelector<HTMLElement>('.menu-item__search');
-    btn?.click();
   };
 
   const handleInsertPlaceholder = (key: string) => {
@@ -468,38 +474,11 @@ export const UpwardDocumentEditor = forwardRef<
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              className="upward-doc-editor__menu-btn"
-              onClick={handleToggleSearch}
-            >
-              <Search size={14} />
-              <span>Find &amp; Replace</span>
-            </button>
-
-            <button
-              type="button"
-              className="upward-doc-editor__menu-btn"
-              onClick={() => editorRef.current?.command.executePrint()}
-            >
-              <Printer size={14} />
-              <span>Print</span>
-            </button>
-          </div>
-
-          <div className="upward-doc-editor__status">
-            <FileText size={13} />
-            <span>{mode === 'document' ? 'A4 Document Mode' : 'Continuous Editor'}</span>
           </div>
         </div>
       )}
 
-      <div className="ce-demo" ref={rootRef}>
-        <div dangerouslySetInnerHTML={{ __html: shellBeforeHtml }} />
-        <div className="editor" ref={editorHostRef} />
-        <div dangerouslySetInnerHTML={{ __html: shellAfterHtml }} />
-      </div>
+      <div className="ce-demo" ref={rootRef} />
 
       {error && <p className="upward-doc-editor__error">{error}</p>}
     </div>

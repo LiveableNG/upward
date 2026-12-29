@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceTotalPackageOfferDto } from '../dtos/alliance-offer.dto';
 import {
@@ -18,6 +19,7 @@ import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.ut
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 import {
   isS3DocumentTemplateKey,
+  isS3HtmlTemplateKey,
   mergeAllianceContractPlaceholders,
   summarizeOfferFeeCategories,
 } from '../utils/alliance-contract-template.util';
@@ -27,6 +29,7 @@ export class CreateAllianceTotalPackageOfferUseCase {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+    @Optional() private readonly s3Service?: S3Service,
   ) {}
 
   async execute(
@@ -128,6 +131,11 @@ export class CreateAllianceTotalPackageOfferUseCase {
       }
       contractTitle = tpl.name;
       contractContent = tpl.content;
+      if (contractContent && isS3HtmlTemplateKey(contractContent) && this.s3Service) {
+        contractContent = await this.s3Service
+          .getFileContent(contractContent)
+          .catch(() => contractContent);
+      }
     }
 
     // Lock Base Rent & One-Time Commission Fee strictly from listing + referrer role

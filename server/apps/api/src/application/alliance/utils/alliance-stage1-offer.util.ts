@@ -1,8 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { getAgencyTeamPmIdsForSubAgent } from './alliance-actor-policy';
 import {
   isS3DocumentTemplateKey,
+  isS3HtmlTemplateKey,
   mergeAllianceContractPlaceholders,
   summarizeOfferFeeCategories,
 } from './alliance-contract-template.util';
@@ -58,6 +60,7 @@ export function sanitizePackageFees(raw: unknown): SanitizedPackageFee[] {
 export async function autoGenerateStage1OfferIfConfigured(
   prisma: PrismaService | any,
   referralId: number,
+  s3Service?: S3Service,
 ): Promise<{ uuid: string; totalPackageAmount: number } | null> {
   if (!prisma?.upward_alliance_referral || !prisma?.upward_alliance_offer) {
     return null;
@@ -136,6 +139,11 @@ export async function autoGenerateStage1OfferIfConfigured(
     if (tpl) {
       contractTitle = tpl.name;
       contractContent = tpl.content;
+      if (contractContent && isS3HtmlTemplateKey(contractContent) && s3Service) {
+        contractContent = await s3Service
+          .getFileContent(contractContent)
+          .catch(() => contractContent);
+      }
     }
   }
 

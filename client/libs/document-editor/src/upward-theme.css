@@ -16,6 +16,11 @@
   opacity: 0.78;
 }
 
+.upward-doc-editor--embedded {
+  border: none;
+  border-radius: 0;
+}
+
 .upward-doc-editor__topbar {
   display: flex;
   align-items: center;
@@ -150,14 +155,15 @@
   right: 0 !important;
   width: 100% !important;
   height: auto !important;
-  min-height: 44px;
-  padding: 6px 10px !important;
+  min-height: 40px;
+  padding: 6px 12px !important;
   background: var(--ivory, #faf9f5) !important;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08)) !important;
   flex-wrap: wrap !important;
   justify-content: flex-start !important;
   gap: 2px;
   z-index: 15 !important;
+  pointer-events: auto;
   font-family: var(--font-main, 'Inter', sans-serif) !important;
   box-shadow: none !important;
 }
@@ -209,6 +215,12 @@
 .upward-doc-editor .ce-demo .comment-line-toggle.is-hidden,
 .upward-doc-editor .ce-demo .spellcheck.is-hidden,
 .upward-doc-editor .ce-demo .is-hidden {
+  display: none !important;
+}
+
+.upward-doc-editor .ce-demo .comment-line-toggle,
+.upward-doc-editor .ce-demo .comment,
+.upward-doc-editor .ce-demo .spellcheck {
   display: none !important;
 }
 

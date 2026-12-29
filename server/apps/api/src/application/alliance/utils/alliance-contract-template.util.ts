@@ -209,23 +209,54 @@ const LEGACY_BRACKET_ALIASES: Record<string, string> = {
   'manager phone': 'pm_phone',
 };
 
+const S3_KEY_PREFIXES = [
+  'pm-docs/',
+  'pm-documents/',
+  'templates/',
+  'documents/',
+  'alliance/',
+  'uploads/',
+];
+
 /**
- * Checks whether a document template's `content` points to an uploaded S3 file key
- * rather than inline mergeable text.
+ * Checks whether a document template's `content` points to an editable HTML template
+ * stored in S3 (e.g. `pm-docs/templates/pm_2/<uuid>.html` saved by Upward PM).
  */
-export function isS3DocumentTemplateKey(content?: string | null): boolean {
+export function isS3HtmlTemplateKey(content?: string | null): boolean {
   const trimmed = String(content || '').trim();
   if (!trimmed) return false;
   if (trimmed.includes('\n')) return false;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return false;
+  if (trimmed.startsWith('<') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return false;
+  }
+  const hasKnownPrefix = S3_KEY_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+  return hasKnownPrefix && /\.(html|htm)$/i.test(trimmed);
+}
+
+/**
+ * Checks whether a document template's `content` points to a non-HTML uploaded S3 file key
+ * (e.g. `.pdf`, `.docx`, `.doc`, or another binary key under a known S3 prefix).
+ */
+export function isBinaryS3DocumentKey(content?: string | null): boolean {
+  const trimmed = String(content || '').trim();
+  if (!trimmed) return false;
+  if (trimmed.includes('\n')) return false;
+  if (trimmed.startsWith('<') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return false;
+  }
+  if (isS3HtmlTemplateKey(trimmed)) return false;
   return (
-    trimmed.startsWith('pm-documents/') ||
-    trimmed.startsWith('templates/') ||
-    trimmed.startsWith('documents/') ||
-    trimmed.startsWith('alliance/') ||
-    trimmed.startsWith('uploads/') ||
+    S3_KEY_PREFIXES.some((prefix) => trimmed.startsWith(prefix)) ||
     /\.(pdf|docx|doc)$/i.test(trimmed)
   );
+}
+
+/**
+ * Checks whether a document template's `content` points to an uploaded S3 key
+ * (either editable HTML or binary document) rather than inline mergeable text.
+ */
+export function isS3DocumentTemplateKey(content?: string | null): boolean {
+  return isS3HtmlTemplateKey(content) || isBinaryS3DocumentKey(content);
 }
 
 function formatMoney(amount: number | null | undefined, currency?: string | null): string {

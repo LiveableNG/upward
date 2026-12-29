@@ -79,15 +79,7 @@ const documentToolbar: EditorToolbarItem[] = [
   'image',
   'hyperlink',
   'separator',
-  'watermark',
-  'codeblock',
   'page-break',
-  'control',
-  'checkbox',
-  'radio',
-  'latex',
-  'date',
-  'block',
   'search',
   'print',
 ];
@@ -96,7 +88,7 @@ const documentToolbar: EditorToolbarItem[] = [
 export const documentChrome: EditorChromeConfig = {
   menuBar: true,
   toolbar: documentToolbar,
-  catalog: true,
+  catalog: false,
   footer: true,
 };
 

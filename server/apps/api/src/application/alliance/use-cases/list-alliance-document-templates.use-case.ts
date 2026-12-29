@@ -7,7 +7,8 @@ import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
 import {
   ALLIANCE_CONTRACT_PLACEHOLDERS,
   DEFAULT_NIGERIAN_TENANCY_TEMPLATE,
-  isS3DocumentTemplateKey,
+  isBinaryS3DocumentKey,
+  isS3HtmlTemplateKey,
 } from '../utils/alliance-contract-template.util';
 
 @Injectable()
@@ -40,19 +41,47 @@ export class ListAllianceDocumentTemplatesUseCase {
 
     const templates = await Promise.all(
       (rawTemplates || []).map(async (tpl: any) => {
-        const isFile = isS3DocumentTemplateKey(tpl.content);
-        let previewUrl: string | null = null;
-        if (isFile && this.s3Service) {
-          try {
-            previewUrl = await this.s3Service.getDownloadUrl(tpl.content);
-          } catch {
-            previewUrl = null;
+        if (isS3HtmlTemplateKey(tpl.content)) {
+          if (this.s3Service) {
+            try {
+              const loadedHtml = await this.s3Service.getFileContent(tpl.content);
+              return {
+                ...tpl,
+                content: loadedHtml,
+                isFile: false,
+                previewUrl: null,
+                storageKey: tpl.content,
+              };
+            } catch {
+              // Fall back to signed download link without leaking the S3 key as editable text
+            }
           }
+          const previewUrl = this.s3Service
+            ? await this.s3Service.getDownloadUrl(tpl.content).catch(() => null)
+            : null;
+          return {
+            ...tpl,
+            isFile: true,
+            previewUrl,
+            storageKey: tpl.content,
+          };
         }
+
+        if (isBinaryS3DocumentKey(tpl.content)) {
+          const previewUrl = this.s3Service
+            ? await this.s3Service.getDownloadUrl(tpl.content).catch(() => null)
+            : null;
+          return {
+            ...tpl,
+            isFile: true,
+            previewUrl,
+          };
+        }
+
         return {
           ...tpl,
-          isFile,
-          previewUrl,
+          isFile: false,
+          previewUrl: null,
         };
       }),
     );

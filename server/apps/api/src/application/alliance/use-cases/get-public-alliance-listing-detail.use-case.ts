@@ -15,7 +15,11 @@ import {
 } from '../dtos/alliance-public-marketplace.dto';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
-import { stripHtmlToExcerpt } from '../utils/alliance-contract-template.util';
+import {
+  isBinaryS3DocumentKey,
+  isS3HtmlTemplateKey,
+  stripHtmlToExcerpt,
+} from '../utils/alliance-contract-template.util';
 
 @Injectable()
 export class GetPublicAllianceListingDetailUseCase {
@@ -180,12 +184,18 @@ export class GetPublicAllianceListingDetailUseCase {
         });
         if (tpl) {
           const content = String(tpl.content || '').trim();
-          const isS3Key =
-            content.length > 0 &&
-            !content.includes('\n') &&
-            !content.startsWith('<') &&
-            (content.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(content));
-          if (isS3Key) {
+          if (isS3HtmlTemplateKey(content)) {
+            const html = await this.s3Service.getFileContent(content).catch(() => '');
+            const excerpt = stripHtmlToExcerpt(html, 600) || null;
+            if (excerpt) {
+              contractPreview = { title: tpl.name, previewUrl: null, excerpt };
+            } else {
+              const previewUrl = await this.s3Service
+                .getDownloadUrl(content)
+                .catch(() => null);
+              contractPreview = { title: tpl.name, previewUrl, excerpt: null };
+            }
+          } else if (isBinaryS3DocumentKey(content)) {
             const previewUrl = await this.s3Service
               .getDownloadUrl(content)
               .catch(() => null);

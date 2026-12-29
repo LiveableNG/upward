@@ -2,7 +2,9 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
   DEFAULT_NIGERIAN_TENANCY_TEMPLATE,
+  isBinaryS3DocumentKey,
   isS3DocumentTemplateKey,
+  isS3HtmlTemplateKey,
   mergeAllianceContractPlaceholders,
   stripHtmlToExcerpt,
 } from '../../../../../src/application/alliance/utils/alliance-contract-template.util';
@@ -103,9 +105,15 @@ describe('Alliance Phase 3 Revamp', () => {
       expect(res.missingFields).toEqual([]);
     });
 
-    it('detects S3 document keys and leaves them untouched', () => {
+    it('detects S3 HTML and binary document keys and leaves them untouched', () => {
+      expect(isS3HtmlTemplateKey('pm-docs/templates/pm_2/aac6184e-5e9c-4483-a4bf-2c3c392ba84a.html')).toBe(true);
+      expect(isBinaryS3DocumentKey('pm-docs/templates/pm_2/aac6184e-5e9c-4483-a4bf-2c3c392ba84a.html')).toBe(false);
+      expect(isS3HtmlTemplateKey('pm-documents/101/lease.pdf')).toBe(false);
+      expect(isBinaryS3DocumentKey('pm-documents/101/lease.pdf')).toBe(true);
+      expect(isS3DocumentTemplateKey('pm-docs/templates/pm_2/aac6184e-5e9c-4483-a4bf-2c3c392ba84a.html')).toBe(true);
       expect(isS3DocumentTemplateKey('pm-documents/101/lease.pdf')).toBe(true);
       expect(isS3DocumentTemplateKey('Tenancy Agreement for {{tenant_name}}')).toBe(false);
+      expect(isS3HtmlTemplateKey('<p>Hello {{tenant_name}}</p>')).toBe(false);
     });
   });
 
@@ -158,19 +166,98 @@ describe('Alliance Phase 3 Revamp', () => {
       ...overrides,
     });
 
-    it('lists templates with signed S3 previewUrl, default template, and placeholder catalog', async () => {
-      const prisma = makePrisma();
-      const s3 = { getDownloadUrl: jest.fn().mockResolvedValue('https://signed.example.com/lease.pdf') };
+    it('lists templates, fetches S3 HTML templates via getFileContent, and signs binary S3 previewUrl', async () => {
+      const htmlKey = 'pm-docs/templates/pm_101/request-rent.html';
+      const prisma = makePrisma({
+        upward_pm_document_template: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 10,
+              uuid: 'tpl-10',
+              name: 'Standard Lease',
+              type: 'LEASE_AGREEMENT',
+              content: 'Agreement for {{tenant_name}}',
+            },
+            {
+              id: 11,
+              uuid: 'tpl-11',
+              name: 'Uploaded PDF Lease',
+              type: 'LEASE_AGREEMENT',
+              content: 'pm-documents/101/lease.pdf',
+            },
+            {
+              id: 12,
+              uuid: 'tpl-12',
+              name: 'Request Rent',
+              type: 'RENT_REVIEW',
+              content: htmlKey,
+            },
+          ]),
+          findFirst: jest.fn().mockResolvedValue({ id: 10 }),
+          update: jest.fn(),
+          delete: jest.fn(),
+        },
+      });
+      const s3 = {
+        getDownloadUrl: jest.fn().mockResolvedValue('https://signed.example.com/lease.pdf'),
+        getFileContent: jest.fn().mockResolvedValue('<h1>Rent Review Notice</h1><p>Dear {{tenant_name}}</p>'),
+      };
       const uc = new ListAllianceDocumentTemplatesUseCase(prisma as any, s3 as any);
 
       const res = await uc.execute(principalActor);
       expect(res.canManage).toBe(true);
-      expect(res.templates).toHaveLength(2);
+      expect(res.templates).toHaveLength(3);
       expect(res.templates[0].isFile).toBe(false);
       expect(res.templates[1].isFile).toBe(true);
       expect(res.templates[1].previewUrl).toBe('https://signed.example.com/lease.pdf');
+      expect(res.templates[2].isFile).toBe(false);
+      expect(res.templates[2].content).toBe('<h1>Rent Review Notice</h1><p>Dear {{tenant_name}}</p>');
+      expect(res.templates[2].storageKey).toBe(htmlKey);
+      expect(s3.getFileContent).toHaveBeenCalledWith(htmlKey);
       expect(res.defaultTemplate.name).toBe(DEFAULT_NIGERIAN_TENANCY_TEMPLATE.name);
       expect(res.placeholders.length).toBeGreaterThan(10);
+    });
+
+    it('uploads updated HTML back to S3 when updating an S3-hosted HTML template and preserves the DB key', async () => {
+      const htmlKey = 'pm-docs/templates/pm_101/request-rent.html';
+      const updatedHtml = '<h1>Updated Rent Review</h1><p>Body</p>';
+      const prisma = makePrisma({
+        upward_pm_document_template: {
+          findFirst: jest.fn().mockResolvedValue({ id: 12, content: htmlKey }),
+          update: jest.fn().mockResolvedValue({
+            id: 12,
+            uuid: 'tpl-12',
+            name: 'Request Rent v2',
+            type: 'RENT_REVIEW',
+            content: htmlKey,
+          }),
+        },
+      });
+      const s3 = {
+        uploadBuffer: jest.fn().mockResolvedValue(undefined),
+      };
+      const uc = new UpdateAllianceDocumentTemplateUseCase(prisma as any, s3 as any);
+
+      const res = await uc.execute(
+        'tpl-12',
+        { name: 'Request Rent v2', type: 'RENT_REVIEW', content: updatedHtml },
+        principalActor,
+      );
+
+      expect(s3.uploadBuffer).toHaveBeenCalledWith(
+        Buffer.from(updatedHtml, 'utf-8'),
+        htmlKey,
+        'text/html',
+      );
+      expect(prisma.upward_pm_document_template.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 12 },
+          data: { name: 'Request Rent v2', type: 'RENT_REVIEW' },
+        }),
+      );
+      expect(res.content).toBe(updatedHtml);
+      expect(res.storageKey).toBe(htmlKey);
+      expect(res.isFile).toBe(false);
     });
 
     it('updates a Principal-owned template and rejects missing template', async () => {
