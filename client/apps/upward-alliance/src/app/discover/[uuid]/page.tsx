@@ -15,10 +15,10 @@ import {
   ChevronRight,
   Share2,
   Bookmark,
+  BookmarkCheck,
   Check,
   X,
   Layers,
-  Info,
   Star,
   MessageCircle,
   UserPlus,
@@ -40,6 +40,7 @@ import {
   buildWhatsAppShareUrl,
   copyReferralUrl,
 } from '@/features/alliance/utils/referralLink'
+import { formatListingLocation } from '@/features/alliance/utils/formatLocation'
 
 export default function DiscoveredListingDetailPage() {
   const params = useParams()
@@ -124,22 +125,35 @@ export default function DiscoveredListingDetailPage() {
       ?.map((q) => q.qualification)
       ?.filter((q) => q.isActive) || []
 
-  const locationText = [listing?.address, listing?.city, listing?.state, listing?.country]
-    .filter(Boolean)
-    .join(', ')
+  const locationText = formatListingLocation({
+    address: listing?.address,
+    city: listing?.city,
+    state: listing?.state,
+    country: listing?.country,
+  })
+
+  const ratingScore =
+    listing?.ratingSummary?.averageScore ||
+    (listing?.pm as any)?.ratingSummary?.averageScore ||
+    0
+  const ratingCount =
+    listing?.ratingSummary?.totalRatings ??
+    (listing?.pm as any)?.ratingSummary?.totalRatings ??
+    0
+  const hasRating = ratingCount > 0 || ratingScore > 0
 
   if (isLoading) {
     return (
       <div className="alliance-marketplace-detail">
         <div style={{ height: '32px', width: '180px', background: 'var(--border)', borderRadius: '8px', marginBottom: '24px' }} />
         <div style={{ height: '440px', width: '100%', background: 'var(--border)', borderRadius: '16px', marginBottom: '36px' }} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: '48px' }}>
+        <div className="alliance-marketplace-layout">
           <div>
             <div style={{ height: '36px', width: '60%', background: 'var(--border)', borderRadius: '8px', marginBottom: '16px' }} />
             <div style={{ height: '24px', width: '40%', background: 'var(--border)', borderRadius: '6px', marginBottom: '28px' }} />
             <div style={{ height: '80px', width: '100%', background: 'var(--border)', borderRadius: '12px', marginBottom: '32px' }} />
           </div>
-          <div style={{ height: '280px', background: 'var(--border)', borderRadius: '14px' }} />
+          <div style={{ height: '240px', background: 'var(--border)', borderRadius: '14px' }} />
         </div>
       </div>
     )
@@ -149,10 +163,8 @@ export default function DiscoveredListingDetailPage() {
     return (
       <div className="alliance-marketplace-detail" style={{ textAlign: 'center', paddingTop: '60px' }}>
         <div
+          className="ds-sheet"
           style={{
-            background: '#ffffff',
-            border: '1px solid rgba(0, 0, 0, 0.08)',
-            borderRadius: '16px',
             padding: '48px 24px',
             display: 'inline-flex',
             flexDirection: 'column',
@@ -180,14 +192,14 @@ export default function DiscoveredListingDetailPage() {
           </h2>
           <p style={{ fontSize: '13.5px', color: '#6b6b6b', margin: 0, lineHeight: 1.5 }}>
             {(error as any)?.message ||
-              'This Alliance listing is no longer discoverable. It may have been unpublished, marked private, or the owner’s network access may have changed.'}
+              "This Alliance listing is no longer discoverable. It may have been unpublished, marked private, or the owner's network access may have changed."}
           </p>
           <Link
             href={shareToken ? `/shared/${shareToken}` : '/discover'}
             className="btn btn--primary"
             style={{ marginTop: '8px', height: '40px', padding: '0 20px' }}
           >
-            {shareToken ? 'Back to Shared Portfolio' : 'Back to Network Discovery'}
+            {shareToken ? 'Back to Shared Portfolio' : 'Back to Discover'}
           </Link>
         </div>
       </div>
@@ -195,24 +207,51 @@ export default function DiscoveredListingDetailPage() {
   }
 
   const secondaryPhotos = mediaList.slice(1, 5)
+  const secondaryCount = secondaryPhotos.length
+  const extraPhotosCount = Math.max(0, mediaList.length - 5)
+
+  const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
+  const rawFee = isSubAgentViewer
+    ? (listing.subAgentCommissionRate ?? 0)
+    : (listing.coBrokerCommissionRate ?? 0)
+  const agentFee =
+    rawFee > 0
+      ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
+        ? Math.round(((listing.price || 0) * rawFee) / 100)
+        : Math.round(rawFee)
+      : 0
 
   return (
     <div className="alliance-marketplace-detail">
-      {/* Navigation */}
+      {/* Clean Top Bar: Back + Single Quiet Track Toggle */}
       <div className="alliance-marketplace-nav">
         <button
           type="button"
           onClick={() => router.push(shareToken ? `/shared/${shareToken}` : '/discover')}
           className="alliance-marketplace-back-btn"
         >
-          <ArrowLeft size={16} /> {shareToken ? 'Back to Shared Portfolio' : 'Back to Network Discovery'}
+          <ArrowLeft size={16} />
+          <span>{shareToken ? 'Back to Shared Portfolio' : 'Back to Discover'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleToggleTrack}
+          disabled={isPending}
+          className={`ds-neutral-btn alliance-marketplace-track-btn ${
+            isTracked ? 'alliance-marketplace-track-btn--active' : ''
+          }`}
+          aria-pressed={isTracked}
+        >
+          {isTracked ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+          <span>{isPending ? 'Saving...' : isTracked ? 'Tracked' : 'Track listing'}</span>
         </button>
       </div>
 
-      {/* Full-Width Immersive Media Gallery */}
+      {/* Adaptive Media Gallery (zero blank grid cells for 1-5+ photos) */}
       <div
         className={`alliance-marketplace-gallery ${
-          secondaryPhotos.length > 0 ? 'alliance-marketplace-gallery--split' : ''
+          secondaryCount > 0 ? 'alliance-marketplace-gallery--split' : ''
         }`}
       >
         {/* Primary Image */}
@@ -249,7 +288,6 @@ export default function DiscoveredListingDetailPage() {
             </div>
           )}
 
-          {/* Previous / Next Controls on Primary Image */}
           {hasMultipleMedia && (
             <>
               <button
@@ -262,6 +300,7 @@ export default function DiscoveredListingDetailPage() {
                 }}
                 className="alliance-gallery-nav-btn alliance-gallery-nav-btn--prev"
                 title="Previous photo"
+                aria-label="Previous photo"
               >
                 <ChevronLeft size={18} />
               </button>
@@ -275,15 +314,16 @@ export default function DiscoveredListingDetailPage() {
                 }}
                 className="alliance-gallery-nav-btn alliance-gallery-nav-btn--next"
                 title="Next photo"
+                aria-label="Next photo"
               >
                 <ChevronRight size={18} />
               </button>
             </>
           )}
 
-          {/* Photo Count Badge */}
           {mediaList.length > 0 && (
-            <div
+            <button
+              type="button"
               className="alliance-gallery-count-badge"
               onClick={(e) => {
                 e.stopPropagation()
@@ -294,15 +334,18 @@ export default function DiscoveredListingDetailPage() {
               <span>
                 {mediaList.length} {mediaList.length === 1 ? 'photo' : 'photos'}
               </span>
-            </div>
+            </button>
           )}
         </div>
 
-        {/* Supporting Secondary Grid (up to 4 images) */}
-        {secondaryPhotos.length > 0 && (
-          <div className="alliance-marketplace-gallery__grid">
+        {/* Adaptive Secondary Grid */}
+        {secondaryCount > 0 && (
+          <div
+            className={`alliance-marketplace-gallery__grid alliance-marketplace-gallery__grid--${secondaryCount}`}
+          >
             {secondaryPhotos.map((photo, index) => {
               const actualIndex = index + 1
+              const isLastWithMore = index === secondaryCount - 1 && extraPhotosCount > 0
               return (
                 <div
                   key={photo.uuid || index}
@@ -318,9 +361,17 @@ export default function DiscoveredListingDetailPage() {
                     onError={(e) => {
                       const target = e.currentTarget
                       target.onerror = null
-                      target.src = ALLIANCE_REAL_ESTATE_PLACEHOLDERS[(actualIndex) % ALLIANCE_REAL_ESTATE_PLACEHOLDERS.length]
+                      target.src =
+                        ALLIANCE_REAL_ESTATE_PLACEHOLDERS[
+                          actualIndex % ALLIANCE_REAL_ESTATE_PLACEHOLDERS.length
+                        ]
                     }}
                   />
+                  {isLastWithMore && (
+                    <div className="alliance-marketplace-gallery__more">
+                      +{extraPhotosCount} more
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -328,29 +379,25 @@ export default function DiscoveredListingDetailPage() {
         )}
       </div>
 
-      {/* 2-Column Marketplace Content Layout */}
+      {/* 2-Column Editorial Layout: Rich Left Column + Single Sticky Action Card */}
       <div className="alliance-marketplace-layout">
-        {/* Left Main Column: Property Identity & Information */}
+        {/* Left Main Column (flat, hairline-divided, zero unnecessary boxes) */}
         <div className="alliance-marketplace-main">
-          {/* Tag row */}
           <div className="alliance-marketplace-tag-row">
             <span>{listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}</span>
             <span className="tag-divider">·</span>
             <span className="tag-secondary">
-              {listing.targetType === 'PROPERTY' ? 'PROPERTY LEVEL' : 'UNIT LEVEL'}
+              {listing.targetType === 'PROPERTY' ? 'PROPERTY' : 'UNIT'}
             </span>
           </div>
 
-          {/* Title */}
           <h1 className="alliance-marketplace-title">{listing.title}</h1>
 
-          {/* Location */}
           <div className="alliance-marketplace-location">
             <MapPin size={15} color="#8a8a8a" style={{ flexShrink: 0 }} />
             <span>{locationText || 'Location not specified'}</span>
           </div>
 
-          {/* Price & Published date row */}
           <div className="alliance-marketplace-price-box">
             <div style={{ display: 'flex', alignItems: 'baseline' }}>
               <span className="alliance-marketplace-price">
@@ -369,7 +416,7 @@ export default function DiscoveredListingDetailPage() {
             )}
           </div>
 
-          {/* Property Facts / Specs Row */}
+          {/* Specs Row */}
           <div className="alliance-marketplace-facts">
             {listing.propertyType && (
               <div className="alliance-marketplace-fact-item">
@@ -401,125 +448,107 @@ export default function DiscoveredListingDetailPage() {
           </div>
 
           {/* About this listing */}
-          {listing.description ? (
-            <div>
-              <h2 className="alliance-marketplace-section-heading">About this listing</h2>
+          <section className="alliance-marketplace-section">
+            <h2 className="alliance-marketplace-section-heading">About this listing</h2>
+            {listing.description ? (
               <p className="alliance-marketplace-description">{listing.description}</p>
-            </div>
-          ) : (
-            <div>
-              <h2 className="alliance-marketplace-section-heading">About this listing</h2>
+            ) : (
               <p className="alliance-marketplace-description" style={{ color: '#8a8a8a', fontStyle: 'italic' }}>
                 No additional description provided for this listing.
               </p>
+            )}
+          </section>
+
+          {/* Listed by (moved from right rail to fill left column naturally) */}
+          <section className="alliance-marketplace-owner">
+            <h2 className="alliance-marketplace-section-heading">Listed by</h2>
+            <div className="alliance-owner-card__profile">
+              <div className="alliance-owner-card__avatar">
+                {ownerName.substring(0, 2).toUpperCase()}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span className="alliance-owner-card__name">{ownerName}</span>
+                  {hasRating && (
+                    <span className="alliance-inline-rating">
+                      <Star size={12} className="alliance-inline-rating__icon" />
+                      <span>{(ratingScore || 5.0).toFixed(1)}</span>
+                      <span className="alliance-inline-rating__count">({ratingCount || 1})</span>
+                    </span>
+                  )}
+                </div>
+                {ownerTitle && (
+                  <div className="alliance-owner-card__title">{ownerTitle}</div>
+                )}
+              </div>
+            </div>
+
+            {ownerBio && <p className="alliance-marketplace-owner__bio">{ownerBio}</p>}
+
+            {activeQualifications.length > 0 && (
+              <div className="alliance-marketplace-owner__quals">
+                {activeQualifications.map((qual) => (
+                  <div key={qual.id} className="alliance-marketplace-owner__qual">
+                    <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0 }} />
+                    <span>{qual.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Quiet Linked Inventory Footnote */}
+          {listing.sourceType === 'LINKED_INVENTORY' && (
+            <div className="alliance-marketplace-inventory-note">
+              <Layers size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              <span>
+                Linked inventory
+                {listing.targetProperty ? `: ${listing.targetProperty.name}` : ''}
+                {listing.targetUnit ? ` (${listing.targetUnit.unitName})` : ''}
+              </span>
             </div>
           )}
         </div>
 
-        {/* Right Sticky Action & Context Rail */}
-        <div className="alliance-marketplace-rail">
-          {/* 1. Refer a client Action Card + One-Time Commission Breakdown */}
+        {/* Right Sticky Rail: ONE single clean action card */}
+        <aside className="alliance-marketplace-rail">
           <div className="alliance-action-card">
             <div className="alliance-action-card__header">
               <Share2 size={18} color="var(--forest)" />
               <h2 className="alliance-action-card__title">Refer a client</h2>
             </div>
 
-            {(() => {
-              const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
-              const rawFee = isSubAgentViewer
-                ? (listing.subAgentCommissionRate ?? 0)
-                : (listing.coBrokerCommissionRate ?? 0)
-              const agentFee =
-                rawFee > 0
-                  ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
-                    ? Math.round(((listing.price || 0) * rawFee) / 100)
-                    : Math.round(rawFee)
-                  : 0
-
-              if (agentFee <= 0) {
-                return (
-                  <div
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                      fontSize: '12.5px',
-                      color: 'var(--text-muted)',
-                      marginBottom: '12px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                    }}
-                  >
-                    <span>No commission fee set on this listing (₦0).</span>
-                    {isSubAgentViewer && (
-                      <span
-                        style={{
-                          fontSize: '10.5px',
-                          fontWeight: 700,
-                          padding: '2px 7px',
-                          borderRadius: '999px',
-                          background: 'var(--forest-faint)',
-                          color: 'var(--forest)',
-                          border: '1px solid rgba(22, 101, 52, 0.2)',
-                        }}
-                      >
-                        Sub-Agent
-                      </span>
-                    )}
-                  </div>
-                )
-              }
-
-              return (
-                <div
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: 'var(--forest-faint)',
-                    border: '1px solid rgba(22, 101, 52, 0.2)',
-                    marginBottom: '14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
-                      You earn: {formatPrice(agentFee, listing.currency)}
-                    </span>
-                    {isSubAgentViewer && (
-                      <span
-                        style={{
-                          fontSize: '10.5px',
-                          fontWeight: 700,
-                          padding: '2px 7px',
-                          borderRadius: '999px',
-                          background: '#ffffff',
-                          color: 'var(--forest)',
-                          border: '1px solid rgba(22, 101, 52, 0.2)',
-                        }}
-                      >
-                        Sub-Agent
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <span>{listing.intent === 'SALE' ? 'Client pays' : 'Annual Rent'}</span>
-                    <strong>{formatPrice(listing.price, listing.currency)}</strong>
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                    Your commission is deducted privately from the rent at settlement. Clients never see it as a separate fee.
-                  </div>
+            {agentFee > 0 ? (
+              <div className="alliance-action-card__commission">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--forest)' }}>
+                    You earn {formatPrice(agentFee, listing.currency)}
+                  </span>
+                  {isSubAgentViewer && (
+                    <span className="alliance-discovery-card__role-tag">Sub-Agent</span>
+                  )}
                 </div>
-              )
-            })()}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  <span>{listing.intent === 'SALE' ? 'Client pays' : 'Annual Rent'}</span>
+                  <strong>{formatPrice(listing.price, listing.currency)}</strong>
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  Deducted privately from rent at settlement. Clients never see this fee.
+                </div>
+              </div>
+            ) : (
+              <p className="alliance-action-card__no-commission">
+                No referral commission set on this listing.
+                {isSubAgentViewer && (
+                  <span className="alliance-discovery-card__role-tag" style={{ marginLeft: 8 }}>
+                    Sub-Agent
+                  </span>
+                )}
+              </p>
+            )}
 
             <p className="alliance-action-card__text">
-              Copy your personal link and share it directly. Any prospect who shows interest through your link is automatically attributed to you.
+              Share your personal link. Any prospect who shows interest through it is automatically attributed to you.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -572,174 +601,14 @@ export default function DiscoveredListingDetailPage() {
               <button
                 type="button"
                 onClick={() => setIsShareModalOpen(true)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  padding: '6px 4px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '5px',
-                }}
+                className="alliance-action-card__manual-btn"
               >
                 <UserPlus size={13} />
-                <span>Manually log a client (optional)</span>
+                <span>Manually log a client</span>
               </button>
             </div>
           </div>
-
-          {/* 2. Opportunity Tracking State Card */}
-          <div className="alliance-tracking-card">
-            {isTracked ? (
-              <div>
-                <div className="alliance-tracking-card__status">
-                  <div className="alliance-tracking-card__badge">
-                    <Check size={15} />
-                    <span>Saved to opportunities</span>
-                  </div>
-                </div>
-                <p className="alliance-tracking-card__desc">
-                  This listing is in your tracked opportunities.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleToggleTrack}
-                  disabled={isPending}
-                  className="alliance-tracking-card__remove-btn"
-                >
-                  {isPending ? 'Updating...' : 'Remove from tracked'}
-                </button>
-              </div>
-            ) : (
-              <div>
-                <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#171717', marginBottom: '2px' }}>
-                  Save opportunity
-                </div>
-                <p className="alliance-tracking-card__desc">
-                  Bookmark for quick access in your Alliance pipeline.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleToggleTrack}
-                  disabled={isPending}
-                  className="btn btn--secondary"
-                  style={{
-                    width: '100%',
-                    height: '38px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <Bookmark size={14} />
-                  <span>{isPending ? 'Saving...' : 'Track listing'}</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* 3. Listing Owner Section */}
-          <div className="alliance-owner-card">
-            <div className="alliance-owner-card__label">Listing Owner</div>
-
-            <div className="alliance-owner-card__profile">
-              <div className="alliance-owner-card__avatar">
-                {ownerName.substring(0, 2).toUpperCase()}
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                  <div className="alliance-owner-card__name">{ownerName}</div>
-                  {((listing.ratingSummary && (listing.ratingSummary.totalRatings > 0 || listing.ratingSummary.averageScore > 0)) ||
-                    ((listing.pm as any)?.ratingSummary && ((listing.pm as any).ratingSummary.totalRatings > 0 || (listing.pm as any).ratingSummary.averageScore > 0))) && (
-                    <div
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '3px',
-                        background: '#fef3c7',
-                        padding: '2px 8px',
-                        borderRadius: '6px',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        color: '#b45309',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Star size={12} style={{ fill: '#f59e0b', color: '#f59e0b' }} />
-                      <span>
-                        {(
-                          listing.ratingSummary?.averageScore ||
-                          (listing.pm as any)?.ratingSummary?.averageScore ||
-                          5.0
-                        ).toFixed(1)}
-                      </span>
-                      <span style={{ fontSize: '10px', color: '#92400e', fontWeight: 500 }}>
-                        (
-                        {listing.ratingSummary?.totalRatings ??
-                          (listing.pm as any)?.ratingSummary?.totalRatings ??
-                          1}
-                        )
-                      </span>
-                    </div>
-                  )}
-                </div>
-                {ownerTitle && (
-                  <div className="alliance-owner-card__title">{ownerTitle}</div>
-                )}
-              </div>
-            </div>
-
-            {ownerBio && <p className="alliance-owner-card__bio">"{ownerBio}"</p>}
-
-            {/* Verified Qualifications */}
-            {activeQualifications.length > 0 && (
-              <div className="alliance-owner-card__qual-section">
-                <div className="alliance-owner-card__qual-label">Verified qualifications</div>
-                {activeQualifications.map((qual) => (
-                  <div key={qual.id} className="alliance-owner-card__qual-item">
-                    <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0 }} />
-                    <span style={{ fontWeight: 600 }}>{qual.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 4. Canonical Inventory Context (Quiet Footnote) */}
-          {listing.sourceType === 'LINKED_INVENTORY' && (
-            <div
-              style={{
-                padding: '14px 16px',
-                borderRadius: '12px',
-                background: '#ffffff',
-                border: '1px solid rgba(0, 0, 0, 0.06)',
-                fontSize: '12px',
-                color: '#6b6b6b',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '4px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#171717' }}>
-                <Layers size={13} color="#8a8a8a" />
-                <span>Canonical Inventory</span>
-              </div>
-              {listing.targetProperty && (
-                <div>Property: <strong>{listing.targetProperty.name}</strong></div>
-              )}
-              {listing.targetUnit && (
-                <div>Unit: <strong>{listing.targetUnit.unitName}</strong></div>
-              )}
-            </div>
-          )}
-        </div>
+        </aside>
       </div>
 
       {/* Share / Refer Client Modal */}
@@ -767,6 +636,7 @@ export default function DiscoveredListingDetailPage() {
               onClick={() => setIsLightboxOpen(false)}
               className="alliance-lightbox-close"
               title="Close gallery"
+              aria-label="Close gallery"
             >
               <X size={20} />
             </button>
@@ -783,6 +653,7 @@ export default function DiscoveredListingDetailPage() {
                   }}
                   className="alliance-gallery-nav-btn alliance-gallery-nav-btn--prev"
                   style={{ left: '24px', width: '44px', height: '44px' }}
+                  aria-label="Previous photo"
                 >
                   <ChevronLeft size={22} />
                 </button>
@@ -797,6 +668,7 @@ export default function DiscoveredListingDetailPage() {
                   }}
                   className="alliance-gallery-nav-btn alliance-gallery-nav-btn--next"
                   style={{ right: '24px', width: '44px', height: '44px' }}
+                  aria-label="Next photo"
                 >
                   <ChevronRight size={22} />
                 </button>

@@ -1,10 +1,8 @@
 'use client'
 
 import React, { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import {
-  Building2,
-  Home,
   MapPin,
   Bed,
   Bath,
@@ -29,8 +27,8 @@ import {
   buildWhatsAppShareUrl,
   copyReferralUrl,
 } from '../utils/referralLink'
-
 import { getAllianceListingImage, ALLIANCE_REAL_ESTATE_PLACEHOLDERS } from '../utils/allianceImages'
+import { formatListingLocation } from '../utils/formatLocation'
 
 interface DiscoveryCardProps {
   listing: AllianceDiscoveredListingSummary
@@ -39,7 +37,6 @@ interface DiscoveryCardProps {
 }
 
 export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardProps) {
-  const router = useRouter()
   const toast = useToast()
   const { data: profile } = useAllianceProfile()
   const trackMutation = useTrackAllianceListing()
@@ -48,6 +45,10 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
 
   const isTracked = Boolean(listing.isTrackedByCurrentPm)
   const isPending = trackMutation.isPending || untrackMutation.isPending
+
+  const detailHref = shareToken
+    ? `/discover/${listing.uuid}?shareToken=${encodeURIComponent(shareToken)}`
+    : `/discover/${listing.uuid}`
 
   const handleToggleTrack = async (e: React.MouseEvent) => {
     e.preventDefault()
@@ -79,9 +80,12 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
   const primaryImage = getAllianceListingImage(listing)
   const mediaCount = listing.mediaCount ?? (listing.media ? listing.media.length : 0)
 
-  const locationText = [listing.address, listing.city, listing.state]
-    .filter(Boolean)
-    .join(', ') || 'Nigeria'
+  const locationText =
+    formatListingLocation({
+      address: listing.address,
+      city: listing.city,
+      state: listing.state,
+    }) || 'Nigeria'
 
   const ownerName = listing.pm?.companyName || listing.pm?.name || 'Alliance Property Manager'
   const ownerTitle = listing.pm?.allianceProfile?.pmTitle
@@ -90,40 +94,50 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
       ?.map((q) => q.qualification)
       ?.filter((q) => q.isActive) || []
 
-  const handleCardClick = () => {
-    onInspect?.(listing.uuid)
-    const qs = shareToken ? `?shareToken=${encodeURIComponent(shareToken)}` : ''
-    router.push(`/discover/${listing.uuid}${qs}`)
-  }
+  const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
+  const rawFee = isSubAgentViewer
+    ? (listing.subAgentCommissionRate ?? 0)
+    : (listing.coBrokerCommissionRate ?? 0)
+  const agentFee =
+    rawFee > 0
+      ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
+        ? Math.round((listing.price * rawFee) / 100)
+        : Math.round(rawFee)
+      : 0
+
+  const ratingScore =
+    listing.ratingSummary?.averageScore ||
+    (listing.pm as any)?.ratingSummary?.averageScore ||
+    0
+  const ratingCount =
+    listing.ratingSummary?.totalRatings ??
+    (listing.pm as any)?.ratingSummary?.totalRatings ??
+    0
+  const hasRating = ratingCount > 0 || ratingScore > 0
 
   return (
-    <div
-      className="alliance-discovery-card"
-      role="link"
-      tabIndex={0}
-      style={{ cursor: 'pointer' }}
-      onClick={handleCardClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          handleCardClick()
-        }
-      }}
-    >
+    <article className="alliance-discovery-card">
       {/* Media Cover Image */}
       <div className="alliance-discovery-card__media">
-        <img
-          src={primaryImage}
-          alt={listing.title}
-          className="alliance-discovery-card__img"
-          onError={(e) => {
-            const target = e.currentTarget
-            target.onerror = null
-            target.src = ALLIANCE_REAL_ESTATE_PLACEHOLDERS[0]
-          }}
-        />
+        <Link
+          href={detailHref}
+          onClick={() => onInspect?.(listing.uuid)}
+          className="alliance-discovery-card__media-link"
+          aria-label={`View ${listing.title}`}
+        >
+          <img
+            src={primaryImage}
+            alt={listing.title}
+            className="alliance-discovery-card__img"
+            onError={(e) => {
+              const target = e.currentTarget
+              target.onerror = null
+              target.src = ALLIANCE_REAL_ESTATE_PLACEHOLDERS[0]
+            }}
+          />
+        </Link>
 
-        {/* Intent Badge */}
+        {/* Single Intent Badge */}
         <div className="alliance-discovery-card__badge-row">
           <span
             className={`alliance-discovery-card__pill ${
@@ -133,11 +147,6 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             }`}
           >
             {listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}
-          </span>
-
-          <span className="alliance-discovery-card__pill alliance-discovery-card__pill--target">
-            {listing.targetType === 'PROPERTY' ? <Building2 size={11} /> : <Home size={11} />}
-            {listing.targetType === 'PROPERTY' ? 'Property' : 'Unit'}
           </span>
         </div>
 
@@ -150,31 +159,19 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             isTracked ? 'alliance-discovery-card__bookmark-btn--active' : ''
           }`}
           title={isTracked ? 'Tracking (Click to untrack)' : 'Track opportunity'}
+          aria-label={isTracked ? `Untrack ${listing.title}` : `Track ${listing.title}`}
+          aria-pressed={isTracked}
         >
           {isTracked ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
         </button>
 
         {/* Media count badge */}
         {mediaCount > 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '8px',
-              right: '8px',
-              padding: '2px 7px',
-              borderRadius: '9999px',
-              background: 'rgba(0, 0, 0, 0.65)',
-              color: '#ffffff',
-              fontSize: '10.5px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
+          <div className="alliance-discovery-card__photo-count">
             <ImageIcon size={11} />
-            {mediaCount} {mediaCount === 1 ? 'photo' : 'photos'}
+            <span>
+              {mediaCount} {mediaCount === 1 ? 'photo' : 'photos'}
+            </span>
           </div>
         )}
       </div>
@@ -196,73 +193,31 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
           )}
         </div>
 
-        {/* Commission Fee Breakdown (embedded in rent, never shown to tenants) */}
-        {(() => {
-          const isSubAgentViewer = listing.viewerRoleForListing === 'SUB_AGENT'
-          const rawFee = isSubAgentViewer
-            ? (listing.subAgentCommissionRate ?? 0)
-            : (listing.coBrokerCommissionRate ?? 0)
-          const agentFee =
-            rawFee > 0
-              ? !isSubAgentViewer && listing.coBrokerCommissionType === 'PERCENTAGE'
-                ? Math.round((listing.price * rawFee) / 100)
-                : Math.round(rawFee)
-              : 0
-          if (agentFee <= 0 && !isSubAgentViewer) return null
-          return (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-                padding: '6px 9px',
-                borderRadius: 8,
-                background: 'var(--forest-faint)',
-                border: '1px solid rgba(22, 101, 52, 0.16)',
-                fontSize: 11.5,
-                marginTop: 2,
-              }}
-            >
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                {agentFee > 0 ? (
-                  <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
-                    You earn: {formatPrice(agentFee, listing.currency)}
-                  </span>
-                ) : (
-                  <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    Agency Listing
-                  </span>
-                )}
-                {isSubAgentViewer && (
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: '999px',
-                      background: '#ffffff',
-                      color: 'var(--forest)',
-                      border: '1px solid rgba(22, 101, 52, 0.22)',
-                    }}
-                  >
-                    Sub-Agent
-                  </span>
-                )}
-              </div>
-              {agentFee > 0 && (
-                <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-                  Deducted from rent
-                </span>
-              )}
-            </div>
-          )
-        })()}
+        {/* Commission hint (subtle inline row, no nested box) */}
+        {(agentFee > 0 || isSubAgentViewer) && (
+          <div className="alliance-discovery-card__commission-line">
+            {agentFee > 0 ? (
+              <span>
+                <strong>You earn {formatPrice(agentFee, listing.currency)}</strong> · Deducted from rent
+              </span>
+            ) : (
+              <span>Agency Listing</span>
+            )}
+            {isSubAgentViewer && (
+              <span className="alliance-discovery-card__role-tag">Sub-Agent</span>
+            )}
+          </div>
+        )}
 
         {/* Title */}
         <h3 className="alliance-discovery-card__title" title={listing.title}>
-          {listing.title}
+          <Link
+            href={detailHref}
+            onClick={() => onInspect?.(listing.uuid)}
+            className="alliance-discovery-card__title-link"
+          >
+            {listing.title}
+          </Link>
         </h3>
 
         {/* Location */}
@@ -289,132 +244,47 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
           </div>
         )}
 
-        {/* Owner PM Identity Box */}
-        <div
-          style={{
-            marginTop: 'auto',
-            paddingTop: '6px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '4px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '50%',
-                background: 'rgba(22, 101, 52, 0.08)',
-                color: 'var(--forest)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '11px',
-                fontWeight: 700,
-                flexShrink: 0,
-              }}
-            >
+        {/* Owner PM Identity */}
+        <div className="alliance-discovery-card__owner">
+          <div className="alliance-discovery-card__owner-row">
+            <div className="alliance-discovery-card__avatar">
               {ownerName.substring(0, 2).toUpperCase()}
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '6px',
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    color: 'var(--text)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {ownerName}
-                </div>
-                {((listing.ratingSummary && (listing.ratingSummary.totalRatings > 0 || listing.ratingSummary.averageScore > 0)) ||
-                  ((listing.pm as any)?.ratingSummary && ((listing.pm as any).ratingSummary.totalRatings > 0 || (listing.pm as any).ratingSummary.averageScore > 0))) && (
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: '#b45309',
-                      background: '#fef3c7',
-                      padding: '1px 6px',
-                      borderRadius: '6px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Star size={11} style={{ fill: '#f59e0b', color: '#f59e0b' }} />
-                    <span>
-                      {(
-                        listing.ratingSummary?.averageScore ||
-                        (listing.pm as any)?.ratingSummary?.averageScore ||
-                        5.0
-                      ).toFixed(1)}
-                    </span>
-                    <span style={{ fontSize: '10px', color: '#92400e', fontWeight: 500 }}>
-                      (
-                      {listing.ratingSummary?.totalRatings ??
-                        (listing.pm as any)?.ratingSummary?.totalRatings ??
-                        1}
-                      )
-                    </span>
-                  </div>
+              <div className="alliance-discovery-card__owner-head">
+                <span className="alliance-discovery-card__owner-name">{ownerName}</span>
+                {hasRating && (
+                  <span className="alliance-inline-rating">
+                    <Star size={11} className="alliance-inline-rating__icon" />
+                    <span>{(ratingScore || 5.0).toFixed(1)}</span>
+                    <span className="alliance-inline-rating__count">({ratingCount || 1})</span>
+                  </span>
                 )}
               </div>
               {ownerTitle && (
-                <div
-                  style={{
-                    fontSize: '11px',
-                    color: 'var(--text-muted)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {ownerTitle}
-                </div>
+                <div className="alliance-discovery-card__owner-title">{ownerTitle}</div>
               )}
             </div>
           </div>
 
-          {/* Active Qualifications Badges */}
           {activeQualifications.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
-              {activeQualifications.slice(0, 2).map((qual) => (
-                <span
-                  key={qual.id}
-                  className="alliance-chip"
-                  style={{ fontSize: '10px', padding: '1px 6px' }}
-                  title={qual.name}
-                >
-                  <ShieldCheck size={10} />
-                  {qual.name}
+            <div className="alliance-discovery-card__credential">
+              <ShieldCheck size={12} color="var(--forest)" style={{ flexShrink: 0 }} />
+              <span>{activeQualifications[0]!.name}</span>
+              {activeQualifications.length > 1 && (
+                <span className="alliance-discovery-card__credential-more">
+                  +{activeQualifications.length - 1} more
                 </span>
-              ))}
+              )}
             </div>
           )}
         </div>
 
-        {/* Action Button Row (1-click referral link copy + WhatsApp share + Track) */}
-        <div
-          style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '6px', marginTop: '8px' }}
-          onClick={(e) => e.stopPropagation()}
-        >
+        {/* Clean 2-Control Action Row (tracking lives on top-right bookmark) */}
+        <div className="alliance-discovery-card__footer-actions">
           <button
             type="button"
-            onClick={async (e) => {
-              e.stopPropagation()
+            onClick={async () => {
               onInspect?.(listing.uuid)
               const url = buildQuickReferralUrl(listing.uuid, profile?.uuid)
               const ok = await copyReferralUrl(url)
@@ -426,18 +296,7 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
                 toast.error('Unable to copy referral link')
               }
             }}
-            className="btn btn--secondary"
-            style={{
-              height: '36px',
-              padding: '0 10px',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '5px',
-              color: 'var(--forest)',
-            }}
+            className="btn btn--secondary alliance-discovery-card__refer-btn"
             title="Copy your personal referral link"
           >
             {copied ? <Check size={13} /> : <Share2 size={13} />}
@@ -452,48 +311,15 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             })}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => {
-              e.stopPropagation()
-              onInspect?.(listing.uuid)
-            }}
-            className="btn btn--secondary"
-            style={{
-              height: '36px',
-              width: '36px',
-              padding: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#15803d',
-              textDecoration: 'none',
-            }}
+            onClick={() => onInspect?.(listing.uuid)}
+            className="btn btn--secondary alliance-discovery-card__wa-btn"
             title="Share referral link on WhatsApp"
-            aria-label="Share on WhatsApp"
+            aria-label={`Share ${listing.title} on WhatsApp`}
           >
             <MessageCircle size={15} />
           </a>
-          <button
-            type="button"
-            onClick={handleToggleTrack}
-            disabled={isPending}
-            className={`btn ${isTracked ? 'btn--primary' : 'btn--secondary'}`}
-            style={{
-              height: '36px',
-              padding: '0 10px',
-              justifyContent: 'center',
-              fontSize: '12px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-            title={isTracked ? 'Untrack Opportunity' : 'Track Opportunity'}
-          >
-            {isTracked ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}
-            <span>{isTracked ? 'Tracked' : 'Track'}</span>
-          </button>
         </div>
       </div>
-    </div>
+    </article>
   )
 }
