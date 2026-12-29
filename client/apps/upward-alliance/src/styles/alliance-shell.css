@@ -2657,6 +2657,19 @@ body {
   align-items: start;
 }
 
+.ds-grid-unit-specs {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.35fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@container alliance-main (max-width: 720px) {
+  .ds-grid-unit-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .ds-grid-auto {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -3438,4 +3451,77 @@ button.composer-rail-only-fallback {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Compact Segmented Sub-Tabs & Key-Value Setting Rows (More options) */
+.ds-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ivory-dim);
+  border: 1px solid var(--border);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ds-subtabs__btn {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.ds-subtabs__btn:hover {
+  color: var(--dark);
+}
+
+.ds-subtabs__btn--active {
+  background: var(--surface);
+  color: var(--dark);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(10, 10, 15, 0.06);
+}
+
+.ds-kv-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ds-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.ds-kv-row + .ds-kv-row {
+  border-top: 1px solid var(--border);
+}
+
+.ds-kv-row__key {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 96px;
+}
+
+.ds-kv-row__val {
+  font-size: 13px;
+  color: var(--dark);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

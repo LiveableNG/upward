@@ -288,6 +288,7 @@ export function UnifiedListingComposer() {
   const [lightboxPhoto, setLightboxPhoto] = useState<UploadedMediaItem | null>(null);
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [moreTab, setMoreTab] = useState<'commissions' | 'fees' | 'location'>('commissions');
   const [showCustomAddress, setShowCustomAddress] = useState(false);
   const [showPayoutOverride, setShowPayoutOverride] = useState(false);
 
@@ -1177,6 +1178,20 @@ export function UnifiedListingComposer() {
     (p) => p.storageKey && activeUnit.media.some((m) => m.storageKey === p.storageKey),
   ).length;
 
+  const propertyTypeOptions = Array.from(
+    new Set([
+      ...PROPERTY_TYPE_SUGGESTIONS,
+      ...(activeUnit.propertyType?.trim() ? [activeUnit.propertyType.trim()] : []),
+    ]),
+  ).map((t) => ({ value: t, label: t }));
+
+  const quickPropertyTypeOptions = Array.from(
+    new Set([
+      ...PROPERTY_TYPE_SUGGESTIONS,
+      ...(quickPropForm.propertyType?.trim() ? [quickPropForm.propertyType.trim()] : []),
+    ]),
+  ).map((t) => ({ value: t, label: t }));
+
   const propertyGalleryItems = selectedPropertyUuid
     ? galleryMedia.filter((m) => m.propertyUuid === selectedPropertyUuid)
     : [];
@@ -1669,22 +1684,6 @@ export function UnifiedListingComposer() {
           {!selectedProperty && (
             <div className="ds-grid-auto">
               <div className="ds-field">
-                <label className="ds-label">Listing Type</label>
-                <FormSelect
-                  portalOnDesktop
-                  value={sharedDefaults.intent}
-                  onChange={(val) => {
-                    const nextIntent = val as 'RENT' | 'SALE';
-                    setSharedDefaults((p) => ({ ...p, intent: nextIntent }));
-                    setUnits((prev) => prev.map((u) => ({ ...u, intent: nextIntent })));
-                  }}
-                  options={[
-                    { value: 'RENT', label: 'For Rent' },
-                    { value: 'SALE', label: 'For Sale' },
-                  ]}
-                />
-              </div>
-              <div className="ds-field">
                 <label className="ds-label">City / Area</label>
                 <input
                   type="text"
@@ -1829,21 +1828,35 @@ export function UnifiedListingComposer() {
             </div>
           </div>
 
-          <div className="ds-grid-3">
+          <div className="ds-grid-unit-specs">
+            <div className="ds-field">
+              <label className="ds-label">Listing Type</label>
+              <FormSelect
+                portalOnDesktop
+                value={activeUnit.intent}
+                onChange={(val) => {
+                  const nextIntent = val as 'RENT' | 'SALE';
+                  updateUnit(activeUnit.id, { intent: nextIntent });
+                  if (units.length === 1) {
+                    setSharedDefaults((p) => ({ ...p, intent: nextIntent }));
+                  }
+                }}
+                options={[
+                  { value: 'RENT', label: 'For Rent' },
+                  { value: 'SALE', label: 'For Sale' },
+                ]}
+              />
+            </div>
             <div className="ds-field">
               <label className="ds-label">Property Type</label>
-              <input
-                type="text"
-                list="composer-property-types"
-                className="form-input"
+              <FormSelect
+                portalOnDesktop
+                searchable
+                searchPlaceholder="Search property type..."
                 value={activeUnit.propertyType}
-                onChange={(e) => updateUnit(activeUnit.id, { propertyType: e.target.value })}
+                onChange={(val) => updateUnit(activeUnit.id, { propertyType: val })}
+                options={propertyTypeOptions}
               />
-              <datalist id="composer-property-types">
-                {PROPERTY_TYPE_SUGGESTIONS.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
             </div>
             <div className="ds-field">
               <label className="ds-label">Bedrooms</label>
@@ -1950,7 +1963,7 @@ export function UnifiedListingComposer() {
           </div>
         </section>
 
-        {/* SECTION 3: Collapsed More Options Disclosure */}
+        {/* SECTION 3: Calm, Tabbed More Options */}
         <section className="ds-section">
           <button
             type="button"
@@ -1960,181 +1973,54 @@ export function UnifiedListingComposer() {
           >
             <div className="ds-disclosure-btn__left">
               <span className="ds-disclosure-btn__title">More options</span>
-              <span className="ds-disclosure-btn__sub">
-                Agent sharing, commission, unit package override, location &amp; payout
-              </span>
+              <span className="ds-disclosure-btn__sub">Commissions, fees &amp; payout</span>
             </div>
-            {showMoreOptions ? <ChevronUp size={18} color="var(--text-muted)" /> : <ChevronDown size={18} color="var(--text-muted)" />}
+            {showMoreOptions ? (
+              <ChevronUp size={18} color="var(--text-muted)" />
+            ) : (
+              <ChevronDown size={18} color="var(--text-muted)" />
+            )}
           </button>
 
           {showMoreOptions && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-              {/* Per-unit Location Override */}
-              {hideInheritedLocation ? (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, color: 'var(--text-secondary)' }}>
-                  <span>
-                    Address inherited from <strong>{selectedProperty?.name}</strong>.
-                  </span>
-                  <button type="button" className="ds-text-btn" onClick={() => setShowCustomAddress(true)}>
-                    Customize address
-                  </button>
-                </div>
-              ) : (
-                <div className="ds-grid-auto">
-                  <div className="ds-field">
-                    <label className="ds-label">Unit Listing Type</label>
-                    <FormSelect
-                      portalOnDesktop
-                      value={activeUnit.intent}
-                      onChange={(val) => updateUnit(activeUnit.id, { intent: val as 'RENT' | 'SALE' })}
-                      options={[
-                        { value: 'RENT', label: 'For Rent' },
-                        { value: 'SALE', label: 'For Sale' },
-                      ]}
-                    />
-                  </div>
-                  <div className="ds-field">
-                    <label className="ds-label">City / Area</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={activeUnit.city}
-                      onChange={(e) => updateUnit(activeUnit.id, { city: e.target.value })}
-                    />
-                  </div>
-                  <div className="ds-field">
-                    <label className="ds-label">State</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={activeUnit.state}
-                      onChange={(e) => updateUnit(activeUnit.id, { state: e.target.value })}
-                    />
-                  </div>
-                  <div className="ds-field">
-                    <label className="ds-label">Street / Estate</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={activeUnit.address}
-                      onChange={(e) => updateUnit(activeUnit.id, { address: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="ds-subtabs" role="tablist" aria-label="More listing options">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moreTab === 'commissions'}
+                  className={`ds-subtabs__btn ${
+                    moreTab === 'commissions' ? 'ds-subtabs__btn--active' : ''
+                  }`}
+                  onClick={() => setMoreTab('commissions')}
+                >
+                  Commissions
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moreTab === 'fees'}
+                  className={`ds-subtabs__btn ${
+                    moreTab === 'fees' ? 'ds-subtabs__btn--active' : ''
+                  }`}
+                  onClick={() => setMoreTab('fees')}
+                >
+                  Fees &amp; contract
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moreTab === 'location'}
+                  className={`ds-subtabs__btn ${
+                    moreTab === 'location' ? 'ds-subtabs__btn--active' : ''
+                  }`}
+                  onClick={() => setMoreTab('location')}
+                >
+                  Address &amp; payout
+                </button>
+              </div>
 
-              {/* Settlement Account Selection / Override */}
-              {!policy?.isSupervisedSubAgent && settlementAccounts.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="ds-label" style={{ margin: 0 }}>
-                      Rent Settlement Account
-                    </label>
-                    {selectedProperty && (
-                      <button
-                        type="button"
-                        className="ds-text-btn"
-                        onClick={() => setShowPayoutOverride((v) => !v)}
-                      >
-                        {showPayoutOverride ? 'Hide override' : 'Override for this unit'}
-                      </button>
-                    )}
-                  </div>
-                  {(!selectedProperty || showPayoutOverride) && (
-                    <div style={{ maxWidth: 420 }}>
-                      <FormSelect
-                        portalOnDesktop
-                        value={
-                          activeUnit.splitProfileId
-                            ? `split:${activeUnit.splitProfileId}`
-                            : activeUnit.settlementAccountId
-                              ? `acc:${activeUnit.settlementAccountId}`
-                              : ''
-                        }
-                        onChange={(val) => {
-                          if (val.startsWith('split:')) {
-                            updateUnit(activeUnit.id, {
-                              splitProfileId: Number(val.slice(6)),
-                              settlementAccountId: null,
-                            });
-                          } else if (val.startsWith('acc:')) {
-                            updateUnit(activeUnit.id, {
-                              settlementAccountId: Number(val.slice(4)),
-                              splitProfileId: null,
-                            });
-                          } else if (selectedProperty) {
-                            updateUnit(activeUnit.id, {
-                              settlementAccountId: selectedProperty.settlementAccountId,
-                              splitProfileId: selectedProperty.splitProfileId,
-                            });
-                          }
-                        }}
-                        options={[
-                          ...(selectedProperty
-                            ? [{ value: '', label: `Inherit from ${selectedProperty.name}` }]
-                            : []),
-                          ...splitProfiles.map((sp) => ({
-                            value: `split:${sp.id}`,
-                            label: `Split: ${sp.name}`,
-                          })),
-                          ...settlementAccounts.map((acc) => ({
-                            value: `acc:${acc.id}`,
-                            label: `${acc.title} - ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
-                          })),
-                        ]}
-                      />
-                    </div>
-                  )}
-                  <Link href="/settings" className="ds-text-btn" style={{ alignSelf: 'flex-start' }}>
-                    Manage payout accounts
-                  </Link>
-                </div>
-              )}
-
-              {/* Flexible Rent Toggle */}
-              {FLEXIBLE_RENT_ENABLED && activeUnit.intent === 'RENT' && (
-                <div style={{ paddingTop: 16, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={activeUnit.allowFlexibleRent}
-                      onChange={(e) => updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })}
-                    />
-                    <span>Enable Flexible Rent Plans (Quarterly / Biannual)</span>
-                  </label>
-                  {activeUnit.allowFlexibleRent && (
-                    <div style={{ display: 'flex', gap: 16, fontSize: 12.5 }}>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="checkbox"
-                          checked={activeUnit.allowQuarterly}
-                          onChange={(e) => updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })}
-                        />
-                        Quarterly
-                      </label>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="checkbox"
-                          checked={activeUnit.allowBiannual}
-                          onChange={(e) => updateUnit(activeUnit.id, { allowBiannual: e.target.checked })}
-                        />
-                        Biannual
-                      </label>
-                    </div>
-                  )}
-                  {activeUnit.allowFlexibleRent && Number(activeUnit.price) > 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {activeBreakdown.options
-                        .filter((o) => o.plan !== 'ANNUAL')
-                        .map((opt) => `${opt.label}: ${opt.formattedInstallment}${opt.periodSuffix}`)
-                        .join(' · ')}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Sharing & Commission */}
-              <div style={{ paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              {moreTab === 'commissions' && (
                 <ListingSharingCommissionSection
                   visibility={activeUnit.visibility}
                   onVisibilityChange={(next) => updateUnit(activeUnit.id, { visibility: next })}
@@ -2151,11 +2037,11 @@ export function UnifiedListingComposer() {
                   isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
                   principalName={policy?.principalDisplayName}
                 />
-              </div>
+              )}
 
-              {/* Per-Unit Total Package & Contract Override */}
-              <div style={{ paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+              {moreTab === 'fees' && (
                 <ListingPackageFeesSection
+                  hideHeader
                   basePrice={Number(activeUnit.price) || 0}
                   currency="NGN"
                   packageFees={activeUnit.packageFees}
@@ -2166,7 +2052,171 @@ export function UnifiedListingComposer() {
                   }
                   documentTemplates={templates}
                 />
-              </div>
+              )}
+
+              {moreTab === 'location' && (
+                <div className="ds-kv-list">
+                  {/* Address Row */}
+                  <div className="ds-kv-row">
+                    <span className="ds-kv-row__key">Address</span>
+                    <span className="ds-kv-row__val">
+                      {[activeUnit.address, activeUnit.city, activeUnit.state]
+                        .filter(Boolean)
+                        .join(', ') ||
+                        selectedProperty?.name ||
+                        'Not set'}
+                    </span>
+                    <button
+                      type="button"
+                      className="ds-text-btn"
+                      onClick={() => setShowCustomAddress((v) => !v)}
+                    >
+                      {hideInheritedLocation ? 'Edit' : showCustomAddress ? 'Done' : 'Edit'}
+                    </button>
+                  </div>
+                  {!hideInheritedLocation && (
+                    <div className="ds-grid-auto" style={{ paddingBottom: 14 }}>
+                      <div className="ds-field">
+                        <label className="ds-label">City / Area</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={activeUnit.city}
+                          onChange={(e) => updateUnit(activeUnit.id, { city: e.target.value })}
+                        />
+                      </div>
+                      <div className="ds-field">
+                        <label className="ds-label">State</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={activeUnit.state}
+                          onChange={(e) => updateUnit(activeUnit.id, { state: e.target.value })}
+                        />
+                      </div>
+                      <div className="ds-field">
+                        <label className="ds-label">Street / Estate</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={activeUnit.address}
+                          onChange={(e) => updateUnit(activeUnit.id, { address: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Payout Row */}
+                  {!policy?.isSupervisedSubAgent && settlementAccounts.length > 0 && (
+                    <>
+                      <div className="ds-kv-row">
+                        <span className="ds-kv-row__key">Payout</span>
+                        <span className="ds-kv-row__val">{payoutSummaryLabel}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <button
+                            type="button"
+                            className="ds-text-btn"
+                            onClick={() => setShowPayoutOverride((v) => !v)}
+                          >
+                            {showPayoutOverride ? 'Done' : 'Change'}
+                          </button>
+                          <Link href="/settings" className="ds-text-btn">
+                            Manage
+                          </Link>
+                        </div>
+                      </div>
+                      {showPayoutOverride && (
+                        <div style={{ paddingBottom: 14, maxWidth: 420 }}>
+                          <FormSelect
+                            portalOnDesktop
+                            value={
+                              activeUnit.splitProfileId
+                                ? `split:${activeUnit.splitProfileId}`
+                                : activeUnit.settlementAccountId
+                                  ? `acc:${activeUnit.settlementAccountId}`
+                                  : ''
+                            }
+                            onChange={(val) => {
+                              if (val.startsWith('split:')) {
+                                updateUnit(activeUnit.id, {
+                                  splitProfileId: Number(val.slice(6)),
+                                  settlementAccountId: null,
+                                });
+                              } else if (val.startsWith('acc:')) {
+                                updateUnit(activeUnit.id, {
+                                  settlementAccountId: Number(val.slice(4)),
+                                  splitProfileId: null,
+                                });
+                              } else if (selectedProperty) {
+                                updateUnit(activeUnit.id, {
+                                  settlementAccountId: selectedProperty.settlementAccountId,
+                                  splitProfileId: selectedProperty.splitProfileId,
+                                });
+                              }
+                            }}
+                            options={[
+                              ...(selectedProperty
+                                ? [{ value: '', label: `Inherit from ${selectedProperty.name}` }]
+                                : []),
+                              ...splitProfiles.map((sp) => ({
+                                value: `split:${sp.id}`,
+                                label: `Split: ${sp.name}`,
+                              })),
+                              ...settlementAccounts.map((acc) => ({
+                                value: `acc:${acc.id}`,
+                                label: `${acc.title} - ${acc.bankName} (••••${acc.accountNumber.slice(-4)})`,
+                              })),
+                            ]}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Flexible Rent (only when enabled) */}
+                  {FLEXIBLE_RENT_ENABLED && activeUnit.intent === 'RENT' && (
+                    <div className="ds-kv-row" style={{ flexWrap: 'wrap' }}>
+                      <span className="ds-kv-row__key">Rent plans</span>
+                      <div style={{ flex: 1, display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={activeUnit.allowFlexibleRent}
+                            onChange={(e) =>
+                              updateUnit(activeUnit.id, { allowFlexibleRent: e.target.checked })
+                            }
+                          />
+                          <span>Flexible rent</span>
+                        </label>
+                        {activeUnit.allowFlexibleRent && (
+                          <>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              <input
+                                type="checkbox"
+                                checked={activeUnit.allowQuarterly}
+                                onChange={(e) =>
+                                  updateUnit(activeUnit.id, { allowQuarterly: e.target.checked })
+                                }
+                              />
+                              Quarterly
+                            </label>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              <input
+                                type="checkbox"
+                                checked={activeUnit.allowBiannual}
+                                onChange={(e) =>
+                                  updateUnit(activeUnit.id, { allowBiannual: e.target.checked })
+                                }
+                              />
+                              Biannual
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -2447,12 +2497,13 @@ export function UnifiedListingComposer() {
           <div className="ds-grid-equal">
             <div className="ds-field">
               <label className="ds-label">Property Type</label>
-              <input
-                type="text"
-                list="composer-property-types"
-                className="form-input"
+              <FormSelect
+                portalOnDesktop
+                searchable
+                searchPlaceholder="Search property type..."
                 value={quickPropForm.propertyType}
-                onChange={(e) => setQuickPropForm((p) => ({ ...p, propertyType: e.target.value }))}
+                onChange={(val) => setQuickPropForm((p) => ({ ...p, propertyType: val }))}
+                options={quickPropertyTypeOptions}
               />
             </div>
             <div className="ds-field">

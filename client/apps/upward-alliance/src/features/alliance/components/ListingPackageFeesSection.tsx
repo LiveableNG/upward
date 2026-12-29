@@ -21,6 +21,7 @@ interface ListingPackageFeesSectionProps {
   onDocumentTemplateIdChange: (next: number | null) => void
   documentTemplates?: AllianceDocumentTemplateOption[]
   disabled?: boolean
+  hideHeader?: boolean
 }
 
 const FEE_PRESETS: Array<{
@@ -47,6 +48,7 @@ export function ListingPackageFeesSection({
   onDocumentTemplateIdChange,
   documentTemplates = [],
   disabled = false,
+  hideHeader = false,
 }: ListingPackageFeesSectionProps) {
   const addPresetFee = (preset: {
     label: string
@@ -79,33 +81,45 @@ export function ListingPackageFeesSection({
   const totalPackage = Math.max(0, Number(basePrice) || 0) + validFeesTotal
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'baseline',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div>
-          <div style={{ fontSize: '14px', fontWeight: 650, color: 'var(--dark)' }}>
-            Total package fees
-          </div>
-          <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Shown transparently to tenants on the listing page.
-          </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {!hideHeader ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            gap: '12px',
+          }}
+        >
+          <span style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--dark)' }}>
+            Extra fees
+          </span>
+          {totalPackage > 0 && (
+            <span style={{ fontSize: '12.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+              Total: {formatMoney(totalPackage, currency)}
+            </span>
+          )}
         </div>
-        {totalPackage > 0 && (
-          <div style={{ fontSize: '13px', fontWeight: 650, color: 'var(--dark)', whiteSpace: 'nowrap' }}>
-            Total: {formatMoney(totalPackage, currency)}
-          </div>
-        )}
-      </div>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            gap: '12px',
+          }}
+        >
+          <span className="ds-label" style={{ margin: 0 }}>Extra fees</span>
+          {validFeesTotal > 0 && (
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Total: {formatMoney(totalPackage, currency)}
+            </span>
+          )}
+        </div>
+      )}
 
       {packageFees.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {packageFees.map((fee, index) => (
             <div
               key={`${fee.category}-${index}`}
@@ -121,7 +135,7 @@ export function ListingPackageFeesSection({
                 disabled={disabled}
                 value={fee.label}
                 onChange={(e) => updateFee(index, { label: e.target.value })}
-                placeholder="Fee label (e.g. Service Charge)"
+                placeholder="Fee label"
                 className="form-input"
               />
               <input
@@ -167,7 +181,7 @@ export function ListingPackageFeesSection({
       <div
         style={{
           borderTop: '1px solid var(--border)',
-          paddingTop: '16px',
+          paddingTop: '14px',
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
@@ -182,10 +196,10 @@ export function ListingPackageFeesSection({
           }}
         >
           <label className="ds-label" style={{ margin: 0 }}>
-            Default tenancy agreement (optional)
+            Contract template
           </label>
           <Link href="/templates" className="ds-text-btn">
-            Manage templates
+            Manage
           </Link>
         </div>
         <select
@@ -196,7 +210,7 @@ export function ListingPackageFeesSection({
           }
           className="form-input"
         >
-          <option value="">No default template attached</option>
+          <option value="">None</option>
           {documentTemplates.map((tpl) => (
             <option key={tpl.id} value={String(tpl.id)}>
               {tpl.name}
