@@ -77,12 +77,22 @@ export class DeleteAllianceListingMediaUseCase {
     // 2. Re-index remaining media so sortOrder remains contiguous 0, 1, 2, ...
     await this.mediaRepo.reindexSortOrders(listing.id);
 
-    // 3. Delete from S3 storage only when no other listing media row shares this storageKey
+    // 3. Delete from S3 storage only when no other listing media row or library asset shares this storageKey
     let remainingRefs = 0;
-    if (this.prisma && (this.prisma as any).upward_alliance_listing_media?.count && media.storageKey) {
-      remainingRefs = await (this.prisma as any).upward_alliance_listing_media.count({
-        where: { storageKey: media.storageKey },
-      });
+    if (this.prisma && media.storageKey) {
+      const [listingRefs, assetRefs] = await Promise.all([
+        (this.prisma as any).upward_alliance_listing_media?.count
+          ? (this.prisma as any).upward_alliance_listing_media.count({
+              where: { storageKey: media.storageKey },
+            })
+          : Promise.resolve(0),
+        (this.prisma as any).upward_alliance_media_asset?.count
+          ? (this.prisma as any).upward_alliance_media_asset.count({
+              where: { storageKey: media.storageKey },
+            })
+          : Promise.resolve(0),
+      ]);
+      remainingRefs = Number(listingRefs || 0) + Number(assetRefs || 0);
     }
     if (remainingRefs === 0) {
       await this.s3Service.deleteObject(media.storageKey);

@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -47,6 +48,19 @@ export class UploadTempAllianceMediaDto {
   @IsString()
   @IsOptional()
   filename?: string;
+
+  @IsOptional()
+  @IsString()
+  propertyUuid?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  saveToLibrary?: boolean;
 }
 
 export class BulkUnitMediaItemDto {

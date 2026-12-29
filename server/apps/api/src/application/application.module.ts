@@ -733,6 +733,8 @@ import { CreateAllianceDocumentTemplateUseCase } from './alliance/use-cases/crea
 import { ListAllianceDocumentTemplatesUseCase } from './alliance/use-cases/list-alliance-document-templates.use-case'
 import { UpdateAllianceDocumentTemplateUseCase } from './alliance/use-cases/update-alliance-document-template.use-case'
 import { DeleteAllianceDocumentTemplateUseCase } from './alliance/use-cases/delete-alliance-document-template.use-case'
+import { ListAllianceMediaLibraryUseCase } from './alliance/use-cases/list-alliance-media-library.use-case'
+import { DeleteAllianceMediaAssetUseCase } from './alliance/use-cases/delete-alliance-media-asset.use-case'
 import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
 import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
@@ -856,6 +858,8 @@ const UseCases: any[] = [
   ListAllianceDocumentTemplatesUseCase,
   UpdateAllianceDocumentTemplateUseCase,
   DeleteAllianceDocumentTemplateUseCase,
+  ListAllianceMediaLibraryUseCase,
+  DeleteAllianceMediaAssetUseCase,
   CreateAllianceTotalPackageOfferUseCase,
   GetUserAllianceOfferUseCase,
   SignAllianceOfferUseCase,

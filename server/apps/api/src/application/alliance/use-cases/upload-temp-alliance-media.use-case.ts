@@ -1,10 +1,11 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   ALLIANCE_PROFILE_REPOSITORY,
   IAllianceProfileRepository,
 } from '../../../domains/alliance/alliance.repository.interface';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { UploadTempAllianceMediaDto } from '../dtos/alliance-bulk-listing.dto';
 import { MAX_ALLIANCE_MEDIA_SIZE_BYTES } from '../dtos/alliance-listing-media.dto';
@@ -15,6 +16,7 @@ export class UploadTempAllianceMediaUseCase {
     @Inject(ALLIANCE_PROFILE_REPOSITORY)
     private readonly profileRepo: IAllianceProfileRepository,
     private readonly s3Service: S3Service,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async execute(dto: UploadTempAllianceMediaDto, actor: PmActorContext) {
@@ -50,13 +52,57 @@ export class UploadTempAllianceMediaUseCase {
     const storageKey = `alliance/bulk-uploads/pm-${actor.ownerPmId}/${mediaUuid}.${ext}`;
 
     const publicUrl = await this.s3Service.uploadBuffer(buffer, storageKey, contentType);
+    const shouldSaveToLibrary = dto.saveToLibrary !== false;
+
+    let assetUuid: string | null = null;
+    if (
+      shouldSaveToLibrary &&
+      this.prisma &&
+      (this.prisma as any).upward_alliance_media_asset?.create
+    ) {
+      let propertyId: number | null = null;
+      if (dto.propertyUuid && (this.prisma as any).upward_pm_property?.findFirst) {
+        const prop = await (this.prisma as any).upward_pm_property
+          .findFirst({
+            where: { uuid: dto.propertyUuid, pmId: actor.ownerPmId },
+            select: { id: true },
+          })
+          .catch(() => null);
+        propertyId = prop?.id ?? null;
+      }
+
+      const rawLabel = (dto.label || dto.filename || '').trim();
+      await (this.prisma as any).upward_alliance_media_asset.create({
+        data: {
+          uuid: mediaUuid,
+          pmId: actor.ownerPmId,
+          propertyId,
+          propertyUuid: dto.propertyUuid || null,
+          label: rawLabel ? rawLabel.slice(0, 180) : null,
+          storageKey,
+          publicUrl,
+          mimeType: contentType,
+          fileSize: buffer.length,
+          uploadedByEmployeeId: actor.isEmployee ? actor.employeeId ?? null : null,
+        },
+      });
+      assetUuid = mediaUuid;
+    }
+
+    let previewUrl = publicUrl;
+    if (typeof this.s3Service.getDownloadUrl === 'function') {
+      previewUrl = await this.s3Service.getDownloadUrl(storageKey).catch(() => publicUrl);
+    }
 
     return {
       mediaUuid,
+      assetUuid,
       storageKey,
       publicUrl,
+      previewUrl: previewUrl || publicUrl,
       mimeType: contentType,
       fileSize: buffer.length,
+      propertyUuid: dto.propertyUuid || null,
     };
   }
 }

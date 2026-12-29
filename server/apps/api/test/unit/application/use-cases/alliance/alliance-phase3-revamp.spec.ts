@@ -10,6 +10,9 @@ import { ListAllianceDocumentTemplatesUseCase } from '../../../../../src/applica
 import { UpdateAllianceDocumentTemplateUseCase } from '../../../../../src/application/alliance/use-cases/update-alliance-document-template.use-case';
 import { DeleteAllianceDocumentTemplateUseCase } from '../../../../../src/application/alliance/use-cases/delete-alliance-document-template.use-case';
 import { DeleteAllianceListingMediaUseCase } from '../../../../../src/application/alliance/use-cases/delete-alliance-listing-media.use-case';
+import { UploadTempAllianceMediaUseCase } from '../../../../../src/application/alliance/use-cases/upload-temp-alliance-media.use-case';
+import { ListAllianceMediaLibraryUseCase } from '../../../../../src/application/alliance/use-cases/list-alliance-media-library.use-case';
+import { DeleteAllianceMediaAssetUseCase } from '../../../../../src/application/alliance/use-cases/delete-alliance-media-asset.use-case';
 import { SelectAllianceWorkspaceModeUseCase } from '../../../../../src/application/alliance/use-cases/select-alliance-workspace-mode.use-case';
 import { GetPmAllianceProfileUseCase } from '../../../../../src/application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { PmActorContext } from '../../../../../src/domains/pm/types/pm-actor-context';
@@ -363,6 +366,158 @@ describe('Alliance Phase 3 Revamp', () => {
       expect(afterSelect.hasSelectedWorkspaceMode).toBe(true);
       expect(afterSelect.selectedWorkspaceMode).toBe('LITE');
       expect(afterSelect.workspaceMode).toBe('LITE');
+    });
+  });
+
+  describe('Persistent Media Asset Library (Option 2)', () => {
+    it('persists uploaded media into upward_alliance_media_asset with property and employee attribution', async () => {
+      const profileRepo = { findByPmId: jest.fn().mockResolvedValue({ id: 1, pmId: 101, isEnabled: true }) };
+      const s3 = {
+        uploadBuffer: jest.fn().mockResolvedValue('https://cdn.example.com/photo.jpg'),
+        getDownloadUrl: jest.fn().mockResolvedValue('https://signed.example.com/photo.jpg'),
+      };
+      const prisma = {
+        upward_pm_property: { findFirst: jest.fn().mockResolvedValue({ id: 77 }) },
+        upward_alliance_media_asset: { create: jest.fn().mockResolvedValue({}) },
+      };
+
+      const uc = new UploadTempAllianceMediaUseCase(profileRepo as any, s3 as any, prisma as any);
+      const res = await uc.execute(
+        {
+          base64Data: Buffer.from('fake-image').toString('base64'),
+          contentType: 'image/jpeg',
+          filename: 'exterior.jpg',
+          propertyUuid: 'prop-77',
+          saveToLibrary: true,
+        },
+        { ownerPmId: 101, isEmployee: true, employeeId: 9, accessLevel: 'ALL' },
+      );
+
+      expect(res.assetUuid).toBe(res.mediaUuid);
+      expect(res.previewUrl).toBe('https://signed.example.com/photo.jpg');
+      expect(prisma.upward_alliance_media_asset.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          pmId: 101,
+          propertyId: 77,
+          propertyUuid: 'prop-77',
+          uploadedByEmployeeId: 9,
+          label: 'exterior.jpg',
+        }),
+      });
+    });
+
+    it('merges library assets and past listing media deduplicated by storageKey with signed URLs', async () => {
+      const prisma = {
+        upward_alliance_media_asset: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              uuid: 'asset-1',
+              storageKey: 'alliance/shared.jpg',
+              publicUrl: 'https://cdn.example.com/shared.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 1200,
+              propertyUuid: 'prop-1',
+              label: 'Living Room',
+              createdAt: new Date('2026-12-28T10:00:00Z'),
+            },
+          ]),
+        },
+        upward_alliance_listing_media: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              storageKey: 'alliance/shared.jpg',
+              publicUrl: 'https://cdn.example.com/shared.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 1200,
+              createdAt: new Date('2026-12-27T10:00:00Z'),
+              listing: { title: 'Flat 1A', targetProperty: { uuid: 'prop-1' } },
+            },
+            {
+              storageKey: 'alliance/old-kitchen.jpg',
+              publicUrl: 'https://cdn.example.com/old-kitchen.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 1500,
+              createdAt: new Date('2026-12-26T10:00:00Z'),
+              listing: { title: 'Flat 2B', targetProperty: { uuid: 'prop-2' } },
+            },
+          ]),
+        },
+      };
+      const s3 = {
+        getDownloadUrl: jest.fn(async (key: string) => `https://signed.example.com/${key}`),
+      };
+
+      const uc = new ListAllianceMediaLibraryUseCase(prisma as any, s3 as any);
+      const res = await uc.execute(principalActor);
+
+      expect(res.items).toHaveLength(2);
+      expect(res.items[0]!.assetUuid).toBe('asset-1');
+      expect(res.items[0]!.source).toBe('LIBRARY');
+      expect(res.items[0]!.previewUrl).toBe('https://signed.example.com/alliance/shared.jpg');
+      expect(res.items[1]!.assetUuid).toBeNull();
+      expect(res.items[1]!.source).toBe('LISTING');
+      expect(res.items[1]!.propertyUuid).toBe('prop-2');
+    });
+
+    it('skips S3 delete on DeleteAllianceMediaAssetUseCase when a listing still references storageKey, deletes when unreferenced', async () => {
+      const s3 = { deleteObject: jest.fn().mockResolvedValue(undefined) };
+      const prisma = {
+        upward_alliance_media_asset: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 5,
+            uuid: 'asset-5',
+            pmId: 101,
+            propertyId: null,
+            storageKey: 'alliance/shared.jpg',
+          }),
+          delete: jest.fn().mockResolvedValue({}),
+          count: jest.fn().mockResolvedValue(0),
+        },
+        upward_alliance_listing_media: {
+          count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+        },
+      };
+
+      const uc = new DeleteAllianceMediaAssetUseCase(prisma as any, s3 as any);
+
+      const first = await uc.execute('asset-5', principalActor);
+      expect(first).toEqual({ success: true, deletedFromStorage: false });
+      expect(s3.deleteObject).not.toHaveBeenCalled();
+
+      const second = await uc.execute('asset-5', principalActor);
+      expect(second).toEqual({ success: true, deletedFromStorage: true });
+      expect(s3.deleteObject).toHaveBeenCalledWith('alliance/shared.jpg');
+    });
+
+    it('skips S3 delete on DeleteAllianceListingMediaUseCase when the photo still exists in the Media Library', async () => {
+      const profileRepo = { findByPmId: jest.fn().mockResolvedValue({ id: 1, pmId: 101, isEnabled: true }) };
+      const listingRepo = {
+        findByUuid: jest.fn().mockResolvedValue({ id: 50, uuid: 'listing-50', pmId: 101, title: 'Flat 1A', status: 'PUBLISHED' }),
+      };
+      const mediaRepo = {
+        findByUuid: jest.fn().mockResolvedValue({ id: 90, uuid: 'media-90', listingId: 50, storageKey: 'alliance/in-library.jpg' }),
+        delete: jest.fn().mockResolvedValue(undefined),
+        reindexSortOrders: jest.fn().mockResolvedValue(undefined),
+      };
+      const s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
+      const activityLog = { log: jest.fn().mockResolvedValue(undefined) };
+      const prisma = {
+        upward_alliance_listing_media: { count: jest.fn().mockResolvedValue(0) },
+        upward_alliance_media_asset: { count: jest.fn().mockResolvedValue(1) },
+      };
+
+      const uc = new DeleteAllianceListingMediaUseCase(
+        profileRepo as any,
+        listingRepo as any,
+        mediaRepo as any,
+        s3Service as any,
+        activityLog as any,
+        prisma as any,
+      );
+
+      const res = await uc.execute('listing-50', 'media-90', principalActor);
+      expect(res).toEqual({ success: true });
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
     });
   });
 });

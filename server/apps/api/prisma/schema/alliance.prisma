@@ -303,6 +303,26 @@ model upward_alliance_listing_media {
   @@index([listingId, sortOrder])
 }
 
+model upward_alliance_media_asset {
+  id                   Int      @id @default(autoincrement())
+  uuid                 String   @unique @default(uuid())
+  pmId                 Int
+  propertyId           Int?
+  propertyUuid         String?  @db.VarChar(64)
+  label                String?  @db.VarChar(180)
+  storageKey           String   @db.VarChar(500)
+  publicUrl            String   @db.VarChar(1000)
+  mimeType             String   @db.VarChar(100)
+  fileSize             Int
+  uploadedByEmployeeId Int?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([pmId, createdAt])
+  @@index([pmId, propertyId])
+  @@index([storageKey])
+}
+
 model upward_alliance_listing_tracker {
   id          Int                     @id @default(autoincrement())
   uuid        String                  @unique @default(uuid())

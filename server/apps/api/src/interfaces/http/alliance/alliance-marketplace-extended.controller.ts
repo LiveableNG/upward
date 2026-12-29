@@ -70,6 +70,8 @@ import { CreateAllianceDocumentTemplateUseCase } from '../../../application/alli
 import { ListAllianceDocumentTemplatesUseCase } from '../../../application/alliance/use-cases/list-alliance-document-templates.use-case';
 import { UpdateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/update-alliance-document-template.use-case';
 import { DeleteAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/delete-alliance-document-template.use-case';
+import { ListAllianceMediaLibraryUseCase } from '../../../application/alliance/use-cases/list-alliance-media-library.use-case';
+import { DeleteAllianceMediaAssetUseCase } from '../../../application/alliance/use-cases/delete-alliance-media-asset.use-case';
 import { CreateAllianceTotalPackageOfferUseCase } from '../../../application/alliance/use-cases/create-alliance-total-package-offer.use-case';
 import {
   CreateAllianceDocumentTemplateDto,
@@ -111,6 +113,8 @@ export class AllianceMarketplaceExtendedController {
     private readonly listTemplatesUc: ListAllianceDocumentTemplatesUseCase,
     private readonly updateTemplateUc: UpdateAllianceDocumentTemplateUseCase,
     private readonly deleteTemplateUc: DeleteAllianceDocumentTemplateUseCase,
+    private readonly listMediaLibraryUc: ListAllianceMediaLibraryUseCase,
+    private readonly deleteMediaAssetUc: DeleteAllianceMediaAssetUseCase,
     private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
   ) {}
 
@@ -436,6 +440,26 @@ export class AllianceMarketplaceExtendedController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.deleteTemplateUc.execute(uuid, actor);
+    return { data };
+  }
+
+  // --- Persistent Media Asset Library ---
+
+  @Get('pm/alliance/media-library')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listMediaLibrary(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listMediaLibraryUc.execute(actor);
+    return { data };
+  }
+
+  @Delete('pm/alliance/media-library/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async deleteMediaAsset(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.deleteMediaAssetUc.execute(uuid, actor);
     return { data };
   }
 }

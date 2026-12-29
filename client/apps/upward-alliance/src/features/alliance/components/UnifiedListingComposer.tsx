@@ -113,6 +113,22 @@ interface UploadedMediaItem {
   mimeType: string;
   fileSize: number;
   error?: string;
+  assetUuid?: string | null;
+  propertyUuid?: string | null;
+  source?: 'LIBRARY' | 'LISTING';
+  label?: string | null;
+}
+
+interface MediaLibraryApiItem {
+  assetUuid: string | null;
+  storageKey: string;
+  publicUrl: string;
+  previewUrl: string;
+  mimeType: string;
+  fileSize: number;
+  propertyUuid: string | null;
+  label: string | null;
+  source: 'LIBRARY' | 'LISTING';
 }
 
 interface BulkUnitDraft {
@@ -175,7 +191,7 @@ interface BulkJobState {
 
 const MAX_BATCH_UNITS = 100;
 const MAX_UNIT_PHOTOS = 10;
-const MAX_GALLERY_PHOTOS = 20;
+const MAX_GALLERY_PHOTOS = 80;
 const FLEXIBLE_RENT_ENABLED = process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true';
 
 const PROPERTY_TYPE_SUGGESTIONS = [
@@ -268,6 +284,7 @@ export function UnifiedListingComposer() {
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [railTab, setRailTab] = useState<'gallery' | 'preview'>('gallery');
+  const [galleryScope, setGalleryScope] = useState<'ALL' | 'PROPERTY'>('ALL');
   const [lightboxPhoto, setLightboxPhoto] = useState<UploadedMediaItem | null>(null);
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
@@ -333,9 +350,14 @@ export function UnifiedListingComposer() {
     let active = true;
     (async () => {
       try {
-        const res = await request<{ data: ComposerContextData }>('/pm/alliance/composer-context');
+        const [ctxRes, libRes] = await Promise.all([
+          request<{ data: ComposerContextData }>('/pm/alliance/composer-context'),
+          request<{ data: { items: MediaLibraryApiItem[] } }>('/pm/alliance/media-library').catch(
+            () => null,
+          ),
+        ]);
         if (!active) return;
-        const ctx = res.data;
+        const ctx = ctxRes.data;
         setContext(ctx);
 
         const primaryAcc =
@@ -348,6 +370,25 @@ export function UnifiedListingComposer() {
                 ? { ...u, settlementAccountId: primaryAcc.id }
                 : u,
             ),
+          );
+        }
+
+        const savedItems = libRes?.data?.items || [];
+        if (savedItems.length > 0) {
+          setGalleryMedia(
+            savedItems.map((item) => ({
+              localId: nextLocalId('saved'),
+              previewUrl: item.previewUrl || item.publicUrl,
+              status: 'uploaded' as const,
+              storageKey: item.storageKey,
+              publicUrl: item.publicUrl,
+              mimeType: item.mimeType,
+              fileSize: item.fileSize,
+              assetUuid: item.assetUuid ?? null,
+              propertyUuid: item.propertyUuid ?? null,
+              source: item.source,
+              label: item.label ?? null,
+            })),
           );
         }
       } catch (err: any) {
@@ -746,10 +787,13 @@ export function UnifiedListingComposer() {
 
           const uploaded = await request<{
             data: {
+              assetUuid?: string | null;
               storageKey: string;
               publicUrl: string;
+              previewUrl?: string;
               mimeType: string;
               fileSize: number;
+              propertyUuid?: string | null;
             };
           }>('/pm/alliance/listings/media/upload-temp', {
             method: 'POST',
@@ -757,6 +801,8 @@ export function UnifiedListingComposer() {
               base64Data: compressed.base64Data,
               contentType: compressed.contentType,
               filename: compressed.filename,
+              propertyUuid: selectedPropertyUuid || undefined,
+              saveToLibrary: true,
             }),
           });
 
@@ -766,6 +812,9 @@ export function UnifiedListingComposer() {
             publicUrl: uploaded.data.publicUrl,
             mimeType: uploaded.data.mimeType,
             fileSize: uploaded.data.fileSize,
+            assetUuid: uploaded.data.assetUuid ?? null,
+            propertyUuid: uploaded.data.propertyUuid ?? (selectedPropertyUuid || null),
+            source: 'LIBRARY',
           };
 
           setGalleryMedia((prev) =>
@@ -838,6 +887,16 @@ export function UnifiedListingComposer() {
         ),
       })),
     );
+
+    if (photo.assetUuid) {
+      void request(`/pm/alliance/media-library/${photo.assetUuid}`, {
+        method: 'DELETE',
+      }).catch((err: any) => {
+        toast.error(err?.message || 'Could not delete photo from saved library');
+      });
+    } else if (photo.source === 'LISTING') {
+      toast.info('Hidden from gallery view. Existing listings using this photo are unaffected.');
+    }
   };
 
   const removeMediaFromUnit = (unitId: string, localId: string) => {
@@ -1046,7 +1105,6 @@ export function UnifiedListingComposer() {
                   const first = createInitialUnit();
                   setUnits([first]);
                   setActiveUnitId(first.id);
-                  setGalleryMedia([]);
                   setJobState(null);
                 }}
               >
@@ -1119,12 +1177,47 @@ export function UnifiedListingComposer() {
     (p) => p.storageKey && activeUnit.media.some((m) => m.storageKey === p.storageKey),
   ).length;
 
+  const propertyGalleryItems = selectedPropertyUuid
+    ? galleryMedia.filter((m) => m.propertyUuid === selectedPropertyUuid)
+    : [];
+  const effectiveGalleryScope: 'ALL' | 'PROPERTY' =
+    selectedPropertyUuid && galleryScope === 'PROPERTY' ? 'PROPERTY' : 'ALL';
+  const visibleGalleryMedia =
+    effectiveGalleryScope === 'PROPERTY' ? propertyGalleryItems : galleryMedia;
+
   const renderMediaGalleryBody = (variant: 'rail' | 'modal') => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <p className="ds-page-sub" style={{ margin: 0, fontSize: 12.5 }}>
-        Upload once. Click any photo to attach or remove it on{' '}
+        Saved to your library. Click any photo to toggle it on{' '}
         <strong>{activeUnit.title.trim() || `Unit ${activeIndex + 1}`}</strong>.
       </p>
+
+      {selectedPropertyUuid && galleryMedia.length > 0 && (
+        <div className="alliance-intent-switch" role="tablist" aria-label="Filter gallery photos">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveGalleryScope === 'ALL'}
+            className={`alliance-intent-switch__btn ${
+              effectiveGalleryScope === 'ALL' ? 'alliance-intent-switch__btn--active' : ''
+            }`}
+            onClick={() => setGalleryScope('ALL')}
+          >
+            All photos ({galleryMedia.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveGalleryScope === 'PROPERTY'}
+            className={`alliance-intent-switch__btn ${
+              effectiveGalleryScope === 'PROPERTY' ? 'alliance-intent-switch__btn--active' : ''
+            }`}
+            onClick={() => setGalleryScope('PROPERTY')}
+          >
+            This property ({propertyGalleryItems.length})
+          </button>
+        </div>
+      )}
 
       <label
         className={`media-gallery__dropzone ${
@@ -1160,7 +1253,7 @@ export function UnifiedListingComposer() {
         />
       </label>
 
-      {galleryMedia.length === 0 ? (
+      {visibleGalleryMedia.length === 0 ? (
         <div
           style={{
             padding: variant === 'rail' ? '22px 10px' : '28px 16px',
@@ -1170,7 +1263,9 @@ export function UnifiedListingComposer() {
             lineHeight: 1.5,
           }}
         >
-          No photos uploaded yet. Upload exterior, living room, or kitchen photos to reuse across units.
+          {effectiveGalleryScope === 'PROPERTY'
+            ? 'No photos tagged to this property yet. Upload here or switch to All photos.'
+            : 'No photos in your library yet. Upload exterior, living room, or kitchen photos to reuse across listings.'}
         </div>
       ) : (
         <div
@@ -1178,7 +1273,7 @@ export function UnifiedListingComposer() {
             variant === 'rail' ? 'media-gallery__grid--rail' : ''
           }`}
         >
-          {galleryMedia.map((photo, idx) => {
+          {visibleGalleryMedia.map((photo, idx) => {
             const isSelected = Boolean(
               photo.storageKey && activeUnit.media.some((m) => m.storageKey === photo.storageKey),
             );
