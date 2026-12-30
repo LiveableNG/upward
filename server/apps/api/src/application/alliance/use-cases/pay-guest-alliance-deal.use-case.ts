@@ -5,10 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { PASS_PLACEHOLDERS } from '../../../domains/users/user.repository';
 import { PayAllianceOfferDto } from '../dtos/alliance-offer.dto';
 import { PayAllianceOfferUseCase } from './pay-alliance-offer.use-case';
 
@@ -83,7 +82,6 @@ export class PayGuestAllianceDealUseCase {
         .split(/\s+/);
       const firstName = nameParts[0] || 'Tenant';
       const lastName = nameParts.slice(1).join(' ') || 'Resident';
-      const passwordHash = await bcrypt.hash(randomUUID(), 10);
 
       user = await this.prisma.upward_user.create({
         data: {
@@ -95,7 +93,7 @@ export class PayGuestAllianceDealUseCase {
           lastNameHash: this.encryption.hash(lastName),
           phone: phoneRaw ? this.encryption.encrypt(phoneRaw) : null,
           phoneHash: phoneRaw ? this.encryption.hash(phoneRaw) : null,
-          passwordHash,
+          passwordHash: PASS_PLACEHOLDERS.INVITED,
           isFromInvite: true,
           joinedAt: null,
           authProvider: 'email',

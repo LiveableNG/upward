@@ -55,7 +55,7 @@ export class ClaimGuestAllianceAccountUseCase {
 
     const user = await this.prisma.upward_user.findUnique({
       where: { id: Number(payload.sub) },
-      select: { id: true, email: true, isFromInvite: true, joinedAt: true },
+      select: { id: true, email: true, passwordHash: true, isFromInvite: true, joinedAt: true },
     });
     if (!user) {
       throw new NotFoundException('Account not found.');

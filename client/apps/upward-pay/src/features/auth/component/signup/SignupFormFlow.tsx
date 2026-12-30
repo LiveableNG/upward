@@ -644,9 +644,9 @@ export function SignupFormFlow({ onBackToWelcome, onSignupSuccess, initialEmail 
 
             {emailExists && isInvited && (
               <div className="auth-field-hint auth-field-hint--accent">
-                <AlertCircle size={12} /> Your manager already invited you —{' '}
+                <AlertCircle size={12} /> Your account is ready to claim.{' '}
                 <button type="button" className="auth-field-hint__link" onClick={handleInviteProceed}>
-                  Complete setup to claim your property
+                  Complete setup to claim your account
                 </button>
               </div>
             )}

@@ -327,23 +327,26 @@ export default function AllianceReferralsPage() {
   const closeReferralMutation = useCloseAllianceReferral()
 
   const handleCopyLink = async (referral: AllianceReferral) => {
-    const token = referral.shareToken || referral.referralToken || (referral as any).token || referral.uuid
+    const stage = referral.stage || referral.leadStage || 'NEW'
+    const isDealStage = ['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(stage)
+    const token = referral.shareToken || referral.referralToken || (referral as any).token
     const payBaseUrl = (
       process.env.NEXT_PUBLIC_UPWARD_PAY_URL || 'https://upward.goodtenants.io'
     ).replace(/\/+$/, '')
     const url =
-      referral.shareUrl ||
-      (token ? `${payBaseUrl}/alliance/ref/${token}` : '')
+      isDealStage && token
+        ? `${payBaseUrl}/alliance/deal/${token}`
+        : referral.shareUrl || (token ? `${payBaseUrl}/alliance/ref/${token}` : '')
 
     if (!url) {
-      toast.error('Referral share link not available')
+      toast.error(isDealStage ? 'Deal link not available' : 'Referral link not available')
       return
     }
 
     try {
       await navigator.clipboard.writeText(url)
       setCopiedToken(referral.uuid)
-      toast.success('Referral share link copied')
+      toast.success(isDealStage ? 'Deal Room link copied' : 'Referral link copied')
       setTimeout(() => setCopiedToken(null), 2500)
     } catch {
       toast.error('Failed to copy link')
@@ -876,7 +879,13 @@ export default function AllianceReferralsPage() {
                             alignItems: 'center',
                             gap: '4px',
                           }}
-                          title="Copy client referral link"
+                          title={
+                            ['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                              referralStage,
+                            )
+                              ? 'Copy prospect Deal Room link'
+                              : 'Copy client referral link'
+                          }
                         >
                           {copiedToken === referral.uuid ? (
                             <>
@@ -886,7 +895,13 @@ export default function AllianceReferralsPage() {
                           ) : (
                             <>
                               <Copy size={13} />
-                              <span>Copy Link</span>
+                              <span>
+                                {['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                                  referralStage,
+                                )
+                                  ? 'Deal Link'
+                                  : 'Copy Link'}
+                              </span>
                             </>
                           )}
                         </button>
@@ -1284,7 +1299,13 @@ export default function AllianceReferralsPage() {
                     style={{ width: '100%', height: '40px', fontSize: '13px', fontWeight: 600 }}
                   >
                     <Copy size={14} />
-                    <span>Copy Referral Share Link</span>
+                    <span>
+                      {['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                        activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW',
+                      )
+                        ? 'Copy Deal Room Link'
+                        : 'Copy Referral Link'}
+                    </span>
                   </button>
 
                   {activeDrawerReferral.status !== 'CLOSED' && (

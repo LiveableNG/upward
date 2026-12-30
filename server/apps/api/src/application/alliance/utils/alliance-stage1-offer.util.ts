@@ -294,7 +294,7 @@ export async function autoGenerateStage1OfferIfConfigured(
         contractContent,
         tenancyDurationMonths: 12,
         status: 'PENDING_APPROVAL',
-        notes: 'Prepared automatically from the listing Total Package. Pending Property Manager approval.',
+        notes: null,
         expiresAt,
         items: { create: itemsToCreate },
       },

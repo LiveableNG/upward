@@ -83,7 +83,8 @@ export class ApproveAllianceOfferUseCase {
       pmId === principalPmId ||
       (await isPrincipalOfListingOwner(this.prisma, pmId, listingOwnerPmId));
     const actorIsSubAgent = Boolean(
-      actorPolicy.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId,
+      (actorPolicy.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId) ||
+        actorPolicy.linkedPrincipalPmId === principalPmId,
     );
 
     if (!actorIsPrincipal && !(actorIsSubAgent && referral.referringPmId === pmId)) {

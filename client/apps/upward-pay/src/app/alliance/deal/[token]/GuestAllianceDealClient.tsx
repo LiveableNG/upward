@@ -11,6 +11,8 @@ import {
   Clock,
   CreditCard,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   Loader2,
   Lock,
@@ -26,6 +28,7 @@ import { useToast } from '@/components/common/Toast';
 import { request } from '@/lib/api-client';
 import { isHtmlContract, sanitizeContractHtml } from '@/features/alliance/utils/sanitizeContractHtml';
 import { openPaystackInline } from '@/features/goals/utils/paystackInline';
+import { PasswordStrengthMeter } from '@/features/auth/component/signup/PasswordStrengthMeter';
 
 type SignMode = 'draw' | 'type' | 'upload';
 
@@ -126,6 +129,7 @@ export function GuestAllianceDealClient() {
   // Claim password state
   const [claimToken, setClaimToken] = useState<string | null>(null);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
   const [claimedEmail, setClaimedEmail] = useState<string | null>(null);
 
@@ -946,15 +950,27 @@ export function GuestAllianceDealClient() {
                   <div style={{ fontSize: 13, fontWeight: 600 }}>
                     Set a password to access My Home, receipts &amp; rent reminders
                   </div>
-                  <input
-                    type="password"
-                    minLength={8}
-                    required
-                    className="pay-alliance-modal__input"
-                    placeholder="Choose a password (min 8 characters)"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <div className="input-with-icon">
+                    <Lock size={17} />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                      placeholder="Create a password (min. 8 characters)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                  {password.length > 0 && <PasswordStrengthMeter password={password} />}
                   <button
                     type="submit"
                     disabled={isClaiming}
@@ -974,7 +990,7 @@ export function GuestAllianceDealClient() {
                   className="pay-alliance-modal__submit-btn"
                   style={{ width: '100%', textDecoration: 'none' }}
                 >
-                  Sign In to My Home
+                  {deal.accountState === 'UNCLAIMED' ? 'Claim Account & Sign In' : 'Sign In to My Home'}
                 </Link>
               )}
             </div>
