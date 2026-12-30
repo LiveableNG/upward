@@ -36,15 +36,16 @@ describe('Alliance Phase 2 Revamp', () => {
       const policy = await resolveAlliancePublishPolicy(mockPrisma, 202);
       expect(policy.isVerifiedPrincipal).toBe(true);
       expect(policy.isSupervisedSubAgent).toBe(false);
+      expect(policy.isApprovedSubAgent).toBe(true);
       expect(policy.canPublishIndependently).toBe(true);
-      expect(policy.lockedSettlementAccountId).toBeNull();
+      expect(policy.lockedSettlementAccountId).toBe(999);
       expect(policy.linkedPrincipalPmId).toBe(101);
 
       const isOverride = await isPrincipalOfListingOwner(mockPrisma, 101, 202);
       expect(isOverride).toBe(false);
     });
 
-    it('keeps unverified approved sub-agents supervised under their Principal', async () => {
+    it('treats any Principal-approved sub-agent as verified with optional Principal publishing', async () => {
       const mockPrisma: any = {
         upward_alliance_pm_profile: {
           findUnique: jest.fn().mockResolvedValue({
@@ -70,13 +71,15 @@ describe('Alliance Phase 2 Revamp', () => {
       };
 
       const policy = await resolveAlliancePublishPolicy(mockPrisma, 203);
-      expect(policy.isVerifiedPrincipal).toBe(false);
-      expect(policy.isSupervisedSubAgent).toBe(true);
+      expect(policy.isVerifiedPrincipal).toBe(true);
+      expect(policy.isSupervisedSubAgent).toBe(false);
+      expect(policy.isApprovedSubAgent).toBe(true);
+      expect(policy.canPublishIndependently).toBe(true);
       expect(policy.lockedSettlementAccountId).toBe(777);
       expect(policy.principalPmId).toBe(101);
 
       const isOverride = await isPrincipalOfListingOwner(mockPrisma, 101, 203);
-      expect(isOverride).toBe(true);
+      expect(isOverride).toBe(false);
     });
   });
 
@@ -214,10 +217,8 @@ describe('Alliance Phase 2 Revamp', () => {
       expect(createdOfferData.contractTitle).toBe('Standard Tenancy Agreement');
       const categories = createdOfferData.items.create.map((i: any) => i.category);
       expect(categories).not.toContain('COMMISSION');
-      expect(referralUpdate).toHaveBeenCalledWith({
-        where: { id: 55 },
-        data: { stage: 'APPLICATION' },
-      });
+      expect(createdOfferData.status).toBe('PENDING_APPROVAL');
+      expect(referralUpdate).not.toHaveBeenCalled();
     });
 
     it('is a safe no-op when listing has no upfront fees/template or already has an active offer', async () => {

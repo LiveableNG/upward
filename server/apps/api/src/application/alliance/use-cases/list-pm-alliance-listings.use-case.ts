@@ -73,6 +73,7 @@ export class ListPmAllianceListingsUseCase {
       if (this.prisma && subAgentPmIds.length > 0 && allowedPropertyIds === null) {
         const where: any = {
           pmId: { in: subAgentPmIds },
+          shareWithParent: true,
         };
         if (query.status) {
           where.status = query.status;

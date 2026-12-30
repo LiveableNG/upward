@@ -222,6 +222,10 @@ export class BulkUnitItemDto {
 }
 
 export class BulkCreateAllianceListingsDto {
+  @IsBoolean()
+  @IsOptional()
+  publishUnderPrincipal?: boolean;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
@@ -260,6 +264,10 @@ export class QuickCreateAlliancePropertyDto {
   @IsOptional()
   @Type(() => Number)
   splitProfileId?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  publishUnderPrincipal?: boolean;
 }
 
 export class CreateAllianceSettlementAccountDto {

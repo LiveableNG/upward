@@ -27,6 +27,8 @@ export interface AllianceAuthProfile {
   parentProfileId?: number | null;
   subAgentStatus?: 'PENDING' | 'APPROVED' | 'REVOKED' | null;
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null;
+  hasExistingUpwardPmAccount?: boolean;
+  needsUpwardPmPassword?: boolean;
   isEnabled: boolean;
   canPublishListings?: boolean;
   workspaceMode?: 'LITE' | 'FULL';
@@ -179,10 +181,19 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
         return;
       }
 
-      await request('/pm/alliance/profile/workspace-mode', {
-        method: 'PATCH',
-        body: JSON.stringify({ mode }),
-      });
+      const modeRes = await request<{ data?: { reconciledUpwardPm?: boolean } }>(
+        '/pm/alliance/profile/workspace-mode',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ mode }),
+        },
+      );
+
+      if (mode === 'FULL' && (profile?.hasExistingUpwardPmAccount || modeRes?.data?.reconciledUpwardPm)) {
+        await refreshAuth();
+        setIsPackageModalOpen(false);
+        return;
+      }
 
       setProfile((prev) =>
         prev
@@ -197,7 +208,7 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
       );
       setIsPackageModalOpen(false);
     },
-    [actor?.isEmployee, actor?.employeeId, profile?.pmId],
+    [actor?.isEmployee, actor?.employeeId, profile?.pmId, profile?.hasExistingUpwardPmAccount, refreshAuth],
   );
 
   const canPublishListings = (() => {

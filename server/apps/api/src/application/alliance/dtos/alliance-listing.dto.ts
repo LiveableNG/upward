@@ -148,6 +148,10 @@ export class CreateAllianceListingDto {
   @IsOptional()
   shareWithParent?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  publishUnderPrincipal?: boolean;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => AllianceListingPackageFeeDto)

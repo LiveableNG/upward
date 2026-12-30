@@ -68,6 +68,7 @@ export interface CreateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  settlementAccountId?: number | null;
   packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
   documentTemplateId?: number | null;
 }
@@ -93,6 +94,7 @@ export interface UpdateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  settlementAccountId?: number | null;
   packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
   documentTemplateId?: number | null;
   status?: AllianceListingStatus;

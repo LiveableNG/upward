@@ -68,6 +68,8 @@ export interface AlliancePmProfile {
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null
   payoutAccount?: AlliancePayoutAccount | null
   settlementAccounts?: AllianceSettlementAccount[]
+  hasExistingUpwardPmAccount?: boolean
+  needsUpwardPmPassword?: boolean
   isEnabled: boolean
   canPublishListings?: boolean
   workspaceMode?: 'LITE' | 'FULL'
@@ -355,7 +357,9 @@ export interface AllianceDiscoveredListingSummary {
     allianceProfile?: {
       pmTitle?: string | null
       bio?: string | null
-      isEnabled: boolean
+      hasExistingUpwardPmAccount?: boolean
+  needsUpwardPmPassword?: boolean
+  isEnabled: boolean
     } | null
     qualifications?: {
       qualification: {

@@ -192,6 +192,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         subAgentCommissionRate: data.subAgentCommissionRate ?? null,
         includeCommissionInTotal: data.includeCommissionInTotal ?? false,
         shareWithParent: data.shareWithParent ?? true,
+        settlementAccountId: data.settlementAccountId ?? null,
         packageFees: data.packageFees?.length ? data.packageFees : undefined,
         documentTemplateId: data.documentTemplateId ?? null,
       },

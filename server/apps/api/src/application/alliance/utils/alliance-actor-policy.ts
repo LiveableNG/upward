@@ -6,40 +6,27 @@ export interface ResolvedAlliancePublishPolicy {
   source: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
   isVerifiedPrincipal: boolean;
   isSupervisedSubAgent: boolean;
+  isApprovedSubAgent?: boolean;
   canPublishIndependently?: boolean;
   linkedPrincipalPmId?: number | null;
   principalPmId: number | null;
   principalSource: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT' | null;
   principalDisplayName: string | null;
-  /** When set (supervised sub-agent), rent settlement defaults to this Principal account */
+  /** When set (approved sub-agent), rent settlement locks to this Principal account when publishing under Principal */
   lockedSettlementAccountId: number | null;
 }
 
 /**
- * Checks whether `actorPmId` is the supervising Principal of an unverified sub-agent `listingOwnerPmId`.
- * Independently verified sub-agents publish as their own entity and are not overridden by a Principal.
+ * Approved sub-agents own their personal listings outright (`listing.pmId === subAgentPmId`),
+ * while listings published under a Principal are created directly with `listing.pmId === principalPmId`.
+ * Therefore another PM is never allowed to override a listing owned by a different approved sub-agent.
  */
 export async function isPrincipalOfListingOwner(
-  prisma: PrismaService,
-  actorPmId: number,
-  listingOwnerPmId: number,
+  _prisma: PrismaService,
+  _actorPmId: number,
+  _listingOwnerPmId: number,
 ): Promise<boolean> {
-  if (actorPmId === listingOwnerPmId) return false;
-  const subProfile = await (prisma as any).upward_alliance_pm_profile.findUnique({
-    where: { pmId: listingOwnerPmId },
-    select: {
-      parentProfileId: true,
-      subAgentStatus: true,
-      verificationStatus: true,
-      parentProfile: { select: { pmId: true } },
-    },
-  });
-  return Boolean(
-    subProfile?.parentProfileId &&
-      subProfile?.subAgentStatus === 'APPROVED' &&
-      subProfile?.verificationStatus !== 'VERIFIED' &&
-      subProfile?.parentProfile?.pmId === actorPmId,
-  );
+  return false;
 }
 
 /**
@@ -136,10 +123,11 @@ export async function resolveAlliancePublishPolicy(
       profile.parentProfile?.pmId,
   );
   const isVerified = profile.verificationStatus === 'VERIFIED';
-  const isSupervisedSubAgent = hasApprovedParent && !isVerified;
 
-  // An unverified supervised sub-agent operates under their Principal's rent settlement rules.
-  if (isSupervisedSubAgent) {
+  // Approving a sub-agent automatically verifies them.
+  // They can manage their own settlement accounts, templates, and personal listings,
+  // OR opt to publish directly under their Principal (`publishUnderPrincipal: true`).
+  if (hasApprovedParent) {
     const principalPmId: number = profile.parentProfile.pmId;
     const principalAccount = await (prisma as any).upward_settlement_account.findFirst({
       where: { pmId: principalPmId },
@@ -150,9 +138,10 @@ export async function resolveAlliancePublishPolicy(
     return {
       pmId,
       source,
-      isVerifiedPrincipal: false,
-      isSupervisedSubAgent: true,
-      canPublishIndependently: false,
+      isVerifiedPrincipal: true,
+      isSupervisedSubAgent: false,
+      isApprovedSubAgent: true,
+      canPublishIndependently: true,
       linkedPrincipalPmId: principalPmId,
       principalPmId,
       principalSource: (profile.parentProfile.source || 'UPWARD_PM') as
@@ -162,24 +151,6 @@ export async function resolveAlliancePublishPolicy(
       principalDisplayName:
         profile.parentProfile.companyName || profile.parentProfile.displayName || null,
       lockedSettlementAccountId: principalAccount?.id ?? null,
-    };
-  }
-
-  // Independently verified sub-agents publish under their own entity & settlement accounts,
-  // while keeping their team link to view and refer their Principal's listings.
-  if (hasApprovedParent && isVerified) {
-    return {
-      pmId,
-      source,
-      isVerifiedPrincipal: true,
-      isSupervisedSubAgent: false,
-      canPublishIndependently: true,
-      linkedPrincipalPmId: profile.parentProfile.pmId,
-      principalPmId: null,
-      principalSource: null,
-      principalDisplayName:
-        profile.parentProfile.companyName || profile.parentProfile.displayName || null,
-      lockedSettlementAccountId: null,
     };
   }
 

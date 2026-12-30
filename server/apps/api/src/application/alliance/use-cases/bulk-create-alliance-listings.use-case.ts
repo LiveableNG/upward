@@ -73,40 +73,26 @@ export class BulkCreateAllianceListingsUseCase {
       );
     }
 
-    // Allow Upward PM Principals AND approved sub-agents under an Upward PM Principal to link
-    // canonical properties. For sub-agents, strictly validate any settlementAccountId against
-    // their Principal's accounts (and never allow overriding a Principal's property payout).
-    const effectiveInventoryPmId = policy.isSupervisedSubAgent
-      ? (policy.principalPmId as number)
+    const publishUnderPrincipal = Boolean(
+      dto.publishUnderPrincipal && policy.isApprovedSubAgent && policy.linkedPrincipalPmId,
+    );
+    const listingOwnerPmId = publishUnderPrincipal
+      ? (policy.linkedPrincipalPmId as number)
       : pmId;
-    const effectiveInventorySource = policy.isSupervisedSubAgent
+    const effectiveInventoryPmId = listingOwnerPmId;
+    const effectiveInventorySource = publishUnderPrincipal
       ? policy.principalSource
       : policy.source;
     const canLink = effectiveInventorySource === 'UPWARD_PM';
-
-    let principalValidAccountIds: Set<number> | null = null;
-    if (policy.isSupervisedSubAgent && policy.principalPmId) {
-      const principalAccounts = await (this.prisma as any).upward_settlement_account.findMany({
-        where: { pmId: policy.principalPmId },
-        select: { id: true },
-      });
-      principalValidAccountIds = new Set(principalAccounts.map((a: any) => a.id as number));
-    }
 
     const normalizedUnits = dto.units.map((u) => {
       let resolvedSettlementAccountId: number | null = u.settlementAccountId ?? null;
       let resolvedSplitProfileId: number | null = u.splitProfileId ?? null;
 
-      if (policy.isSupervisedSubAgent) {
-        // Sub-agents linking an existing Principal property inherit its payout config cleanly;
-        // for independent listings they can only pick from their Principal's accounts.
+      if (publishUnderPrincipal) {
+        // When publishing under Principal, rent & charges always settle to the Principal.
         if (canLink && u.targetPropertyUuid) {
           resolvedSettlementAccountId = null;
-          resolvedSplitProfileId = null;
-        } else if (
-          resolvedSettlementAccountId &&
-          principalValidAccountIds?.has(resolvedSettlementAccountId)
-        ) {
           resolvedSplitProfileId = null;
         } else {
           resolvedSettlementAccountId = policy.lockedSettlementAccountId;
@@ -119,14 +105,87 @@ export class BulkCreateAllianceListingsUseCase {
         sourceType: canLink ? u.sourceType : ('INDEPENDENT' as const),
         targetPropertyUuid: canLink ? u.targetPropertyUuid : undefined,
         targetUnitUuid: canLink ? u.targetUnitUuid : undefined,
-        inventoryOwnerPmId: canLink ? effectiveInventoryPmId : undefined,
+        inventoryOwnerPmId: effectiveInventoryPmId,
         settlementAccountId: resolvedSettlementAccountId,
         splitProfileId: resolvedSplitProfileId,
+        subAgentCommissionRate: policy.isApprovedSubAgent ? 0 : u.subAgentCommissionRate,
+        shareWithParent: publishUnderPrincipal ? true : false,
       };
     });
 
+    // Auto-create/reuse canonical upward_pm_property for UPWARD_PM owners (including upgraded
+    // sub-agents and listings published under an Upward PM Principal) so every listing has a
+    // canonical unit for seamless My Home onboarding & future rent renewals — with zero duplicates.
+    if (canLink) {
+      const propertyUuidByKey = new Map<string, string>();
+      const norm = (val?: string | null) => String(val || '').trim().toLowerCase();
+
+      for (const unit of normalizedUnits) {
+        if (unit.targetPropertyUuid) continue;
+
+        const cleanAddress = unit.address?.trim() || '';
+        const cleanCity = unit.city?.trim() || '';
+        const cleanState = unit.state?.trim() || 'Lagos';
+        const hasLocationKey = Boolean(norm(cleanAddress) || norm(cleanCity));
+        const dedupeKey = hasLocationKey
+          ? `${norm(cleanAddress)}|${norm(cleanCity)}|${norm(cleanState)}`
+          : '__batch__';
+
+        let resolvedPropUuid = propertyUuidByKey.get(dedupeKey);
+        if (!resolvedPropUuid) {
+          let existingProp: { uuid: string } | null = null;
+          if (hasLocationKey) {
+            const orConds: any[] = [];
+            if (cleanAddress) {
+              orConds.push({ address: { equals: cleanAddress, mode: 'insensitive' } });
+              orConds.push({ name: { equals: cleanAddress, mode: 'insensitive' } });
+            } else if (cleanCity) {
+              orConds.push({ name: { equals: `${cleanCity} Property`, mode: 'insensitive' } });
+            }
+            existingProp = await (this.prisma as any).upward_pm_property.findFirst({
+              where: {
+                pmId: listingOwnerPmId,
+                ...(orConds.length ? { OR: orConds } : {}),
+                ...(cleanCity ? { area: { equals: cleanCity, mode: 'insensitive' } } : {}),
+                state: { equals: cleanState, mode: 'insensitive' },
+              },
+              select: { uuid: true },
+            });
+          }
+
+          if (existingProp?.uuid) {
+            resolvedPropUuid = existingProp.uuid;
+          } else {
+            const propName =
+              cleanAddress ||
+              (cleanCity ? `${cleanCity} Property` : unit.title.trim().slice(0, 120));
+            const createdProp = await (this.prisma as any).upward_pm_property.create({
+              data: {
+                pmId: listingOwnerPmId,
+                name: propName,
+                address: cleanAddress || null,
+                area: cleanCity || null,
+                state: cleanState,
+                country: unit.country?.trim() || 'Nigeria',
+                propertyType: unit.propertyType?.trim() || 'Apartment',
+                settlementAccountId: unit.settlementAccountId ?? null,
+                splitProfileId: unit.splitProfileId ?? null,
+              },
+              select: { uuid: true },
+            });
+            resolvedPropUuid = createdProp.uuid as string;
+          }
+          propertyUuidByKey.set(dedupeKey, resolvedPropUuid);
+        }
+
+        unit.targetPropertyUuid = resolvedPropUuid;
+        unit.sourceType = 'LINKED_INVENTORY';
+      }
+    }
+
     const total = normalizedUnits.length;
     const employeeId = actor.isEmployee ? actor.employeeId : undefined;
+    const createdBySubAgentPmId = publishUnderPrincipal ? pmId : undefined;
 
     // Enqueue onto Redis BullMQ worker so large batches never block HTTP or time out.
     // Falls back gracefully to synchronous processing if Redis is unreachable in local dev.
@@ -134,7 +193,7 @@ export class BulkCreateAllianceListingsUseCase {
       const job = await withTimeout(
         this.bulkQueue.add(
           ALLIANCE_BULK_LISTINGS_JOBS.CREATE_BATCH,
-          { pmId, employeeId, units: normalizedUnits },
+          { pmId: listingOwnerPmId, employeeId, createdBySubAgentPmId, units: normalizedUnits },
           {
             attempts: 1, // Avoid duplicating listings on retry; per-unit errors are captured cleanly
             removeOnComplete: { age: 3600, count: 500 },
@@ -170,10 +229,11 @@ export class BulkCreateAllianceListingsUseCase {
       try {
         const listing = await createSingleAllianceBulkListing(
           this.prisma,
-          pmId,
+          listingOwnerPmId,
           unit,
           now,
           employeeId,
+          createdBySubAgentPmId,
         );
         createdUuids.push(listing.uuid);
       } catch (err: unknown) {

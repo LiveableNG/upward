@@ -298,7 +298,7 @@ describe('Alliance Phase 3 Revamp', () => {
       });
     });
 
-    it('forbids supervised sub-agents from updating or deleting Principal templates', async () => {
+    it('allows approved sub-agents to manage only their own templates (rejects Principal templates)', async () => {
       const subAgentPrisma = makePrisma({
         upward_alliance_pm_profile: {
           findUnique: jest.fn().mockResolvedValue({
@@ -311,6 +311,14 @@ describe('Alliance Phase 3 Revamp', () => {
             parentProfile: { pmId: 101 },
           }),
         },
+        upward_settlement_account: {
+          findFirst: jest.fn().mockResolvedValue({ id: 55 }),
+        },
+        upward_pm_document_template: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          update: jest.fn(),
+          delete: jest.fn(),
+        },
       });
       const subActor: PmActorContext = { ...principalActor, ownerPmId: 202 };
 
@@ -318,10 +326,13 @@ describe('Alliance Phase 3 Revamp', () => {
       const deleteUc = new DeleteAllianceDocumentTemplateUseCase(subAgentPrisma as any);
 
       await expect(updateUc.execute('tpl-10', { name: 'X' }, subActor)).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
       await expect(deleteUc.execute('tpl-10', subActor)).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
+      );
+      expect(subAgentPrisma.upward_pm_document_template.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { uuid: 'tpl-10', pmId: 202 } }),
       );
     });
   });

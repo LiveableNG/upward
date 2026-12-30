@@ -17,6 +17,7 @@ export async function createSingleAllianceBulkListing(
   unit: BulkAllianceListingUnitInput,
   now: Date,
   employeeId?: number,
+  createdBySubAgentPmId?: number,
 ) {
   const shouldPublish = Boolean(unit.publishImmediately);
   const plans =
@@ -177,6 +178,7 @@ export async function createSingleAllianceBulkListing(
           targetType: unit.targetType || 'UNIT',
           status: created.status,
           bulk: true,
+          ...(createdBySubAgentPmId ? { createdBySubAgentPmId } : {}),
         },
       },
     });
@@ -201,7 +203,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
   async process(
     job: Job<BulkAllianceListingsJobData>,
   ): Promise<BulkAllianceListingsJobProgress> {
-    const { pmId, employeeId, units } = job.data;
+    const { pmId, employeeId, createdBySubAgentPmId, units } = job.data;
     const total = units.length;
     const now = new Date();
 
@@ -227,6 +229,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
           unit,
           now,
           employeeId,
+          createdBySubAgentPmId,
         );
         createdUuids.push(listing.uuid);
       } catch (err: unknown) {

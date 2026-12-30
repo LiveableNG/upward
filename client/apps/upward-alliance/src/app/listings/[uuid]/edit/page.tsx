@@ -40,17 +40,23 @@ export default function EditAllianceListingPage() {
   const { data: listing, isLoading: loadingListing, error: listingError } = useAllianceListing(uuid)
   const updateMutation = useUpdateAllianceListing()
   const [documentTemplates, setDocumentTemplates] = useState<AllianceDocumentTemplateOption[]>([])
+  const [isApprovedSubAgent, setIsApprovedSubAgent] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'commissions' | 'package'>('commissions')
 
   useEffect(() => {
     let active = true
-    request<{ data: { documentTemplates?: AllianceDocumentTemplateOption[] } }>(
-      '/pm/alliance/composer-context',
-    )
+    request<{
+      data: {
+        policy?: { isApprovedSubAgent?: boolean }
+        documentTemplates?: AllianceDocumentTemplateOption[]
+      }
+    }>('/pm/alliance/composer-context')
       .then((res) => {
-        if (active && Array.isArray(res.data?.documentTemplates)) {
+        if (!active) return
+        if (Array.isArray(res.data?.documentTemplates)) {
           setDocumentTemplates(res.data.documentTemplates)
         }
+        setIsApprovedSubAgent(Boolean(res.data?.policy?.isApprovedSubAgent))
       })
       .catch(() => undefined)
     return () => {
@@ -473,6 +479,7 @@ export default function EditAllianceListingPage() {
               onIncludeCommissionInTotalChange={() => undefined}
               price={Math.max(0, Number(price) || 0)}
               intent={intent}
+              hideSubAgentFee={isApprovedSubAgent}
               disabled={updateMutation.isPending}
             />
           ) : (

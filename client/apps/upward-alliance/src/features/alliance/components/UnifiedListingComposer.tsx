@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Eye,
   FileText,
+  Info,
 } from 'lucide-react';
 import { FormSelect, Modal, useToast } from '@upward/ui';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
@@ -40,8 +41,10 @@ interface ComposerPolicy {
   verificationStatus: string;
   isVerifiedPrincipal: boolean;
   isSupervisedSubAgent: boolean;
+  isApprovedSubAgent?: boolean;
   canPublish: boolean;
   canLinkInventory: boolean;
+  canLinkPrincipalInventory?: boolean;
   principalDisplayName: string | null;
 }
 
@@ -102,6 +105,8 @@ interface ComposerContextData {
   splitProfiles: ComposerSplitProfile[];
   properties: ComposerProperty[];
   documentTemplates?: AllianceDocumentTemplateOption[];
+  principalDocumentTemplates?: AllianceDocumentTemplateOption[];
+  principalProperties?: ComposerProperty[];
 }
 
 interface UploadedMediaItem {
@@ -266,6 +271,7 @@ export function UnifiedListingComposer() {
   const [contextLoading, setContextLoading] = useState(true);
   const [context, setContext] = useState<ComposerContextData | null>(null);
   const [selectedPropertyUuid, setSelectedPropertyUuid] = useState<string>('');
+  const [publishUnderPrincipal, setPublishUnderPrincipal] = useState(false);
 
   // Quick-Create Property Modal (Upward PM)
   const [isQuickPropOpen, setIsQuickPropOpen] = useState(false);
@@ -405,9 +411,17 @@ export function UnifiedListingComposer() {
     };
   }, []);
 
+  const availableProperties = useMemo(
+    () =>
+      publishUnderPrincipal
+        ? context?.principalProperties || []
+        : context?.properties || [],
+    [publishUnderPrincipal, context?.principalProperties, context?.properties],
+  );
+
   const selectedProperty = useMemo(
-    () => context?.properties.find((p) => p.uuid === selectedPropertyUuid) || null,
-    [context?.properties, selectedPropertyUuid],
+    () => availableProperties.find((p) => p.uuid === selectedPropertyUuid) || null,
+    [availableProperties, selectedPropertyUuid],
   );
 
   const activeIndex = useMemo(() => {
@@ -513,7 +527,7 @@ export function UnifiedListingComposer() {
     setShowCustomAddress(false);
     setShowPayoutOverride(false);
 
-    const prop = context?.properties.find((p) => p.uuid === propUuid) || null;
+    const prop = availableProperties.find((p) => p.uuid === propUuid) || null;
     setUnits((prev) =>
       prev.map((u) => ({
         ...u,
@@ -617,14 +631,19 @@ export function UnifiedListingComposer() {
           area: quickPropForm.area.trim() || undefined,
           state: quickPropForm.state.trim() || 'Lagos',
           propertyType: quickPropForm.propertyType.trim() || 'Apartment',
-          settlementAccountId,
-          splitProfileId,
+          settlementAccountId: publishUnderPrincipal ? undefined : settlementAccountId,
+          splitProfileId: publishUnderPrincipal ? undefined : splitProfileId,
+          ...(context?.policy?.isApprovedSubAgent ? { publishUnderPrincipal } : {}),
         }),
       });
 
       const created = res.data;
       setContext((prev) =>
-        prev ? { ...prev, properties: [created, ...prev.properties] } : prev,
+        prev
+          ? publishUnderPrincipal
+            ? { ...prev, principalProperties: [created, ...(prev.principalProperties || [])] }
+            : { ...prev, properties: [created, ...prev.properties] }
+          : prev,
       );
       setSelectedPropertyUuid(created.uuid);
       setUnits((prev) =>
@@ -939,6 +958,7 @@ export function UnifiedListingComposer() {
     setIsSubmitting(true);
     try {
       const payload = {
+        ...(context?.policy?.isApprovedSubAgent ? { publishUnderPrincipal } : {}),
         units: validUnits.map((u) => {
           const plans: ('ANNUAL' | 'BIANNUAL' | 'QUARTERLY')[] = ['ANNUAL'];
           if (u.allowFlexibleRent && u.allowBiannual) plans.push('BIANNUAL');
@@ -953,8 +973,8 @@ export function UnifiedListingComposer() {
             targetType: 'UNIT' as const,
             targetPropertyUuid: u.targetPropertyUuid || undefined,
             targetUnitUuid: u.targetUnitUuid || undefined,
-            settlementAccountId: u.settlementAccountId ?? undefined,
-            splitProfileId: u.splitProfileId ?? undefined,
+            settlementAccountId: publishUnderPrincipal ? undefined : (u.settlementAccountId ?? undefined),
+            splitProfileId: publishUnderPrincipal ? undefined : (u.splitProfileId ?? undefined),
             intent: u.intent,
             visibility: u.visibility,
             currency: 'NGN',
@@ -1114,10 +1134,10 @@ export function UnifiedListingComposer() {
               <button
                 type="button"
                 className="btn btn--primary"
-                onClick={() => router.push('/listings')}
+                onClick={() => router.push(publishUnderPrincipal ? '/discover' : '/listings')}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <span>View My Listings</span>
+                <span>{publishUnderPrincipal ? 'View in Discover' : 'View My Listings'}</span>
                 <ArrowRight size={15} />
               </button>
             </div>
@@ -1130,8 +1150,13 @@ export function UnifiedListingComposer() {
   const policy = context?.policy;
   const settlementAccounts = context?.settlementAccounts || [];
   const splitProfiles = context?.splitProfiles || [];
-  const properties = context?.properties || [];
-  const templates = context?.documentTemplates || [];
+  const properties = availableProperties;
+  const templates = publishUnderPrincipal
+    ? context?.principalDocumentTemplates || []
+    : context?.documentTemplates || [];
+  const canLinkActiveInventory = publishUnderPrincipal
+    ? Boolean(policy?.canLinkPrincipalInventory)
+    : Boolean(policy?.canLinkInventory);
 
   const activeSplit = splitProfiles.find((s) => s.id === activeUnit.splitProfileId) || null;
   const activeAccount =
@@ -1510,25 +1535,6 @@ export function UnifiedListingComposer() {
         </div>
       </header>
 
-      {/* Supervised Sub-Agent Single-Line Notice */}
-      {policy?.isSupervisedSubAgent && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            fontSize: 12.5,
-            color: 'var(--text-secondary)',
-            marginBottom: 16,
-          }}
-        >
-          <ShieldCheck size={15} color="var(--forest)" style={{ flexShrink: 0 }} />
-          <span>
-            Publishing under Principal <strong>{policy.principalDisplayName}</strong>. Rent settles to your Principal&apos;s account.
-          </span>
-        </div>
-      )}
-
       {/* Adaptive Layout: Left Form + Sticky Right Rail when sidebar is collapsed */}
       <div className="composer-layout">
         <div className="composer-main">
@@ -1609,7 +1615,59 @@ export function UnifiedListingComposer() {
             )}
           </div>
 
-          {policy?.canLinkInventory && (
+          {policy?.isApprovedSubAgent && policy.principalDisplayName && (
+            <div
+              className="alliance-switch-row"
+              style={{
+                alignItems: 'center',
+                paddingBottom: 14,
+                marginBottom: 14,
+                borderBottom: '1px solid var(--border)',
+              }}
+            >
+              <div className="alliance-switch-row__title" style={{ fontWeight: 500, fontSize: 13.5 }}>
+                <span>Publish under {policy.principalDisplayName}</span>
+                <span
+                  className="alliance-info-tip"
+                  tabIndex={0}
+                  aria-label="About publishing under your Principal"
+                >
+                  <Info size={13} />
+                  <span className="alliance-info-tip__bubble">
+                    When ON, {policy.principalDisplayName} owns this listing and receives rent settlement. When OFF, you publish as the owner.
+                  </span>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={publishUnderPrincipal}
+                aria-label={`Publish under ${policy.principalDisplayName}`}
+                className={`alliance-toggle ${publishUnderPrincipal ? 'alliance-toggle--on' : ''}`}
+                onClick={() => {
+                  const next = !publishUnderPrincipal;
+                  setPublishUnderPrincipal(next);
+                  setSelectedPropertyUuid('');
+                  setDefaultDocumentTemplateId(null);
+                  setUnits((prev) =>
+                    prev.map((u) => ({
+                      ...u,
+                      targetPropertyUuid: undefined,
+                      targetUnitUuid: undefined,
+                      documentTemplateId: null,
+                      settlementAccountId: next ? null : sharedDefaults.settlementAccountId,
+                      splitProfileId: null,
+                    })),
+                  );
+                }}
+              >
+                <span className="alliance-toggle__thumb" />
+              </button>
+            </div>
+          )}
+
+          {canLinkActiveInventory && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: 240 }}>
@@ -2034,7 +2092,8 @@ export function UnifiedListingComposer() {
                   }
                   price={Number(activeUnit.price) || 0}
                   intent={activeUnit.intent}
-                  isSubAgent={Boolean(policy?.isSupervisedSubAgent)}
+                  isSubAgent={Boolean(policy?.isApprovedSubAgent)}
+                  hideSubAgentFee={Boolean(policy?.isApprovedSubAgent)}
                   principalName={policy?.principalDisplayName}
                 />
               )}
@@ -2107,7 +2166,14 @@ export function UnifiedListingComposer() {
                   )}
 
                   {/* Payout Row */}
-                  {!policy?.isSupervisedSubAgent && settlementAccounts.length > 0 && (
+                  {publishUnderPrincipal ? (
+                    <div className="ds-kv-row">
+                      <span className="ds-kv-row__key">Payout</span>
+                      <span className="ds-kv-row__val">
+                        Settled to {policy?.principalDisplayName || 'your Principal'}
+                      </span>
+                    </div>
+                  ) : settlementAccounts.length > 0 ? (
                     <>
                       <div className="ds-kv-row">
                         <span className="ds-kv-row__key">Payout</span>
@@ -2171,6 +2237,16 @@ export function UnifiedListingComposer() {
                         </div>
                       )}
                     </>
+                  ) : (
+                    <div className="ds-kv-row">
+                      <span className="ds-kv-row__key">Payout</span>
+                      <span className="ds-kv-row__val" style={{ color: 'var(--text-muted)' }}>
+                        No payout account yet
+                      </span>
+                      <Link href="/settings" className="ds-text-btn">
+                        Add account
+                      </Link>
+                    </div>
                   )}
 
                   {/* Flexible Rent (only when enabled) */}
@@ -2494,7 +2570,7 @@ export function UnifiedListingComposer() {
               placeholder="e.g. 14 Admiralty Way"
             />
           </div>
-          <div className="ds-grid-equal">
+          <div className={publishUnderPrincipal ? undefined : 'ds-grid-equal'}>
             <div className="ds-field">
               <label className="ds-label">Property Type</label>
               <FormSelect
@@ -2506,25 +2582,27 @@ export function UnifiedListingComposer() {
                 options={quickPropertyTypeOptions}
               />
             </div>
-            <div className="ds-field">
-              <label className="ds-label">Default Payout</label>
-              <FormSelect
-                portalOnDesktop
-                value={quickPropForm.payoutSelection}
-                onChange={(val) => setQuickPropForm((p) => ({ ...p, payoutSelection: val }))}
-                options={[
-                  { value: '', label: 'Default PM account' },
-                  ...splitProfiles.map((sp) => ({
-                    value: `split:${sp.id}`,
-                    label: `Split: ${sp.name}`,
-                  })),
-                  ...settlementAccounts.map((acc) => ({
-                    value: `acc:${acc.id}`,
-                    label: `${acc.title} (••••${acc.accountNumber.slice(-4)})`,
-                  })),
-                ]}
-              />
-            </div>
+            {!publishUnderPrincipal && (
+              <div className="ds-field">
+                <label className="ds-label">Default Payout</label>
+                <FormSelect
+                  portalOnDesktop
+                  value={quickPropForm.payoutSelection}
+                  onChange={(val) => setQuickPropForm((p) => ({ ...p, payoutSelection: val }))}
+                  options={[
+                    { value: '', label: 'Default PM account' },
+                    ...splitProfiles.map((sp) => ({
+                      value: `split:${sp.id}`,
+                      label: `Split: ${sp.name}`,
+                    })),
+                    ...settlementAccounts.map((acc) => ({
+                      value: `acc:${acc.id}`,
+                      label: `${acc.title} (••••${acc.accountNumber.slice(-4)})`,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
             <button

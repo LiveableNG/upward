@@ -15,6 +15,7 @@ interface ListingSharingCommissionSectionProps {
   price: number;
   intent: 'RENT' | 'SALE';
   isSubAgent?: boolean;
+  hideSubAgentFee?: boolean;
   principalName?: string | null;
   disabled?: boolean;
 }
@@ -34,6 +35,7 @@ export function ListingSharingCommissionSection({
   price,
   intent,
   isSubAgent = false,
+  hideSubAgentFee = false,
   principalName,
   disabled = false,
 }: ListingSharingCommissionSectionProps) {
@@ -41,7 +43,9 @@ export function ListingSharingCommissionSection({
   const baseLabel = intent === 'SALE' ? 'sale price' : 'first rent';
 
   const subAgentFee =
-    subAgentCommissionRate.trim() !== '' && Number.isFinite(Number(subAgentCommissionRate))
+    !hideSubAgentFee &&
+    subAgentCommissionRate.trim() !== '' &&
+    Number.isFinite(Number(subAgentCommissionRate))
       ? Math.max(0, Number(subAgentCommissionRate))
       : 0;
   const externalFee =
@@ -64,9 +68,11 @@ export function ListingSharingCommissionSection({
           >
             <Info size={13} />
             <span className="alliance-info-tip__bubble">
-              {isSubAgent
-                ? `When ON, verified agents outside ${principalName || 'your agency'} can discover and refer this listing.`
-                : 'When ON, verified agents outside your team can discover and refer this listing.'}
+              {hideSubAgentFee
+                ? 'When ON, verified Alliance agents can discover and refer this listing.'
+                : isSubAgent
+                  ? `When ON, verified agents outside ${principalName || 'your agency'} can discover and refer this listing.`
+                  : 'When ON, verified agents outside your team can discover and refer this listing.'}
             </span>
           </span>
         </div>
@@ -85,54 +91,61 @@ export function ListingSharingCommissionSection({
       </div>
 
       {/* Compact side-by-side commission inputs */}
-      <div className={isPublicToNetwork ? 'ds-grid-equal' : undefined} style={!isPublicToNetwork ? { maxWidth: 280 } : undefined}>
-        <div className="ds-field">
-          <label className="ds-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <span>Team fee (₦)</span>
-            <span className="alliance-info-tip" tabIndex={0} aria-label="About team fee">
-              <Info size={12} />
-              <span className="alliance-info-tip__bubble">
-                One-time fee paid to your sub-agent from {baseLabel} at settlement. Never shown to tenants.
-              </span>
-            </span>
-          </label>
-          <input
-            type="number"
-            min={0}
-            step="1000"
-            required
-            disabled={disabled}
-            value={subAgentCommissionRate}
-            onChange={(e) => onSubAgentRateChange(e.target.value)}
-            placeholder="0"
-            className="form-input"
-          />
-        </div>
-
-        {isPublicToNetwork && (
-          <div className="ds-field">
-            <label className="ds-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span>External agent fee (₦)</span>
-              <span className="alliance-info-tip" tabIndex={0} aria-label="About external agent fee">
-                <Info size={12} />
-                <span className="alliance-info-tip__bubble">
-                  One-time fee paid to an outside Alliance agent from {baseLabel} at settlement.
+      {(!hideSubAgentFee || isPublicToNetwork) && (
+        <div
+          className={!hideSubAgentFee && isPublicToNetwork ? 'ds-grid-equal' : undefined}
+          style={hideSubAgentFee || !isPublicToNetwork ? { maxWidth: 280 } : undefined}
+        >
+          {!hideSubAgentFee && (
+            <div className="ds-field">
+              <label className="ds-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span>Team fee (₦)</span>
+                <span className="alliance-info-tip" tabIndex={0} aria-label="About team fee">
+                  <Info size={12} />
+                  <span className="alliance-info-tip__bubble">
+                    One-time fee paid to your sub-agent from {baseLabel} at settlement. Never shown to tenants.
+                  </span>
                 </span>
-              </span>
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="1000"
-              disabled={disabled}
-              value={coBrokerCommissionRate}
-              onChange={(e) => onCoBrokerRateChange(e.target.value)}
-              placeholder="0"
-              className="form-input"
-            />
-          </div>
-        )}
-      </div>
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="1000"
+                required
+                disabled={disabled}
+                value={subAgentCommissionRate}
+                onChange={(e) => onSubAgentRateChange(e.target.value)}
+                placeholder="0"
+                className="form-input"
+              />
+            </div>
+          )}
+
+          {isPublicToNetwork && (
+            <div className="ds-field">
+              <label className="ds-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span>External agent fee (₦)</span>
+                <span className="alliance-info-tip" tabIndex={0} aria-label="About external agent fee">
+                  <Info size={12} />
+                  <span className="alliance-info-tip__bubble">
+                    One-time fee paid to an outside Alliance agent from {baseLabel} at settlement.
+                  </span>
+                </span>
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="1000"
+                disabled={disabled}
+                value={coBrokerCommissionRate}
+                onChange={(e) => onCoBrokerRateChange(e.target.value)}
+                placeholder="0"
+                className="form-input"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Quiet 1-line summary */}
       {price > 0 && (
