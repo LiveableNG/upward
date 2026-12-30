@@ -375,7 +375,11 @@ export default function EditAllianceListingPage() {
               </p>
             </div>
           </div>
-          <ListingMediaManager listingUuid={uuid} isArchived={false} />
+          <ListingMediaManager
+            listingUuid={uuid}
+            propertyUuid={listing.targetProperty?.uuid ?? null}
+            isArchived={false}
+          />
         </section>
 
         {/* Section 3: Location (Independent listings) */}

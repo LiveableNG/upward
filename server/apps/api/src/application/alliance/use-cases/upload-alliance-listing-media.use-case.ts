@@ -111,6 +111,35 @@ export class UploadAllianceListingMediaUseCase {
       sortOrder: currentMediaCount,
     });
 
+    // Best-effort save to persistent Media Library so uploaded photos remain reusable across units
+    if (this.prisma && (this.prisma as any).upward_alliance_media_asset?.create) {
+      let propertyUuid: string | null = null;
+      if (listing.targetPropertyId) {
+        const prop = await (this.prisma as any).upward_pm_property
+          .findUnique({
+            where: { id: listing.targetPropertyId },
+            select: { uuid: true },
+          })
+          .catch(() => null);
+        propertyUuid = prop?.uuid ?? null;
+      }
+      await (this.prisma as any).upward_alliance_media_asset
+        .create({
+          data: {
+            pmId: listing.pmId,
+            propertyId: listing.targetPropertyId ?? null,
+            propertyUuid,
+            label: dto.filename || listing.title || null,
+            storageKey,
+            publicUrl,
+            mimeType: contentType,
+            fileSize: buffer.length,
+            uploadedByEmployeeId: actor.isEmployee ? actor.employeeId : null,
+          },
+        })
+        .catch(() => undefined);
+    }
+
     await this.activityLog.log({
       pmId: actor.ownerPmId,
       ownerPmId: pmId,

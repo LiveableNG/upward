@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import {
   ALLIANCE_LISTING_REPOSITORY,
@@ -16,6 +17,9 @@ import {
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
+import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
+import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
+import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import {
   ConfirmMediaUploadDto,
   ALLOWED_ALLIANCE_MEDIA_MIME_TYPES,
@@ -34,6 +38,8 @@ export class ConfirmAllianceMediaUploadUseCase {
     private readonly mediaRepo: IAllianceListingMediaRepository,
     private readonly activityLog: ActivityLogService,
     private readonly s3Service: S3Service,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(listingUuid: string, dto: ConfirmMediaUploadDto, actor: PmActorContext) {
@@ -49,18 +55,61 @@ export class ConfirmAllianceMediaUploadUseCase {
       throw new NotFoundException('Alliance listing not found');
     }
 
-    if (listing.pmId !== pmId) {
+    const isOwner = listing.pmId === pmId;
+    const isPrincipalModerator =
+      !isOwner &&
+      this.prisma &&
+      (await isPrincipalOfListingOwner(this.prisma, pmId, listing.pmId));
+    if (!isOwner && !isPrincipalModerator) {
       throw new ForbiddenException('You do not have permission to manage media for this listing');
+    }
+
+    if (isOwner) {
+      await assertEmployeeListingAccess(this.prisma, actor, listing);
     }
 
     if (listing.status === 'ARCHIVED') {
       throw new BadRequestException('Cannot add media to an archived listing');
     }
 
-    // Verify storageKey format matches listing namespace
+    // Verify storageKey belongs to this listing namespace OR to an existing asset/media owned by this PM
     const expectedPrefix = `alliance/listings/${listing.uuid}/`;
-    if (!dto.storageKey.startsWith(expectedPrefix)) {
-      throw new BadRequestException('Invalid storage key for this listing');
+    const isDirectListingKey = dto.storageKey.startsWith(expectedPrefix);
+    if (!isDirectListingKey) {
+      if (!this.prisma) {
+        throw new BadRequestException('Invalid storage key for this listing');
+      }
+      const [ownedLibraryAsset, ownedListingMedia] = await Promise.all([
+        (this.prisma as any).upward_alliance_media_asset?.findFirst
+          ? (this.prisma as any).upward_alliance_media_asset.findFirst({
+              where: { storageKey: dto.storageKey, pmId: { in: [pmId, listing.pmId] } },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+        (this.prisma as any).upward_alliance_listing_media.findFirst({
+          where: {
+            storageKey: dto.storageKey,
+            listing: { pmId: { in: [pmId, listing.pmId] } },
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (!ownedLibraryAsset && !ownedListingMedia) {
+        throw new BadRequestException('Invalid storage key for this listing');
+      }
+    }
+
+    // Prevent duplicate attachment of the exact same storageKey to this listing
+    if (this.prisma) {
+      const duplicate = await (this.prisma as any).upward_alliance_listing_media.findFirst({
+        where: { listingId: listing.id, storageKey: dto.storageKey },
+      });
+      if (duplicate) {
+        return {
+          ...duplicate,
+          publicUrl: await this.s3Service.getDownloadUrl(duplicate.storageKey || duplicate.publicUrl),
+        };
+      }
     }
 
     if (!ALLOWED_ALLIANCE_MEDIA_MIME_TYPES.includes(dto.mimeType as any)) {

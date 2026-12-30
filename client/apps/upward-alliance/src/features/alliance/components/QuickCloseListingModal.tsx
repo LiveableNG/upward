@@ -41,8 +41,6 @@ export function QuickCloseListingModal({
   const [amountPaid, setAmountPaid] = useState('')
   const [moveInDate, setMoveInDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [tenancyDurationMonths, setTenancyDurationMonths] = useState('12')
-  const [transactionReference, setTransactionReference] = useState('')
-  const [notes, setNotes] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -50,8 +48,6 @@ export function QuickCloseListingModal({
     setAmountPaid(listing.price ? String(listing.price) : '')
     setMoveInDate(new Date().toISOString().slice(0, 10))
     setTenancyDurationMonths('12')
-    setTransactionReference('')
-    setNotes('')
     setTenantName('')
     setTenantPhone('')
     setTenantEmail('')
@@ -106,8 +102,6 @@ export function QuickCloseListingModal({
           amountPaid: parsedAmount,
           moveInDate: moveInDate || undefined,
           tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
-          transactionReference: transactionReference.trim() || undefined,
-          notes: notes.trim() || undefined,
         },
       })
       toast.success('Listing marked as rented. Deal closed and archived.')
@@ -375,32 +369,6 @@ export function QuickCloseListingModal({
           </div>
         </div>
 
-        <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-            Transfer / Receipt Reference (optional)
-          </label>
-          <input
-            type="text"
-            value={transactionReference}
-            onChange={(e) => setTransactionReference(e.target.value)}
-            placeholder="e.g. NIP-2026-88412 or Cash Receipt #14"
-            className="form-input"
-          />
-        </div>
-
-        <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-            Notes (optional)
-          </label>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Paid via bank transfer, keys handed over"
-            className="form-input"
-          />
-        </div>
-
         <div
           style={{
             fontSize: 11.5,
@@ -413,7 +381,7 @@ export function QuickCloseListingModal({
         >
           <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            This onboards the tenant to your Upward PM unit, archives the listing, and credits any referring agent in Commissions.
+            This adds the tenant to your Upward PM unit, invites them to Upward Pay, archives the listing, and logs any referring agent commission.
           </span>
         </div>
       </form>

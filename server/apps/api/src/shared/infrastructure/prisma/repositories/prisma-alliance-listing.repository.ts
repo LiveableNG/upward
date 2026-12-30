@@ -665,7 +665,6 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
   }): Promise<{ items: AllianceListingEntity[]; total: number }> {
     const where: any = {
       status: 'PUBLISHED',
-      visibility: 'ALLIANCE',
       isSourceDeleted: false,
       pm: {
         allianceProfile: {
@@ -788,12 +787,11 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
   }
 
-  async findPublicByUuid(uuid: string, allowPrivate = false): Promise<AllianceListingEntity | null> {
+  async findPublicByUuid(uuid: string, _allowPrivate = true): Promise<AllianceListingEntity | null> {
     const item = await (this.prisma as any).upward_alliance_listing.findFirst({
       where: {
         uuid,
         status: 'PUBLISHED',
-        ...(allowPrivate ? {} : { visibility: 'ALLIANCE' }),
         isSourceDeleted: false,
         pm: {
           allianceProfile: {
