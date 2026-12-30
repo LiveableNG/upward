@@ -18,6 +18,14 @@ export function buildAllianceReferralUrl(shareToken: string): string {
   return `${getUpwardPayBaseUrl()}${buildAllianceReferralPath(shareToken)}`;
 }
 
+export function buildAllianceDealPath(shareToken: string): string {
+  return `/alliance/deal/${shareToken}`;
+}
+
+export function buildAllianceDealUrl(shareToken: string): string {
+  return `${getUpwardPayBaseUrl()}${buildAllianceDealPath(shareToken)}`;
+}
+
 export function attachReferralShareUrl<T extends { shareToken: string }>(
   referral: T,
 ): T & { shareUrl: string } {

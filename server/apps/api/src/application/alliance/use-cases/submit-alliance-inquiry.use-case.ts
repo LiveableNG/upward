@@ -18,10 +18,12 @@ import { SubmitAllianceInquiryDto } from '../dtos/alliance-public-marketplace.dt
 import { NotificationService } from '../../../shared/infrastructure/common/notification.service';
 import { EmailService } from '../../../shared/infrastructure/email/email.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
+import { buildAllianceDealPath, buildAllianceDealUrl } from '../utils/alliance-url.util';
 
 @Injectable()
 export class SubmitAllianceInquiryUseCase {
@@ -45,6 +47,8 @@ export class SubmitAllianceInquiryUseCase {
     @Optional()
     @Inject(USER_REPOSITORY)
     private readonly userRepo?: UserRepository,
+    @Optional()
+    private readonly s3Service?: S3Service,
   ) {}
 
   private escapeHtml(value: string): string {
@@ -200,7 +204,14 @@ export class SubmitAllianceInquiryUseCase {
     listingUuid: string,
     dto: SubmitAllianceInquiryDto,
     userId?: number,
-  ): Promise<{ success: boolean; message: string; referralUuid?: string; offerGenerated?: boolean }> {
+  ): Promise<{
+    success: boolean;
+    message: string;
+    referralUuid?: string;
+    offerGenerated?: boolean;
+    dealToken?: string | null;
+    dealUrl?: string | null;
+  }> {
     const rawToken = dto.referralToken?.trim() || '';
     const isOpenAgentToken = rawToken.startsWith('agt_');
     let openAgentProfile: { id: number; pmId: number } | null = null;
@@ -300,6 +311,7 @@ export class SubmitAllianceInquiryUseCase {
 
     let referralIdForOffer: number | undefined;
     let referralUuid: string | undefined;
+    let dealToken: string | undefined;
     let notifiedReferringPmId: number | undefined;
 
     // Handle 1-click open agent referral token (`agt_<agentProfileUuid>`)
@@ -312,6 +324,7 @@ export class SubmitAllianceInquiryUseCase {
         // First-click exclusivity: keep original referring agent and advance stage
         referralIdForOffer = existingReferral.id;
         referralUuid = existingReferral.uuid;
+        dealToken = existingReferral.shareToken;
         notifiedReferringPmId = existingReferral.referringPmId;
         const updateData: any = {};
         if (existingReferral.stage === 'NEW' || existingReferral.stage === 'CONTACTED') {
@@ -324,6 +337,7 @@ export class SubmitAllianceInquiryUseCase {
         updateData.notes = `${prevNotes}[Client Inquiry]: ${inquiryMessage}`;
         await this.referralRepo.update(existingReferral.id, updateData);
       } else {
+        const newShareToken = randomUUID();
         const created = await this.referralRepo.create({
           listingId: listing.id,
           referringPmId: openAgentProfile.pmId,
@@ -334,13 +348,14 @@ export class SubmitAllianceInquiryUseCase {
           clientPhone: dto.clientPhone?.trim() ?? null,
           clientNormalizedEmail: normalizedEmail,
           clientNormalizedPhone: normalizedPhone,
-          shareToken: randomUUID(),
+          shareToken: newShareToken,
           status: 'ACTIVE',
           stage: 'INTERESTED',
           notes: `[Referral Link Inquiry]: ${inquiryMessage}`,
         });
         referralIdForOffer = created.id;
         referralUuid = created.uuid;
+        dealToken = created.shareToken || newShareToken;
         notifiedReferringPmId = openAgentProfile.pmId;
 
         if (this.activityLogService) {
@@ -384,6 +399,7 @@ export class SubmitAllianceInquiryUseCase {
       if (referral && referral.listingId === listing.id && referral.status === 'ACTIVE') {
         referralIdForOffer = referral.id;
         referralUuid = referral.uuid;
+        dealToken = referral.shareToken;
 
         // Progress stage to INTERESTED if currently NEW or CONTACTED
         const updateData: any = {};
@@ -442,6 +458,7 @@ export class SubmitAllianceInquiryUseCase {
       if (existingReferral) {
         referralIdForOffer = existingReferral.id;
         referralUuid = existingReferral.uuid;
+        dealToken = existingReferral.shareToken;
         const updateData: any = {};
         if (existingReferral.stage === 'NEW' || existingReferral.stage === 'CONTACTED') {
           updateData.stage = 'INTERESTED';
@@ -475,6 +492,7 @@ export class SubmitAllianceInquiryUseCase {
         });
         referralIdForOffer = created.id;
         referralUuid = created.uuid;
+        dealToken = created.shareToken || shareToken;
       }
     }
 
@@ -485,6 +503,7 @@ export class SubmitAllianceInquiryUseCase {
         const autoOffer = await autoGenerateStage1OfferIfConfigured(
           this.prisma,
           referralIdForOffer,
+          this.s3Service,
         );
         offerGenerated = Boolean(autoOffer);
       } catch (err: any) {
@@ -594,11 +613,40 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
+    // Send confirmation email with personal Guest Deal Room link (zero login required)
+    if (normalizedEmail && dealToken && this.emailService) {
+      try {
+        const dealRoomUrl = buildAllianceDealUrl(dealToken);
+        const safeName = this.escapeHtml(dto.clientName.trim());
+        const safeTitle = this.escapeHtml(listing.title);
+        const bodyNote = offerGenerated
+          ? 'Your personalized Total Package breakdown and Tenancy Agreement preview are ready in your Deal Room. Once the property manager approves your application after vetting/inspection, signing and payment will unlock there.'
+          : 'The property manager has received your inquiry and will reach out to you shortly. You can track your request anytime in your Deal Room.';
+        await this.emailService.sendEmailWithRetry({
+          email: normalizedEmail,
+          subject: `Your inquiry for ${listing.title}`,
+          type: 'ALLIANCE_GUEST_DEAL_ROOM',
+          skipPmLookup: true,
+          html: `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0a0a0f;">
+            <h2 style="margin:0 0 12px;font-size:20px;">Interest Received</h2>
+            <p style="font-size:14px;line-height:1.6;">Hi <strong>${safeName}</strong>,</p>
+            <p style="font-size:14px;line-height:1.6;">Thank you for expressing interest in <strong>${safeTitle}</strong>. ${bodyNote}</p>
+            <p style="margin:24px 0;"><a href="${dealRoomUrl}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#D97757;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;">Open Your Deal Room</a></p>
+            <p style="font-size:12px;color:#6b7280;">No password or signup is required to review your offer or download your agreement PDF.</p>
+          </div>`,
+        });
+      } catch (err) {
+        this.logger.warn('Failed to send guest deal room confirmation email', err);
+      }
+    }
+
     return {
       success: true,
       message: 'Your inquiry has been successfully sent to the property manager.',
       referralUuid,
       offerGenerated,
+      dealToken: dealToken ?? null,
+      dealUrl: dealToken ? buildAllianceDealPath(dealToken) : null,
     };
   }
 }

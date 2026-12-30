@@ -14,6 +14,15 @@ import { GetPublicAllianceListingsUseCase } from '../../../application/alliance/
 import { GetPublicAllianceListingDetailUseCase } from '../../../application/alliance/use-cases/get-public-alliance-listing-detail.use-case';
 import { ResolvePublicAllianceReferralUseCase } from '../../../application/alliance/use-cases/resolve-public-alliance-referral.use-case';
 import { SubmitAllianceInquiryUseCase } from '../../../application/alliance/use-cases/submit-alliance-inquiry.use-case';
+import { GetGuestAllianceDealUseCase } from '../../../application/alliance/use-cases/get-guest-alliance-deal.use-case';
+import { SignGuestAllianceDealUseCase } from '../../../application/alliance/use-cases/sign-guest-alliance-deal.use-case';
+import { InitializeGuestAllianceDealPaymentUseCase } from '../../../application/alliance/use-cases/initialize-guest-alliance-deal-payment.use-case';
+import { PayGuestAllianceDealUseCase } from '../../../application/alliance/use-cases/pay-guest-alliance-deal.use-case';
+import { ClaimGuestAllianceAccountUseCase } from '../../../application/alliance/use-cases/claim-guest-alliance-account.use-case';
+import {
+  PayAllianceOfferDto,
+  SignAllianceOfferDto,
+} from '../../../application/alliance/dtos/alliance-offer.dto';
 import { GetSubjectRatingSummaryUseCase } from '../../../application/alliance/use-cases/get-subject-rating-summary.use-case';
 import { GetPublicAssetUseCase } from '../../../application/public/use-cases/documents/get-public-asset.use-case';
 import {
@@ -29,6 +38,11 @@ export class PublicAllianceMarketplaceController {
     private readonly getPublicListingDetailUc: GetPublicAllianceListingDetailUseCase,
     private readonly resolveReferralUc: ResolvePublicAllianceReferralUseCase,
     private readonly submitInquiryUc: SubmitAllianceInquiryUseCase,
+    private readonly getGuestDealUc: GetGuestAllianceDealUseCase,
+    private readonly signGuestDealUc: SignGuestAllianceDealUseCase,
+    private readonly initGuestDealPaymentUc: InitializeGuestAllianceDealPaymentUseCase,
+    private readonly payGuestDealUc: PayGuestAllianceDealUseCase,
+    private readonly claimGuestAccountUc: ClaimGuestAllianceAccountUseCase,
     private readonly getRatingSummaryUc: GetSubjectRatingSummaryUseCase,
     private readonly getPublicAssetUc: GetPublicAssetUseCase,
   ) {}
@@ -61,6 +75,45 @@ export class PublicAllianceMarketplaceController {
       success: true,
       data,
     };
+  }
+
+  @Get('deal/:token')
+  async getGuestDeal(@Param('token') token: string) {
+    const data = await this.getGuestDealUc.execute(token);
+    return { success: true, data };
+  }
+
+  @Post('deal/:token/sign')
+  async signGuestDeal(
+    @Param('token') token: string,
+    @Body() dto: SignAllianceOfferDto,
+  ) {
+    const data = await this.signGuestDealUc.execute(token, dto);
+    return { success: true, data };
+  }
+
+  @Post('deal/:token/pay/initialize')
+  async initGuestDealPayment(@Param('token') token: string) {
+    const data = await this.initGuestDealPaymentUc.execute(token);
+    return { success: true, data };
+  }
+
+  @Post('deal/:token/pay')
+  async payGuestDeal(
+    @Param('token') token: string,
+    @Body() dto: PayAllianceOfferDto,
+  ) {
+    const data = await this.payGuestDealUc.execute(token, dto);
+    return { success: true, data };
+  }
+
+  @Post('deal/:token/claim')
+  async claimGuestAccount(
+    @Param('token') token: string,
+    @Body() body: { claimToken: string; password: string },
+  ) {
+    const data = await this.claimGuestAccountUc.execute(token, body);
+    return { success: true, data };
   }
 
   @UseGuards(OptionalJwtAuthGuard)

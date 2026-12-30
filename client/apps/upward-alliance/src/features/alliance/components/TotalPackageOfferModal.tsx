@@ -106,6 +106,7 @@ export function TotalPackageOfferModal({
   const [context, setContext] = useState<OfferContextData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
 
   const [customFees, setCustomFees] = useState<CustomFeeRow[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
@@ -318,6 +319,23 @@ export function TotalPackageOfferModal({
     }
   };
 
+  const handleApprovePending = async () => {
+    if (!referralUuid) return;
+    setIsApproving(true);
+    try {
+      await request(`/pm/alliance/referrals/${referralUuid}/offers/approve`, {
+        method: 'POST',
+      });
+      toast.success('Approved! Sign & Pay is now unlocked for the prospect.');
+      await loadContext();
+      onOfferSent?.();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to approve offer');
+    } finally {
+      setIsApproving(false);
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
@@ -379,6 +397,50 @@ export function TotalPackageOfferModal({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {context.latestOffer?.status === 'PENDING_APPROVAL' && (
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 12,
+                background: 'var(--forest-faint)',
+                border: '1px solid rgba(22, 101, 52, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+              }}
+            >
+              <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--forest)' }}>
+                  Auto-prepared offer awaiting approval
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.45 }}>
+                  The prospect can preview their fees and contract right now. Approve after inspection/vetting to unlock Sign &amp; Pay.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={isApproving}
+                onClick={() => void handleApprovePending()}
+                style={{
+                  height: 36,
+                  padding: '0 16px',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <CheckCircle2 size={14} />
+                <span>{isApproving ? 'Approving...' : 'Approve & Unlock Sign & Pay'}</span>
+              </button>
+            </div>
+          )}
+
           {/* Tenant Vetting Card (Upward Score + Anti-Stealing Masked Contact) */}
           <div
             style={{

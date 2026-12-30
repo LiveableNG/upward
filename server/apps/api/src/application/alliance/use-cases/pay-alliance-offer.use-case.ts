@@ -109,6 +109,7 @@ export class PayAllianceOfferUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            status: true,
             currency: true,
             targetUnitId: true,
             targetPropertyId: true,
@@ -147,6 +148,14 @@ export class PayAllianceOfferUseCase {
         offer,
         alreadyPaid: true,
       };
+    }
+    if (referral.listing.status === 'ARCHIVED') {
+      throw new BadRequestException('This listing is no longer available.');
+    }
+    if (offer.status === 'PENDING_APPROVAL') {
+      throw new BadRequestException(
+        'This offer is awaiting Property Manager approval before signing or payment.',
+      );
     }
     if (offer.status === 'DECLINED' || offer.status === 'EXPIRED') {
       throw new BadRequestException('This Total Package offer is no longer active');
@@ -498,11 +507,22 @@ export class PayAllianceOfferUseCase {
         });
       }
 
-      // 7. Auto-archive the filled Alliance listing
+      // 7. Auto-archive the filled Alliance listing and expire any competing open offers
       await tx.upward_alliance_listing.update({
         where: { id: referral.listing.id },
         data: {
           status: 'ARCHIVED',
+        },
+      });
+
+      await tx.upward_alliance_offer.updateMany({
+        where: {
+          listingId: referral.listing.id,
+          id: { not: offer.id },
+          status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+        },
+        data: {
+          status: 'EXPIRED',
         },
       });
 

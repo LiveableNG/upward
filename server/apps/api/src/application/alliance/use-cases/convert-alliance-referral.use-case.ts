@@ -589,6 +589,14 @@ export class ConvertAllianceReferralUseCase {
               data: { status: 'ARCHIVED' },
             });
 
+            await tx.upward_alliance_offer.updateMany({
+              where: {
+                listingId: listingRecord.id,
+                status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+              },
+              data: { status: 'EXPIRED' },
+            });
+
             return { targetUnitUuid, handoverStatus: txHandover };
           });
 

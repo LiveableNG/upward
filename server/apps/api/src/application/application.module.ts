@@ -736,6 +736,12 @@ import { DeleteAllianceDocumentTemplateUseCase } from './alliance/use-cases/dele
 import { ListAllianceMediaLibraryUseCase } from './alliance/use-cases/list-alliance-media-library.use-case'
 import { DeleteAllianceMediaAssetUseCase } from './alliance/use-cases/delete-alliance-media-asset.use-case'
 import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
+import { ApproveAllianceOfferUseCase } from './alliance/use-cases/approve-alliance-offer.use-case'
+import { GetGuestAllianceDealUseCase } from './alliance/use-cases/get-guest-alliance-deal.use-case'
+import { SignGuestAllianceDealUseCase } from './alliance/use-cases/sign-guest-alliance-deal.use-case'
+import { InitializeGuestAllianceDealPaymentUseCase } from './alliance/use-cases/initialize-guest-alliance-deal-payment.use-case'
+import { PayGuestAllianceDealUseCase } from './alliance/use-cases/pay-guest-alliance-deal.use-case'
+import { ClaimGuestAllianceAccountUseCase } from './alliance/use-cases/claim-guest-alliance-account.use-case'
 import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
 import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
@@ -861,6 +867,12 @@ const UseCases: any[] = [
   ListAllianceMediaLibraryUseCase,
   DeleteAllianceMediaAssetUseCase,
   CreateAllianceTotalPackageOfferUseCase,
+  ApproveAllianceOfferUseCase,
+  GetGuestAllianceDealUseCase,
+  SignGuestAllianceDealUseCase,
+  InitializeGuestAllianceDealPaymentUseCase,
+  PayGuestAllianceDealUseCase,
+  ClaimGuestAllianceAccountUseCase,
   GetUserAllianceOfferUseCase,
   SignAllianceOfferUseCase,
   DeclineUserAllianceOfferUseCase,

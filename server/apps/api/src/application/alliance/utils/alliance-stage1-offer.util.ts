@@ -89,7 +89,7 @@ export async function autoGenerateStage1OfferIfConfigured(
         },
       },
       offers: {
-        where: { status: { in: ['SENT', 'SIGNED', 'PAID'] } },
+        where: { status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED', 'PAID'] } },
         select: { id: true },
         take: 1,
       },
@@ -247,6 +247,7 @@ export async function autoGenerateStage1OfferIfConfigured(
       otherFees: feeSummary.otherFees,
       totalPackage: totalPackageAmount,
       currency: referral.listing.currency || 'NGN',
+      leaseStartDate: new Date(),
       tenancyDurationMonths: 12,
       agreementDate: new Date(),
       landlordName: pmCompanyName,
@@ -292,17 +293,12 @@ export async function autoGenerateStage1OfferIfConfigured(
         contractTitle,
         contractContent,
         tenancyDurationMonths: 12,
-        status: 'SENT',
-        notes: 'Generated automatically from the listing Total Package.',
+        status: 'PENDING_APPROVAL',
+        notes: 'Prepared automatically from the listing Total Package. Pending Property Manager approval.',
         expiresAt,
         items: { create: itemsToCreate },
       },
-      select: { uuid: true, totalPackageAmount: true },
-    });
-
-    await tx.upward_alliance_referral.update({
-      where: { id: referral.id },
-      data: { stage: 'APPLICATION' },
+      select: { uuid: true, totalPackageAmount: true, status: true },
     });
 
     return offer;

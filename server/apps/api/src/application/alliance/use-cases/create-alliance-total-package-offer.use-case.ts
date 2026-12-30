@@ -23,6 +23,7 @@ import {
   mergeAllianceContractPlaceholders,
   summarizeOfferFeeCategories,
 } from '../utils/alliance-contract-template.util';
+import { buildAllianceDealPath } from '../utils/alliance-url.util';
 
 @Injectable()
 export class CreateAllianceTotalPackageOfferUseCase {
@@ -294,7 +295,7 @@ export class CreateAllianceTotalPackageOfferUseCase {
 
       // Expire any previous open offers on this referral
       await tx.upward_alliance_offer.updateMany({
-        where: { referralId: referral.id, status: { in: ['SENT', 'SIGNED'] } },
+        where: { referralId: referral.id, status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] } },
         data: { status: 'EXPIRED' },
       });
 
@@ -346,6 +347,10 @@ export class CreateAllianceTotalPackageOfferUseCase {
             : null
           : principalPmId;
 
+      const dealPath = referral.shareToken
+        ? buildAllianceDealPath(referral.shareToken)
+        : '/dashboard/alliance?tab=deals';
+
       await Promise.all([
         this.allianceNotifications.notifyTenant({
           userId: referral.matchedUserId,
@@ -353,14 +358,14 @@ export class CreateAllianceTotalPackageOfferUseCase {
           title: 'Your Total Package Offer Is Ready',
           message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
           type: 'ALLIANCE_OFFER',
-          url: '/dashboard/alliance?tab=deals',
+          url: dealPath,
           push: true,
           email: {
             subject: `Total Package Offer Ready: ${listingTitle}`,
             heading: 'Your Total Package Offer Is Ready',
-            bodyHtml: `<p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> is ready for review and electronic signature.</p><p>Sign the agreement and complete payment directly in Upward Pay to secure your home.</p>`,
+            bodyHtml: `<p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> is ready for review and electronic signature.</p><p>Open your Deal Room to sign the agreement and complete payment securely.</p>`,
             ctaLabel: 'Review & Sign Offer',
-            ctaUrl: '/dashboard/alliance?tab=deals',
+            ctaUrl: dealPath,
           },
         }),
         counterpartPmId

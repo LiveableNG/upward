@@ -74,6 +74,7 @@ import { DeleteAllianceDocumentTemplateUseCase } from '../../../application/alli
 import { ListAllianceMediaLibraryUseCase } from '../../../application/alliance/use-cases/list-alliance-media-library.use-case';
 import { DeleteAllianceMediaAssetUseCase } from '../../../application/alliance/use-cases/delete-alliance-media-asset.use-case';
 import { CreateAllianceTotalPackageOfferUseCase } from '../../../application/alliance/use-cases/create-alliance-total-package-offer.use-case';
+import { ApproveAllianceOfferUseCase } from '../../../application/alliance/use-cases/approve-alliance-offer.use-case';
 import {
   CreateAllianceDocumentTemplateDto,
   CreateAllianceTotalPackageOfferDto,
@@ -122,6 +123,7 @@ export class AllianceMarketplaceExtendedController {
     private readonly listMediaLibraryUc: ListAllianceMediaLibraryUseCase,
     private readonly deleteMediaAssetUc: DeleteAllianceMediaAssetUseCase,
     private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
+    private readonly approveOfferUc: ApproveAllianceOfferUseCase,
     private readonly getDocSignatureContextUc: GetDocumentSignatureContextUseCase,
     private readonly uploadPmSignatureUc: UploadPmSignatureUseCase,
     private readonly savePmSignatureUc: SavePmSignatureUseCase,
@@ -408,6 +410,17 @@ export class AllianceMarketplaceExtendedController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     const data = await this.createOfferUc.execute(uuid, dto, actor);
+    return { data };
+  }
+
+  @Post('pm/alliance/referrals/:uuid/offers/approve')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async approveTotalPackageOffer(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.approveOfferUc.execute(uuid, actor);
     return { data };
   }
 

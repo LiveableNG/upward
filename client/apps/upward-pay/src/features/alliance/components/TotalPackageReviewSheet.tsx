@@ -41,7 +41,7 @@ interface TenantOfferData {
   };
   offer: {
     uuid: string;
-    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    status: 'PENDING_APPROVAL' | 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
     baseRent: number;
     commissionAmount: number;
     otherFeesTotal: number;
@@ -216,6 +216,7 @@ export function TotalPackageReviewSheet({
   };
 
   const offer = data?.offer;
+  const isPendingApproval = offer?.status === 'PENDING_APPROVAL';
   const needsSignature = Boolean(offer?.contractContent && offer?.status === 'SENT');
   const canPay = Boolean(
     offer && (offer.status === 'SIGNED' || (!offer.contractContent && offer.status === 'SENT')),
@@ -543,12 +544,31 @@ export function TotalPackageReviewSheet({
             </p>
           )}
 
-          {offer.status !== 'PAID' && (
+          {offer.status !== 'PAID' && !isPendingApproval && (
             <FlexibleRentComingSoon
               annualRent={offer.baseRent}
               currency={offer.currency}
               compact
             />
+          )}
+
+          {isPendingApproval && (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                background: 'var(--bg)',
+                fontSize: 12.5,
+                lineHeight: 1.5,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 2 }}>
+                Waiting for Property Manager approval
+              </strong>
+              You can review your breakdown and download the personalized agreement below. Signing and payment will unlock here once the manager approves your application after vetting/inspection.
+            </div>
           )}
 
           {/* Tenancy Agreement (Collapsible Dropdown + PDF Download) & 3-Mode E-Signature Pad */}

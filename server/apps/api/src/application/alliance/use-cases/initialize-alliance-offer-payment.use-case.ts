@@ -46,7 +46,7 @@ export class InitializeAllianceOfferPaymentUseCase {
     const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
       where: { uuid: referralUuid },
       include: {
-        listing: { select: { title: true } },
+        listing: { select: { title: true, status: true } },
         offers: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
@@ -65,6 +65,14 @@ export class InitializeAllianceOfferPaymentUseCase {
 
     const offer = referral.offers?.[0];
     if (!offer) throw new NotFoundException('No Total Package offer found');
+    if (referral.listing?.status === 'ARCHIVED') {
+      throw new BadRequestException('This listing is no longer available.');
+    }
+    if (offer.status === 'PENDING_APPROVAL') {
+      throw new BadRequestException(
+        'This offer is awaiting Property Manager approval before signing or payment.',
+      );
+    }
     if (offer.status === 'PAID') {
       throw new BadRequestException('This Total Package offer has already been paid');
     }

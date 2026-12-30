@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service';
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
+import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
 
@@ -17,6 +18,7 @@ export class AcceptUserAllianceJourneyUseCase {
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
     @Optional() private readonly allianceNotifications?: AllianceNotificationService,
+    @Optional() private readonly s3Service?: S3Service,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -92,10 +94,7 @@ export class AcceptUserAllianceJourneyUseCase {
     });
 
     try {
-      const autoOffer = await autoGenerateStage1OfferIfConfigured(this.prisma, referral.id);
-      if (autoOffer) {
-        updated.stage = 'APPLICATION';
-      }
+      await autoGenerateStage1OfferIfConfigured(this.prisma, referral.id, this.s3Service);
     } catch {
       // Non-blocking Stage-1 auto-offer generation
     }

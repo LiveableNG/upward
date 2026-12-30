@@ -553,6 +553,7 @@ model upward_alliance_share_event {
 }
 
 enum UpwardAllianceOfferStatus {
+  PENDING_APPROVAL
   SENT
   SIGNED
   PAID

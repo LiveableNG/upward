@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Send, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Send, CheckCircle2, ShieldCheck, ArrowRight, FileText } from 'lucide-react';
 import { useSubmitAllianceInquiry } from '../hooks/useAllianceMarketplace';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import type { PublicPmProfile } from '../types/alliance.types';
@@ -36,8 +36,11 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
 }) => {
   const [clientName, setClientName] = useState(initialClientName);
   const [clientPhone, setClientPhone] = useState('');
+  const [clientEmail, setClientEmail] = useState(initialClientEmail);
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [dealUrl, setDealUrl] = useState<string | null>(null);
+  const [offerGenerated, setOfferGenerated] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,6 +48,12 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       setClientName(initialClientName);
     }
   }, [initialClientName]);
+
+  useEffect(() => {
+    if (initialClientEmail && !clientEmail) {
+      setClientEmail(initialClientEmail);
+    }
+  }, [initialClientEmail]);
 
   const { mutate: submitInquiry, isPending } = useSubmitAllianceInquiry();
 
@@ -62,13 +71,17 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       setErrorMessage('Please enter your phone or WhatsApp number.');
       return;
     }
+    if (!clientEmail.trim() || !clientEmail.includes('@')) {
+      setErrorMessage('Please enter a valid email address for your offer and receipts.');
+      return;
+    }
 
     submitInquiry(
       {
         listingUuid,
         data: {
           clientName: clientName.trim(),
-          clientEmail: initialClientEmail.trim() || undefined,
+          clientEmail: clientEmail.trim(),
           clientPhone: clientPhone.trim(),
           message:
             message.trim() ||
@@ -77,7 +90,9 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: (res: any) => {
+          setDealUrl(res?.dealUrl || null);
+          setOfferGenerated(Boolean(res?.offerGenerated));
           setIsSuccess(true);
         },
         onError: (err: any) => {
@@ -92,6 +107,8 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   const handleClose = () => {
     setIsSuccess(false);
     setErrorMessage(null);
+    setDealUrl(null);
+    setOfferGenerated(false);
     onClose();
   };
 
@@ -124,67 +141,82 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
           </div>
           <h3 className="pay-alliance-modal__title">Interest Sent</h3>
           <p className="pay-alliance-modal__subtitle" style={{ maxWidth: '360px' }}>
-            The agent has received your details and will reach out to you shortly.
+            {offerGenerated
+              ? 'Your Total Package breakdown and personalized agreement preview are ready in your Deal Room. We also emailed you the link.'
+              : 'The agent has received your details and will reach out to you shortly. We emailed you a link to track your inquiry.'}
           </p>
           {referringPm && (
             <div
               style={{
+                width: '100%',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: '8px',
                 background: 'rgba(217, 119, 87, 0.08)',
                 border: '1px solid rgba(217, 119, 87, 0.2)',
                 borderRadius: '12px',
                 padding: '10px 14px',
-                fontSize: '12px',
+                fontSize: '12.5px',
+                lineHeight: 1.4,
                 color: 'var(--text)',
+                textAlign: 'left',
                 marginTop: '4px',
               }}
             >
               <ShieldCheck size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
               <span>
-                Your referral from <strong>{referringPm.displayName}</strong> has been linked.
+                Referred by <strong>{referringPm.displayName}</strong>
               </span>
             </div>
           )}
 
-          {isGuest && signupHref && (
+          {dealUrl ? (
             <Link
-              href={(() => {
-                const sep = signupHref.includes('?') ? '&' : '?';
-                const extra = new URLSearchParams();
-                if (clientName.trim()) extra.set('name', clientName.trim());
-                if (initialClientEmail.trim()) extra.set('email', initialClientEmail.trim());
-                const qs = extra.toString();
-                return qs ? `${signupHref}${sep}${qs}` : signupHref;
-              })()}
+              href={dealUrl}
               className="pay-alliance-modal__submit-btn"
               style={{ width: '100%', marginTop: '10px', textDecoration: 'none' }}
+              onClick={handleClose}
             >
-              <span>Create Free Upward Account</span>
+              <FileText size={15} />
+              <span>Open Your Deal Room</span>
               <ArrowRight size={15} />
             </Link>
+          ) : (
+            isGuest &&
+            signupHref && (
+              <Link
+                href={(() => {
+                  const sep = signupHref.includes('?') ? '&' : '?';
+                  const extra = new URLSearchParams();
+                  if (clientName.trim()) extra.set('name', clientName.trim());
+                  if (clientEmail.trim()) extra.set('email', clientEmail.trim());
+                  const qs = extra.toString();
+                  return qs ? `${signupHref}${sep}${qs}` : signupHref;
+                })()}
+                className="pay-alliance-modal__submit-btn"
+                style={{ width: '100%', marginTop: '10px', textDecoration: 'none' }}
+              >
+                <span>Create Free Upward Account</span>
+                <ArrowRight size={15} />
+              </Link>
+            )
           )}
 
           <button
             type="button"
             onClick={handleClose}
-            className={isGuest && signupHref ? undefined : 'pay-alliance-modal__submit-btn'}
-            style={
-              isGuest && signupHref
-                ? {
-                    width: '100%',
-                    height: '42px',
-                    borderRadius: '12px',
-                    border: '1px solid var(--border-solid, #e2ddd7)',
-                    background: '#ffffff',
-                    color: 'var(--text-secondary)',
-                    fontWeight: 600,
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                  }
-                : { width: '100%', marginTop: '16px' }
-            }
+            style={{
+              width: '100%',
+              height: '42px',
+              borderRadius: '12px',
+              border: '1px solid var(--border-solid, #e2ddd7)',
+              background: '#ffffff',
+              color: 'var(--text-secondary)',
+              fontWeight: 600,
+              fontSize: '13px',
+              cursor: 'pointer',
+            }}
           >
             Done
           </button>
@@ -267,12 +299,27 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
             </div>
 
             <div className="pay-alliance-modal__field">
+              <label className="pay-alliance-modal__label">Email Address</label>
+              <input
+                type="email"
+                required
+                value={clientEmail}
+                onChange={(e) => setClientEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="pay-alliance-modal__input"
+              />
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                For your offer, personalized contract PDF, and payment receipts.
+              </span>
+            </div>
+
+            <div className="pay-alliance-modal__field">
               <label className="pay-alliance-modal__label">
                 Message to agent{' '}
                 <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(optional)</span>
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Preferred inspection day or any quick question..."
@@ -282,7 +329,7 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
 
             {isGuest && loginHref && (
               <div style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center' }}>
-                No account needed.{' '}
+                Already have an Upward account?{' '}
                 <Link
                   href={loginHref}
                   style={{
@@ -291,7 +338,7 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
                     textDecoration: 'none',
                   }}
                 >
-                  Sign in instead
+                  Sign in
                 </Link>
               </div>
             )}
