@@ -22,6 +22,7 @@ export type {
   EditorSurface,
   SignatureBlock,
   SignatureSource,
+  SaveSignatureInput,
   LetterheadChoice,
   LetterheadMarginsPt,
 } from './types';

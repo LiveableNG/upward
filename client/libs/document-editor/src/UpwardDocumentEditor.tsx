@@ -21,8 +21,10 @@ import { registerEditorPlugins } from './registerEditorPlugins';
 import { editorFontOptionsHtml, ensureEditorFonts } from './fonts';
 import { insertSignatureHtml, pasteHtmlSource, setEditorHtml } from './pasteHtml';
 import { applyChrome, documentChrome, emailChrome, type EditorChromeConfig } from './toolbarConfig';
+import { SignaturePadModal } from './SignaturePadModal';
 import type {
   EditorSurface,
+  SaveSignatureInput,
   SignatureBlock,
   SignatureSource,
 } from './types';
@@ -119,6 +121,7 @@ export const UpwardDocumentEditor = forwardRef<
   const [openMenu, setOpenMenu] = useState<'placeholders' | 'signatures' | null>(null);
   const [loadedSignatures, setLoadedSignatures] = useState<SignatureBlock[]>([]);
   const [loadingSigs, setLoadingSigs] = useState(false);
+  const [showSignatureModal, setShowSignatureModal] = useState(false);
 
   const resolvedChrome: EditorChromeConfig =
     chrome ?? (mode === 'email' ? emailChrome : documentChrome);
@@ -233,7 +236,7 @@ export const UpwardDocumentEditor = forwardRef<
         locale: 'en',
         defaultFont,
         defaultSize: 15,
-        defaultRowMargin: 1.35,
+        defaultRowMargin: 1.25,
         placeholder: {
           data: placeholder,
           color: '#8a8a8a',
@@ -336,13 +339,28 @@ export const UpwardDocumentEditor = forwardRef<
 
   const handleDrawSignature = () => {
     setOpenMenu(null);
-    const editor = editorRef.current as any;
-    if (editor?.command?.executeOpenSignature) {
-      editor.command.executeOpenSignature();
-    } else {
-      const trigger = rootRef.current?.querySelector<HTMLElement>('.menu-item__signature');
-      trigger?.click();
+    setShowSignatureModal(true);
+  };
+
+  const handleSaveSignature = async (input: SaveSignatureInput): Promise<SignatureBlock> => {
+    if (!signatures?.save) {
+      throw new Error('Saving signatures is not configured for this view.');
     }
+    const saved = await signatures.save(input);
+    setLoadedSignatures((prev) => [
+      saved,
+      ...prev.filter((item) => item.id !== saved.id),
+    ]);
+    return saved;
+  };
+
+  const handleInsertSignatureHtml = (html: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    insertSignatureHtml(editor, html);
+    const nextHtml = editor.command.getHTML().main;
+    lastEmittedRef.current = nextHtml;
+    onChangeRef.current?.(nextHtml);
   };
 
   const handleInsertPlaceholder = (key: string) => {
@@ -444,7 +462,7 @@ export const UpwardDocumentEditor = forwardRef<
                     className="upward-doc-editor__dropdown-item"
                     onClick={handleDrawSignature}
                   >
-                    <span>Draw signature pad</span>
+                    <span>Draw or create signature</span>
                   </button>
                   {signatures && (
                     <>
@@ -455,7 +473,7 @@ export const UpwardDocumentEditor = forwardRef<
                         </div>
                       ) : loadedSignatures.length === 0 ? (
                         <div style={{ padding: '8px 10px', fontSize: 12, color: 'var(--text-muted)' }}>
-                          No saved signatures found.
+                          No saved signatures yet. Create one above to reuse across Upward PM and Alliance.
                         </div>
                       ) : (
                         loadedSignatures.map((sig) => (
@@ -466,6 +484,9 @@ export const UpwardDocumentEditor = forwardRef<
                             onClick={() => handleInsertSignature(sig)}
                           >
                             <span>{sig.name}</span>
+                            {sig.isDefault && (
+                              <span className="upward-doc-editor__dropdown-token">Default</span>
+                            )}
                           </button>
                         ))
                       )}
@@ -479,6 +500,15 @@ export const UpwardDocumentEditor = forwardRef<
       )}
 
       <div className="ce-demo" ref={rootRef} />
+
+      <SignaturePadModal
+        isOpen={showSignatureModal}
+        canSave={Boolean(signatures?.save)}
+        onClose={() => setShowSignatureModal(false)}
+        onInsert={handleInsertSignatureHtml}
+        onSave={signatures?.save ? handleSaveSignature : undefined}
+        onError={(msg) => onErrorRef.current?.(msg)}
+      />
 
       {error && <p className="upward-doc-editor__error">{error}</p>}
     </div>

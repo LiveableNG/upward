@@ -24,6 +24,9 @@ import {
   importDocumentToHtml,
   type EditorChromeConfig,
   type PlaceholderCatalog,
+  type SaveSignatureInput,
+  type SignatureBlock,
+  type SignatureSource,
   type UpwardDocumentEditorHandle,
 } from '@upward/document-editor';
 import '@upward/document-editor/styles/editor.css';
@@ -285,6 +288,71 @@ export default function ContractTemplatesStudioPage() {
     }
     return catalog;
   }, [placeholders]);
+
+  const mapSignatureRecord = (sig: any): SignatureBlock => {
+    if (sig.type === 'digital') {
+      return {
+        id: String(sig.id),
+        name: sig.name || 'Digital Signature',
+        isDefault: Boolean(sig.isDefault),
+        html: sig.content || '',
+      };
+    }
+    const rawUrl = String(sig.fileUrl || '');
+    const safeAlt = String(sig.name || 'Signature').replace(/"/g, '&quot;');
+    return {
+      id: String(sig.id),
+      name: sig.name || 'Signature',
+      isDefault: Boolean(sig.isDefault),
+      html: `<img src="${rawUrl}" alt="${safeAlt}" width="180" height="60" style="max-height:60px;width:auto;" />`,
+    };
+  };
+
+  const signatureSource = useMemo<SignatureSource>(
+    () => ({
+      load: async () => {
+        const res = await request<{ data?: { signatures?: any[] } }>('/pm/alliance/signatures');
+        const list = res?.data?.signatures || [];
+        return list.map(mapSignatureRecord);
+      },
+      save: async (input: SaveSignatureInput) => {
+        if (input.type === 'digital') {
+          const res = await request<{ data: any }>('/pm/alliance/signatures', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: input.name,
+              type: 'digital',
+              content: input.content,
+            }),
+          });
+          toast.success('Signature saved and ready to reuse across Upward PM and Alliance');
+          return mapSignatureRecord(res.data);
+        }
+
+        const uploadRes = await request<{ data: { fileKey: string } }>(
+          '/pm/alliance/signatures/upload',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              base64Data: input.base64Data,
+              contentType: input.contentType,
+            }),
+          },
+        );
+        const saveRes = await request<{ data: any }>('/pm/alliance/signatures', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: input.name,
+            type: input.type,
+            fileKey: uploadRes.data.fileKey,
+          }),
+        });
+        toast.success('Signature saved and ready to reuse across Upward PM and Alliance');
+        return mapSignatureRecord(saveRes.data);
+      },
+    }),
+    [toast],
+  );
 
   const hasCustomTypeOption = Boolean(type && !TEMPLATE_TYPE_LABELS.has(type));
 
@@ -704,24 +772,27 @@ export default function ContractTemplatesStudioPage() {
               )}
             </div>
           ) : mode === 'edit' ? (
-            <UpwardDocumentEditor
-              ref={editorRef}
-              className="upward-doc-editor--embedded"
-              value={content}
-              onChange={setContent}
-              mode="document"
-              chrome={ALLIANCE_EDITOR_CHROME}
-              height={700}
-              disabled={!canManage}
-              defaultFont="Inter"
-              placeholders={placeholderCatalog}
-              placeholderSyntax="mustache"
-              autosaveKey={`alliance_tpl_${selectedUuid || 'draft'}`}
-              placeholder="Write your tenancy agreement here or load the Nigerian tenancy starter..."
-              onError={(msg) => toast.error(msg)}
-            />
+            <div className="contract-studio__editor-wrap">
+              <UpwardDocumentEditor
+                ref={editorRef}
+                className="upward-doc-editor--embedded"
+                value={content}
+                onChange={setContent}
+                mode="document"
+                chrome={ALLIANCE_EDITOR_CHROME}
+                height="100%"
+                disabled={!canManage}
+                defaultFont="Inter"
+                placeholders={placeholderCatalog}
+                placeholderSyntax="mustache"
+                signatures={signatureSource}
+                autosaveKey={`alliance_tpl_${selectedUuid || 'draft'}`}
+                placeholder="Write your tenancy agreement here or load the Nigerian tenancy starter..."
+                onError={(msg) => toast.error(msg)}
+              />
+            </div>
           ) : (
-            <div>
+            <div className="contract-studio__preview-wrap">
               <div className="contract-studio__preview-banner">
                 <CheckCircle2 size={13} />
                 <span>Sample tenant, property, and package details applied</span>

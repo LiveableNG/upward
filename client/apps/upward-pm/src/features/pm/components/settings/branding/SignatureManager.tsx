@@ -180,7 +180,7 @@ export function SignatureManager() {
                   ref={canvasRef}
                   width={480}
                   height={160}
-                  style={{ display: 'block', width: '100%', height: 160, cursor: 'crosshair' }}
+                  style={{ display: 'block', width: '100%', height: 160, cursor: 'crosshair', touchAction: 'none' }}
                   onMouseDown={startDrawing}
                   onMouseMove={draw}
                   onMouseUp={stopDrawing}

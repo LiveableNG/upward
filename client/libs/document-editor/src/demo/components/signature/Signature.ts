@@ -205,19 +205,32 @@ export class Signature {
     this.linePoints = []
   }
 
+  private _getPoint(evt: MouseEvent): [number, number] {
+    const rect = this.canvas.getBoundingClientRect()
+    const logicalWidth = this.canvasWidth / this.dpr
+    const logicalHeight = this.canvasHeight / this.dpr
+    const scaleX = rect.width > 0 ? logicalWidth / rect.width : 1
+    const scaleY = rect.height > 0 ? logicalHeight / rect.height : 1
+    return [(evt.clientX - rect.left) * scaleX, (evt.clientY - rect.top) * scaleY]
+  }
+
   private _startDraw(evt: MouseEvent) {
     this.isDrawing = true
-    this.x = evt.offsetX
-    this.y = evt.offsetY
+    const [x, y] = this._getPoint(evt)
+    this.x = x
+    this.y = y
     this.ctx.lineWidth = 1
+    this.preTimeStamp = performance.now()
   }
 
   private _draw(evt: MouseEvent) {
     if (!this.isDrawing) return
+    const [pointX, pointY] = this._getPoint(evt)
     // 计算鼠标移动速度
     const curTimestamp = performance.now()
-    const distance = Math.sqrt(evt.movementX ** 2 + evt.movementY ** 2)
-    const speed = distance / (curTimestamp - this.preTimeStamp)
+    const dt = Math.max(1, curTimestamp - this.preTimeStamp)
+    const distance = Math.sqrt((pointX - this.x) ** 2 + (pointY - this.y) ** 2)
+    const speed = distance / dt
     // 目标线宽：最小速度1，最大速度5，系数3
     const SPEED_FACTOR = 3
     const targetLineWidth = Math.min(5, Math.max(1, 5 - speed * SPEED_FACTOR))
@@ -226,14 +239,13 @@ export class Signature {
     this.ctx.lineWidth =
       this.ctx.lineWidth * (1 - SMOOTH_FACTOR) + targetLineWidth * SMOOTH_FACTOR
     // 绘制
-    const { offsetX, offsetY } = evt
     this.ctx.beginPath()
     this.ctx.moveTo(this.x, this.y)
-    this.ctx.lineTo(offsetX, offsetY)
+    this.ctx.lineTo(pointX, pointY)
     this.ctx.stroke()
-    this.x = offsetX
-    this.y = offsetY
-    this.linePoints.push([offsetX, offsetY])
+    this.x = pointX
+    this.y = pointY
+    this.linePoints.push([pointX, pointY])
     this.isDrawn = true
     // 缓存之前时间戳
     this.preTimeStamp = curTimestamp

@@ -2,7 +2,12 @@
 
 import React, { useMemo } from 'react'
 import dynamic from 'next/dynamic'
-import type { PlaceholderCatalog, SignatureSource } from '@upward/document-editor'
+import type {
+  PlaceholderCatalog,
+  SaveSignatureInput,
+  SignatureBlock,
+  SignatureSource,
+} from '@upward/document-editor'
 import '@upward/document-editor/styles/editor.css'
 import { api } from '@/lib/api'
 import { useToast } from '@/components/common/Toast'
@@ -101,7 +106,29 @@ export function RichTextEditor({
   unitUuid,
   tenantUuid,
 }: RichTextEditorProps) {
-  const { error } = useToast()
+  const { error, success } = useToast()
+
+  const mapSignatureRecord = (sig: any): SignatureBlock => {
+    if (sig.type === 'digital') {
+      return {
+        id: String(sig.id),
+        name: `${sig.name} (digital)`,
+        isDefault: Boolean(sig.isDefault),
+        html: sig.content || '',
+      }
+    }
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || ''
+    const base = apiUrl.replace(/\/api\/v1\/?$/, '')
+    const rawUrl = String(sig.fileUrl || '')
+    const absoluteUrl = rawUrl.startsWith('http') ? rawUrl : `${base}${rawUrl}`
+    const safeAlt = String(sig.name || 'Signature').replace(/"/g, '&quot;')
+    return {
+      id: String(sig.id),
+      name: `${sig.name} (${sig.type})`,
+      isDefault: Boolean(sig.isDefault),
+      html: `<img src="${absoluteUrl}" alt="${safeAlt}" width="180" height="60" style="max-height:60px;width:auto;" />`,
+    }
+  }
 
   const signatures = useMemo<SignatureSource>(
     () => ({
@@ -111,27 +138,38 @@ export function RichTextEditor({
           tenantUuid,
         })
         const list = context?.signatures || []
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || ''
-        const base = apiUrl.replace(/\/api\/v1\/?$/, '')
-        return list.map((sig: any) => {
-          if (sig.type === 'digital') {
-            return {
-              id: String(sig.id),
-              name: `${sig.name} (digital)`,
-              html: sig.content || '',
-            }
-          }
-          const rawUrl = String(sig.fileUrl || '')
-          const absoluteUrl = rawUrl.startsWith('http') ? rawUrl : `${base}${rawUrl}`
-          return {
-            id: String(sig.id),
-            name: `${sig.name} (${sig.type})`,
-            html: `<img src="${absoluteUrl}" alt="${sig.name}" width="180" height="60" style="max-height:60px;width:auto;" />`,
-          }
+        return list.map(mapSignatureRecord)
+      },
+      save: async (input: SaveSignatureInput) => {
+        if (input.type === 'digital') {
+          const saved = await api.saveSignature({
+            name: input.name,
+            type: 'digital',
+            content: input.content,
+          })
+          success('Signature saved and ready to reuse.')
+          return mapSignatureRecord(saved)
+        }
+
+        const uploadRes = await api.uploadSignature({
+          base64Data: input.base64Data,
+          contentType: input.contentType,
+        })
+        const saved = await api.saveSignature({
+          name: input.name,
+          type: input.type,
+          fileKey: uploadRes.fileKey,
+        })
+        success('Signature saved and ready to reuse.')
+        return mapSignatureRecord({
+          ...saved,
+          fileUrl: saved.uuid
+            ? `/api/v1/public/documents/signatures/${saved.uuid}/image`
+            : uploadRes.publicUrl,
         })
       },
     }),
-    [unitUuid, tenantUuid],
+    [unitUuid, tenantUuid, success],
   )
 
   return (

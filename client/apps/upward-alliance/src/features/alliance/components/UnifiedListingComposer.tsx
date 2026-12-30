@@ -1466,7 +1466,7 @@ export function UnifiedListingComposer() {
   return (
     <div className="alliance-page composer-page">
       {/* Clean Single-Row Page Header */}
-      <header className="ds-page-header">
+      <header className="ds-page-header ds-page-header--sticky">
         <div>
           <h1 className="ds-page-title">Create Listings</h1>
           <p className="ds-page-sub">

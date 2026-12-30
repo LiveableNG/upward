@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -78,6 +79,11 @@ import {
   CreateAllianceTotalPackageOfferDto,
   UpdateAllianceDocumentTemplateDto,
 } from '../../../application/alliance/dtos/alliance-offer.dto';
+import {
+  GetDocumentSignatureContextUseCase,
+  SavePmSignatureUseCase,
+  UploadPmSignatureUseCase,
+} from '../../../application/pm/use-cases/branding';
 
 @Controller()
 export class AllianceMarketplaceExtendedController {
@@ -116,6 +122,9 @@ export class AllianceMarketplaceExtendedController {
     private readonly listMediaLibraryUc: ListAllianceMediaLibraryUseCase,
     private readonly deleteMediaAssetUc: DeleteAllianceMediaAssetUseCase,
     private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
+    private readonly getDocSignatureContextUc: GetDocumentSignatureContextUseCase,
+    private readonly uploadPmSignatureUc: UploadPmSignatureUseCase,
+    private readonly savePmSignatureUc: SavePmSignatureUseCase,
   ) {}
 
   private extractOptionalAlliancePmId(req: Request): number | undefined {
@@ -461,5 +470,70 @@ export class AllianceMarketplaceExtendedController {
   ) {
     const data = await this.deleteMediaAssetUc.execute(uuid, actor);
     return { data };
+  }
+
+  // --- Shared Signatures (reuses Upward PM upward_pm_signature infrastructure) ---
+
+  @Get('pm/alliance/signatures')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async listSignatures(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.getDocSignatureContextUc.execute({
+      actorPmId: actor.ownerPmId,
+    });
+    return { data };
+  }
+
+  @Post('pm/alliance/signatures/upload')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async uploadSignature(
+    @CurrentPmActor() actor: PmActorContext,
+    @Body() body: { base64Data?: string; contentType?: string },
+  ) {
+    if (!body?.base64Data || !body?.contentType) {
+      throw new BadRequestException('base64Data and contentType are required');
+    }
+    const data = await this.uploadPmSignatureUc.execute({
+      pmId: actor.ownerPmId,
+      base64Data: body.base64Data,
+      contentType: body.contentType,
+    });
+    return { data };
+  }
+
+  @Post('pm/alliance/signatures')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async saveSignature(
+    @CurrentPmActor() actor: PmActorContext,
+    @Body()
+    body: {
+      name?: string;
+      type?: string;
+      fileKey?: string;
+      content?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    if (!body?.type) {
+      throw new BadRequestException('Signature type is required');
+    }
+    const saved = await this.savePmSignatureUc.execute({
+      pmId: actor.ownerPmId,
+      name: body.name,
+      type: body.type,
+      fileKey: body.fileKey,
+      content: body.content,
+      isDefault: body.isDefault,
+    });
+    return {
+      data: {
+        ...saved,
+        fileUrl: saved.fileKey
+          ? `/api/v1/public/documents/signatures/${saved.uuid}/image`
+          : null,
+      },
+    };
   }
 }

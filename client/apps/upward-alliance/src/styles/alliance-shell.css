@@ -2026,13 +2026,17 @@ body {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+  height: calc(100dvh - 180px);
+  min-height: 540px;
 }
 
 .contract-studio__rail {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .contract-studio__rail-head {
@@ -2076,20 +2080,24 @@ body {
 }
 
 .contract-studio__search-input {
-  padding-left: 30px;
+  padding: 0 10px 0 30px;
   font-size: 12.5px;
   height: 34px;
+  line-height: 32px;
 }
 
 .contract-studio__filter-select {
+  padding: 0 28px 0 10px;
   font-size: 12.5px;
   height: 34px;
+  line-height: 32px;
 }
 
 .contract-studio__list {
   display: flex;
   flex-direction: column;
-  max-height: 540px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -2211,6 +2219,16 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.contract-studio__editor-wrap,
+.contract-studio__preview-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .contract-studio__doc-bar {
@@ -2237,6 +2255,7 @@ body {
   flex: 1.5;
   min-width: 180px;
   height: 36px;
+  padding: 0 12px;
   font-size: 13.5px;
   font-weight: 600;
 }
@@ -2246,6 +2265,8 @@ body {
   min-width: 170px;
   max-width: 240px;
   height: 36px;
+  padding: 0 28px 0 12px;
+  line-height: 34px;
   font-size: 13px;
 }
 
@@ -2269,8 +2290,11 @@ body {
 }
 
 .contract-studio__preview-desk {
+  flex: 1;
+  min-height: 0;
   background: var(--ivory-dim);
   padding: 24px 16px 32px;
+  overflow-y: auto;
   overflow-x: auto;
 }
 
@@ -2291,6 +2315,13 @@ body {
 @media (max-width: 960px) {
   .contract-studio__layout {
     grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+  }
+
+  .contract-studio__editor-wrap,
+  .contract-studio__preview-wrap {
+    min-height: 620px;
   }
 }
 
@@ -2718,6 +2749,18 @@ body {
   flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 20px;
+}
+
+.ds-page-header--sticky {
+  position: sticky;
+  top: 64px;
+  z-index: 30;
+  background: rgba(250, 249, 245, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin: -12px -12px 16px;
+  padding: 12px 12px 14px;
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-page-title {
@@ -3327,6 +3370,13 @@ body {
 @container alliance-main (max-width: 960px) {
   .contract-studio__layout {
     grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+  }
+
+  .contract-studio__editor-wrap,
+  .contract-studio__preview-wrap {
+    min-height: 620px;
   }
 }
 
@@ -3380,7 +3430,7 @@ button.composer-rail-only-fallback {
   .composer-rail {
     display: block;
     position: sticky;
-    top: 88px;
+    top: 152px;
   }
 
   .composer-rail-only-fallback,
@@ -3429,7 +3479,7 @@ button.composer-rail-only-fallback {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: calc(100vh - 156px);
+  max-height: calc(100vh - 224px);
   overflow-y: auto;
 }
 

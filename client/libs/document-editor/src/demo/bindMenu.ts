@@ -2217,8 +2217,8 @@ export function bindDemoMenu(instance: Editor, hooks: DemoMenuHooks = {}, surfac
       .forEach(li => li.classList.remove('active'))
     const curRowMarginDom = rowOptionDom.querySelector<HTMLLIElement>(
       `[data-rowmargin='${payload.rowMargin}']`
-    )!
-    curRowMarginDom.classList.add('active')
+    )
+    curRowMarginDom?.classList.add('active')
 
     // 段落间距
     if (document.activeElement !== spacingBeforeInputDom) {
@@ -2266,12 +2266,14 @@ export function bindDemoMenu(instance: Editor, hooks: DemoMenuHooks = {}, surfac
     if (payload.level) {
       const curTitleDom = titleOptionDom.querySelector<HTMLLIElement>(
         `[data-level='${payload.level}']`
-      )!
-      titleSelectDom.innerText = curTitleDom.innerText
-      curTitleDom.classList.add('active')
+      )
+      if (curTitleDom) {
+        titleSelectDom.innerText = curTitleDom.innerText
+        curTitleDom.classList.add('active')
+      }
     } else {
       titleSelectDom.innerText = 'Body'
-      titleOptionDom.querySelector('li:first-child')!.classList.add('active')
+      titleOptionDom.querySelector('li:first-child')?.classList.add('active')
     }
 
     // 列表
@@ -2315,29 +2317,27 @@ export function bindDemoMenu(instance: Editor, hooks: DemoMenuHooks = {}, surfac
     // 行列信息
     const rangeContext = instance.command.getRangeContext()
     if (rangeContext) {
-      menuRoot.querySelector<HTMLSpanElement>('.row-no')!.innerText = `${
-        rangeContext.startRowNo + 1
-      }`
-      menuRoot.querySelector<HTMLSpanElement>('.col-no')!.innerText = `${
-        rangeContext.startColNo + 1
-      }`
+      const rowNoEl = menuRoot.querySelector<HTMLSpanElement>('.row-no')
+      if (rowNoEl) rowNoEl.innerText = `${rangeContext.startRowNo + 1}`
+      const colNoEl = menuRoot.querySelector<HTMLSpanElement>('.col-no')
+      if (colNoEl) colNoEl.innerText = `${rangeContext.startColNo + 1}`
     }
   }
 
   instance.listener.visiblePageNoListChange = function (payload) {
     const text = payload.map(i => i + 1).join('、')
-    menuRoot.querySelector<HTMLSpanElement>('.page-no-list')!.innerText = text
+    const el = menuRoot.querySelector<HTMLSpanElement>('.page-no-list')
+    if (el) el.innerText = text
   }
 
   instance.listener.pageSizeChange = function (payload) {
-    menuRoot.querySelector<HTMLSpanElement>('.page-size')!.innerText =
-      `${payload}`
+    const el = menuRoot.querySelector<HTMLSpanElement>('.page-size')
+    if (el) el.innerText = `${payload}`
   }
 
   instance.listener.intersectionPageNoChange = function (payload) {
-    menuRoot.querySelector<HTMLSpanElement>('.page-no')!.innerText = `${
-      payload + 1
-    }`
+    const el = menuRoot.querySelector<HTMLSpanElement>('.page-no')
+    if (el) el.innerText = `${payload + 1}`
   }
 
   instance.listener.pageScaleChange = function (payload) {

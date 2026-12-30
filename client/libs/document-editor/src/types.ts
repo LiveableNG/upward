@@ -9,9 +9,14 @@ export type SignatureBlock = {
   autoInsert?: boolean;
 };
 
+export type SaveSignatureInput =
+  | { name: string; type: 'pad' | 'upload'; base64Data: string; contentType: string }
+  | { name: string; type: 'digital'; content: string };
+
 /** Host-provided signatures. Omit this and Insert → Signature stays the drawing pad. */
 export type SignatureSource = {
   load: () => Promise<SignatureBlock[]>;
+  save?: (input: SaveSignatureInput) => Promise<SignatureBlock>;
   /** Opened in a new tab from the signature menu. */
   createHref?: string;
 };
