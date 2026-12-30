@@ -331,6 +331,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     pmId: number,
     options?: {
       status?: AllianceListingStatus;
+      excludeArchived?: boolean;
+      draftsOnly?: boolean;
+      search?: string;
       targetType?: AllianceTargetType;
       sourceType?: AllianceSourceType;
       skip?: number;
@@ -341,12 +344,25 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
 
     if (options?.status) {
       where.status = options.status;
+    } else if (options?.draftsOnly) {
+      where.status = { in: ['DRAFT', 'UNPUBLISHED'] };
+    } else if (options?.excludeArchived) {
+      where.status = { not: 'ARCHIVED' };
     }
     if (options?.targetType) {
       where.targetType = options.targetType;
     }
     if (options?.sourceType) {
       where.sourceType = options.sourceType;
+    }
+    const searchQuery = options?.search?.trim();
+    if (searchQuery) {
+      where.OR = [
+        { title: { contains: searchQuery, mode: 'insensitive' } },
+        { address: { contains: searchQuery, mode: 'insensitive' } },
+        { city: { contains: searchQuery, mode: 'insensitive' } },
+        { state: { contains: searchQuery, mode: 'insensitive' } },
+      ];
     }
 
     const [items, total] = await Promise.all([

@@ -1,30 +1,23 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   ArrowLeft,
-  Building2,
-  Home,
-  Globe,
-  Link2,
   Edit,
   Send,
   EyeOff,
   Archive,
   AlertCircle,
-  Award,
-  Calendar,
-  Bookmark,
   MapPin,
   CheckCircle2,
-  Image as ImageIcon,
-  Info,
   Share2,
-  User,
   Check,
   MessageCircle,
+  MoreHorizontal,
+  UserPlus,
+  FileText,
 } from 'lucide-react'
 import {
   useAllianceListing,
@@ -41,9 +34,16 @@ import {
   buildWhatsAppShareUrl,
   copyReferralUrl,
 } from '@/features/alliance/utils/referralLink'
-import { ConfirmationModal } from '@upward/ui'
+import { formatListingLocation } from '@/features/alliance/utils/formatLocation'
+import { ConfirmationModal, useToast } from '@upward/ui'
 import { ListingMediaManager } from '@/features/alliance/components/ListingMediaManager'
-import { useToast } from '@upward/ui'
+
+const STATUS_LABELS: Record<string, string> = {
+  PUBLISHED: 'Published',
+  DRAFT: 'Draft',
+  UNPUBLISHED: 'Unpublished',
+  ARCHIVED: 'Archived',
+}
 
 export default function AllianceListingDetailPage() {
   const params = useParams()
@@ -64,6 +64,26 @@ export default function AllianceListingDetailPage() {
   const [showReviewModal, setShowReviewModal] = useState(false)
   const [showUnpublishModal, setShowUnpublishModal] = useState(false)
   const [showArchiveModal, setShowArchiveModal] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuWrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [menuOpen])
 
   const isPending =
     publishMutation.isPending || unpublishMutation.isPending || archiveMutation.isPending
@@ -130,8 +150,9 @@ export default function AllianceListingDetailPage() {
           <p className="alliance-gate-card__desc">
             The requested Alliance listing could not be found or has been removed.
           </p>
-          <Link href="/listings" className="alliance-btn alliance-btn--secondary" style={{ marginTop: '12px' }}>
-            <ArrowLeft size={16} /> Return to Listings
+          <Link href="/listings" className="ds-neutral-btn" style={{ marginTop: 12 }}>
+            <ArrowLeft size={15} />
+            <span>Back to Listings</span>
           </Link>
         </div>
       </div>
@@ -143,597 +164,496 @@ export default function AllianceListingDetailPage() {
   const isUnpublished = listing.status === 'UNPUBLISHED'
   const isArchived = listing.status === 'ARCHIVED'
 
+  const locationText = formatListingLocation({
+    address: listing.address,
+    city: listing.city,
+    state: listing.state,
+    country: listing.country,
+  })
+
+  const fees = Array.isArray(listing.packageFees)
+    ? listing.packageFees.filter((f) => Number(f.amount) > 0)
+    : []
+  const feesTotal = fees.reduce((sum, f) => sum + Number(f.amount || 0), 0)
+  const totalPackage = (listing.price || 0) + feesTotal
+
+  const isPublic = listing.visibility === 'ALLIANCE'
+  const subFee =
+    listing.subAgentCommissionRate != null && listing.subAgentCommissionRate > 0
+      ? Math.round(listing.subAgentCommissionRate)
+      : 0
+  const extRaw =
+    listing.coBrokerCommissionRate != null && listing.coBrokerCommissionRate > 0
+      ? listing.coBrokerCommissionRate
+      : 0
+  const extFee =
+    isPublic && extRaw > 0
+      ? listing.coBrokerCommissionType === 'PERCENTAGE'
+        ? Math.round(((listing.price || 0) * extRaw) / 100)
+        : Math.round(extRaw)
+      : 0
+  const hasAnyFee = subFee > 0 || extFee > 0
+
+  const specItems: string[] = []
+  if (listing.propertyType) specItems.push(listing.propertyType)
+  if (listing.bedrooms !== undefined && listing.bedrooms !== null) {
+    specItems.push(`${listing.bedrooms} ${listing.bedrooms === 1 ? 'bed' : 'beds'}`)
+  }
+  if (listing.bathrooms !== undefined && listing.bathrooms !== null) {
+    specItems.push(`${listing.bathrooms} ${listing.bathrooms === 1 ? 'bath' : 'baths'}`)
+  }
+  specItems.push(listing.targetType === 'PROPERTY' ? 'Entire property' : 'Single unit')
+
+  const metaItems: string[] = [
+    `Created ${new Date(listing.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`,
+    `${listing.trackerCount ?? 0} tracking`,
+  ]
+  if (listing.sourceType === 'LINKED_INVENTORY') {
+    const linkedName = listing.targetProperty?.name || listing.targetUnit?.unitName
+    if (linkedName) metaItems.push(`Linked to ${linkedName}`)
+  } else {
+    metaItems.push('Independent')
+  }
+  if (listing.createdBy?.name) {
+    metaItems.push(`By ${listing.createdBy.name}`)
+  }
+
+  const referralUrl = buildQuickReferralUrl(listing.uuid, profile?.uuid)
+  const whatsAppUrl = buildWhatsAppShareUrl({
+    title: listing.title,
+    priceLabel: `${formatPrice(listing.price, listing.currency)}${listing.intent === 'RENT' ? ' / yr' : ''}`,
+    location: locationText,
+    url: referralUrl,
+  })
+
   return (
-    <div className="alliance-page-shell">
-      <div className="alliance-detail-container">
-        {/* Top Back Link */}
-        <div style={{ marginBottom: '14px' }}>
-          <Link
-            href="/listings"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px',
-              color: 'var(--text-muted)',
-              fontWeight: 600,
-              textDecoration: 'none',
-            }}
-          >
-            <ArrowLeft size={15} /> Back to Alliance Listings
-          </Link>
-        </div>
+    <div className="alliance-detail-container">
+      {/* Clean Top Bar */}
+      <div className="alliance-marketplace-nav">
+        <Link href="/listings" className="alliance-marketplace-back-btn">
+          <ArrowLeft size={16} />
+          <span>Back to Listings</span>
+        </Link>
 
-        {/* Stale Source Alert */}
-        {listing.isSourceDeleted && (
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--error-bg)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: 'var(--error)',
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              marginBottom: '16px',
-            }}
-          >
-            <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>
-              <strong>Source Inventory Deleted:</strong> The canonical PM record linked to this listing was removed from inventory.
-            </span>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {!isArchived ? (
+            <>
+              <Link href={`/listings/${listing.uuid}/edit`} className="ds-neutral-btn">
+                <Edit size={14} />
+                <span>Edit</span>
+              </Link>
 
-        {/* Main 2-Column Detail Grid */}
-        <div className="alliance-detail-grid">
-          {/* Left Column: Primary Showcase Card */}
-          <div className="alliance-detail-card" style={{ padding: '24px' }}>
-            {/* Header: Badges & Actions */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    background: listing.intent === 'SALE' ? 'rgba(217, 119, 87, 0.15)' : 'rgba(22, 101, 52, 0.1)',
-                    color: listing.intent === 'SALE' ? '#c2501f' : 'var(--forest)',
-                    fontSize: '11px',
-                    fontWeight: 700,
+              {isPublished ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyReferralUrl(referralUrl)
+                    if (ok) {
+                      setCopiedLink(true)
+                      toast.success('Referral link copied. Share it on WhatsApp or with your client.')
+                      setTimeout(() => setCopiedLink(false), 2500)
+                    } else {
+                      toast.error('Failed to copy link')
+                    }
                   }}
-                >
-                  FOR {listing.intent}
-                </span>
-
-                <span
+                  className="btn btn--primary"
                   style={{
-                    padding: '3px 8px',
-                    borderRadius: '9999px',
-                    background: isPublished
-                      ? 'rgba(22, 101, 52, 0.12)'
-                      : isUnpublished
-                      ? 'rgba(234, 179, 8, 0.15)'
-                      : isArchived
-                      ? 'rgba(100, 116, 139, 0.15)'
-                      : 'rgba(59, 130, 246, 0.15)',
-                    color: isPublished
-                      ? 'var(--forest)'
-                      : isUnpublished
-                      ? '#854d0e'
-                      : isArchived
-                      ? 'var(--text-muted)'
-                      : '#1d4ed8',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.3px',
-                  }}
-                >
-                  {listing.status}
-                </span>
-
-                {listing.createdBy?.name && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '3px 9px',
-                      borderRadius: '9999px',
-                      background: 'var(--ivory-dim)',
-                      border: '1px solid var(--border)',
-                      color: 'var(--text-secondary)',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <User size={11} />
-                    <span>
-                      Created by {listing.createdBy.name} ({listing.createdBy.role})
-                    </span>
-                  </span>
-                )}
-
-                <span
-                  style={{
+                    height: 36,
+                    padding: '0 16px',
+                    fontSize: 13,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    background: 'var(--ivory-dim)',
-                    color: 'var(--text-secondary)',
-                    fontSize: '11px',
-                    fontWeight: 600,
+                    gap: 6,
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {listing.targetType === 'PROPERTY' ? <Building2 size={12} /> : <Home size={12} />}
-                  {listing.targetType === 'PROPERTY' ? 'Entire Property' : 'Unit'}
-                </span>
-              </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                {isPublished && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const url = buildQuickReferralUrl(listing.uuid, profile?.uuid)
-                        const ok = await copyReferralUrl(url)
-                        if (ok) {
-                          setCopiedLink(true)
-                          toast.success('Referral link copied. Share it on WhatsApp or with your client.')
-                          setTimeout(() => setCopiedLink(false), 2500)
-                        } else {
-                          toast.error('Failed to copy link')
-                        }
-                      }}
-                      className="alliance-btn alliance-btn--secondary"
-                      style={{ height: '34px', padding: '0 12px', fontSize: '12px', color: 'var(--forest)', fontWeight: 600 }}
-                    >
-                      {copiedLink ? <Check size={13} /> : <Share2 size={13} />}
-                      {copiedLink ? 'Copied' : 'Copy Link'}
-                    </button>
-                    <a
-                      href={buildWhatsAppShareUrl({
-                        title: listing.title,
-                        priceLabel: `${formatPrice(listing.price, listing.currency)}${listing.intent === 'RENT' ? ' / yr' : ''}`,
-                        location: [listing.address, listing.city, listing.state].filter(Boolean).join(', '),
-                        url: buildQuickReferralUrl(listing.uuid, profile?.uuid),
-                      })}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="alliance-btn alliance-btn--secondary"
-                      style={{ height: '34px', padding: '0 10px', fontSize: '12px', color: '#15803d', textDecoration: 'none' }}
-                      title="Share on WhatsApp"
-                    >
-                      <MessageCircle size={13} />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setShowShareModal(true)}
-                      className="alliance-btn alliance-btn--secondary"
-                      style={{ height: '34px', padding: '0 10px', fontSize: '12px' }}
-                      title="Log a specific client manually"
-                    >
-                      Log Client
-                    </button>
-                  </>
-                )}
-
-                {!isArchived && (
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickCloseModal(true)}
-                    className="alliance-btn alliance-btn--primary"
-                    style={{ height: '34px', padding: '0 12px', fontSize: '12px' }}
-                  >
-                    <CheckCircle2 size={13} /> Mark as Rented
-                  </button>
-                )}
-
-                {!isArchived && (
-                  <Link
-                    href={`/listings/${listing.uuid}/edit`}
-                    className="alliance-btn alliance-btn--secondary"
-                    style={{ height: '34px', padding: '0 12px', fontSize: '12px' }}
-                  >
-                    <Edit size={13} /> Edit
-                  </Link>
-                )}
-
-                {(isDraft || isUnpublished) && (
-                  <button
-                    type="button"
-                    onClick={() => setShowReviewModal(true)}
-                    disabled={isPending}
-                    className="alliance-btn alliance-btn--primary"
-                    style={{ height: '34px', padding: '0 14px', fontSize: '12px' }}
-                  >
-                    <Send size={13} /> {publishMutation.isPending ? 'Publishing...' : 'Publish'}
-                  </button>
-                )}
-
-                {isPublished && (
-                  <button
-                    type="button"
-                    onClick={() => setShowUnpublishModal(true)}
-                    disabled={isPending}
-                    className="alliance-btn alliance-btn--secondary"
-                    style={{ height: '34px', padding: '0 12px', fontSize: '12px', color: '#b45309' }}
-                  >
-                    <EyeOff size={13} /> {unpublishMutation.isPending ? 'Unpublishing...' : 'Unpublish'}
-                  </button>
-                )}
-
-                {!isArchived && (
-                  <button
-                    type="button"
-                    onClick={() => setShowArchiveModal(true)}
-                    disabled={isPending}
-                    className="alliance-btn alliance-btn--secondary"
-                    style={{ height: '34px', padding: '0 10px', color: 'var(--text-muted)' }}
-                    title="Archive Listing"
-                  >
-                    <Archive size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Title & Price */}
-            <div>
-              <h1 style={{ fontSize: '20px', fontWeight: 800, color: 'var(--dark)', margin: '0 0 4px 0', letterSpacing: '-0.3px' }}>
-                {listing.title}
-              </h1>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--forest)' }}>
-                {formatPrice(listing.price, listing.currency)}
-                {listing.intent === 'RENT' && (
-                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--text-muted)' }}> /yr</span>
-                )}
-              </div>
-            </div>
-
-            {/* Property Photography */}
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>
-                  Property Photography
-                </span>
-                <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                  {listing.media?.length || 0} / 15 Photos
-                </span>
-              </div>
-
-              <ListingMediaManager
-                listingUuid={uuid}
-                isArchived={isArchived}
-              />
-            </div>
-
-            {/* Marketing Description */}
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '16px' }}>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', marginBottom: '6px' }}>
-                Marketing Description
-              </div>
-              {listing.description ? (
-                <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                  {listing.description}
-                </p>
+                  {copiedLink ? <Check size={14} /> : <Share2 size={14} />}
+                  <span>{copiedLink ? 'Copied' : 'Copy link'}</span>
+                </button>
               ) : (
-                <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                  No marketing description provided. Click "Edit" to add highlights, amenities, and terms.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Right Column: Asset Intelligence & Side Panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* Quick Publication Callout if Draft */}
-            {isDraft && (
-              <div className="alliance-callout" style={{ flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <Info size={15} color="var(--forest)" />
-                  <strong style={{ fontSize: '12.5px', color: 'var(--text)' }}>Draft Status</strong>
-                </div>
-                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  This listing is currently private. Publish to distribute across the verified Upward Alliance network.
-                </p>
                 <button
                   type="button"
                   onClick={() => setShowReviewModal(true)}
                   disabled={isPending}
-                  className="alliance-btn alliance-btn--primary"
-                  style={{ width: '100%', height: '36px', fontSize: '12.5px', marginTop: '2px' }}
+                  className="btn btn--primary"
+                  style={{
+                    height: 36,
+                    padding: '0 16px',
+                    fontSize: 13,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  <Send size={13} /> Publish Listing
+                  <Send size={14} />
+                  <span>{publishMutation.isPending ? 'Publishing...' : 'Publish'}</span>
                 </button>
+              )}
+
+              <div className="alliance-listing-card__menu-wrap" ref={menuWrapRef}>
+                <button
+                  type="button"
+                  className="ds-neutral-btn alliance-listing-card__menu-trigger"
+                  style={{ width: 36, height: 36 }}
+                  aria-label="More listing actions"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+
+                {menuOpen && (
+                  <div className="alliance-detail-header-menu" role="menu">
+                    {isPublished && (
+                      <>
+                        <a
+                          href={whatsAppUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="alliance-listing-card__menu-item"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          <MessageCircle size={13} />
+                          <span>Share on WhatsApp</span>
+                        </a>
+                        <button
+                          type="button"
+                          className="alliance-listing-card__menu-item"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false)
+                            setShowShareModal(true)
+                          }}
+                        >
+                          <UserPlus size={13} />
+                          <span>Log a client</span>
+                        </button>
+                      </>
+                    )}
+
+                    <button
+                      type="button"
+                      className="alliance-listing-card__menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setShowQuickCloseModal(true)
+                      }}
+                    >
+                      <CheckCircle2 size={13} />
+                      <span>Mark as rented</span>
+                    </button>
+
+                    {isPublished && (
+                      <button
+                        type="button"
+                        className="alliance-listing-card__menu-item alliance-listing-card__menu-item--warn"
+                        role="menuitem"
+                        disabled={isPending}
+                        onClick={() => {
+                          setMenuOpen(false)
+                          setShowUnpublishModal(true)
+                        }}
+                      >
+                        <EyeOff size={13} />
+                        <span>Unpublish</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="alliance-listing-card__menu-item alliance-listing-card__menu-item--danger"
+                      role="menuitem"
+                      disabled={isPending}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setShowArchiveModal(true)
+                      }}
+                    >
+                      <Archive size={13} />
+                      <span>Archive</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <span className="alliance-detail-archived-pill">Archived</span>
+          )}
+        </div>
+      </div>
+
+      {/* Stale Source Alert */}
+      {listing.isSourceDeleted && (
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: 'var(--error-bg)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: 'var(--error)',
+            fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 16,
+          }}
+        >
+          <AlertCircle size={16} style={{ flexShrink: 0 }} />
+          <span>The linked PM property or unit was deleted from inventory.</span>
+        </div>
+      )}
+
+      {/* Calm 2-Column Sheet Layout */}
+      <div className="alliance-detail-grid">
+        {/* Left Sheet: Identity, Photos, Description, Quiet Metadata */}
+        <section className="ds-sheet" style={{ overflow: 'hidden' }}>
+          <div className="ds-section" style={{ gap: 10 }}>
+            <div className="alliance-detail-eyebrow">
+              <span>{listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}</span>
+              <span>·</span>
+              <span
+                className={
+                  isPublished
+                    ? 'alliance-detail-eyebrow__published'
+                    : isUnpublished
+                      ? 'alliance-detail-eyebrow__warn'
+                      : ''
+                }
+              >
+                {STATUS_LABELS[listing.status] || listing.status}
+              </span>
+            </div>
+
+            <h1 className="alliance-detail-title">{listing.title}</h1>
+
+            {locationText && (
+              <div className="alliance-detail-location">
+                <MapPin size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                <span>{locationText}</span>
               </div>
             )}
 
-            {/* Specifications Card */}
-            <div className="alliance-detail-card" style={{ padding: '20px' }}>
-              <div className="alliance-detail-card__header" style={{ paddingBottom: '10px' }}>
-                <h2 className="alliance-detail-card__title" style={{ fontSize: '13.5px' }}>
-                  Asset Specifications
-                </h2>
+            <div className="alliance-detail-price">
+              {formatPrice(listing.price, listing.currency)}
+              {listing.intent === 'RENT' && (
+                <span> /yr</span>
+              )}
+            </div>
+
+            <div className="alliance-detail-specs">
+              {specItems.join(' · ')}
+            </div>
+          </div>
+
+          <div className="ds-section" style={{ gap: 12 }}>
+            <div className="ds-section__header">
+              <h2 className="ds-section__title">Photos</h2>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {listing.media?.length || 0} / 15
+              </span>
+            </div>
+            <ListingMediaManager listingUuid={uuid} isArchived={isArchived} />
+          </div>
+
+          <div className="ds-section" style={{ gap: 8 }}>
+            <h2 className="ds-section__title">Description</h2>
+            {listing.description ? (
+              <p className="alliance-detail-desc">{listing.description}</p>
+            ) : (
+              <p className="alliance-detail-desc alliance-detail-desc--empty">
+                No description yet.{' '}
+                {!isArchived && (
+                  <Link href={`/listings/${listing.uuid}/edit`} className="ds-text-btn">
+                    Add in Edit
+                  </Link>
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="alliance-detail-meta-strip">
+            {metaItems.join(' · ')}
+          </div>
+        </section>
+
+        {/* Right Sticky Rail: ONE unified sheet (Total Package & Contract + Sharing) */}
+        <aside className="ds-sheet alliance-detail-rail">
+          {isDraft && (
+            <div className="ds-section" style={{ gap: 10, background: 'var(--ivory)' }}>
+              <h2 className="ds-section__title">Draft listing</h2>
+              <p className="ds-section__sub" style={{ margin: 0 }}>
+                Only your team can see this until you publish it.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowReviewModal(true)}
+                disabled={isPending}
+                className="btn btn--primary"
+                style={{ width: '100%', height: 36, fontSize: 13 }}
+              >
+                Publish listing
+              </button>
+            </div>
+          )}
+
+          {/* Total Package & Contract */}
+          <div className="ds-section" style={{ gap: 14 }}>
+            <div className="ds-section__header" style={{ alignItems: 'center' }}>
+              <h2 className="ds-section__title">Total package &amp; contract</h2>
+              {!isArchived && (
+                <Link href={`/listings/${listing.uuid}/edit`} className="ds-text-btn">
+                  Configure
+                </Link>
+              )}
+            </div>
+
+            <div className="alliance-detail-kv">
+              <div className="alliance-detail-kv__row">
+                <span>{listing.intent === 'SALE' ? 'Asking price' : 'Base rent'}</span>
+                <strong>{formatPrice(listing.price, listing.currency)}</strong>
               </div>
 
-              <div className="alliance-meta-list">
-                <div className="alliance-meta-item">
-                  <span className="alliance-meta-item__label">
-                    <Building2 size={13} /> Scope
-                  </span>
-                  <span className="alliance-meta-item__value">
-                    {listing.targetType === 'PROPERTY' ? 'Entire Property' : 'Individual Unit'}
-                  </span>
+              {fees.map((fee, idx) => (
+                <div key={idx} className="alliance-detail-kv__row">
+                  <span>{fee.label}</span>
+                  <span>{formatPrice(fee.amount, listing.currency)}</span>
                 </div>
+              ))}
 
-                <div className="alliance-meta-item">
-                  <span className="alliance-meta-item__label">
-                    <Link2 size={13} /> Origin
-                  </span>
-                  <span className="alliance-meta-item__value">
-                    {listing.sourceType === 'LINKED_INVENTORY' ? 'Linked Inventory' : 'Independent'}
-                  </span>
-                </div>
-
-                {listing.propertyType && (
-                  <div className="alliance-meta-item">
-                    <span className="alliance-meta-item__label">Asset Type</span>
-                    <span className="alliance-meta-item__value">{listing.propertyType}</span>
-                  </div>
-                )}
-
-                {(listing.bedrooms !== undefined || listing.bathrooms !== undefined) && (
-                  <div className="alliance-meta-item">
-                    <span className="alliance-meta-item__label">Rooms</span>
-                    <span className="alliance-meta-item__value">
-                      {[
-                        listing.bedrooms !== undefined ? `${listing.bedrooms} Beds` : null,
-                        listing.bathrooms !== undefined ? `${listing.bathrooms} Baths` : null,
-                      ].filter(Boolean).join(' • ')}
-                    </span>
-                  </div>
-                )}
-
-                {(listing.address || listing.city || listing.state) && (
-                  <div className="alliance-meta-item" style={{ alignItems: 'flex-start' }}>
-                    <span className="alliance-meta-item__label" style={{ marginTop: '2px' }}>
-                      <MapPin size={13} /> Location
-                    </span>
-                    <span className="alliance-meta-item__value" style={{ maxWidth: '180px', lineHeight: 1.4, fontSize: '12px' }}>
-                      {[listing.address, listing.city, listing.state, listing.country].filter(Boolean).join(', ')}
-                    </span>
-                  </div>
-                )}
-
-                <div className="alliance-meta-item">
-                  <span className="alliance-meta-item__label">
-                    <Calendar size={13} /> Created
-                  </span>
-                  <span className="alliance-meta-item__value">
-                    {new Date(listing.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-
-                <div className="alliance-meta-item">
-                  <span className="alliance-meta-item__label">
-                    <Bookmark size={13} /> Interest
-                  </span>
-                  <span className="alliance-meta-item__value" style={{ color: (listing.trackerCount ?? 0) > 0 ? 'var(--forest)' : 'inherit' }}>
-                    {listing.trackerCount ?? 0} PMs Tracking
-                  </span>
-                </div>
+              <div className="alliance-detail-kv__row alliance-detail-kv__row--total">
+                <span>Total package</span>
+                <strong>{formatPrice(totalPackage, listing.currency)}</strong>
               </div>
             </div>
 
-            {/* Agent Fees & Sharing Card */}
-            {(() => {
-              const fees = Array.isArray(listing.packageFees)
-                ? listing.packageFees.filter((f) => Number(f.amount) > 0)
-                : []
-              const feesTotal = fees.reduce((s, f) => s + Number(f.amount || 0), 0)
-              const hasTemplate = Boolean(listing.documentTemplateId)
-              if (fees.length === 0 && !hasTemplate) return null
-              return (
-                <div className="alliance-detail-card" style={{ padding: '18px' }}>
-                  <div className="alliance-detail-card__header" style={{ marginBottom: '12px', paddingBottom: '10px' }}>
-                    <h2 className="alliance-detail-card__title" style={{ fontSize: '13.5px' }}>
-                      Upfront Total Package
-                    </h2>
-                  </div>
-                  <div className="alliance-meta-list">
-                    <div className="alliance-meta-item">
-                      <span className="alliance-meta-item__label">Base Rent</span>
-                      <span className="alliance-meta-item__value">
-                        {formatPrice(listing.price, listing.currency)}
-                      </span>
-                    </div>
-                    {fees.map((fee, idx) => (
-                      <div key={idx} className="alliance-meta-item">
-                        <span className="alliance-meta-item__label">{fee.label}</span>
-                        <span className="alliance-meta-item__value">
-                          {formatPrice(fee.amount, listing.currency)}
-                        </span>
-                      </div>
-                    ))}
-                    <div
-                      className="alliance-meta-item"
-                      style={{ paddingTop: '8px', borderTop: '1px solid var(--border)' }}
-                    >
-                      <span className="alliance-meta-item__label" style={{ fontWeight: 700, color: 'var(--text)' }}>
-                        Total Package
-                      </span>
-                      <span className="alliance-meta-item__value" style={{ fontWeight: 700, color: 'var(--forest)' }}>
-                        {formatPrice((listing.price || 0) + feesTotal, listing.currency)}
-                      </span>
-                    </div>
-                    {hasTemplate && (
-                      <div className="alliance-meta-item">
-                        <span className="alliance-meta-item__label">Default Contract</span>
-                        <span className="alliance-meta-item__value" style={{ color: 'var(--forest)' }}>
-                          Attached
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            })()}
-
-            {(() => {
-              const isPublic = listing.visibility === 'ALLIANCE'
-              const subFee =
-                listing.subAgentCommissionRate != null && listing.subAgentCommissionRate > 0
-                  ? Math.round(listing.subAgentCommissionRate)
-                  : 0
-              const extRaw =
-                listing.coBrokerCommissionRate != null && listing.coBrokerCommissionRate > 0
-                  ? listing.coBrokerCommissionRate
-                  : 0
-              const extFee =
-                isPublic && extRaw > 0
-                  ? listing.coBrokerCommissionType === 'PERCENTAGE'
-                    ? Math.round(((listing.price || 0) * extRaw) / 100)
-                    : Math.round(extRaw)
-                  : 0
-              const hasAnyFee = subFee > 0 || extFee > 0
-
-              return (
-                <div className="alliance-detail-card" style={{ padding: '18px' }}>
-                  <div className="alliance-detail-card__header" style={{ marginBottom: '12px', paddingBottom: '10px' }}>
-                    <h2 className="alliance-detail-card__title" style={{ fontSize: '13.5px' }}>
-                      Agent Fees &amp; Sharing
-                    </h2>
-                  </div>
-
-                  <div className="alliance-meta-list">
-                    <div className="alliance-meta-item">
-                      <span className="alliance-meta-item__label">Alliance Network</span>
-                      <span
-                        className="alliance-meta-item__value"
-                        style={{ color: isPublic ? 'var(--forest)' : 'var(--text-muted)' }}
-                      >
-                        {isPublic ? 'Open to External Agents' : 'Private (Sub-Agents Only)'}
-                      </span>
-                    </div>
-
-                    <div className="alliance-meta-item">
-                      <span className="alliance-meta-item__label">Sub-Agent Fee</span>
-                      <span className="alliance-meta-item__value">
-                        {subFee > 0 ? `${formatPrice(subFee, listing.currency)} (one-time)` : 'None (₦0)'}
-                      </span>
-                    </div>
-
-                    {isPublic && (
-                      <div className="alliance-meta-item">
-                        <span className="alliance-meta-item__label">External Agent Fee</span>
-                        <span className="alliance-meta-item__value" style={{ color: extFee > 0 ? 'var(--forest)' : 'inherit' }}>
-                          {extFee > 0 ? `${formatPrice(extFee, listing.currency)} (one-time)` : 'None (₦0)'}
-                        </span>
-                      </div>
-                    )}
-
-                    {hasAnyFee && (
-                      <div className="alliance-meta-item" style={{ alignItems: 'flex-start' }}>
-                        <span className="alliance-meta-item__label">Settlement</span>
-                        <span className="alliance-meta-item__value" style={{ maxWidth: '180px', textAlign: 'right', fontSize: '12px', lineHeight: 1.4 }}>
-                          Deducted from rent (hidden from tenant)
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            })()}
-
-            {/* Canonical Reference Card (If Linked) */}
-            {listing.sourceType === 'LINKED_INVENTORY' && (
-              <div className="alliance-detail-card" style={{ padding: '16px', background: 'rgba(22, 101, 52, 0.03)', borderColor: 'rgba(22, 101, 52, 0.2)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--forest)', marginBottom: '6px' }}>
-                  <CheckCircle2 size={15} /> Canonical Inventory Link
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.4 }}>
-                  {listing.targetProperty && <div><strong>Property:</strong> {listing.targetProperty.name}</div>}
-                  {listing.targetUnit && <div><strong>Unit:</strong> {listing.targetUnit.unitName}</div>}
-                </div>
+            <div className="alliance-detail-contract-row">
+              <div className="alliance-detail-contract-row__label">
+                <FileText size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                <span>
+                  {listing.documentTemplate?.name
+                    ? listing.documentTemplate.name
+                    : listing.documentTemplateId
+                      ? 'Contract template attached'
+                      : 'No contract attached'}
+                </span>
               </div>
-            )}
+              <Link
+                href={listing.documentTemplateId ? '/templates' : `/listings/${listing.uuid}/edit`}
+                className="ds-text-btn"
+              >
+                {listing.documentTemplateId ? 'Open studio' : 'Attach'}
+              </Link>
+            </div>
+          </div>
 
-            {/* Verified Partner Qualifications */}
-            {profile?.qualifications && profile.qualifications.length > 0 && (
-              <div className="alliance-detail-card" style={{ padding: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}>
-                  <Award size={14} color="var(--forest)" /> Verified Partner Credentials
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {profile.qualifications.map((q) => (
-                    <span key={q.id} className="alliance-chip">
-                      <Award size={11} /> {q.name}
-                    </span>
-                  ))}
-                </div>
+          {/* Sharing & Commissions */}
+          <div className="ds-section" style={{ gap: 12 }}>
+            <h2 className="ds-section__title">Sharing &amp; commissions</h2>
+
+            <div className="alliance-detail-kv">
+              <div className="alliance-detail-kv__row">
+                <span>Visibility</span>
+                <span style={{ color: isPublic ? 'var(--forest)' : 'var(--text-secondary)', fontWeight: 500 }}>
+                  {isPublic ? 'Alliance network' : 'Private (Sub-Agents)'}
+                </span>
               </div>
+
+              <div className="alliance-detail-kv__row">
+                <span>Sub-Agent fee</span>
+                <span>{subFee > 0 ? formatPrice(subFee, listing.currency) : '₦0'}</span>
+              </div>
+
+              {isPublic && (
+                <div className="alliance-detail-kv__row">
+                  <span>External Agent fee</span>
+                  <span>{extFee > 0 ? formatPrice(extFee, listing.currency) : '₦0'}</span>
+                </div>
+              )}
+            </div>
+
+            {hasAnyFee && (
+              <p className="ds-section__sub" style={{ margin: 0, fontSize: 12 }}>
+                Deducted privately from the first rent at settlement.
+              </p>
             )}
           </div>
-        </div>
 
-        {/* Quick Offline Close Modal */}
-        <QuickCloseListingModal
-          isOpen={showQuickCloseModal}
-          onClose={() => setShowQuickCloseModal(false)}
-          listing={listing}
-        />
-
-        {/* Share / Refer Client Modal */}
-        <ShareReferralModal
-          isOpen={showShareModal}
-          onClose={() => setShowShareModal(false)}
-          listingUuid={listing.uuid}
-          listingTitle={listing.title}
-          listingPrice={listing.price}
-          listingCurrency={listing.currency}
-          listingLocation={[listing.address, listing.city, listing.state].filter(Boolean).join(', ')}
-        />
-
-        {/* Review & Publish Modal */}
-        <ListingReviewModal
-          isOpen={showReviewModal}
-          listing={listing}
-          onClose={() => setShowReviewModal(false)}
-          onConfirmPublish={handleConfirmPublish}
-          isPublishing={publishMutation.isPending}
-        />
-
-        {/* Unpublish Confirmation Modal */}
-        <ConfirmationModal
-          isOpen={showUnpublishModal}
-          title="Unpublish Alliance Listing"
-          message="Are you sure you want to unpublish this listing? It will no longer be visible on the Alliance distribution network, but you can publish it again at any time."
-          confirmLabel="Unpublish"
-          confirmVariant="danger"
-          onConfirm={handleConfirmUnpublish}
-          onClose={() => setShowUnpublishModal(false)}
-          isLoading={unpublishMutation.isPending}
-        />
-
-        {/* Archive Confirmation Modal */}
-        <ConfirmationModal
-          isOpen={showArchiveModal}
-          title="Archive Alliance Listing"
-          message="Are you sure you want to archive this listing? Archiving permanently removes it from active management while preserving historical records."
-          confirmLabel="Archive"
-          confirmVariant="danger"
-          onConfirm={handleConfirmArchive}
-          onClose={() => setShowArchiveModal(false)}
-          isLoading={archiveMutation.isPending}
-        />
+          {/* Quick Actions (Published only) */}
+          {isPublished && (
+            <div className="ds-section" style={{ gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setShowQuickCloseModal(true)}
+                className="ds-neutral-btn"
+                style={{ width: '100%' }}
+              >
+                <CheckCircle2 size={14} color="var(--forest)" />
+                <span>Mark as rented</span>
+              </button>
+              <a
+                href={whatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ds-neutral-btn"
+                style={{ width: '100%', color: '#15803d' }}
+              >
+                <MessageCircle size={14} />
+                <span>Share on WhatsApp</span>
+              </a>
+            </div>
+          )}
+        </aside>
       </div>
+
+      {/* Modals */}
+      <QuickCloseListingModal
+        isOpen={showQuickCloseModal}
+        onClose={() => setShowQuickCloseModal(false)}
+        listing={listing}
+      />
+
+      <ShareReferralModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        listingUuid={listing.uuid}
+        listingTitle={listing.title}
+        listingPrice={listing.price}
+        listingCurrency={listing.currency}
+        listingLocation={locationText}
+      />
+
+      <ListingReviewModal
+        isOpen={showReviewModal}
+        listing={listing}
+        onClose={() => setShowReviewModal(false)}
+        onConfirmPublish={handleConfirmPublish}
+        isPublishing={publishMutation.isPending}
+      />
+
+      <ConfirmationModal
+        isOpen={showUnpublishModal}
+        title="Unpublish Alliance Listing"
+        message="Are you sure you want to unpublish this listing? It will move to Drafts and no longer be visible on the Alliance network."
+        confirmLabel="Unpublish"
+        confirmVariant="danger"
+        onConfirm={handleConfirmUnpublish}
+        onClose={() => setShowUnpublishModal(false)}
+        isLoading={unpublishMutation.isPending}
+      />
+
+      <ConfirmationModal
+        isOpen={showArchiveModal}
+        title="Archive Alliance Listing"
+        message="Are you sure you want to archive this listing? It will move to the Archived tab while preserving all historical records."
+        confirmLabel="Archive"
+        confirmVariant="danger"
+        onConfirm={handleConfirmArchive}
+        onClose={() => setShowArchiveModal(false)}
+        isLoading={archiveMutation.isPending}
+      />
     </div>
   )
 }

@@ -443,6 +443,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
 
           <div className="alliance-shell__header-right" ref={headerMenusRef}>
             {effectiveMode === 'FULL' &&
+            pathname !== '/listings' &&
             pathname !== '/listings/new' &&
             pathname !== '/listings/bulk' ? (
               <Link href="/listings/new" className="alliance-shell__quick-cta">

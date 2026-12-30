@@ -1,15 +1,35 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Save, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Save, AlertCircle, Building2 } from 'lucide-react'
+import { FormSelect, useToast } from '@upward/ui'
 import { useAllianceListing, useUpdateAllianceListing } from '@/features/alliance/hooks/useAlliance'
-import { ListingBasicsForm, ListingFormData } from '@/features/alliance/components/ListingBasicsForm'
+import { ListingSharingCommissionSection } from '@/features/alliance/components/ListingSharingCommissionSection'
+import {
+  AllianceDocumentTemplateOption,
+  ListingPackageFeesSection,
+} from '@/features/alliance/components/ListingPackageFeesSection'
 import { ListingMediaManager } from '@/features/alliance/components/ListingMediaManager'
-import { useToast } from '@upward/ui'
+import {
+  AllianceListingIntent,
+  AllianceListingPackageFee,
+} from '@/features/alliance/types/alliance.types'
 import { request } from '@/lib/api-client'
-import type { AllianceDocumentTemplateOption } from '@/features/alliance/components/ListingPackageFeesSection'
+
+const PROPERTY_TYPE_SUGGESTIONS = [
+  'Apartment',
+  'Duplex',
+  'Terrace',
+  'Semi-Detached',
+  'Detached House',
+  'Studio',
+  'Penthouse',
+  'Bungalow',
+  'Mini Flat',
+  'Commercial Space',
+]
 
 export default function EditAllianceListingPage() {
   const params = useParams()
@@ -20,6 +40,7 @@ export default function EditAllianceListingPage() {
   const { data: listing, isLoading: loadingListing, error: listingError } = useAllianceListing(uuid)
   const updateMutation = useUpdateAllianceListing()
   const [documentTemplates, setDocumentTemplates] = useState<AllianceDocumentTemplateOption[]>([])
+  const [settingsTab, setSettingsTab] = useState<'commissions' | 'package'>('commissions')
 
   useEffect(() => {
     let active = true
@@ -37,100 +58,96 @@ export default function EditAllianceListingPage() {
     }
   }, [])
 
-  const [formData, setFormData] = useState<ListingFormData>({
-    title: '',
-    description: '',
-    intent: 'RENT',
-    visibility: 'ALLIANCE',
-    price: 0,
-    currency: 'NGN',
-    address: '',
-    city: '',
-    state: '',
-    country: 'Nigeria',
-    propertyType: '',
-    bedrooms: undefined,
-    bathrooms: undefined,
-    coBrokerCommissionRate: '',
-    subAgentCommissionRate: '0',
-    includeCommissionInTotal: false,
-    packageFees: [],
-    documentTemplateId: null,
-  })
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [intent, setIntent] = useState<AllianceListingIntent>('RENT')
+  const [visibility, setVisibility] = useState<'ALLIANCE' | 'PRIVATE'>('ALLIANCE')
+  const [price, setPrice] = useState<string>('')
+  const [currency, setCurrency] = useState('NGN')
+  const [address, setAddress] = useState('')
+  const [city, setCity] = useState('')
+  const [stateName, setStateName] = useState('')
+  const [country, setCountry] = useState('Nigeria')
+  const [propertyType, setPropertyType] = useState('')
+  const [bedrooms, setBedrooms] = useState('')
+  const [bathrooms, setBathrooms] = useState('')
+  const [coBrokerCommissionRate, setCoBrokerCommissionRate] = useState('')
+  const [subAgentCommissionRate, setSubAgentCommissionRate] = useState('0')
+  const [packageFees, setPackageFees] = useState<AllianceListingPackageFee[]>([])
+  const [documentTemplateId, setDocumentTemplateId] = useState<number | null>(null)
 
   useEffect(() => {
-    if (listing) {
-      setFormData({
-        title: listing.title || '',
-        description: listing.description || '',
-        intent: listing.intent || 'RENT',
-        visibility: listing.visibility || 'ALLIANCE',
-        price: listing.price || 0,
-        currency: listing.currency || 'NGN',
-        address: listing.address || '',
-        city: listing.city || '',
-        state: listing.state || '',
-        country: listing.country || 'Nigeria',
-        propertyType: listing.propertyType || '',
-        bedrooms: listing.bedrooms ?? undefined,
-        bathrooms: listing.bathrooms ?? undefined,
-        coBrokerCommissionRate:
-          listing.coBrokerCommissionRate != null ? String(listing.coBrokerCommissionRate) : '',
-        subAgentCommissionRate:
-          listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '0',
-        includeCommissionInTotal: listing.includeCommissionInTotal === true,
-        packageFees: Array.isArray(listing.packageFees) ? listing.packageFees : [],
-        documentTemplateId: listing.documentTemplateId ?? null,
-      })
-    }
+    if (!listing) return
+    setTitle(listing.title || '')
+    setDescription(listing.description || '')
+    setIntent(listing.intent || 'RENT')
+    setVisibility(listing.visibility || 'ALLIANCE')
+    setPrice(listing.price ? String(listing.price) : '')
+    setCurrency(listing.currency || 'NGN')
+    setAddress(listing.address || '')
+    setCity(listing.city || '')
+    setStateName(listing.state || '')
+    setCountry(listing.country || 'Nigeria')
+    setPropertyType(listing.propertyType || '')
+    setBedrooms(listing.bedrooms != null ? String(listing.bedrooms) : '')
+    setBathrooms(listing.bathrooms != null ? String(listing.bathrooms) : '')
+    setCoBrokerCommissionRate(
+      listing.coBrokerCommissionRate != null ? String(listing.coBrokerCommissionRate) : '',
+    )
+    setSubAgentCommissionRate(
+      listing.subAgentCommissionRate != null ? String(listing.subAgentCommissionRate) : '0',
+    )
+    setPackageFees(Array.isArray(listing.packageFees) ? listing.packageFees : [])
+    setDocumentTemplateId(listing.documentTemplateId ?? null)
   }, [listing])
 
-  const handleFormFieldChange = (field: keyof ListingFormData, value: any) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
-  }
+  const propertyTypeOptions = useMemo(() => {
+    const base = PROPERTY_TYPE_SUGGESTIONS.map((item) => ({ value: item, label: item }))
+    if (propertyType && !PROPERTY_TYPE_SUGGESTIONS.includes(propertyType)) {
+      return [{ value: propertyType, label: propertyType }, ...base]
+    }
+    return base
+  }, [propertyType])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!formData.title.trim()) {
+    if (!title.trim()) {
       toast.error('Listing title is required.')
       return
     }
+
+    const numericPrice = Math.max(0, Number(price) || 0)
 
     try {
       await updateMutation.mutateAsync({
         uuid,
         payload: {
-          title: formData.title.trim(),
-          description: formData.description.trim() || undefined,
-          intent: formData.intent,
-          visibility: formData.visibility || 'ALLIANCE',
-          price: formData.price,
-          currency: formData.currency,
-          address: formData.address?.trim() || undefined,
-          city: formData.city?.trim() || undefined,
-          state: formData.state?.trim() || undefined,
-          country: formData.country?.trim() || undefined,
-          propertyType: formData.propertyType?.trim() || undefined,
-          bedrooms: formData.bedrooms,
-          bathrooms: formData.bathrooms,
+          title: title.trim(),
+          description: description.trim() || undefined,
+          intent,
+          visibility,
+          price: numericPrice,
+          currency,
+          address: address.trim() || undefined,
+          city: city.trim() || undefined,
+          state: stateName.trim() || undefined,
+          country: country.trim() || undefined,
+          propertyType: propertyType.trim() || undefined,
+          bedrooms: bedrooms.trim() !== '' ? Number(bedrooms) : undefined,
+          bathrooms: bathrooms.trim() !== '' ? Number(bathrooms) : undefined,
           coBrokerCommissionType: 'FIXED',
           coBrokerCommissionRate:
-            (formData.visibility || 'ALLIANCE') === 'ALLIANCE' &&
-            formData.coBrokerCommissionRate !== undefined &&
-            formData.coBrokerCommissionRate.trim() !== ''
-              ? Number(formData.coBrokerCommissionRate)
+            visibility === 'ALLIANCE' && coBrokerCommissionRate.trim() !== ''
+              ? Number(coBrokerCommissionRate)
               : undefined,
           subAgentCommissionRate:
-            formData.subAgentCommissionRate !== undefined &&
-            formData.subAgentCommissionRate.trim() !== ''
-              ? Number(formData.subAgentCommissionRate)
-              : 0,
+            subAgentCommissionRate.trim() !== '' ? Number(subAgentCommissionRate) : 0,
           includeCommissionInTotal: false,
-          packageFees: (formData.packageFees || []).filter(
+          packageFees: packageFees.filter(
             (f) => f.label.trim().length > 0 && Number(f.amount) > 0,
           ),
-          documentTemplateId: formData.documentTemplateId ?? null,
+          documentTemplateId: documentTemplateId ?? null,
         },
       })
 
@@ -161,8 +178,9 @@ export default function EditAllianceListingPage() {
           <p className="alliance-gate-card__desc">
             The requested listing could not be found or has been removed.
           </p>
-          <Link href="/listings" className="alliance-btn alliance-btn--secondary" style={{ marginTop: '12px' }}>
-            <ArrowLeft size={16} /> Return to Listings
+          <Link href="/listings" className="ds-neutral-btn" style={{ marginTop: 12 }}>
+            <ArrowLeft size={15} />
+            <span>Back to Listings</span>
           </Link>
         </div>
       </div>
@@ -180,88 +198,293 @@ export default function EditAllianceListingPage() {
           <p className="alliance-gate-card__desc">
             This listing is archived and cannot be modified.
           </p>
-          <Link href={`/listings/${uuid}`} className="alliance-btn alliance-btn--secondary" style={{ marginTop: '12px' }}>
-            <ArrowLeft size={16} /> Back to Details
+          <Link href={`/listings/${uuid}`} className="ds-neutral-btn" style={{ marginTop: 12 }}>
+            <ArrowLeft size={15} />
+            <span>Back to listing</span>
           </Link>
         </div>
       </div>
     )
   }
 
-  return (
-    <div className="alliance-page-shell">
-      {/* Back Link */}
-      <div style={{ maxWidth: '860px', margin: '0 auto 16px auto' }}>
-        <Link
-          href={`/listings/${uuid}`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '13px',
-            color: 'var(--text-muted)',
-            fontWeight: 600,
-            textDecoration: 'none',
-          }}
-        >
-          <ArrowLeft size={16} /> Back to Listing Details
-        </Link>
-      </div>
+  const linkedRef = listing.targetProperty?.name || listing.targetUnit?.unitName || null
 
-      {/* Form Card */}
-      <div className="alliance-form-card" style={{ maxWidth: '860px', margin: '0 auto' }}>
-        <div className="alliance-form-card__header">
-          <h1 className="alliance-form-card__title">
-            Edit Listing
-          </h1>
-          <p className="alliance-form-card__desc">
-            Update pricing, agent sharing, commission rates, property details, and photos.
-          </p>
+  return (
+    <div style={{ maxWidth: 920, margin: '0 auto' }}>
+      {/* Sticky Header */}
+      <header className="ds-page-header ds-page-header--sticky">
+        <div>
+          <Link
+            href={`/listings/${uuid}`}
+            className="alliance-marketplace-back-btn"
+            style={{ padding: '0 0 4px', fontSize: 12.5 }}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to listing</span>
+          </Link>
+          <h1 className="ds-page-title">Edit Listing</h1>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-          <ListingBasicsForm
-            sourceType={listing.sourceType}
-            data={formData}
-            onChange={handleFormFieldChange}
+        <div className="ds-page-actions">
+          <Link href={`/listings/${uuid}`} className="ds-neutral-btn">
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            form="edit-listing-form"
             disabled={updateMutation.isPending}
-            documentTemplates={documentTemplates}
-            canonicalReference={
-              listing.sourceType === 'LINKED_INVENTORY'
-                ? {
-                    name: listing.targetProperty ? listing.targetProperty.name : listing.targetUnit?.unitName,
-                    address: listing.targetProperty?.address || undefined,
-                  }
-                : null
-            }
-          />
+            className="btn btn--primary"
+            style={{
+              height: 36,
+              padding: '0 18px',
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Save size={14} />
+            <span>{updateMutation.isPending ? 'Saving...' : 'Save changes'}</span>
+          </button>
+        </div>
+      </header>
 
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: '28px' }}>
-            <ListingMediaManager
-              listingUuid={uuid}
-              isArchived={false}
+      {/* Single Calm Sheet */}
+      <form id="edit-listing-form" onSubmit={handleSubmit} className="ds-sheet">
+        {/* Section 1: Unit details */}
+        <section className="ds-section">
+          <div className="ds-section__header">
+            <div>
+              <h2 className="ds-section__title">Unit details</h2>
+              <p className="ds-section__sub">
+                Update pricing, type, rooms, and marketing description.
+              </p>
+            </div>
+            {listing.sourceType === 'LINKED_INVENTORY' && linkedRef && (
+              <span className="alliance-detail-linked-pill">
+                <Building2 size={12} />
+                <span>Linked: {linkedRef}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="ds-grid-2">
+            <div className="ds-field">
+              <label className="ds-label">Listing Title *</label>
+              <input
+                type="text"
+                className="form-input"
+                disabled={updateMutation.isPending}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., 2 Bedroom Serviced Flat"
+                required
+              />
+            </div>
+
+            <div className="ds-field">
+              <label className="ds-label">
+                {intent === 'SALE' ? 'Asking Sale Price (NGN) *' : 'Annual Rent (NGN) *'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                className="form-input"
+                disabled={updateMutation.isPending}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="e.g., 4000000"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="ds-grid-unit-specs">
+            <div className="ds-field">
+              <label className="ds-label">Listing Type</label>
+              <FormSelect
+                portalOnDesktop
+                value={intent}
+                onChange={(val) => setIntent(val as AllianceListingIntent)}
+                options={[
+                  { value: 'RENT', label: 'For Rent' },
+                  { value: 'SALE', label: 'For Sale' },
+                ]}
+              />
+            </div>
+
+            <div className="ds-field">
+              <label className="ds-label">Property Type</label>
+              <FormSelect
+                portalOnDesktop
+                searchable
+                searchPlaceholder="Search property type..."
+                value={propertyType}
+                onChange={(val) => setPropertyType(val)}
+                options={propertyTypeOptions}
+              />
+            </div>
+
+            <div className="ds-field">
+              <label className="ds-label">Bedrooms</label>
+              <input
+                type="number"
+                min={0}
+                className="form-input"
+                disabled={updateMutation.isPending}
+                value={bedrooms}
+                onChange={(e) => setBedrooms(e.target.value)}
+                placeholder="2"
+              />
+            </div>
+
+            <div className="ds-field">
+              <label className="ds-label">Bathrooms</label>
+              <input
+                type="number"
+                min={0}
+                className="form-input"
+                disabled={updateMutation.isPending}
+                value={bathrooms}
+                onChange={(e) => setBathrooms(e.target.value)}
+                placeholder="2"
+              />
+            </div>
+          </div>
+
+          <div className="ds-field">
+            <label className="ds-label">Description</label>
+            <textarea
+              rows={4}
+              className="form-input"
+              disabled={updateMutation.isPending}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Key highlights, power supply, parking, security, amenities..."
             />
           </div>
+        </section>
 
-          {/* Submit Actions */}
-          <div className="alliance-action-bar">
-            <Link
-              href={`/listings/${uuid}`}
-              className="alliance-btn alliance-btn--secondary"
-            >
-              Cancel
-            </Link>
+        {/* Section 2: Photos */}
+        <section className="ds-section">
+          <div className="ds-section__header">
+            <div>
+              <h2 className="ds-section__title">Photos</h2>
+              <p className="ds-section__sub">
+                Add, reorder, or remove photos for this listing.
+              </p>
+            </div>
+          </div>
+          <ListingMediaManager listingUuid={uuid} isArchived={false} />
+        </section>
+
+        {/* Section 3: Location (Independent listings) */}
+        {listing.sourceType === 'INDEPENDENT' && (
+          <section className="ds-section">
+            <div className="ds-section__header">
+              <h2 className="ds-section__title">Location</h2>
+            </div>
+
+            <div className="ds-grid-3">
+              <div className="ds-field">
+                <label className="ds-label">City / Area</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  disabled={updateMutation.isPending}
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g., Lekki Phase 1"
+                />
+              </div>
+
+              <div className="ds-field">
+                <label className="ds-label">State</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  disabled={updateMutation.isPending}
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  placeholder="e.g., Lagos"
+                />
+              </div>
+
+              <div className="ds-field">
+                <label className="ds-label">Street / Estate</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  disabled={updateMutation.isPending}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Estate or street name"
+                />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Section 4: Commissions, Fees & Contract (Tabbed) */}
+        <section className="ds-section">
+          <div className="ds-section__header" style={{ alignItems: 'center' }}>
+            <div>
+              <h2 className="ds-section__title">Commissions, fees &amp; contract</h2>
+              <p className="ds-section__sub">
+                Control who can share this listing, upfront fees, and the attached agreement.
+              </p>
+            </div>
+          </div>
+
+          <div className="ds-subtabs" role="tablist" aria-label="Listing settings">
             <button
-              type="submit"
-              disabled={updateMutation.isPending}
-              className="alliance-btn alliance-btn--primary"
+              type="button"
+              role="tab"
+              aria-selected={settingsTab === 'commissions'}
+              className={`ds-subtabs__btn ${settingsTab === 'commissions' ? 'ds-subtabs__btn--active' : ''}`}
+              onClick={() => setSettingsTab('commissions')}
             >
-              <Save size={16} />
-              {updateMutation.isPending ? 'Saving Changes...' : 'Save Changes'}
+              Commissions
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={settingsTab === 'package'}
+              className={`ds-subtabs__btn ${settingsTab === 'package' ? 'ds-subtabs__btn--active' : ''}`}
+              onClick={() => setSettingsTab('package')}
+            >
+              Fees &amp; contract
             </button>
           </div>
-        </form>
-      </div>
+
+          {settingsTab === 'commissions' ? (
+            <ListingSharingCommissionSection
+              visibility={visibility}
+              onVisibilityChange={setVisibility}
+              coBrokerCommissionRate={coBrokerCommissionRate}
+              onCoBrokerRateChange={setCoBrokerCommissionRate}
+              subAgentCommissionRate={subAgentCommissionRate}
+              onSubAgentRateChange={setSubAgentCommissionRate}
+              includeCommissionInTotal={false}
+              onIncludeCommissionInTotalChange={() => undefined}
+              price={Math.max(0, Number(price) || 0)}
+              intent={intent}
+              disabled={updateMutation.isPending}
+            />
+          ) : (
+            <ListingPackageFeesSection
+              basePrice={Math.max(0, Number(price) || 0)}
+              currency={currency}
+              packageFees={packageFees}
+              onPackageFeesChange={setPackageFees}
+              documentTemplateId={documentTemplateId}
+              onDocumentTemplateIdChange={setDocumentTemplateId}
+              documentTemplates={documentTemplates}
+              disabled={updateMutation.isPending}
+            />
+          )}
+        </section>
+      </form>
     </div>
   )
 }

@@ -10,7 +10,7 @@ import {
   IsArray,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   AllianceSourceType,
   AllianceTargetType,
@@ -284,6 +284,20 @@ export class ListAllianceListingsQueryDto {
   @IsEnum(['LINKED_INVENTORY', 'INDEPENDENT'] as const)
   @IsOptional()
   sourceType?: AllianceSourceType;
+
+  @IsBoolean()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  excludeArchived?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  draftsOnly?: boolean;
+
+  @IsString()
+  @IsOptional()
+  search?: string;
 
   @IsInt()
   @Min(1)

@@ -80,9 +80,22 @@ export class GetAllianceListingUseCase {
       createdBy = creatorsMap.get(listing.uuid) ?? null;
     }
 
+    let documentTemplate: { id: number; uuid: string; name: string; type: string } | null = null;
+    if (listing.documentTemplateId) {
+      try {
+        documentTemplate = await (this.prisma as any).upward_pm_document_template.findUnique({
+          where: { id: listing.documentTemplateId },
+          select: { id: true, uuid: true, name: true, type: true },
+        });
+      } catch {
+        documentTemplate = null;
+      }
+    }
+
     return {
       ...listing,
       createdBy,
+      documentTemplate,
     };
   }
 }

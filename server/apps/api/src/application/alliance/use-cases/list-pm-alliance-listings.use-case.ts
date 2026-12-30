@@ -57,15 +57,33 @@ export class ListPmAllianceListingsUseCase {
     let total = 0;
 
     const allowedPropertyIds = await resolveEmployeeAllowedPropertyIds(this.prisma, actor);
+    const searchQuery = query.search?.trim() || undefined;
+    const searchWhere = searchQuery
+      ? {
+          OR: [
+            { title: { contains: searchQuery, mode: 'insensitive' } },
+            { address: { contains: searchQuery, mode: 'insensitive' } },
+            { city: { contains: searchQuery, mode: 'insensitive' } },
+            { state: { contains: searchQuery, mode: 'insensitive' } },
+          ],
+        }
+      : null;
 
     if (query.scope === 'TEAM') {
       if (this.prisma && subAgentPmIds.length > 0 && allowedPropertyIds === null) {
         const where: any = {
           pmId: { in: subAgentPmIds },
         };
-        if (query.status) where.status = query.status;
+        if (query.status) {
+          where.status = query.status;
+        } else if (query.draftsOnly) {
+          where.status = { in: ['DRAFT', 'UNPUBLISHED'] };
+        } else if (query.excludeArchived) {
+          where.status = { not: 'ARCHIVED' };
+        }
         if (query.targetType) where.targetType = query.targetType;
         if (query.sourceType) where.sourceType = query.sourceType;
+        if (searchWhere) where.OR = searchWhere.OR;
 
         const [rawItems, rawTotal] = await Promise.all([
           (this.prisma as any).upward_alliance_listing.findMany({
@@ -102,6 +120,9 @@ export class ListPmAllianceListingsUseCase {
     } else {
       const res = await this.listingRepo.findPmListings(actor.ownerPmId, {
         status: query.status,
+        excludeArchived: query.excludeArchived,
+        draftsOnly: query.draftsOnly,
+        search: searchQuery,
         targetType: query.targetType,
         sourceType: query.sourceType,
         skip,
@@ -164,6 +185,70 @@ export class ListPmAllianceListingsUseCase {
       }),
     );
 
+    // Prioritize active published listings ahead of drafts, unpublished, and archived items
+    if (!query.status && signedItems.length > 1) {
+      const STATUS_PRIORITY: Record<string, number> = {
+        PUBLISHED: 0,
+        DRAFT: 1,
+        UNPUBLISHED: 2,
+        ARCHIVED: 3,
+      };
+      signedItems.sort((a, b) => {
+        const pa = STATUS_PRIORITY[a.status] ?? 9;
+        const pb = STATUS_PRIORITY[b.status] ?? 9;
+        if (pa !== pb) return pa - pb;
+        const ta = new Date(a.createdAt || 0).getTime();
+        const tb = new Date(b.createdAt || 0).getTime();
+        return tb - ta;
+      });
+    }
+
+    let statusCounts:
+      | { active: number; published: number; draft: number; archived: number; total: number }
+      | undefined;
+
+    if ((this.prisma as any)?.upward_alliance_listing?.groupBy) {
+      try {
+        const baseScopeWhere: any =
+          query.scope === 'TEAM'
+            ? { pmId: { in: subAgentPmIds.length > 0 ? subAgentPmIds : [-1] } }
+            : { pmId: actor.ownerPmId };
+        if (query.scope === 'TEAM' && allowedPropertyIds !== null) {
+          baseScopeWhere.pmId = -1;
+        }
+        if (query.targetType) baseScopeWhere.targetType = query.targetType;
+        if (query.sourceType) baseScopeWhere.sourceType = query.sourceType;
+        if (searchWhere) baseScopeWhere.OR = searchWhere.OR;
+
+        const grouped = await (this.prisma as any).upward_alliance_listing.groupBy({
+          by: ['status'],
+          where: baseScopeWhere,
+          _count: { _all: true },
+        });
+        let published = 0;
+        let draft = 0;
+        let unpublished = 0;
+        let archived = 0;
+        for (const row of grouped || []) {
+          const count = Number(row?._count?._all ?? 0);
+          if (row.status === 'PUBLISHED') published += count;
+          else if (row.status === 'DRAFT') draft += count;
+          else if (row.status === 'UNPUBLISHED') unpublished += count;
+          else if (row.status === 'ARCHIVED') archived += count;
+        }
+        const active = published + draft + unpublished;
+        statusCounts = {
+          active,
+          published,
+          draft: draft + unpublished,
+          archived,
+          total: active + archived,
+        };
+      } catch {
+        statusCounts = undefined;
+      }
+    }
+
     return {
       items: signedItems,
       meta: {
@@ -172,6 +257,7 @@ export class ListPmAllianceListingsUseCase {
         total,
         totalPages: Math.ceil(total / limit),
         hasSubAgents: subAgentPmIds.length > 0,
+        ...(statusCounts ? { statusCounts } : {}),
       },
     };
   }

@@ -150,6 +150,12 @@ export interface AllianceListing {
     name: string
     email?: string | null
   }
+  documentTemplate?: {
+    id: number
+    uuid: string
+    name: string
+    type: string
+  } | null
   createdBy?: {
     name: string
     email?: string | null
@@ -242,6 +248,9 @@ export interface UpdateAllianceListingPayload {
 export interface ListAllianceListingsParams {
   scope?: 'MINE' | 'TEAM'
   status?: AllianceListingStatus
+  excludeArchived?: boolean
+  draftsOnly?: boolean
+  search?: string
   targetType?: AllianceTargetType
   sourceType?: AllianceSourceType
   page?: number
@@ -256,6 +265,13 @@ export interface ListAllianceListingsResponse {
     total: number
     totalPages: number
     hasSubAgents?: boolean
+    statusCounts?: {
+      active: number
+      published: number
+      draft: number
+      archived: number
+      total: number
+    }
   }
 }
 

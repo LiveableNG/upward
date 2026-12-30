@@ -114,6 +114,9 @@ export interface IAllianceListingRepository {
     pmId: number,
     options?: {
       status?: AllianceListingStatus;
+      excludeArchived?: boolean;
+      draftsOnly?: boolean;
+      search?: string;
       targetType?: AllianceTargetType;
       sourceType?: AllianceSourceType;
       skip?: number;
