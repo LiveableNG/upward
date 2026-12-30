@@ -11,6 +11,9 @@ import {
   Type as TypeIcon,
   Upload,
   RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Download,
 } from 'lucide-react';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { FlexibleRentComingSoon } from './FlexibleRentComingSoon';
@@ -94,6 +97,7 @@ export function TotalPackageReviewSheet({
   const [isPaystackOpen, setIsPaystackOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
+  const [showContract, setShowContract] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -330,6 +334,40 @@ export function TotalPackageReviewSheet({
     }
   };
 
+  const handleDownloadContractPdf = () => {
+    if (!offer) return;
+    if (offer.contractPreviewUrl) {
+      window.open(offer.contractPreviewUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const content = String(offer.contractContent || '');
+    if (!content) return;
+    const win = window.open('', '_blank', 'width=840,height=940');
+    if (!win) {
+      toast.error('Pop-up blocked. Please allow pop-ups to download the agreement PDF.');
+      return;
+    }
+    const safeTitle = String(offer.contractTitle || 'Tenancy Agreement').replace(/</g, '&lt;');
+    const bodyHtml = isHtmlContract(content)
+      ? sanitizeContractHtml(content)
+      : `<pre style="white-space:pre-wrap;font-family:Inter,sans-serif;font-size:13.5px;margin:0;">${content
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')}</pre>`;
+    win.document.write(`<!doctype html>
+<html><head><title>${safeTitle}</title>
+<style>
+  body { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.7; padding: 48px; color: #0a0a0f; max-width: 794px; margin: 0 auto; font-size: 13.5px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #d4d4d8; padding: 8px 10px; }
+</style></head><body>${bodyHtml}</body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+  };
+
   return (
     <>
     <BottomSheetModal
@@ -513,141 +551,151 @@ export function TotalPackageReviewSheet({
             />
           )}
 
-          {/* Tenancy Agreement & 3-Mode E-Signature Pad */}
+          {/* Tenancy Agreement (Collapsible Dropdown + PDF Download) & 3-Mode E-Signature Pad */}
           {offer.contractContent && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  border: '1px solid var(--shell-border, var(--border-solid))',
+                  background: 'var(--bg)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowContract((prev) => !prev)}
                   style={{
+                    flex: 1,
+                    minWidth: 0,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 6,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: 'var(--text)',
+                    gap: 8,
+                    padding: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
                   }}
                 >
-                  <FileText size={15} style={{ color: 'var(--clay)' }} />
-                  <span>{offer.contractTitle || 'Tenancy Agreement'}</span>
-                </span>
-                {offer.signedAt && (
+                  <FileText size={15} style={{ color: 'var(--clay)', flexShrink: 0 }} />
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: 700,
-                      color: '#16a34a',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
+                      color: 'var(--text)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    <ShieldCheck size={13} />
-                    <span>Signed</span>
+                    {offer.contractTitle || 'Tenancy Agreement'}
                   </span>
-                )}
-              </div>
-
-              {offer.contractPreviewUrl ? (
-                <a
-                  href={offer.contractPreviewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    border: '1px solid var(--shell-border, var(--border-solid))',
-                    background: 'var(--bg)',
-                    textDecoration: 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 10,
-                        background: 'var(--shell-tint, #fbede5)',
-                        color: 'var(--skin-primary, var(--clay))',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <FileText size={18} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 13.5,
-                          fontWeight: 700,
-                          color: 'var(--text)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {offer.contractTitle || 'Tenancy Agreement'}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                        Tap to read the full agreement before signing
-                      </div>
-                    </div>
-                  </div>
+                  {offer.signedAt && (
+                    <ShieldCheck size={13} style={{ color: '#16a34a', flexShrink: 0 }} />
+                  )}
                   <span
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: 'var(--skin-primary, var(--clay))',
-                      whiteSpace: 'nowrap',
+                      gap: 2,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
                       flexShrink: 0,
                     }}
                   >
-                    <span>Read</span>
-                    <ExternalLink size={13} />
+                    <span>{showContract ? 'Hide' : 'View'}</span>
+                    {showContract ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </span>
-                </a>
-              ) : isHtmlContract(offer.contractContent) ? (
-                <div
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadContractPdf}
                   style={{
-                    maxHeight: 240,
-                    overflowY: 'auto',
-                    padding: 16,
-                    borderRadius: 12,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '6px 10px',
+                    borderRadius: 8,
                     border: '1px solid var(--shell-border, var(--border-solid))',
                     background: '#ffffff',
-                    fontSize: 12.5,
-                    lineHeight: 1.65,
-                    color: 'var(--text, #0a0a0f)',
-                  }}
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeContractHtml(offer.contractContent),
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    maxHeight: 160,
-                    overflowY: 'auto',
-                    padding: 12,
-                    borderRadius: 12,
-                    border: '1px solid var(--shell-border, var(--border-solid))',
-                    background: 'var(--bg)',
-                    fontSize: 12.5,
-                    lineHeight: 1.6,
-                    color: 'var(--text-secondary)',
-                    whiteSpace: 'pre-wrap',
+                    color: 'var(--skin-primary, var(--clay))',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                   }}
                 >
-                  {offer.contractContent}
-                </div>
+                  <Download size={12} />
+                  <span>PDF</span>
+                </button>
+              </div>
+
+              {showContract && (
+                offer.contractPreviewUrl ? (
+                  <a
+                    href={offer.contractPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: '#ffffff',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      Open the full agreement document in a new tab
+                    </span>
+                    <ExternalLink size={14} style={{ color: 'var(--skin-primary, var(--clay))', flexShrink: 0 }} />
+                  </a>
+                ) : isHtmlContract(offer.contractContent) ? (
+                  <div
+                    style={{
+                      maxHeight: 260,
+                      overflowY: 'auto',
+                      padding: 16,
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: '#ffffff',
+                      fontSize: 12.5,
+                      lineHeight: 1.65,
+                      color: 'var(--text, #0a0a0f)',
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: sanitizeContractHtml(offer.contractContent),
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      maxHeight: 200,
+                      overflowY: 'auto',
+                      padding: 12,
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: 'var(--bg)',
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      color: 'var(--text-secondary)',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {offer.contractContent}
+                  </div>
+                )
               )}
 
               {needsSignature && (

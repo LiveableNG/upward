@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { FileText, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
-import { isHtmlContract, sanitizeContractHtml } from '../utils/sanitizeContractHtml';
+import React from 'react';
+import { FileText, Download } from 'lucide-react';
 
 interface PackageFeeItem {
   label: string;
@@ -36,8 +35,6 @@ export function StageOnePackagePreview({
   totalPackageAmount,
   contractPreview,
 }: StageOnePackagePreviewProps) {
-  const [showExcerpt, setShowExcerpt] = useState(false);
-
   const fees = packageFees.filter((f) => Number(f.amount) > 0);
   const hasFees = fees.length > 0;
   const computedTotal =
@@ -63,7 +60,7 @@ export function StageOnePackagePreview({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
       {hasFees && (
         <div
           style={{
@@ -75,6 +72,8 @@ export function StageOnePackagePreview({
             flexDirection: 'column',
             gap: '7px',
             fontSize: '12.5px',
+            minWidth: 0,
+            boxSizing: 'border-box',
           }}
         >
           <div
@@ -88,31 +87,47 @@ export function StageOnePackagePreview({
           >
             Total Package Breakdown
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-            <span>Base Rent</span>
-            <strong style={{ color: 'var(--text)' }}>{formatMoney(basePrice, currency)}</strong>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: '10px',
+              color: 'var(--text-secondary)',
+              minWidth: 0,
+            }}
+          >
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>Base Rent</span>
+            <strong style={{ color: 'var(--text)', flexShrink: 0 }}>{formatMoney(basePrice, currency)}</strong>
           </div>
           {fees.map((fee, idx) => (
             <div
               key={`${fee.label}-${idx}`}
-              style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: '10px',
+                color: 'var(--text-secondary)',
+                minWidth: 0,
+              }}
             >
-              <span>{fee.label}</span>
-              <strong style={{ color: 'var(--text)' }}>{formatMoney(fee.amount, currency)}</strong>
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{fee.label}</span>
+              <strong style={{ color: 'var(--text)', flexShrink: 0 }}>{formatMoney(fee.amount, currency)}</strong>
             </div>
           ))}
           <div
             style={{
               display: 'flex',
               justifyContent: 'space-between',
+              gap: '10px',
               paddingTop: '7px',
               marginTop: '2px',
               borderTop: '1px solid var(--border-solid, #e7e5e4)',
               fontSize: '13.5px',
+              minWidth: 0,
             }}
           >
             <strong style={{ color: 'var(--text)' }}>Total Package</strong>
-            <strong style={{ color: 'var(--skin-primary, var(--clay))' }}>
+            <strong style={{ color: 'var(--skin-primary, var(--clay))', flexShrink: 0 }}>
               {formatMoney(computedTotal, currency)}
             </strong>
           </div>
@@ -127,102 +142,56 @@ export function StageOnePackagePreview({
             background: 'var(--bg)',
             border: '1px solid var(--border-solid, #e7e5e4)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            minWidth: 0,
+            boxSizing: 'border-box',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', minWidth: 0, flex: 1 }}>
+            <FileText size={14} style={{ color: 'var(--clay)', flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {contractPreview.title}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.35 }}>
+                {contractPreview.previewUrl
+                  ? 'Ready to download and review'
+                  : 'Personalized for your review and PDF download after inquiry'}
+              </div>
+            </div>
+          </div>
+
+          {contractPreview.previewUrl && (
+            <a
+              href={contractPreview.previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--text)',
-                minWidth: 0,
+                gap: '4px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: 'var(--skin-primary, var(--clay))',
+                textDecoration: 'none',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
               }}
             >
-              <FileText size={14} style={{ color: 'var(--clay)', flexShrink: 0 }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {contractPreview.title}
-              </span>
-            </span>
-
-            {contractPreview.previewUrl ? (
-              <a
-                href={contractPreview.previewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  color: 'var(--skin-primary, var(--clay))',
-                  textDecoration: 'none',
-                  flexShrink: 0,
-                }}
-              >
-                <span>Preview</span>
-                <ExternalLink size={12} />
-              </a>
-            ) : contractPreview.excerpt ? (
-              <button
-                type="button"
-                onClick={() => setShowExcerpt((prev) => !prev)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  color: 'var(--skin-primary, var(--clay))',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-              >
-                <span>{showExcerpt ? 'Hide' : 'Preview'}</span>
-                {showExcerpt ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-            ) : null}
-          </div>
-
-          {showExcerpt && contractPreview.excerpt && (
-            isHtmlContract(contractPreview.excerpt) ? (
-              <div
-                style={{
-                  fontSize: '11.5px',
-                  lineHeight: 1.5,
-                  color: 'var(--text-secondary)',
-                  paddingTop: '6px',
-                  borderTop: '1px solid var(--border-solid, #e7e5e4)',
-                  maxHeight: '160px',
-                  overflowY: 'auto',
-                }}
-                dangerouslySetInnerHTML={{
-                  __html: sanitizeContractHtml(contractPreview.excerpt),
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  fontSize: '11.5px',
-                  lineHeight: 1.5,
-                  color: 'var(--text-secondary)',
-                  paddingTop: '6px',
-                  borderTop: '1px solid var(--border-solid, #e7e5e4)',
-                  maxHeight: '140px',
-                  overflowY: 'auto',
-                }}
-              >
-                {contractPreview.excerpt}
-              </div>
-            )
+              <Download size={12} />
+              <span>PDF</span>
+            </a>
           )}
         </div>
       )}

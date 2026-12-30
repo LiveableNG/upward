@@ -8,10 +8,8 @@ import {
   MapPin,
   Bed,
   Bath,
-  Building,
   ArrowLeft,
   Share2,
-  Calendar,
   AlertCircle,
   ShieldCheck,
   LogIn,
@@ -111,8 +109,26 @@ export function AllianceListingDetailClient() {
   const loginHref = `/login?redirect=${encodeURIComponent(postAuthTarget)}`;
   const signupHref = `/signup?redirect=${encodeURIComponent(postAuthTarget)}`;
 
+  const formatLocation = () => {
+    const parts = [listing?.address, listing?.city, listing?.state, listing?.country]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const seg of parts) {
+      for (const token of seg.split(',').map((t) => t.trim()).filter(Boolean)) {
+        const key = token.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(token);
+        }
+      }
+    }
+    return out.join(', ') || 'Location details available upon inquiry';
+  };
+
   return (
-    <div className="pay-alliance-detail" style={{ padding: '20px 20px 80px 20px' }}>
+    <div className="pay-alliance-detail">
       {/* Public Top Bar — Brand mark (no broken "Back to Marketplace" for logged-out guests) */}
       <div className="pay-alliance-detail__top-bar">
         {user ? (
@@ -186,58 +202,39 @@ export function AllianceListingDetailClient() {
 
             <div className="pay-alliance-detail__location">
               <MapPin size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
-              <span>
-                {[listing.address, listing.city, listing.state, listing.country]
-                  .filter(Boolean)
-                  .join(', ') || 'Location details available upon inquiry'}
-              </span>
+              <span>{formatLocation()}</span>
             </div>
           </div>
 
-          {/* Features Grid */}
-          <div className="pay-alliance-features">
-            {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-              <div className="pay-alliance-features__box">
-                <Bed size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Bedrooms</span>
-                  <span className="pay-alliance-features__box-val">{listing.bedrooms} Beds</span>
+          {/* Features Grid (Bedrooms & Bathrooms only) */}
+          {((listing.bedrooms !== null && listing.bedrooms !== undefined) ||
+            (listing.bathrooms !== null && listing.bathrooms !== undefined)) && (
+            <div className="pay-alliance-features">
+              {listing.bedrooms !== null && listing.bedrooms !== undefined && (
+                <div className="pay-alliance-features__box">
+                  <Bed size={20} className="pay-alliance-features__box-icon" />
+                  <div>
+                    <span className="pay-alliance-features__box-label">Bedrooms</span>
+                    <span className="pay-alliance-features__box-val">
+                      {listing.bedrooms} {listing.bedrooms === 1 ? 'Bed' : 'Beds'}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-              <div className="pay-alliance-features__box">
-                <Bath size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Bathrooms</span>
-                  <span className="pay-alliance-features__box-val">{listing.bathrooms} Baths</span>
+              {listing.bathrooms !== null && listing.bathrooms !== undefined && (
+                <div className="pay-alliance-features__box">
+                  <Bath size={20} className="pay-alliance-features__box-icon" />
+                  <div>
+                    <span className="pay-alliance-features__box-label">Bathrooms</span>
+                    <span className="pay-alliance-features__box-val">
+                      {listing.bathrooms} {listing.bathrooms === 1 ? 'Bath' : 'Baths'}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {listing.targetType && (
-              <div className="pay-alliance-features__box">
-                <Building size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Type</span>
-                  <span className="pay-alliance-features__box-val">{listing.targetType}</span>
-                </div>
-              </div>
-            )}
-
-            {listing.publishedAt && (
-              <div className="pay-alliance-features__box">
-                <Calendar size={22} className="pay-alliance-features__box-icon" />
-                <div>
-                  <span className="pay-alliance-features__box-label">Listed</span>
-                  <span className="pay-alliance-features__box-val">
-                    {new Date(listing.publishedAt).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* Description */}
           {listing.description && (

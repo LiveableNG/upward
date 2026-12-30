@@ -721,10 +721,13 @@
 .pay-alliance-detail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6, 24px);
+  gap: var(--space-5, 20px);
+  width: 100%;
   max-width: 1100px;
   margin: 0 auto;
-  padding-bottom: 80px;
+  padding: 20px 20px 96px 20px;
+  box-sizing: border-box;
+  overflow-x: clip;
 }
 
 .pay-alliance-detail__top-bar {
@@ -879,32 +882,47 @@
 /* Detail 2-Column Grid */
 .pay-alliance-detail__grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 28px;
   align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.pay-alliance-detail__grid > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 @media (max-width: 900px) {
   .pay-alliance-detail__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 }
 
 .pay-alliance-detail__main-col {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pay-alliance-detail__card {
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 24px;
+  padding: 22px;
   box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.04));
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
 }
 
 .pay-alliance-detail__badges-row {
@@ -952,8 +970,10 @@
 /* Features Grid */
 .pay-alliance-features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .pay-alliance-features__box {
@@ -964,6 +984,8 @@
   padding: 12px 14px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.04));
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .pay-alliance-features__box-icon {
@@ -992,11 +1014,35 @@
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 24px;
+  padding: 22px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .pay-alliance-detail {
+    padding: 14px 14px 96px 14px;
+    gap: 14px;
+  }
+
+  .pay-alliance-detail__card,
+  .pay-alliance-sticky-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .pay-alliance-detail__property-title {
+    font-size: 1.45rem;
+  }
+
+  .pay-alliance-sticky-card {
+    position: static;
+  }
 }
 
 .pay-alliance-sticky-card__label {
@@ -1059,8 +1105,11 @@
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 22px;
+  padding: 20px;
   display: flex;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   flex-direction: column;
   gap: 14px;
 }

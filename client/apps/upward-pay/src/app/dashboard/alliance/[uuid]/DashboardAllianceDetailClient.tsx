@@ -8,11 +8,9 @@ import {
   MapPin,
   Bed,
   Bath,
-  Building,
   ArrowLeft,
   MessageSquare,
   Share2,
-  Calendar,
   AlertCircle,
   ShieldCheck,
   CheckCircle2,
@@ -187,19 +185,6 @@ export function DashboardAllianceDetailClient() {
                     {listing.propertyType}
                   </span>
                 )}
-                {listing.publishedAt && (
-                  <span className="pay-alliance-detail__listed-date">
-                    <Calendar size={12} />
-                    <span>
-                      Listed{' '}
-                      {new Date(listing.publishedAt).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                    </span>
-                  </span>
-                )}
               </div>
 
               <h1 className="pay-alliance-detail__property-title">{listing.title}</h1>
@@ -207,37 +192,48 @@ export function DashboardAllianceDetailClient() {
               <div className="pay-alliance-detail__location">
                 <MapPin size={15} style={{ color: 'var(--clay)', flexShrink: 0 }} />
                 <span>
-                  {[listing.address, listing.city, listing.state, listing.country]
-                    .filter(Boolean)
-                    .join(', ') || 'Location details available upon inquiry'}
+                  {(() => {
+                    const parts = [listing.address, listing.city, listing.state, listing.country]
+                      .map((s) => String(s || '').trim())
+                      .filter(Boolean);
+                    const seen = new Set<string>();
+                    const out: string[] = [];
+                    for (const seg of parts) {
+                      for (const token of seg.split(',').map((t) => t.trim()).filter(Boolean)) {
+                        const key = token.toLowerCase();
+                        if (!seen.has(key)) {
+                          seen.add(key);
+                          out.push(token);
+                        }
+                      }
+                    }
+                    return out.join(', ') || 'Location details available upon inquiry';
+                  })()}
                 </span>
               </div>
 
-              {/* Clean Single-Row Non-Wrapping Highlights Strip */}
-              <div className="pay-alliance-detail__specs-strip">
-                {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-                  <span className="pay-alliance-detail__spec-pill">
-                    <Bed size={14} />
-                    <span>
-                      {listing.bedrooms} {listing.bedrooms === 1 ? 'Bed' : 'Beds'}
+              {/* Clean Single-Row Highlights Strip (Bedrooms & Bathrooms only) */}
+              {((listing.bedrooms !== null && listing.bedrooms !== undefined) ||
+                (listing.bathrooms !== null && listing.bathrooms !== undefined)) && (
+                <div className="pay-alliance-detail__specs-strip">
+                  {listing.bedrooms !== null && listing.bedrooms !== undefined && (
+                    <span className="pay-alliance-detail__spec-pill">
+                      <Bed size={14} />
+                      <span>
+                        {listing.bedrooms} {listing.bedrooms === 1 ? 'Bed' : 'Beds'}
+                      </span>
                     </span>
-                  </span>
-                )}
-                {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-                  <span className="pay-alliance-detail__spec-pill">
-                    <Bath size={14} />
-                    <span>
-                      {listing.bathrooms} {listing.bathrooms === 1 ? 'Bath' : 'Baths'}
+                  )}
+                  {listing.bathrooms !== null && listing.bathrooms !== undefined && (
+                    <span className="pay-alliance-detail__spec-pill">
+                      <Bath size={14} />
+                      <span>
+                        {listing.bathrooms} {listing.bathrooms === 1 ? 'Bath' : 'Baths'}
+                      </span>
                     </span>
-                  </span>
-                )}
-                {listing.targetType && (
-                  <span className="pay-alliance-detail__spec-pill">
-                    <Building size={14} />
-                    <span>{listing.targetType === 'UNIT' ? 'Unit' : 'Full Property'}</span>
-                  </span>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Description */}
