@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -29,6 +29,7 @@ import { request } from '@/lib/api-client';
 import { isHtmlContract, sanitizeContractHtml } from '@/features/alliance/utils/sanitizeContractHtml';
 import { openPaystackInline } from '@/features/goals/utils/paystackInline';
 import { PasswordStrengthMeter } from '@/features/auth/component/signup/PasswordStrengthMeter';
+import { useAuth } from '@/features/auth/AuthContext';
 
 type SignMode = 'draw' | 'type' | 'upload';
 
@@ -108,8 +109,11 @@ function formatLocation(listing: GuestDealPayload['listing']): string {
 
 export function GuestAllianceDealClient() {
   const params = useParams();
+  const router = useRouter();
   const toast = useToast();
+  const { user, isLoggedIn, logout } = useAuth();
   const token = String(params?.token || '');
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
 
   const [deal, setDeal] = useState<GuestDealPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -430,27 +434,114 @@ export function GuestAllianceDealClient() {
       }}
     >
       {/* Minimal Brand Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <UpwardLogo size={26} />
-          <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Upward</span>
-        </div>
-        <Link
-          href={
-            deal.clientEmail
-              ? `/login?email=${encodeURIComponent(deal.clientEmail)}`
-              : '/login'
-          }
-          style={{
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: 'var(--text-secondary)',
-            textDecoration: 'none',
-          }}
-        >
-          Sign In
-        </Link>
-      </div>
+      {(() => {
+        const dealEmailLower = (deal.clientEmail || '').trim().toLowerCase();
+        const userEmailLower = (user?.email || '').trim().toLowerCase();
+        const isDifferentUser = Boolean(
+          isLoggedIn && userEmailLower && dealEmailLower && userEmailLower !== dealEmailLower,
+        );
+        const dealRedirect = encodeURIComponent(`/alliance/deal/${token}`);
+        const signInHref = deal.clientEmail
+          ? `/login?email=${encodeURIComponent(deal.clientEmail)}&redirect=${dealRedirect}`
+          : `/login?redirect=${dealRedirect}`;
+
+        return (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <UpwardLogo size={26} />
+                <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Upward</span>
+              </div>
+              {isLoggedIn ? (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+                  <Link
+                    href="/dashboard/alliance"
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Apartments
+                  </Link>
+                  <Link
+                    href="/dashboard/my-home"
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'var(--clay)',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    My Home
+                  </Link>
+                </div>
+              ) : (
+                <Link
+                  href={signInHref}
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: 'var(--text-secondary)',
+                    textDecoration: 'none',
+                  }}
+                >
+                  Sign In
+                </Link>
+              )}
+            </div>
+
+            {isDifferentUser && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: 12,
+                  padding: '10px 14px',
+                  fontSize: 12.5,
+                  color: '#92400e',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span>
+                  Signed in as <strong>{user?.email}</strong>. This Deal Room is for{' '}
+                  <strong>{deal.clientEmail}</strong>.
+                </span>
+                <button
+                  type="button"
+                  disabled={isSwitchingAccount}
+                  onClick={async () => {
+                    setIsSwitchingAccount(true);
+                    try {
+                      await logout();
+                    } finally {
+                      router.push(signInHref);
+                    }
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#92400e',
+                    fontWeight: 700,
+                    fontSize: 12.5,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {isSwitchingAccount ? 'Switching...' : 'Switch account'}
+                </button>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* Listing Summary Card */}
       <div
@@ -932,67 +1023,96 @@ export function GuestAllianceDealClient() {
                 </div>
               </div>
 
-              {claimedEmail ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 13, color: '#16a34a', fontWeight: 600 }}>
-                    Account activated for {claimedEmail}.
-                  </div>
+              {(() => {
+                const dealEmailLower = (deal.clientEmail || '').trim().toLowerCase();
+                const userEmailLower = (user?.email || '').trim().toLowerCase();
+                const isDifferentUser = Boolean(
+                  isLoggedIn && userEmailLower && dealEmailLower && userEmailLower !== dealEmailLower,
+                );
+                const isAuthenticatedOwner = Boolean(isLoggedIn && !isDifferentUser);
+                const postLoginRedirect = encodeURIComponent('/dashboard/my-home');
+                const loginTarget = deal.clientEmail
+                  ? `/login?email=${encodeURIComponent(deal.clientEmail)}&redirect=${postLoginRedirect}`
+                  : `/login?redirect=${postLoginRedirect}`;
+
+                if (isAuthenticatedOwner) {
+                  return (
+                    <Link
+                      href="/dashboard/my-home"
+                      className="pay-alliance-modal__submit-btn"
+                      style={{ width: '100%', textDecoration: 'none' }}
+                    >
+                      Go to My Home
+                    </Link>
+                  );
+                }
+
+                if (claimedEmail) {
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 13, color: '#16a34a', fontWeight: 600 }}>
+                        Account activated for {claimedEmail}.
+                      </div>
+                      <Link
+                        href={`/login?email=${encodeURIComponent(claimedEmail)}&redirect=${postLoginRedirect}`}
+                        className="pay-alliance-modal__submit-btn"
+                        style={{ width: '100%', textDecoration: 'none' }}
+                      >
+                        Sign In to My Home
+                      </Link>
+                    </div>
+                  );
+                }
+
+                if (claimToken) {
+                  return (
+                    <form onSubmit={handleClaimPassword} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>
+                        Set a password to access My Home, receipts &amp; rent reminders
+                      </div>
+                      <div className="input-with-icon">
+                        <Lock size={17} />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          minLength={8}
+                          required
+                          autoComplete="new-password"
+                          placeholder="Create a password (min. 8 characters)"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="password-toggle"
+                          onClick={() => setShowPassword((s) => !s)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                      {password.length > 0 && <PasswordStrengthMeter password={password} />}
+                      <button
+                        type="submit"
+                        disabled={isClaiming}
+                        className="pay-alliance-modal__submit-btn"
+                        style={{ width: '100%' }}
+                      >
+                        {isClaiming ? 'Saving...' : 'Activate Account'}
+                      </button>
+                    </form>
+                  );
+                }
+
+                return (
                   <Link
-                    href={`/login?email=${encodeURIComponent(claimedEmail)}`}
+                    href={loginTarget}
                     className="pay-alliance-modal__submit-btn"
                     style={{ width: '100%', textDecoration: 'none' }}
                   >
-                    Sign In to My Home
+                    {deal.accountState === 'UNCLAIMED' ? 'Claim Account & Sign In' : 'Sign In to My Home'}
                   </Link>
-                </div>
-              ) : claimToken ? (
-                <form onSubmit={handleClaimPassword} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>
-                    Set a password to access My Home, receipts &amp; rent reminders
-                  </div>
-                  <div className="input-with-icon">
-                    <Lock size={17} />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      minLength={8}
-                      required
-                      autoComplete="new-password"
-                      placeholder="Create a password (min. 8 characters)"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPassword((s) => !s)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                  {password.length > 0 && <PasswordStrengthMeter password={password} />}
-                  <button
-                    type="submit"
-                    disabled={isClaiming}
-                    className="pay-alliance-modal__submit-btn"
-                    style={{ width: '100%' }}
-                  >
-                    {isClaiming ? 'Saving...' : 'Activate Account'}
-                  </button>
-                </form>
-              ) : (
-                <Link
-                  href={
-                    deal.clientEmail
-                      ? `/login?email=${encodeURIComponent(deal.clientEmail)}`
-                      : '/login'
-                  }
-                  className="pay-alliance-modal__submit-btn"
-                  style={{ width: '100%', textDecoration: 'none' }}
-                >
-                  {deal.accountState === 'UNCLAIMED' ? 'Claim Account & Sign In' : 'Sign In to My Home'}
-                </Link>
-              )}
+                );
+              })()}
             </div>
           )}
 

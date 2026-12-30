@@ -129,6 +129,16 @@ export class ApproveAllianceOfferUseCase {
         ? buildAllianceDealPath(referral.shareToken)
         : '/dashboard/alliance?tab=deals';
 
+      const escapeHtml = (v: string) =>
+        v
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      const safeClientName = escapeHtml(referral.clientName || 'there');
+      const safeListingTitle = escapeHtml(listingTitle);
+
       await this.allianceNotifications.notifyTenant({
         userId: referral.matchedUserId,
         guestEmail: referral.clientEmail,
@@ -139,9 +149,9 @@ export class ApproveAllianceOfferUseCase {
         push: true,
         email: {
           subject: `Approved: Sign & Pay for ${listingTitle}`,
-          heading: 'Your Offer Is Approved',
-          bodyHtml: `<p>Hi <strong>${referral.clientName || 'there'}</strong>,</p><p>The property manager has approved your application for <strong>${listingTitle}</strong>. Your Total Package of <strong>${totalFormatted}</strong> and tenancy agreement are now unlocked for electronic signature and payment.</p>`,
-          ctaLabel: 'Sign Agreement & Pay',
+          heading: "You're Approved to Proceed",
+          bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your application for <strong>${safeListingTitle}</strong> has been approved. Open your Deal Room to e-sign your tenancy agreement and complete your <strong>${totalFormatted}</strong> Total Package payment.</p>`,
+          ctaLabel: 'Open Deal Room',
           ctaUrl: dealPath,
         },
       });

@@ -33,12 +33,12 @@ interface UserAllianceJourneysListProps {
 }
 
 const STAGE_STEP_MAP: Record<string, { step: number; label: string }> = {
-  NEW: { step: 1, label: 'Inquiry Sent' },
-  CONTACTED: { step: 1, label: 'Manager Contacted' },
-  INTERESTED: { step: 2, label: 'Interest Confirmed' },
-  VIEWING: { step: 3, label: 'Inspection Scheduled' },
-  APPLICATION: { step: 4, label: 'Application & Offer' },
-  CONVERTED: { step: 5, label: 'Deal Secured' },
+  NEW: { step: 1, label: 'Interest Sent' },
+  CONTACTED: { step: 1, label: 'Interest Sent' },
+  INTERESTED: { step: 1, label: 'Interest Sent' },
+  VIEWING: { step: 1, label: 'Inspection & Vetting' },
+  APPLICATION: { step: 2, label: 'Sign & Pay' },
+  CONVERTED: { step: 3, label: 'Deal Secured' },
   LOST: { step: 0, label: 'Closed' },
 };
 
@@ -307,16 +307,16 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                     <ShieldCheck size={14} style={{ color: '#16a34a', flexShrink: 0 }} />
                   </div>
 
-                  {/* Clean 5-Segment Progress Bar (Never merges or overlaps on mobile) */}
+                  {/* Clean 3-Segment Progress Bar */}
                   {!isClosed && (
                     <div className="pay-deals__progress">
                       <div className="pay-deals__progress-head">
                         <span>
-                          Step {stageMeta.step} of 5 · <strong>{stageMeta.label}</strong>
+                          Step {stageMeta.step} of 3 · <strong>{stageMeta.label}</strong>
                         </span>
                       </div>
                       <div className="pay-deals__progress-bars" aria-hidden="true">
-                        {[1, 2, 3, 4, 5].map((n) => (
+                        {[1, 2, 3].map((n) => (
                           <span
                             key={n}
                             className={`pay-deals__progress-seg ${

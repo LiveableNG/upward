@@ -23,7 +23,8 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
-import { buildAllianceDealPath, buildAllianceDealUrl } from '../utils/alliance-url.util';
+import { buildAllianceDealPath } from '../utils/alliance-url.util';
+import { AllianceNotificationService } from '../services/alliance-notification.service';
 
 @Injectable()
 export class SubmitAllianceInquiryUseCase {
@@ -49,6 +50,8 @@ export class SubmitAllianceInquiryUseCase {
     private readonly userRepo?: UserRepository,
     @Optional()
     private readonly s3Service?: S3Service,
+    @Optional()
+    private readonly allianceNotifications?: AllianceNotificationService,
   ) {}
 
   private escapeHtml(value: string): string {
@@ -613,27 +616,31 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
-    // Send confirmation email with personal Guest Deal Room link (zero login required)
-    if (normalizedEmail && dealToken && this.emailService) {
+    // Send branded Upward Pay confirmation email with Deal Room link
+    if (normalizedEmail && dealToken && this.allianceNotifications) {
       try {
-        const dealRoomUrl = buildAllianceDealUrl(dealToken);
+        const dealPath = buildAllianceDealPath(dealToken);
         const safeName = this.escapeHtml(dto.clientName.trim());
         const safeTitle = this.escapeHtml(listing.title);
-        const bodyNote = offerGenerated
-          ? 'Your personalized Total Package breakdown and Tenancy Agreement preview are ready in your Deal Room. Once the property manager approves your application after vetting/inspection, signing and payment will unlock there.'
-          : 'The property manager has received your inquiry and will reach out to you shortly. You can track your request anytime in your Deal Room.';
-        await this.emailService.sendEmailWithRetry({
-          email: normalizedEmail,
-          subject: `Your inquiry for ${listing.title}`,
-          type: 'ALLIANCE_GUEST_DEAL_ROOM',
-          skipPmLookup: true,
-          html: `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0a0a0f;">
-            <h2 style="margin:0 0 12px;font-size:20px;">Interest Received</h2>
-            <p style="font-size:14px;line-height:1.6;">Hi <strong>${safeName}</strong>,</p>
-            <p style="font-size:14px;line-height:1.6;">Thank you for expressing interest in <strong>${safeTitle}</strong>. ${bodyNote}</p>
-            <p style="margin:24px 0;"><a href="${dealRoomUrl}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#D97757;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;">Open Your Deal Room</a></p>
-            <p style="font-size:12px;color:#6b7280;">No password or signup is required to review your offer or download your agreement PDF.</p>
-          </div>`,
+        const bodyHtml = offerGenerated
+          ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. Your Total Package breakdown and tenancy agreement preview are ready in your Deal Room. We will notify you as soon as the property manager approves your application.</p>`
+          : `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. The property manager has received your details and will follow up shortly.</p>`;
+        await this.allianceNotifications.notifyTenant({
+          userId: resolvedUserId ?? null,
+          guestEmail: normalizedEmail,
+          title: 'Interest Received',
+          message: `Your inquiry for "${listing.title}" has been received.`,
+          type: 'ALLIANCE_INQUIRY_CONFIRMATION',
+          url: dealPath,
+          inApp: false,
+          push: false,
+          email: {
+            subject: `Your inquiry for ${listing.title}`,
+            heading: 'Interest Received',
+            bodyHtml,
+            ctaLabel: 'Open Deal Room',
+            ctaUrl: dealPath,
+          },
         });
       } catch (err) {
         this.logger.warn('Failed to send guest deal room confirmation email', err);

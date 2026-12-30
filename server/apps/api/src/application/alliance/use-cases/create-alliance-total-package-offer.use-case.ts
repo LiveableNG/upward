@@ -280,13 +280,19 @@ export class CreateAllianceTotalPackageOfferUseCase {
       contractContent = merged.content;
     }
 
+    let hadPriorOffer = false;
+    let wasPendingApproval = false;
+
     const offer = await this.prisma.$transaction(async (tx: any) => {
-      // Cancel any pending upward_payment_request tied to superseded offers
-      const prevOffers = await tx.upward_alliance_offer.findMany({
-        where: { referralId: referral.id, status: { in: ['SENT', 'SIGNED'] }, paymentRequestId: { not: null } },
-        select: { paymentRequestId: true },
+      // Inspect existing open offers before superseding them so we send the right context email
+      const priorOffers = await tx.upward_alliance_offer.findMany({
+        where: { referralId: referral.id, status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] } },
+        select: { status: true, paymentRequestId: true },
       });
-      const prevPrIds = prevOffers.map((o: any) => o.paymentRequestId).filter(Boolean);
+      hadPriorOffer = priorOffers.length > 0;
+      wasPendingApproval = priorOffers.some((o: any) => o.status === 'PENDING_APPROVAL');
+
+      const prevPrIds = priorOffers.map((o: any) => o.paymentRequestId).filter(Boolean);
       if (prevPrIds.length > 0) {
         await tx.upward_payment_request.updateMany({
           where: { id: { in: prevPrIds }, status: 'PENDING' },
@@ -352,20 +358,57 @@ export class CreateAllianceTotalPackageOfferUseCase {
         ? buildAllianceDealPath(referral.shareToken)
         : '/dashboard/alliance?tab=deals';
 
+      const escapeHtml = (v: string) =>
+        v
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      const safeClientName = escapeHtml(referral.clientName || 'there');
+      const safeListingTitle = escapeHtml(listingTitle);
+
+      const tenantNotification = wasPendingApproval
+        ? {
+            title: 'Offer Updated & Approved',
+            message: `Your Total Package for "${listingTitle}" was updated to ${totalFormatted} and unlocked for signing and payment.`,
+            subject: `Updated & Approved: ${listingTitle}`,
+            heading: 'Your Offer Was Updated & Approved',
+            bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>The property manager updated your Total Package or agreement terms for <strong>${safeListingTitle}</strong> (<strong>${totalFormatted}</strong>) and unlocked signing and payment. Open your Deal Room to review the changes, sign, and pay.</p>`,
+            ctaLabel: 'Open Deal Room',
+          }
+        : hadPriorOffer
+          ? {
+              title: 'Total Package Offer Updated',
+              message: `Your Total Package for "${listingTitle}" was updated to ${totalFormatted}. Open your Deal Room to review.`,
+              subject: `Offer Updated: ${listingTitle}`,
+              heading: 'Your Total Package Was Updated',
+              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>The property manager updated your Total Package or agreement terms for <strong>${safeListingTitle}</strong> to <strong>${totalFormatted}</strong>. Open your Deal Room to review the updated breakdown and proceed.</p>`,
+              ctaLabel: 'Open Deal Room',
+            }
+          : {
+              title: 'Your Total Package Offer Is Ready',
+              message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
+              subject: `Total Package Offer Ready: ${listingTitle}`,
+              heading: 'Your Total Package Offer Is Ready',
+              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${safeListingTitle}</strong> is ready. Open your Deal Room to review, sign your agreement, and complete payment.</p>`,
+              ctaLabel: 'Open Deal Room',
+            };
+
       await Promise.all([
         this.allianceNotifications.notifyTenant({
           userId: referral.matchedUserId,
           guestEmail: referral.clientEmail,
-          title: 'Your Total Package Offer Is Ready',
-          message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
+          title: tenantNotification.title,
+          message: tenantNotification.message,
           type: 'ALLIANCE_OFFER',
           url: dealPath,
           push: true,
           email: {
-            subject: `Total Package Offer Ready: ${listingTitle}`,
-            heading: 'Your Total Package Offer Is Ready',
-            bodyHtml: `<p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> is ready for review and electronic signature.</p><p>Open your Deal Room to sign the agreement and complete payment securely.</p>`,
-            ctaLabel: 'Review & Sign Offer',
+            subject: tenantNotification.subject,
+            heading: tenantNotification.heading,
+            bodyHtml: tenantNotification.bodyHtml,
+            ctaLabel: tenantNotification.ctaLabel,
             ctaUrl: dealPath,
           },
         }),
