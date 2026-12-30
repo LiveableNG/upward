@@ -324,12 +324,18 @@ export function DashboardAllianceDetailClient() {
 
               {existingActiveJourney ? (
                 <Link
-                  href="/dashboard/alliance?tab=deals"
+                  href={
+                    isDealConverted
+                      ? '/dashboard/my-home'
+                      : existingActiveJourney.shareToken
+                        ? `/alliance/deal/${existingActiveJourney.shareToken}`
+                        : '/dashboard/alliance?tab=deals'
+                  }
                   className="pay-alliance-sticky-card__cta"
                   style={{ textDecoration: 'none' }}
                 >
                   <CheckCircle2 size={17} />
-                  <span>{isDealConverted ? 'Deal Secured' : 'Interest Sent · View Deal'}</span>
+                  <span>{isDealConverted ? 'Go to My Home' : 'Open Deal Room'}</span>
                   <ArrowUpRight size={15} />
                 </Link>
               ) : (
@@ -371,12 +377,18 @@ export function DashboardAllianceDetailClient() {
             </div>
             {existingActiveJourney ? (
               <Link
-                href="/dashboard/alliance?tab=deals"
+                href={
+                  isDealConverted
+                    ? '/dashboard/my-home'
+                    : existingActiveJourney.shareToken
+                      ? `/alliance/deal/${existingActiveJourney.shareToken}`
+                      : '/dashboard/alliance?tab=deals'
+                }
                 className="pay-alliance-detail__mobile-btn"
                 style={{ textDecoration: 'none' }}
               >
                 <CheckCircle2 size={16} />
-                <span>{isDealConverted ? 'Deal Secured' : 'View Deal'}</span>
+                <span>{isDealConverted ? 'Go to My Home' : 'Deal Room'}</span>
               </Link>
             ) : (
               <button

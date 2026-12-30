@@ -21,7 +21,6 @@ import {
   Layers,
   Star,
   MessageCircle,
-  UserPlus,
 } from 'lucide-react'
 import {
   useAllianceProfile,
@@ -30,7 +29,6 @@ import {
   useUntrackAllianceListing,
 } from '@/features/alliance/hooks/useAlliance'
 import { useToast } from '@upward/ui'
-import { ShareReferralModal } from '@/features/alliance/components/ShareReferralModal'
 import {
   getAllianceListingMediaList,
   ALLIANCE_REAL_ESTATE_PLACEHOLDERS,
@@ -56,7 +54,6 @@ export default function DiscoveredListingDetailPage() {
   const untrackMutation = useUntrackAllianceListing()
 
   const [activeMediaIndex, setActiveMediaIndex] = useState(0)
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false)
   const [copiedRefLink, setCopiedRefLink] = useState(false)
   const [isLightboxOpen, setIsLightboxOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -64,12 +61,6 @@ export default function DiscoveredListingDetailPage() {
   useEffect(() => {
     setMounted(true)
   }, [])
-
-  useEffect(() => {
-    if (searchParams?.get('action') === 'refer') {
-      setIsShareModalOpen(true)
-    }
-  }, [searchParams])
 
   const isTracked = Boolean(listing?.isTrackedByCurrentPm)
   const isPending = trackMutation.isPending || untrackMutation.isPending
@@ -532,9 +523,6 @@ export default function DiscoveredListingDetailPage() {
                   <span>{listing.intent === 'SALE' ? 'Client pays' : 'Annual Rent'}</span>
                   <strong>{formatPrice(listing.price, listing.currency)}</strong>
                 </div>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  Deducted privately from rent at settlement. Clients never see this fee.
-                </div>
               </div>
             ) : (
               <p className="alliance-action-card__no-commission">
@@ -597,30 +585,10 @@ export default function DiscoveredListingDetailPage() {
                 <MessageCircle size={15} />
                 <span>Share on WhatsApp</span>
               </a>
-
-              <button
-                type="button"
-                onClick={() => setIsShareModalOpen(true)}
-                className="alliance-action-card__manual-btn"
-              >
-                <UserPlus size={13} />
-                <span>Manually log a client</span>
-              </button>
             </div>
           </div>
         </aside>
       </div>
-
-      {/* Share / Refer Client Modal */}
-      <ShareReferralModal
-        isOpen={isShareModalOpen}
-        onClose={() => setIsShareModalOpen(false)}
-        listingUuid={listing.uuid}
-        listingTitle={listing.title}
-        listingPrice={listing.price}
-        listingCurrency={listing.currency}
-        listingLocation={locationText}
-      />
 
       {/* Fullscreen Photo Lightbox Modal */}
       {isLightboxOpen &&

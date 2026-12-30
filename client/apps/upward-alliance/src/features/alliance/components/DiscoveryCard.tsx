@@ -198,7 +198,7 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
           <div className="alliance-discovery-card__commission-line">
             {agentFee > 0 ? (
               <span>
-                <strong>You earn {formatPrice(agentFee, listing.currency)}</strong> · Deducted from rent
+                <strong>You earn {formatPrice(agentFee, listing.currency)}</strong>
               </span>
             ) : (
               <span>Agency Listing</span>

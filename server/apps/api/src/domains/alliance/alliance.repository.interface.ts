@@ -161,7 +161,7 @@ export interface IAllianceListingRepository {
     skip?: number;
     take?: number;
   }): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findPublicByUuid(uuid: string, allowPrivate?: boolean): Promise<AllianceListingEntity | null>;
+  findPublicByUuid(uuid: string, allowPrivate?: boolean, includeArchived?: boolean): Promise<AllianceListingEntity | null>;
   deleteDraft(id: number): Promise<boolean>;
 }
 

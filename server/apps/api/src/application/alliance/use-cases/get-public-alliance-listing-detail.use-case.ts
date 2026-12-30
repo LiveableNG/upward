@@ -123,11 +123,11 @@ export class GetPublicAllianceListingDetailUseCase {
       }
     }
 
-    // Allow viewing a PRIVATE published listing if the client arrived via a valid active referral/share token
+    // Allow viewing a PRIVATE or ARCHIVED listing if the client arrived via a valid referral/deal token
     if (!listing && trimmedRef && !trimmedRef.startsWith('agt_') && this.referralRepo) {
       const referral = await this.referralRepo.findByShareToken(trimmedRef);
-      if (referral && referral.status !== 'CLOSED' && referral.listing?.uuid === listingUuid) {
-        listing = await this.listingRepo.findPublicByUuid(listingUuid, true);
+      if (referral && referral.listing?.uuid === listingUuid) {
+        listing = await this.listingRepo.findPublicByUuid(listingUuid, true, true);
       }
     }
 

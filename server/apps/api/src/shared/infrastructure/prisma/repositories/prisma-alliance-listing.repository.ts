@@ -787,11 +787,15 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
   }
 
-  async findPublicByUuid(uuid: string, _allowPrivate = true): Promise<AllianceListingEntity | null> {
+  async findPublicByUuid(
+    uuid: string,
+    _allowPrivate = true,
+    includeArchived = false,
+  ): Promise<AllianceListingEntity | null> {
     const item = await (this.prisma as any).upward_alliance_listing.findFirst({
       where: {
         uuid,
-        status: 'PUBLISHED',
+        status: includeArchived ? { in: ['PUBLISHED', 'ARCHIVED'] } : 'PUBLISHED',
         isSourceDeleted: false,
         pm: {
           allianceProfile: {
