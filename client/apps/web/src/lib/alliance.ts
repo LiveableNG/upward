@@ -13,8 +13,26 @@ export const ALLIANCE_REAL_ESTATE_PLACEHOLDERS = [
   'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80',
 ];
 
-export type AllianceListingIntent = 'RENT' | 'SALE';
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE';
+
+export interface AllianceShortletConfig {
+  minNights?: number;
+  maxGuests?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+  houseRules?: string | null;
+  requireHostApproval?: boolean;
+  amenities?: string[];
+  cancellationPolicy?: AllianceShortletCancellationPolicy;
+  cautionRefundNote?: string | null;
+  photoLabels?: Record<string, string>;
+}
 
 export function getDeterministicPlaceholderImage(seedStr?: string | number | null): string {
   const fallback = ALLIANCE_REAL_ESTATE_PLACEHOLDERS[0] ?? '';
@@ -61,9 +79,27 @@ export function getAllianceListingImage(listing?: {
 export function getAllianceListingMediaList(listing?: {
   uuid?: string;
   id?: number;
-  media?: Array<{ uuid?: string; publicUrl: string; mimeType?: string; sortOrder?: number }>;
-  primaryMedia?: { uuid?: string; publicUrl: string; mimeType?: string; sortOrder?: number } | null;
-} | null): Array<{ uuid: string; publicUrl: string; mimeType: string; sortOrder: number }> {
+  media?: Array<{
+    uuid?: string;
+    publicUrl: string;
+    mimeType?: string;
+    sortOrder?: number;
+    label?: string | null;
+  }>;
+  primaryMedia?: {
+    uuid?: string;
+    publicUrl: string;
+    mimeType?: string;
+    sortOrder?: number;
+    label?: string | null;
+  } | null;
+} | null): Array<{
+  uuid: string;
+  publicUrl: string;
+  mimeType: string;
+  sortOrder: number;
+  label?: string | null;
+}> {
   const validMedia = (listing?.media || []).filter((m) => isUsableRemoteImageUrl(m.publicUrl));
   if (validMedia.length > 0) {
     return validMedia.map((m, idx) => ({
@@ -71,6 +107,7 @@ export function getAllianceListingMediaList(listing?: {
       publicUrl: m.publicUrl,
       mimeType: m.mimeType || 'image/jpeg',
       sortOrder: m.sortOrder ?? idx,
+      label: m.label ?? null,
     }));
   }
 
@@ -80,9 +117,9 @@ export function getAllianceListingMediaList(listing?: {
   const tertiary = getDeterministicPlaceholderImage(`${seed}-3`);
 
   return [
-    { uuid: `${seed}-ph-1`, publicUrl: primary, mimeType: 'image/jpeg', sortOrder: 0 },
-    { uuid: `${seed}-ph-2`, publicUrl: secondary, mimeType: 'image/jpeg', sortOrder: 1 },
-    { uuid: `${seed}-ph-3`, publicUrl: tertiary, mimeType: 'image/jpeg', sortOrder: 2 },
+    { uuid: `${seed}-ph-1`, publicUrl: primary, mimeType: 'image/jpeg', sortOrder: 0, label: null },
+    { uuid: `${seed}-ph-2`, publicUrl: secondary, mimeType: 'image/jpeg', sortOrder: 1, label: null },
+    { uuid: `${seed}-ph-3`, publicUrl: tertiary, mimeType: 'image/jpeg', sortOrder: 2, label: null },
   ];
 }
 
@@ -112,6 +149,7 @@ export interface PublicAllianceListingMedia {
   publicUrl: string;
   mimeType: string;
   sortOrder: number;
+  label?: string | null;
 }
 
 export interface PublicAllianceListingCard {
@@ -134,6 +172,8 @@ export interface PublicAllianceListingCard {
   pm: PublicPmProfile;
   ratingSummary?: PublicRatingSummary;
   publishedAt?: string | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
@@ -152,6 +192,7 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
     excerpt?: string | null;
   } | null;
   referringPm?: PublicPmProfile | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
 }
 
 export interface PublicAllianceReferralContext {
@@ -234,8 +275,16 @@ export async function submitInquiry(
     clientPhone?: string;
     message?: string;
     referralToken?: string;
+    checkInDate?: string;
+    checkOutDate?: string;
+    guestsCount?: number;
   },
-): Promise<{ success: boolean; message: string }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  instantBook?: boolean;
+  emailLinkSent?: boolean;
+}> {
   const url = `${getApiUrl()}/public/alliance/listings/${listingUuid}/inquiries`;
   const res = await fetch(url, {
     method: 'POST',
@@ -246,5 +295,6 @@ export async function submitInquiry(
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || 'Failed to submit inquiry');
   }
-  return res.json();
+  const payload = await res.json();
+  return payload.data || payload;
 }

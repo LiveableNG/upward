@@ -74,7 +74,7 @@ export function getShortletCancellationPolicyInfo(
   policy?: string | null,
 ): ShortletCancellationPolicyInfo {
   const found = SHORTLET_CANCELLATION_POLICIES.find((p) => p.value === policy);
-  return found || SHORTLET_CANCELLATION_POLICIES[0];
+  return found ?? SHORTLET_CANCELLATION_POLICIES[0]!;
 }
 
 export const SHORTLET_PHOTO_ROOM_TAGS = [
