@@ -66,8 +66,8 @@ export class CloseAllianceReferralUseCase {
       throw new BadRequestException('A converted deal cannot be marked as lost or closed.');
     }
 
-    // Idempotent: If already closed and lost, return
-    if (referral.status === 'CLOSED' && referral.stage === 'LOST') {
+    // Idempotent: If already closed, return
+    if (referral.status === 'CLOSED') {
       return attachReferralShareUrl(referral);
     }
 

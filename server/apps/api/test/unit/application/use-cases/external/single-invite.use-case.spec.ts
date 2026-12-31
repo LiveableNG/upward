@@ -688,6 +688,11 @@ describe('SingleInviteUseCase', () => {
 
       const payload = validInviteRequest()
       payload.invite.properties[0].rent.rentStartDate = ''
+      payload.invite.properties[0].rent.rentEndDate = new Date(
+        Date.now() + 365 * 24 * 60 * 60 * 1000,
+      )
+        .toISOString()
+        .slice(0, 10)
 
       await useCase.setupInviteContext(payload)
 
