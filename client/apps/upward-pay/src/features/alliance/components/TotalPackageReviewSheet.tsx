@@ -268,7 +268,7 @@ export function TotalPackageReviewSheet({
     if (!referralUuid || !offer) return;
     setIsPaying(true);
     try {
-      // 1. Initialize real Paystack transaction (supports Bank Transfer, Card, Bank, USSD)
+      // 1. Initialize real Paystack transaction (Bank Transfer only)
       const initRes = await request<{
         data: { accessCode?: string; authorizationUrl?: string; reference: string; amount: number };
       }>(`/user/alliance/journeys/${referralUuid}/offer/pay/initialize`, {

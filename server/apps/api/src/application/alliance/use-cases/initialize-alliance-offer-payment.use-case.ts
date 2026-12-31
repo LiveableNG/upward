@@ -92,7 +92,7 @@ export class InitializeAllianceOfferPaymentUseCase {
       email: payerEmail,
       amount: Math.round(Number(offer.totalPackageAmount)),
       reference,
-      channels: ['bank_transfer', 'card', 'bank', 'ussd'],
+      channels: ['bank_transfer'],
       metadata: {
         type: 'ALLIANCE_TOTAL_PACKAGE',
         offerUuid: offer.uuid,
