@@ -37,6 +37,15 @@ interface TenantOfferData {
   listing: {
     uuid: string;
     title: string;
+    intent?: 'RENT' | 'SHORTLET' | 'SALE';
+    shortletConfig?: {
+      minNights?: number;
+      maxGuests?: number;
+      checkInTime?: string;
+      checkOutTime?: string;
+      houseRules?: string | null;
+    } | null;
+    titleDocumentType?: string | null;
     currency?: string;
   };
   offer: {
@@ -53,6 +62,11 @@ interface TenantOfferData {
     isExternalDocument?: boolean;
     moveInDate?: string | null;
     tenancyDurationMonths?: number | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
     signedByName?: string | null;
     signedSignatureData?: string | null;
     signedAt?: string | null;
@@ -98,6 +112,15 @@ export function TotalPackageReviewSheet({
   const [isDeclining, setIsDeclining] = useState(false);
   const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
   const [showContract, setShowContract] = useState(false);
+  const [agreedHouseRules, setAgreedHouseRules] = useState(false);
+
+  const isShortlet = data?.listing?.intent === 'SHORTLET';
+  const isSale = data?.listing?.intent === 'SALE';
+  const hasHouseRulesGate = Boolean(
+    isShortlet &&
+      !data?.offer?.contractContent &&
+      data?.listing?.shortletConfig?.houseRules,
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -374,7 +397,15 @@ export function TotalPackageReviewSheet({
     <BottomSheetModal
       isOpen={isOpen && !isPaystackOpen && !showDeclineConfirm}
       onClose={onClose}
-      title="Total Package Offer"
+      title={
+        isShortlet
+          ? 'Shortlet Booking Offer'
+          : isSale
+            ? data?.offer?.isDepositOnly
+              ? 'Reservation Deposit Offer'
+              : 'Purchase Offer'
+            : 'Total Package Offer'
+      }
       subtitle={data?.listing?.title}
       maxWidth="md"
       footer={
@@ -402,7 +433,7 @@ export function TotalPackageReviewSheet({
               <button
                 type="button"
                 onClick={() => void handlePay()}
-                disabled={isPaying}
+                disabled={isPaying || (hasHouseRulesGate && !agreedHouseRules)}
                 className="pay-alliance-sheet__btn pay-alliance-sheet__btn--primary"
                 style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
@@ -445,13 +476,71 @@ export function TotalPackageReviewSheet({
             >
               <CheckCircle2 size={20} style={{ flexShrink: 0 }} />
               <div>
-                <div>Total Package Paid &amp; Home Secured</div>
+                <div>
+                  {isShortlet
+                    ? 'Booking Confirmed'
+                    : isSale
+                      ? offer.isDepositOnly
+                        ? 'Reservation Deposit Paid'
+                        : 'Purchase Confirmed'
+                      : 'Total Package Paid & Home Secured'}
+                </div>
                 {offer.paymentReference && (
                   <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 2 }}>
                     Ref: {offer.paymentReference}
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {isShortlet && offer.checkInDate && offer.checkOutDate && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'var(--shell-page-bg, var(--surface))',
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <strong style={{ color: 'var(--text)' }}>
+                {new Date(offer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                {' '}to{' '}
+                {new Date(offer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+              </strong>
+              {' '}· {offer.nightsCount || 1} night{(offer.nightsCount || 1) > 1 ? 's' : ''}
+              {' '}· {offer.guestsCount || 1} guest{(offer.guestsCount || 1) > 1 ? 's' : ''}
+            </div>
+          )}
+
+          {hasHouseRulesGate && offer.status === 'SENT' && (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 12,
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                background: 'var(--shell-page-bg, var(--surface))',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+                lineHeight: 1.5,
+              }}
+            >
+              <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+                House Rules
+              </div>
+              <div style={{ whiteSpace: 'pre-line', marginBottom: 8 }}>
+                {data?.listing?.shortletConfig?.houseRules}
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', color: 'var(--text)', fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={agreedHouseRules}
+                  onChange={(e) => setAgreedHouseRules(e.target.checked)}
+                />
+                <span>I agree to the house rules</span>
+              </label>
             </div>
           )}
 
@@ -476,7 +565,13 @@ export function TotalPackageReviewSheet({
                 color: 'var(--shell-ink-muted, var(--text-muted))',
               }}
             >
-              Itemized Total Package
+              {isShortlet
+                ? 'Booking Cost Breakdown'
+                : isSale
+                  ? offer.isDepositOnly
+                    ? 'Reservation Deposit Breakdown'
+                    : 'Purchase Breakdown'
+                  : 'Itemized Total Package'}
             </span>
 
             {offer.items.map((item) => (

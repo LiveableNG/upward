@@ -65,7 +65,11 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
               : 'pay-alliance-card__intent-badge--rent'
           }`}
         >
-          {listing.intent === 'SALE' ? 'For Sale' : 'For Rent'}
+          {listing.intent === 'SALE'
+            ? 'For Sale'
+            : listing.intent === 'SHORTLET'
+              ? 'Shortlet'
+              : 'For Rent'}
         </span>
 
         {/* Media count pill */}
@@ -87,6 +91,9 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
             </span>
             {listing.intent === 'RENT' && (
               <span className="pay-alliance-card__price-period"> / yr</span>
+            )}
+            {listing.intent === 'SHORTLET' && (
+              <span className="pay-alliance-card__price-period"> / night</span>
             )}
           </div>
           <div className="pay-alliance-card__arrow">

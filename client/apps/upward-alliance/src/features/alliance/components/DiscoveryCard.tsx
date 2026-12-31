@@ -146,7 +146,11 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
                 : 'alliance-discovery-card__pill--rent'
             }`}
           >
-            {listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}
+            {listing.intent === 'SALE'
+              ? 'FOR SALE'
+              : listing.intent === 'SHORTLET'
+                ? 'SHORTLET'
+                : 'FOR RENT'}
           </span>
         </div>
 
@@ -184,6 +188,9 @@ export function DiscoveryCard({ listing, shareToken, onInspect }: DiscoveryCardP
             {formatPrice(listing.price, listing.currency)}
             {listing.intent === 'RENT' && (
               <span className="alliance-discovery-card__period">/ year</span>
+            )}
+            {listing.intent === 'SHORTLET' && (
+              <span className="alliance-discovery-card__period">/ night</span>
             )}
           </div>
           {listing.propertyType && (

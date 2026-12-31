@@ -27,7 +27,7 @@ export class PublicAllianceMarketplaceQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsEnum(['RENT', 'SALE'] as const)
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const)
   intent?: AllianceListingIntent;
 
   @IsOptional()
@@ -98,6 +98,21 @@ export class SubmitAllianceInquiryDto {
   @IsOptional()
   @IsString()
   referralToken?: string;
+
+  @IsOptional()
+  @IsString()
+  checkInDate?: string;
+
+  @IsOptional()
+  @IsString()
+  checkOutDate?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  guestsCount?: number;
 }
 
 export interface PublicPmQualificationDto {
@@ -148,6 +163,8 @@ export interface PublicAllianceListingCardDto {
   pm: PublicPmProfileDto;
   ratingSummary?: PublicRatingSummaryDto;
   publishedAt?: Date | null;
+  shortletConfig?: import('../../../domains/alliance/alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface PublicAllianceListingDetailDto extends PublicAllianceListingCardDto {
@@ -170,6 +187,7 @@ export interface PublicAllianceListingDetailDto extends PublicAllianceListingCar
     excerpt?: string | null;
   } | null;
   referringPm?: PublicPmProfileDto | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
 }
 
 export interface PublicAllianceReferralContextDto {

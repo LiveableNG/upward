@@ -18,6 +18,7 @@ interface ContractPreviewInfo {
 interface StageOnePackagePreviewProps {
   basePrice?: number | null;
   currency?: string;
+  intent?: 'RENT' | 'SHORTLET' | 'SALE';
   packageFees?: PackageFeeItem[];
   totalPackageAmount?: number;
   contractPreview?: ContractPreviewInfo | null;
@@ -31,10 +32,19 @@ function formatMoney(amount?: number | null, currency = 'NGN'): string {
 export function StageOnePackagePreview({
   basePrice,
   currency = 'NGN',
+  intent = 'RENT',
   packageFees = [],
   totalPackageAmount,
   contractPreview,
 }: StageOnePackagePreviewProps) {
+  const isShortlet = intent === 'SHORTLET';
+  const isSale = intent === 'SALE';
+  const baseLabel = isShortlet ? 'Per Night' : isSale ? 'Asking Price' : 'Base Rent';
+  const headingLabel = isShortlet
+    ? 'Stay Fees'
+    : isSale
+      ? 'Estimated Purchase Breakdown'
+      : 'Total Package Breakdown';
   const fees = packageFees.filter((f) => Number(f.amount) > 0);
   const hasFees = fees.length > 0;
   const computedTotal =
@@ -85,7 +95,7 @@ export function StageOnePackagePreview({
               color: 'var(--text-muted)',
             }}
           >
-            Total Package Breakdown
+            {headingLabel}
           </div>
           <div
             style={{
@@ -96,7 +106,9 @@ export function StageOnePackagePreview({
               minWidth: 0,
             }}
           >
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>Base Rent</span>
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {baseLabel}
+            </span>
             <strong style={{ color: 'var(--text)', flexShrink: 0 }}>{formatMoney(basePrice, currency)}</strong>
           </div>
           {fees.map((fee, idx) => (

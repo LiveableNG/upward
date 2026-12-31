@@ -57,6 +57,8 @@ export class PrismaAllianceReferralRepository implements IAllianceReferralReposi
             sourceType: item.listing.sourceType,
             targetType: item.listing.targetType,
             intent: item.listing.intent,
+            shortletConfig: item.listing.shortletConfig ?? null,
+            titleDocumentType: item.listing.titleDocumentType ?? null,
             status: item.listing.status,
             visibility: item.listing.visibility,
             targetPropertyId: item.listing.targetPropertyId,

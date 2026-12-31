@@ -17,6 +17,7 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
 import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class CreateAllianceListingUseCase {
@@ -131,9 +132,11 @@ export class CreateAllianceListingUseCase {
     // For UPWARD_PM owners (or sub-agents publishing under an UPWARD_PM Principal),
     // automatically find-or-create a canonical property + unit so My Home onboarding
     // and future rent renewals work cleanly without duplicate buildings.
+    const resolvedIntent = dto.intent || 'RENT';
+    const shouldAutoLinkPmUnit = resolvedIntent === 'RENT';
     const effectiveOwnerSource = publishUnderPrincipal ? policy.principalSource : policy.source;
     let resolvedSourceType = dto.sourceType;
-    if (effectiveOwnerSource === 'UPWARD_PM' && !targetPropertyId && !targetUnitId) {
+    if (shouldAutoLinkPmUnit && effectiveOwnerSource === 'UPWARD_PM' && !targetPropertyId && !targetUnitId) {
       const cleanAddress = dto.address?.trim() || '';
       const cleanCity = dto.city?.trim() || '';
       const cleanState = dto.state?.trim() || 'Lagos';
@@ -211,7 +214,7 @@ export class CreateAllianceListingUseCase {
       pmId: listingOwnerPmId,
       sourceType: resolvedSourceType,
       targetType: dto.targetType,
-      intent: dto.intent || 'RENT',
+      intent: resolvedIntent,
       visibility: dto.visibility || 'ALLIANCE',
       targetPropertyId,
       targetUnitId,
@@ -226,8 +229,11 @@ export class CreateAllianceListingUseCase {
       propertyType: dto.propertyType?.trim() || null,
       bedrooms: dto.bedrooms ?? null,
       bathrooms: dto.bathrooms ?? null,
-      allowFlexibleRent: dto.allowFlexibleRent ?? false,
-      allowedPaymentPlans: dto.allowedPaymentPlans?.length ? dto.allowedPaymentPlans : ['ANNUAL'],
+      allowFlexibleRent: resolvedIntent === 'RENT' ? (dto.allowFlexibleRent ?? false) : false,
+      allowedPaymentPlans:
+        resolvedIntent === 'RENT' && dto.allowedPaymentPlans?.length
+          ? dto.allowedPaymentPlans
+          : ['ANNUAL'],
       coBrokerCommissionType: dto.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: dto.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: policy.isApprovedSubAgent ? 0 : (dto.subAgentCommissionRate ?? null),
@@ -238,6 +244,9 @@ export class CreateAllianceListingUseCase {
         : undefined,
       packageFees: sanitizedPackageFees,
       documentTemplateId: validatedTemplateId,
+      shortletConfig: sanitizeShortletConfigOrNull(resolvedIntent, dto.shortletConfig),
+      titleDocumentType:
+        resolvedIntent === 'SALE' ? dto.titleDocumentType?.trim() || null : null,
     });
 
     // 4. Activity Log

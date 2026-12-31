@@ -166,6 +166,7 @@ enum UpwardAllianceTargetType {
 
 enum UpwardAllianceListingIntent {
   RENT
+  SHORTLET
   SALE
 }
 
@@ -251,6 +252,10 @@ model upward_alliance_listing {
   // Upfront Total Package Fees & Stage-1 Default Contract Template
   packageFees              Json?
   documentTemplateId       Int?
+
+  // Shortlet & For Sale Specific Config
+  shortletConfig           Json?
+  titleDocumentType        String?                          @db.VarChar(100)
 
   // Timestamps
   createdAt              DateTime                         @default(now())
@@ -600,6 +605,13 @@ model upward_alliance_offer {
   moveInDate            DateTime?
   tenancyDurationMonths Int                        @default(12)
   paymentRequestId      Int?
+
+  // Shortlet Booking & Sale Deposit Fields
+  checkInDate           DateTime?
+  checkOutDate          DateTime?
+  nightsCount           Int?
+  guestsCount           Int?
+  isDepositOnly         Boolean                    @default(false)
 
   // Payment & Onboarding metadata
   status              UpwardAllianceOfferStatus  @default(SENT)

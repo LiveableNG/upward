@@ -50,6 +50,21 @@ export class ConvertAllianceReferralDto {
 
   @IsOptional()
   @IsString()
+  checkInDate?: string;
+
+  @IsOptional()
+  @IsString()
+  checkOutDate?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  guestsCount?: number;
+
+  @IsOptional()
+  @IsString()
   notes?: string;
 
   @IsOptional()

@@ -10,6 +10,7 @@ import {
   BulkAllianceListingsJobProgress,
 } from '../../../shared/infrastructure/queue/queue.constants';
 import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 export async function createSingleAllianceBulkListing(
   prisma: PrismaService,
@@ -19,9 +20,10 @@ export async function createSingleAllianceBulkListing(
   employeeId?: number,
   createdBySubAgentPmId?: number,
 ) {
+  const resolvedIntent = unit.intent || 'RENT';
   const shouldPublish = Boolean(unit.publishImmediately);
   const plans =
-    unit.allowFlexibleRent && unit.allowedPaymentPlans?.length
+    resolvedIntent === 'RENT' && unit.allowFlexibleRent && unit.allowedPaymentPlans?.length
       ? Array.from(new Set(['ANNUAL', ...unit.allowedPaymentPlans]))
       : ['ANNUAL'];
 
@@ -79,8 +81,8 @@ export async function createSingleAllianceBulkListing(
         if (existingUnit) {
           targetUnitId = existingUnit.id;
         }
-      } else {
-        // Atomically create the canonical upward_pm_unit under this property
+      } else if (resolvedIntent === 'RENT') {
+        // Atomically create the canonical upward_pm_unit under this property (Rent only)
         const createdPmUnit = await (prisma as any).upward_pm_unit.create({
           data: {
             propertyId: property.id,
@@ -118,7 +120,7 @@ export async function createSingleAllianceBulkListing(
       targetType: unit.targetType || 'UNIT',
       targetPropertyId,
       targetUnitId,
-      intent: unit.intent || 'RENT',
+      intent: resolvedIntent,
       status: shouldPublish ? 'PUBLISHED' : 'DRAFT',
       visibility: unit.visibility || 'ALLIANCE',
       title: unit.title.trim(),
@@ -132,7 +134,7 @@ export async function createSingleAllianceBulkListing(
       propertyType: resolvedPropertyType,
       bedrooms: unit.bedrooms ?? null,
       bathrooms: unit.bathrooms ?? null,
-      allowFlexibleRent: Boolean(unit.allowFlexibleRent),
+      allowFlexibleRent: resolvedIntent === 'RENT' ? Boolean(unit.allowFlexibleRent) : false,
       allowedPaymentPlans: plans,
       coBrokerCommissionType: unit.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: unit.coBrokerCommissionRate ?? null,
@@ -141,6 +143,9 @@ export async function createSingleAllianceBulkListing(
       shareWithParent: unit.shareWithParent ?? true,
       packageFees: sanitizedFees.length ? sanitizedFees : undefined,
       documentTemplateId: validatedTemplateId,
+      shortletConfig: sanitizeShortletConfigOrNull(resolvedIntent, unit.shortletConfig) ?? undefined,
+      titleDocumentType:
+        resolvedIntent === 'SALE' ? unit.titleDocumentType?.trim() || null : null,
       settlementAccountId: resolvedSettlementAccountId,
       splitProfileId: resolvedSplitProfileId,
       publishedAt: shouldPublish ? now : null,

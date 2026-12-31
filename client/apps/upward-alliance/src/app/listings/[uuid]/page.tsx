@@ -412,7 +412,13 @@ export default function AllianceListingDetailPage() {
         <section className="ds-sheet" style={{ overflow: 'hidden' }}>
           <div className="ds-section" style={{ gap: 10 }}>
             <div className="alliance-detail-eyebrow">
-              <span>{listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}</span>
+              <span>
+                {listing.intent === 'SALE'
+                  ? 'FOR SALE'
+                  : listing.intent === 'SHORTLET'
+                    ? 'SHORTLET'
+                    : 'FOR RENT'}
+              </span>
               <span>·</span>
               <span
                 className={
@@ -438,9 +444,8 @@ export default function AllianceListingDetailPage() {
 
             <div className="alliance-detail-price">
               {formatPrice(listing.price, listing.currency)}
-              {listing.intent === 'RENT' && (
-                <span> /yr</span>
-              )}
+              {listing.intent === 'RENT' && <span> /yr</span>}
+              {listing.intent === 'SHORTLET' && <span> /night</span>}
             </div>
 
             <div className="alliance-detail-specs">
@@ -512,7 +517,13 @@ export default function AllianceListingDetailPage() {
 
             <div className="alliance-detail-kv">
               <div className="alliance-detail-kv__row">
-                <span>{listing.intent === 'SALE' ? 'Asking price' : 'Base rent'}</span>
+                <span>
+                  {listing.intent === 'SALE'
+                    ? 'Asking price'
+                    : listing.intent === 'SHORTLET'
+                      ? 'Nightly rate'
+                      : 'Base rent'}
+                </span>
                 <strong>{formatPrice(listing.price, listing.currency)}</strong>
               </div>
 

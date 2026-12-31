@@ -121,6 +121,7 @@ export class BulkCreateAllianceListingsUseCase {
       const norm = (val?: string | null) => String(val || '').trim().toLowerCase();
 
       for (const unit of normalizedUnits) {
+        if ((unit.intent || 'RENT') !== 'RENT') continue;
         if (unit.targetPropertyUuid) continue;
 
         const cleanAddress = unit.address?.trim() || '';

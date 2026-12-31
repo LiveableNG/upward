@@ -32,6 +32,32 @@ export class AllianceListingPackageFeeDto {
   amount!: number;
 }
 
+export class AllianceShortletConfigDto {
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  @Type(() => Number)
+  minNights?: number;
+
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  @Type(() => Number)
+  maxGuests?: number;
+
+  @IsString()
+  @IsOptional()
+  checkInTime?: string;
+
+  @IsString()
+  @IsOptional()
+  checkOutTime?: string;
+
+  @IsString()
+  @IsOptional()
+  houseRules?: string | null;
+}
+
 export class CreateAllianceListingDto {
   @IsEnum(['LINKED_INVENTORY', 'INDEPENDENT'] as const, {
     message: 'sourceType must be LINKED_INVENTORY or INDEPENDENT',
@@ -45,8 +71,8 @@ export class CreateAllianceListingDto {
   @IsNotEmpty()
   targetType!: AllianceTargetType;
 
-  @IsEnum(['RENT', 'SALE'] as const, {
-    message: 'intent must be RENT or SALE',
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const, {
+    message: 'intent must be RENT, SHORTLET, or SALE',
   })
   @IsOptional()
   intent?: AllianceListingIntent;
@@ -162,6 +188,15 @@ export class CreateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   documentTemplateId?: number | null;
+
+  @ValidateNested()
+  @Type(() => AllianceShortletConfigDto)
+  @IsOptional()
+  shortletConfig?: AllianceShortletConfigDto | null;
+
+  @IsString()
+  @IsOptional()
+  titleDocumentType?: string | null;
 }
 
 export class UpdateAllianceListingDto {
@@ -183,8 +218,8 @@ export class UpdateAllianceListingDto {
   @Type(() => Number)
   price?: number;
 
-  @IsEnum(['RENT', 'SALE'] as const, {
-    message: 'intent must be RENT or SALE',
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const, {
+    message: 'intent must be RENT, SHORTLET, or SALE',
   })
   @IsOptional()
   intent?: AllianceListingIntent;
@@ -270,6 +305,15 @@ export class UpdateAllianceListingDto {
   @IsOptional()
   @Type(() => Number)
   documentTemplateId?: number | null;
+
+  @ValidateNested()
+  @Type(() => AllianceShortletConfigDto)
+  @IsOptional()
+  shortletConfig?: AllianceShortletConfigDto | null;
+
+  @IsString()
+  @IsOptional()
+  titleDocumentType?: string | null;
 }
 
 export class ListAllianceListingsQueryDto {
@@ -317,7 +361,7 @@ export class ListAllianceListingsQueryDto {
 }
 
 export class DiscoverAllianceListingsQueryDto {
-  @IsEnum(['RENT', 'SALE'] as const)
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const)
   @IsOptional()
   intent?: AllianceListingIntent;
 

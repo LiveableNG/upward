@@ -41,6 +41,8 @@ export interface UserAllianceJourneyDto {
     price: number;
     currency: string;
     intent: string;
+    shortletConfig?: any;
+    titleDocumentType?: string | null;
     address?: string | null;
     city?: string | null;
     state?: string | null;
@@ -73,6 +75,11 @@ export interface UserAllianceJourneyDto {
     hasContract: boolean;
     signedAt?: Date | null;
     paidAt?: Date | null;
+    checkInDate?: Date | null;
+    checkOutDate?: Date | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
   } | null;
 }
 
@@ -251,6 +258,8 @@ export class GetUserAllianceJourneysUseCase {
           price: item.listing.price,
           currency: item.listing.currency || 'NGN',
           intent: item.listing.intent || 'RENT',
+          shortletConfig: (item.listing as any).shortletConfig ?? null,
+          titleDocumentType: (item.listing as any).titleDocumentType ?? null,
           address: item.listing.address,
           city: item.listing.city,
           state: item.listing.state,
@@ -292,6 +301,11 @@ export class GetUserAllianceJourneysUseCase {
                   contractContent: true,
                   signedAt: true,
                   paidAt: true,
+                  checkInDate: true,
+                  checkOutDate: true,
+                  nightsCount: true,
+                  guestsCount: true,
+                  isDepositOnly: true,
                 },
               })
               .then((o: any) =>
@@ -305,6 +319,11 @@ export class GetUserAllianceJourneysUseCase {
                       hasContract: Boolean(o.contractContent),
                       signedAt: o.signedAt,
                       paidAt: o.paidAt,
+                      checkInDate: o.checkInDate ?? null,
+                      checkOutDate: o.checkOutDate ?? null,
+                      nightsCount: o.nightsCount ?? null,
+                      guestsCount: o.guestsCount ?? null,
+                      isDepositOnly: Boolean(o.isDepositOnly),
                     }
                   : null,
               )

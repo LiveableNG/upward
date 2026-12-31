@@ -19,7 +19,10 @@ import {
   AllianceListingVisibility,
   AllianceTargetType,
 } from '../../../domains/alliance/alliance.entity';
-import { AllianceListingPackageFeeDto } from './alliance-listing.dto';
+import {
+  AllianceListingPackageFeeDto,
+  AllianceShortletConfigDto,
+} from './alliance-listing.dto';
 
 export class PresignTempAllianceMediaDto {
   @IsString()
@@ -95,7 +98,7 @@ export class BulkUnitItemDto {
   @IsOptional()
   targetType?: AllianceTargetType;
 
-  @IsEnum(['RENT', 'SALE'] as const)
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const)
   @IsOptional()
   intent?: AllianceListingIntent;
 
@@ -209,6 +212,15 @@ export class BulkUnitItemDto {
   @IsOptional()
   @Type(() => Number)
   documentTemplateId?: number | null;
+
+  @ValidateNested()
+  @Type(() => AllianceShortletConfigDto)
+  @IsOptional()
+  shortletConfig?: AllianceShortletConfigDto | null;
+
+  @IsString()
+  @IsOptional()
+  titleDocumentType?: string | null;
 
   @IsBoolean()
   @IsOptional()

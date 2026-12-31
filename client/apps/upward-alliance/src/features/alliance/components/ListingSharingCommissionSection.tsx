@@ -13,7 +13,7 @@ interface ListingSharingCommissionSectionProps {
   includeCommissionInTotal?: boolean;
   onIncludeCommissionInTotalChange?: (next: boolean) => void;
   price: number;
-  intent: 'RENT' | 'SALE';
+  intent: 'RENT' | 'SHORTLET' | 'SALE';
   isSubAgent?: boolean;
   hideSubAgentFee?: boolean;
   principalName?: string | null;
@@ -40,7 +40,12 @@ export function ListingSharingCommissionSection({
   disabled = false,
 }: ListingSharingCommissionSectionProps) {
   const isPublicToNetwork = visibility === 'ALLIANCE';
-  const baseLabel = intent === 'SALE' ? 'sale price' : 'first rent';
+  const baseLabel =
+    intent === 'SALE'
+      ? 'sale price'
+      : intent === 'SHORTLET'
+        ? 'each booking'
+        : 'first rent';
 
   const subAgentFee =
     !hideSubAgentFee &&

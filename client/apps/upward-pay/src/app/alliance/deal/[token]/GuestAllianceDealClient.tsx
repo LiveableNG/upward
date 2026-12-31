@@ -53,6 +53,14 @@ interface GuestDealPayload {
     uuid: string;
     title: string;
     intent: string;
+    shortletConfig?: {
+      minNights?: number;
+      maxGuests?: number;
+      checkInTime?: string;
+      checkOutTime?: string;
+      houseRules?: string | null;
+    } | null;
+    titleDocumentType?: string | null;
     status: string;
     price: number;
     currency: string;
@@ -65,6 +73,7 @@ interface GuestDealPayload {
   pm: {
     displayName: string;
     pmTitle?: string | null;
+    phone?: string | null;
   };
   offer: {
     uuid: string;
@@ -80,6 +89,11 @@ interface GuestDealPayload {
     signedAt?: string | null;
     paidAt?: string | null;
     paymentReference?: string | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
     notes?: string | null;
     items: DealItem[];
   } | null;
@@ -120,6 +134,7 @@ export function GuestAllianceDealClient() {
   const [error, setError] = useState<string | null>(null);
 
   const [showContract, setShowContract] = useState(false);
+  const [agreedHouseRules, setAgreedHouseRules] = useState(false);
 
   // Zero-offset signature pad state
   const [signMode, setSignMode] = useState<SignMode>('draw');
@@ -563,11 +578,25 @@ export function GuestAllianceDealClient() {
         )}
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--clay)' }}>
-            Deal Room · {deal.pm.displayName}
+            {deal.listing.intent === 'SHORTLET'
+              ? 'Booking Room'
+              : deal.listing.intent === 'SALE'
+                ? 'Purchase Room'
+                : 'Deal Room'}{' '}
+            · {deal.pm.displayName}
           </span>
           <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--text)' }}>
             {deal.listing.title}
           </h1>
+          {deal.listing.intent === 'SHORTLET' && offer?.checkInDate && offer?.checkOutDate && (
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', marginTop: 2 }}>
+              {new Date(offer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+              {' '}to{' '}
+              {new Date(offer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+              {' '}· {offer.nightsCount || 1} night{(offer.nightsCount || 1) > 1 ? 's' : ''}
+              {' '}· {offer.guestsCount || 1} guest{(offer.guestsCount || 1) > 1 ? 's' : ''}
+            </div>
+          )}
           {locationText && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}>
               <MapPin size={13} style={{ flexShrink: 0, color: 'var(--clay)' }} />
@@ -633,7 +662,13 @@ export function GuestAllianceDealClient() {
             }}
           >
             <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              Total Package Breakdown
+              {deal.listing.intent === 'SHORTLET'
+                ? 'Booking Cost Breakdown'
+                : deal.listing.intent === 'SALE'
+                  ? offer.isDepositOnly
+                    ? 'Reservation Deposit Breakdown'
+                    : 'Purchase Breakdown'
+                  : 'Total Package Breakdown'}
             </div>
             {(offer.items || []).map((item) => (
               <div
@@ -977,6 +1012,36 @@ export function GuestAllianceDealClient() {
                 gap: 12,
               }}
             >
+              {deal.listing.intent === 'SHORTLET' &&
+                !offer.contractContent &&
+                deal.listing.shortletConfig?.houseRules && (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: 'var(--bg)',
+                      fontSize: 12.5,
+                      color: 'var(--text-secondary)',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+                      House Rules
+                    </div>
+                    <div style={{ whiteSpace: 'pre-line', marginBottom: 8 }}>
+                      {deal.listing.shortletConfig.houseRules}
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', color: 'var(--text)', fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={agreedHouseRules}
+                        onChange={(e) => setAgreedHouseRules(e.target.checked)}
+                      />
+                      <span>I agree to the house rules</span>
+                    </label>
+                  </div>
+                )}
+
               {offer.signedAt && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#16a34a' }}>
                   <ShieldCheck size={15} />
@@ -986,7 +1051,15 @@ export function GuestAllianceDealClient() {
 
               <button
                 type="button"
-                disabled={isPaying}
+                disabled={
+                  isPaying ||
+                  Boolean(
+                    deal.listing.intent === 'SHORTLET' &&
+                      !offer.contractContent &&
+                      deal.listing.shortletConfig?.houseRules &&
+                      !agreedHouseRules,
+                  )
+                }
                 onClick={handlePay}
                 className="pay-alliance-modal__submit-btn"
                 style={{ width: '100%' }}
@@ -1001,7 +1074,25 @@ export function GuestAllianceDealClient() {
             </div>
           )}
 
-          {offer.status === 'PAID' && (
+          {offer.status === 'PAID' && (() => {
+            const isShortletDeal = deal.listing.intent === 'SHORTLET';
+            const isSaleDeal = deal.listing.intent === 'SALE';
+            const isRentDeal = !isShortletDeal && !isSaleDeal;
+            const targetPath = isRentDeal ? '/dashboard/my-home' : '/dashboard/alliance?tab=deals';
+            const targetLabel = isRentDeal ? 'Go to My Home' : 'View in My Deals';
+            const confirmHeading = isShortletDeal
+              ? 'Booking Confirmed'
+              : isSaleDeal
+                ? offer.isDepositOnly
+                  ? 'Reservation Deposit Paid'
+                  : 'Purchase Secured'
+                : 'Payment Confirmed';
+            const confirmSub = isShortletDeal
+              ? 'Your stay is locked in. Save your check-in details below.'
+              : isSaleDeal
+                ? 'Your payment receipt and agreement are saved in My Deals.'
+                : 'Your Total Package is paid and your home is ready in My Home.';
+            return (
             <div
               style={{
                 background: '#ffffff',
@@ -1016,12 +1107,51 @@ export function GuestAllianceDealClient() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <CheckCircle2 size={26} color="#16a34a" style={{ flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 800 }}>Payment Confirmed</div>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>{confirmHeading}</div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                    Your Total Package is paid and your home is ready in My Home.
+                    {confirmSub}
                   </div>
                 </div>
               </div>
+
+              {isShortletDeal && (
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: 'var(--bg)',
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div>
+                    <strong>Check-in:</strong>{' '}
+                    {deal.listing.shortletConfig?.checkInTime || '2:00 PM'} ·{' '}
+                    <strong>Check-out:</strong>{' '}
+                    {deal.listing.shortletConfig?.checkOutTime || '12:00 PM'}
+                  </div>
+                  {deal.pm.phone && (
+                    <div>
+                      <strong>Host contact:</strong> {deal.pm.phone}
+                    </div>
+                  )}
+                  {offer.paymentReference && (
+                    <div>
+                      <strong>Booking ref:</strong> {offer.paymentReference}
+                    </div>
+                  )}
+                  {deal.listing.shortletConfig?.houseRules && (
+                    <div style={{ marginTop: 6, whiteSpace: 'pre-line' }}>
+                      <strong>House rules:</strong>
+                      {'\n'}
+                      {deal.listing.shortletConfig.houseRules}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {(() => {
                 const dealEmailLower = (deal.clientEmail || '').trim().toLowerCase();
@@ -1030,7 +1160,7 @@ export function GuestAllianceDealClient() {
                   isLoggedIn && userEmailLower && dealEmailLower && userEmailLower !== dealEmailLower,
                 );
                 const isAuthenticatedOwner = Boolean(isLoggedIn && !isDifferentUser);
-                const postLoginRedirect = encodeURIComponent('/dashboard/my-home');
+                const postLoginRedirect = encodeURIComponent(targetPath);
                 const loginTarget = deal.clientEmail
                   ? `/login?email=${encodeURIComponent(deal.clientEmail)}&redirect=${postLoginRedirect}`
                   : `/login?redirect=${postLoginRedirect}`;
@@ -1038,11 +1168,11 @@ export function GuestAllianceDealClient() {
                 if (isAuthenticatedOwner) {
                   return (
                     <Link
-                      href="/dashboard/my-home"
+                      href={targetPath}
                       className="pay-alliance-modal__submit-btn"
                       style={{ width: '100%', textDecoration: 'none' }}
                     >
-                      Go to My Home
+                      {targetLabel}
                     </Link>
                   );
                 }
@@ -1058,7 +1188,7 @@ export function GuestAllianceDealClient() {
                         className="pay-alliance-modal__submit-btn"
                         style={{ width: '100%', textDecoration: 'none' }}
                       >
-                        Sign In to My Home
+                        {isRentDeal ? 'Sign In to My Home' : 'Sign In to My Deals'}
                       </Link>
                     </div>
                   );
@@ -1109,12 +1239,17 @@ export function GuestAllianceDealClient() {
                     className="pay-alliance-modal__submit-btn"
                     style={{ width: '100%', textDecoration: 'none' }}
                   >
-                    {deal.accountState === 'UNCLAIMED' ? 'Claim Account & Sign In' : 'Sign In to My Home'}
+                    {deal.accountState === 'UNCLAIMED'
+                      ? 'Claim Account & Sign In'
+                      : isRentDeal
+                        ? 'Sign In to My Home'
+                        : 'Sign In to My Deals'}
                   </Link>
                 );
               })()}
             </div>
-          )}
+            );
+          })()}
 
           {(offer.status === 'DECLINED' || offer.status === 'EXPIRED') && (
             <div

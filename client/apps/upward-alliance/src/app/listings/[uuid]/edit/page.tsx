@@ -81,6 +81,12 @@ export default function EditAllianceListingPage() {
   const [subAgentCommissionRate, setSubAgentCommissionRate] = useState('0')
   const [packageFees, setPackageFees] = useState<AllianceListingPackageFee[]>([])
   const [documentTemplateId, setDocumentTemplateId] = useState<number | null>(null)
+  const [shortletMinNights, setShortletMinNights] = useState('1')
+  const [shortletMaxGuests, setShortletMaxGuests] = useState('2')
+  const [shortletCheckInTime, setShortletCheckInTime] = useState('2:00 PM')
+  const [shortletCheckOutTime, setShortletCheckOutTime] = useState('12:00 PM')
+  const [shortletHouseRules, setShortletHouseRules] = useState('')
+  const [titleDocumentType, setTitleDocumentType] = useState('')
 
   useEffect(() => {
     if (!listing) return
@@ -105,6 +111,12 @@ export default function EditAllianceListingPage() {
     )
     setPackageFees(Array.isArray(listing.packageFees) ? listing.packageFees : [])
     setDocumentTemplateId(listing.documentTemplateId ?? null)
+    setShortletMinNights(String(listing.shortletConfig?.minNights ?? 1))
+    setShortletMaxGuests(String(listing.shortletConfig?.maxGuests ?? 2))
+    setShortletCheckInTime(listing.shortletConfig?.checkInTime || '2:00 PM')
+    setShortletCheckOutTime(listing.shortletConfig?.checkOutTime || '12:00 PM')
+    setShortletHouseRules(listing.shortletConfig?.houseRules || '')
+    setTitleDocumentType(listing.titleDocumentType || '')
   }, [listing])
 
   const propertyTypeOptions = useMemo(() => {
@@ -154,6 +166,17 @@ export default function EditAllianceListingPage() {
             (f) => f.label.trim().length > 0 && Number(f.amount) > 0,
           ),
           documentTemplateId: documentTemplateId ?? null,
+          shortletConfig:
+            intent === 'SHORTLET'
+              ? {
+                  minNights: Math.max(1, Number(shortletMinNights) || 1),
+                  maxGuests: Math.max(1, Number(shortletMaxGuests) || 2),
+                  checkInTime: shortletCheckInTime.trim() || '2:00 PM',
+                  checkOutTime: shortletCheckOutTime.trim() || '12:00 PM',
+                  houseRules: shortletHouseRules.trim() || null,
+                }
+              : null,
+          titleDocumentType: intent === 'SALE' ? titleDocumentType.trim() || null : null,
         },
       })
 
@@ -290,7 +313,11 @@ export default function EditAllianceListingPage() {
 
             <div className="ds-field">
               <label className="ds-label">
-                {intent === 'SALE' ? 'Asking Sale Price (NGN) *' : 'Annual Rent (NGN) *'}
+                {intent === 'SALE'
+                  ? 'Asking Sale Price (NGN) *'
+                  : intent === 'SHORTLET'
+                    ? 'Nightly Rate (NGN) *'
+                    : 'Annual Rent (NGN) *'}
               </label>
               <input
                 type="number"
@@ -299,7 +326,13 @@ export default function EditAllianceListingPage() {
                 disabled={updateMutation.isPending}
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                placeholder="e.g., 4000000"
+                placeholder={
+                  intent === 'SALE'
+                    ? 'e.g., 85000000'
+                    : intent === 'SHORTLET'
+                      ? 'e.g., 120000'
+                      : 'e.g., 4000000'
+                }
                 required
               />
             </div>
@@ -314,6 +347,7 @@ export default function EditAllianceListingPage() {
                 onChange={(val) => setIntent(val as AllianceListingIntent)}
                 options={[
                   { value: 'RENT', label: 'For Rent' },
+                  { value: 'SHORTLET', label: 'Shortlet' },
                   { value: 'SALE', label: 'For Sale' },
                 ]}
               />
@@ -357,6 +391,56 @@ export default function EditAllianceListingPage() {
               />
             </div>
           </div>
+
+          {intent === 'SHORTLET' && (
+            <div className="ds-grid-2">
+              <div className="ds-field">
+                <label className="ds-label">Min Nights</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  className="form-input"
+                  disabled={updateMutation.isPending}
+                  value={shortletMinNights}
+                  onChange={(e) => setShortletMinNights(e.target.value)}
+                />
+              </div>
+              <div className="ds-field">
+                <label className="ds-label">Max Guests</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  className="form-input"
+                  disabled={updateMutation.isPending}
+                  value={shortletMaxGuests}
+                  onChange={(e) => setShortletMaxGuests(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {intent === 'SALE' && (
+            <div className="ds-field" style={{ maxWidth: 340 }}>
+              <label className="ds-label">Title Document (optional)</label>
+              <FormSelect
+                portalOnDesktop
+                value={titleDocumentType}
+                onChange={(val) => setTitleDocumentType(val)}
+                placeholder="Select title document"
+                options={[
+                  { value: '', label: 'Not specified' },
+                  { value: 'C of O', label: 'C of O' },
+                  { value: "Governor's Consent", label: "Governor's Consent" },
+                  { value: 'Deed of Assignment', label: 'Deed of Assignment' },
+                  { value: 'Gazette', label: 'Gazette' },
+                  { value: 'Excision', label: 'Excision' },
+                  { value: 'Registered Survey', label: 'Registered Survey' },
+                ]}
+              />
+            </div>
+          )}
 
           <div className="ds-field">
             <label className="ds-label">Description</label>
@@ -483,16 +567,66 @@ export default function EditAllianceListingPage() {
               disabled={updateMutation.isPending}
             />
           ) : (
-            <ListingPackageFeesSection
-              basePrice={Math.max(0, Number(price) || 0)}
-              currency={currency}
-              packageFees={packageFees}
-              onPackageFeesChange={setPackageFees}
-              documentTemplateId={documentTemplateId}
-              onDocumentTemplateIdChange={setDocumentTemplateId}
-              documentTemplates={documentTemplates}
-              disabled={updateMutation.isPending}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <ListingPackageFeesSection
+                basePrice={Math.max(0, Number(price) || 0)}
+                currency={currency}
+                intent={intent}
+                packageFees={packageFees}
+                onPackageFeesChange={setPackageFees}
+                documentTemplateId={documentTemplateId}
+                onDocumentTemplateIdChange={setDocumentTemplateId}
+                documentTemplates={documentTemplates}
+                disabled={updateMutation.isPending}
+              />
+              {intent === 'SHORTLET' && (
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border)',
+                    paddingTop: 14,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                  }}
+                >
+                  <div className="ds-grid-2">
+                    <div className="ds-field">
+                      <label className="ds-label">Check-in time</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        disabled={updateMutation.isPending}
+                        placeholder="2:00 PM"
+                        value={shortletCheckInTime}
+                        onChange={(e) => setShortletCheckInTime(e.target.value)}
+                      />
+                    </div>
+                    <div className="ds-field">
+                      <label className="ds-label">Check-out time</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        disabled={updateMutation.isPending}
+                        placeholder="12:00 PM"
+                        value={shortletCheckOutTime}
+                        onChange={(e) => setShortletCheckOutTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="ds-field">
+                    <label className="ds-label">House rules (optional)</label>
+                    <textarea
+                      rows={3}
+                      className="form-input"
+                      disabled={updateMutation.isPending}
+                      placeholder="No smoking indoors, no parties, quiet hours after 10 PM..."
+                      value={shortletHouseRules}
+                      onChange={(e) => setShortletHouseRules(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </section>
       </form>

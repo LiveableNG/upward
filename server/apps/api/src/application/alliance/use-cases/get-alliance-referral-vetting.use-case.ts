@@ -13,6 +13,10 @@ import {
   isBinaryS3DocumentKey,
   isS3HtmlTemplateKey,
 } from '../utils/alliance-contract-template.util';
+import {
+  getConfirmedShortletDateRanges,
+  sanitizeShortletConfigOrNull,
+} from '../utils/alliance-shortlet.util';
 
 function maskEmail(email?: string | null): string | null {
   if (!email || !email.includes('@')) return null;
@@ -49,6 +53,9 @@ export class GetAllianceReferralVettingUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            intent: true,
+            shortletConfig: true,
+            titleDocumentType: true,
             price: true,
             currency: true,
             packageFees: true,
@@ -249,12 +256,26 @@ export class GetAllianceReferralVettingUseCase {
       }),
     );
 
+    const listingIntent: string = referral.listing.intent || 'RENT';
+    const bookedDateRanges =
+      listingIntent === 'SHORTLET'
+        ? await getConfirmedShortletDateRanges(
+            this.prisma,
+            referral.listing.id,
+            latestOffer?.id,
+          )
+        : undefined;
+
     return {
       referralUuid: referral.uuid,
       dealToken: referral.shareToken || null,
       stage: referral.stage,
       status: referral.status,
       listingTitle: referral.listing.title,
+      listingIntent,
+      shortletConfig: sanitizeShortletConfigOrNull(listingIntent, referral.listing.shortletConfig),
+      titleDocumentType: referral.listing.titleDocumentType ?? null,
+      bookedDateRanges,
       currency: referral.listing.currency || 'NGN',
       lockedBaseRent: baseRent,
       lockedCommissionAmount,

@@ -189,8 +189,17 @@ export function AllianceListingDetailClient() {
           <div className="pay-alliance-detail__card">
             <div className="pay-alliance-detail__badges-row">
               <span className="pay-alliance-detail__tag pay-alliance-detail__tag--intent">
-                {listing.intent === 'SALE' ? 'For Sale' : 'For Rent'}
+                {listing.intent === 'SALE'
+                  ? 'For Sale'
+                  : listing.intent === 'SHORTLET'
+                    ? 'Shortlet'
+                    : 'For Rent'}
               </span>
+              {listing.intent === 'SALE' && listing.titleDocumentType && (
+                <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
+                  {listing.titleDocumentType}
+                </span>
+              )}
               {listing.propertyType && (
                 <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
                   {listing.propertyType}
@@ -204,6 +213,15 @@ export function AllianceListingDetailClient() {
               <MapPin size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
               <span>{formatLocation()}</span>
             </div>
+
+            {listing.intent === 'SHORTLET' && listing.shortletConfig && (
+              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '6px' }}>
+                Min {listing.shortletConfig.minNights || 1} night
+                {(listing.shortletConfig.minNights || 1) > 1 ? 's' : ''} · Up to{' '}
+                {listing.shortletConfig.maxGuests || 2} guests · Check-in{' '}
+                {listing.shortletConfig.checkInTime || '2:00 PM'}
+              </div>
+            )}
           </div>
 
           {/* Features Grid (Bedrooms & Bathrooms only) */}
@@ -256,6 +274,25 @@ export function AllianceListingDetailClient() {
             </div>
           )}
 
+          {listing.intent === 'SHORTLET' && listing.shortletConfig?.houseRules && (
+            <div className="pay-alliance-detail__card">
+              <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0 }}>
+                House Rules
+              </h3>
+              <p
+                style={{
+                  fontSize: '13.5px',
+                  lineHeight: '1.65',
+                  color: 'var(--text-secondary)',
+                  whiteSpace: 'pre-line',
+                  margin: 0,
+                }}
+              >
+                {listing.shortletConfig.houseRules}
+              </p>
+            </div>
+          )}
+
           {/* Referring PM Card */}
           {referringPm && (
             <AlliancePmProfileCard
@@ -277,7 +314,11 @@ export function AllianceListingDetailClient() {
         <div>
           <div className="pay-alliance-sticky-card">
             <span className="pay-alliance-sticky-card__label">
-              {listing.intent === 'SALE' ? 'Purchase Price' : 'Annual Rent'}
+              {listing.intent === 'SALE'
+                ? 'Purchase Price'
+                : listing.intent === 'SHORTLET'
+                  ? 'Nightly Rate'
+                  : 'Annual Rent'}
             </span>
 
             <div>
@@ -290,11 +331,18 @@ export function AllianceListingDetailClient() {
                   / yr
                 </span>
               )}
+              {listing.intent === 'SHORTLET' && (
+                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {' '}
+                  / night
+                </span>
+              )}
             </div>
 
             <StageOnePackagePreview
               basePrice={listing.price}
               currency={listing.currency}
+              intent={listing.intent}
               packageFees={listing.packageFees}
               totalPackageAmount={listing.totalPackageAmount}
               contractPreview={listing.contractPreview}
@@ -314,7 +362,9 @@ export function AllianceListingDetailClient() {
               className="pay-alliance-sticky-card__cta"
             >
               <MessageSquare size={17} />
-              <span>I&apos;m Interested</span>
+              <span>
+                {listing.intent === 'SHORTLET' ? 'Request Booking' : "I'm Interested"}
+              </span>
             </button>
 
             <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -350,12 +400,19 @@ export function AllianceListingDetailClient() {
           <div className="pay-alliance-detail__mobile-cta">
             <div className="pay-alliance-detail__mobile-price-col">
               <span className="pay-alliance-detail__mobile-price-label">
-                {listing.intent === 'SALE' ? 'Sale Price' : 'Annual Rent'}
+                {listing.intent === 'SALE'
+                  ? 'Sale Price'
+                  : listing.intent === 'SHORTLET'
+                    ? 'Nightly Rate'
+                    : 'Annual Rent'}
               </span>
               <div className="pay-alliance-detail__mobile-price">
                 <span>{formatPrice(listing.price, listing.currency)}</span>
                 {listing.intent === 'RENT' && (
                   <span className="pay-alliance-detail__mobile-period">/yr</span>
+                )}
+                {listing.intent === 'SHORTLET' && (
+                  <span className="pay-alliance-detail__mobile-period">/night</span>
                 )}
               </div>
             </div>
@@ -365,7 +422,9 @@ export function AllianceListingDetailClient() {
               className="pay-alliance-detail__mobile-btn"
             >
               <MessageSquare size={16} />
-              <span>I&apos;m Interested</span>
+              <span>
+                {listing.intent === 'SHORTLET' ? 'Request Booking' : "I'm Interested"}
+              </span>
             </button>
           </div>,
           document.body,
@@ -377,6 +436,12 @@ export function AllianceListingDetailClient() {
         onClose={() => setIsInquiryModalOpen(false)}
         listingUuid={listing.uuid}
         listingTitle={listing.title}
+        listingIntent={listing.intent}
+        unitPrice={listing.price}
+        currency={listing.currency}
+        packageFees={listing.packageFees}
+        shortletConfig={listing.shortletConfig}
+        bookedDateRanges={listing.bookedDateRanges}
         referralToken={refToken}
         referringPm={referringPm}
         initialClientName={referralContext?.clientName || ''}

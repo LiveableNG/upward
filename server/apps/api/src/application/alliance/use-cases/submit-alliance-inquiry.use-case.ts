@@ -23,6 +23,12 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { ActivityLogService } from '../../../shared/application/activity-log.service';
 import { getAgencyTeamPmIdsForSubAgent } from '../utils/alliance-actor-policy';
 import { autoGenerateStage1OfferIfConfigured } from '../utils/alliance-stage1-offer.util';
+import {
+  assertNoShortletOverlap,
+  formatShortletDateLabel,
+  parseShortletDates,
+  sanitizeShortletConfig,
+} from '../utils/alliance-shortlet.util';
 import { buildAllianceDealPath } from '../utils/alliance-url.util';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 
@@ -280,8 +286,54 @@ export class SubmitAllianceInquiryUseCase {
       throw new BadRequestException('Please provide a contact email or phone number');
     }
 
-    const inquiryMessage =
-      dto.message?.trim() || 'I am interested in this apartment and would like to proceed.';
+    const isShortlet = listing.intent === 'SHORTLET';
+    const isSale = listing.intent === 'SALE';
+    let bookingOptions:
+      | { checkInDate: Date; checkOutDate: Date; nightsCount: number; guestsCount: number }
+      | undefined;
+
+    if (isShortlet) {
+      const parsed = parseShortletDates(dto.checkInDate, dto.checkOutDate);
+      const shortletCfg = sanitizeShortletConfig(listing.shortletConfig);
+      if (parsed.nightsCount < shortletCfg.minNights) {
+        throw new BadRequestException(
+          `Minimum stay for this shortlet is ${shortletCfg.minNights} night${shortletCfg.minNights > 1 ? 's' : ''}.`,
+        );
+      }
+      const guestsCount = Math.max(1, Number(dto.guestsCount || 1));
+      if (guestsCount > shortletCfg.maxGuests) {
+        throw new BadRequestException(
+          `Maximum ${shortletCfg.maxGuests} guest${shortletCfg.maxGuests > 1 ? 's' : ''} allowed for this shortlet.`,
+        );
+      }
+      if (this.prisma) {
+        await assertNoShortletOverlap(
+          this.prisma,
+          listing.id,
+          parsed.checkInDate,
+          parsed.checkOutDate,
+        );
+      }
+      bookingOptions = {
+        checkInDate: parsed.checkInDate,
+        checkOutDate: parsed.checkOutDate,
+        nightsCount: parsed.nightsCount,
+        guestsCount,
+      };
+    }
+
+    const defaultMsg = isShortlet
+      ? `Shortlet booking request (${formatShortletDateLabel(bookingOptions!.checkInDate)} to ${formatShortletDateLabel(bookingOptions!.checkOutDate)}, ${bookingOptions!.nightsCount} night${bookingOptions!.nightsCount > 1 ? 's' : ''}, ${bookingOptions!.guestsCount} guest${bookingOptions!.guestsCount > 1 ? 's' : ''}).`
+      : isSale
+        ? 'I am interested in purchasing this property and would like to arrange an inspection.'
+        : 'I am interested in this apartment and would like to proceed.';
+    const staySuffix =
+      isShortlet && bookingOptions
+        ? `\nCheck-in: ${formatShortletDateLabel(bookingOptions.checkInDate)} | Check-out: ${formatShortletDateLabel(bookingOptions.checkOutDate)} | ${bookingOptions.nightsCount} night${bookingOptions.nightsCount > 1 ? 's' : ''} | ${bookingOptions.guestsCount} guest${bookingOptions.guestsCount > 1 ? 's' : ''}`
+        : '';
+    const inquiryMessage = dto.message?.trim()
+      ? `${dto.message.trim()}${staySuffix}`
+      : defaultMsg;
     const normalizedEmail = this.normalizeEmail(dto.clientEmail);
     const normalizedPhone = this.normalizePhone(dto.clientPhone);
 
@@ -507,6 +559,7 @@ export class SubmitAllianceInquiryUseCase {
           this.prisma,
           referralIdForOffer,
           this.s3Service,
+          bookingOptions,
         );
         offerGenerated = Boolean(autoOffer);
       } catch (err: any) {
@@ -622,23 +675,29 @@ export class SubmitAllianceInquiryUseCase {
         const dealPath = buildAllianceDealPath(dealToken);
         const safeName = this.escapeHtml(dto.clientName.trim());
         const safeTitle = this.escapeHtml(listing.title);
-        const bodyHtml = offerGenerated
-          ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. Your Total Package breakdown and tenancy agreement preview are ready in your Deal Room. We will notify you as soon as the property manager approves your application.</p>`
-          : `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. The property manager has received your details and will follow up shortly.</p>`;
+        const bodyHtml = isShortlet && bookingOptions
+          ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your booking request for <strong>${safeTitle}</strong> (${formatShortletDateLabel(bookingOptions.checkInDate)} to ${formatShortletDateLabel(bookingOptions.checkOutDate)}, ${bookingOptions.nightsCount} night${bookingOptions.nightsCount > 1 ? 's' : ''}). Your stay summary is ready in your Booking Room. We will notify you as soon as the host confirms availability.</p>`
+          : isSale
+            ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in purchasing <strong>${safeTitle}</strong>. ${offerGenerated ? 'Your offer breakdown and agreement preview are ready in your Deal Room.' : 'The property manager has received your details and will follow up shortly.'}</p>`
+            : offerGenerated
+              ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. Your Total Package breakdown and tenancy agreement preview are ready in your Deal Room. We will notify you as soon as the property manager approves your application.</p>`
+              : `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. The property manager has received your details and will follow up shortly.</p>`;
+        const emailTitle = isShortlet ? 'Booking Request Received' : 'Interest Received';
+        const ctaLabel = isShortlet ? 'Open Booking Room' : 'Open Deal Room';
         await this.allianceNotifications.notifyTenant({
           userId: resolvedUserId ?? null,
           guestEmail: normalizedEmail,
-          title: 'Interest Received',
+          title: emailTitle,
           message: `Your inquiry for "${listing.title}" has been received.`,
           type: 'ALLIANCE_INQUIRY_CONFIRMATION',
           url: dealPath,
           inApp: false,
           push: false,
           email: {
-            subject: `Your inquiry for ${listing.title}`,
-            heading: 'Interest Received',
+            subject: isShortlet ? `Booking request for ${listing.title}` : `Your inquiry for ${listing.title}`,
+            heading: emailTitle,
             bodyHtml,
-            ctaLabel: 'Open Deal Room',
+            ctaLabel,
             ctaUrl: dealPath,
           },
         });

@@ -384,7 +384,13 @@ export default function DiscoveredListingDetailPage() {
         {/* Left Main Column (flat, hairline-divided, zero unnecessary boxes) */}
         <div className="alliance-marketplace-main">
           <div className="alliance-marketplace-tag-row">
-            <span>{listing.intent === 'SALE' ? 'FOR SALE' : 'FOR RENT'}</span>
+            <span>
+              {listing.intent === 'SALE'
+                ? 'FOR SALE'
+                : listing.intent === 'SHORTLET'
+                  ? 'SHORTLET'
+                  : 'FOR RENT'}
+            </span>
             <span className="tag-divider">·</span>
             <span className="tag-secondary">
               {listing.targetType === 'PROPERTY' ? 'PROPERTY' : 'UNIT'}
@@ -405,6 +411,9 @@ export default function DiscoveredListingDetailPage() {
               </span>
               {listing.intent === 'RENT' && (
                 <span className="alliance-marketplace-price-period">per year</span>
+              )}
+              {listing.intent === 'SHORTLET' && (
+                <span className="alliance-marketplace-price-period">per night</span>
               )}
             </div>
 
@@ -529,7 +538,13 @@ export default function DiscoveredListingDetailPage() {
                   )}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  <span>{listing.intent === 'SALE' ? 'Client pays' : 'Annual Rent'}</span>
+                  <span>
+                    {listing.intent === 'SALE'
+                      ? 'Client pays'
+                      : listing.intent === 'SHORTLET'
+                        ? 'Nightly Rate'
+                        : 'Annual Rent'}
+                  </span>
                   <strong>{formatPrice(listing.price, listing.currency)}</strong>
                 </div>
               </div>

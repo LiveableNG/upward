@@ -796,7 +796,20 @@ export default function AllianceReferralsPage() {
                           </div>
                           <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--forest)', marginTop: '2px' }}>
                             {formatPrice(referral.listing.price, referral.listing.currency)}
+                            {referral.listing.intent === 'SHORTLET' ? ' / night' : ''}
                           </div>
+                          {referral.listing.intent === 'SHORTLET' &&
+                            referral.latestOffer?.checkInDate &&
+                            referral.latestOffer?.checkOutDate && (
+                              <div style={{ fontSize: '11.5px', color: '#525252', marginTop: '2px' }}>
+                                {new Date(referral.latestOffer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                                {' - '}
+                                {new Date(referral.latestOffer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                                {' · '}
+                                {referral.latestOffer.nightsCount || 1} night
+                                {(referral.latestOffer.nightsCount || 1) > 1 ? 's' : ''}
+                              </div>
+                            )}
                         </div>
                       ) : (
                         <span style={{ fontSize: '12.5px', color: '#8a8a8a' }}>No property attached</span>
@@ -882,7 +895,11 @@ export default function AllianceReferralsPage() {
                             >
                               <DollarSign size={13} />
                               <span>
-                                {referralStage === 'CONVERTED' ? 'Signed Proof' : 'Total Package'}
+                                {referralStage === 'CONVERTED'
+                                  ? 'Signed Proof'
+                                  : referral.listing?.intent === 'SHORTLET'
+                                    ? 'Review Booking'
+                                    : 'Total Package'}
                               </span>
                             </button>
                           )}
@@ -1216,7 +1233,20 @@ export default function AllianceReferralsPage() {
                           activeDrawerReferral.listing.price,
                           activeDrawerReferral.listing.currency,
                         )}
+                        {activeDrawerReferral.listing.intent === 'SHORTLET' ? ' / night' : ''}
                       </div>
+                      {activeDrawerReferral.listing.intent === 'SHORTLET' &&
+                        activeDrawerReferral.latestOffer?.checkInDate &&
+                        activeDrawerReferral.latestOffer?.checkOutDate && (
+                          <div style={{ fontSize: '12px', color: '#404040', fontWeight: 600 }}>
+                            {new Date(activeDrawerReferral.latestOffer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                            {' - '}
+                            {new Date(activeDrawerReferral.latestOffer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                            {' · '}
+                            {activeDrawerReferral.latestOffer.nightsCount || 1} night
+                            {(activeDrawerReferral.latestOffer.nightsCount || 1) > 1 ? 's' : ''}
+                          </div>
+                        )}
                       {activeDrawerReferral.listing.pm && (
                         <div
                           style={{
@@ -1320,7 +1350,13 @@ export default function AllianceReferralsPage() {
                         }}
                       >
                         <DollarSign size={14} />
-                        <span>Total Package &amp; Contract</span>
+                        <span>
+                          {activeDrawerReferral.listing?.intent === 'SHORTLET'
+                            ? 'Review Booking & Dates'
+                            : activeDrawerReferral.listing?.intent === 'SALE'
+                              ? 'Purchase Offer & Agreement'
+                              : 'Total Package & Contract'}
+                        </span>
                       </button>
                     )}
 

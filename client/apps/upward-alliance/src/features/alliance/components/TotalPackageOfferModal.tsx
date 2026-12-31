@@ -29,6 +29,16 @@ interface OfferContextData {
   stage: string;
   status: string;
   listingTitle: string;
+  listingIntent?: 'RENT' | 'SHORTLET' | 'SALE';
+  shortletConfig?: {
+    minNights?: number;
+    maxGuests?: number;
+    checkInTime?: string;
+    checkOutTime?: string;
+    houseRules?: string | null;
+  } | null;
+  titleDocumentType?: string | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
   currency: string;
   lockedBaseRent: number;
   lockedCommissionAmount: number;
@@ -68,6 +78,11 @@ interface OfferContextData {
     documentTemplateId?: number | null;
     moveInDate?: string | null;
     tenancyDurationMonths?: number | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
     notes?: string | null;
     contractTitle?: string | null;
     contractContent?: string | null;
@@ -219,8 +234,17 @@ export function TotalPackageOfferModal({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [moveInDate, setMoveInDate] = useState<string>('');
   const [tenancyDurationMonths, setTenancyDurationMonths] = useState<string>('12');
+  const [checkInDate, setCheckInDate] = useState<string>('');
+  const [checkOutDate, setCheckOutDate] = useState<string>('');
+  const [guestsCount, setGuestsCount] = useState<string>('1');
+  const [isDepositOnly, setIsDepositOnly] = useState(false);
+  const [depositAmount, setDepositAmount] = useState<string>('');
   const [notes, setNotes] = useState('');
   const [initialSnapshot, setInitialSnapshot] = useState<string>('');
+
+  const listingIntent = context?.listingIntent || 'RENT';
+  const isShortlet = listingIntent === 'SHORTLET';
+  const isSale = listingIntent === 'SALE';
 
   const loadContext = async () => {
     if (!referralUuid) return;
@@ -267,11 +291,27 @@ export function TotalPackageOfferModal({
         ? new Date(latest.moveInDate).toISOString().slice(0, 10)
         : todayIso;
       const existingDuration = String(latest?.tenancyDurationMonths || 12);
+      const existingCheckIn = latest?.checkInDate
+        ? new Date(latest.checkInDate).toISOString().slice(0, 10)
+        : todayIso;
+      const tomorrowIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const existingCheckOut = latest?.checkOutDate
+        ? new Date(latest.checkOutDate).toISOString().slice(0, 10)
+        : tomorrowIso;
+      const existingGuests = String(latest?.guestsCount || 1);
+      const existingDepositOnly = Boolean(latest?.isDepositOnly);
+      const existingDepositAmt =
+        existingDepositOnly && latest?.baseRent ? String(latest.baseRent) : '';
 
       setCustomFees(existingCustom);
       setNotes(cleanNotes);
       setMoveInDate(existingMoveIn);
       setTenancyDurationMonths(existingDuration);
+      setCheckInDate(existingCheckIn);
+      setCheckOutDate(existingCheckOut);
+      setGuestsCount(existingGuests);
+      setIsDepositOnly(existingDepositOnly);
+      setDepositAmount(existingDepositAmt);
       setInitialSnapshot(
         JSON.stringify({
           fees: existingCustom.map((f) => ({
@@ -282,6 +322,11 @@ export function TotalPackageOfferModal({
           tpl: defaultTplId,
           moveInDate: existingMoveIn,
           duration: existingDuration,
+          checkInDate: existingCheckIn,
+          checkOutDate: existingCheckOut,
+          guestsCount: existingGuests,
+          isDepositOnly: existingDepositOnly,
+          depositAmount: existingDepositAmt,
           notes: cleanNotes.trim(),
         }),
       );
@@ -331,8 +376,23 @@ export function TotalPackageOfferModal({
     setCustomFees((prev) => prev.filter((r) => r.id !== id));
   };
 
+  const computedNights = useMemo(() => {
+    if (!checkInDate || !checkOutDate) return 1;
+    const diff = Math.round(
+      (new Date(checkOutDate).getTime() - new Date(checkInDate).getTime()) /
+        (24 * 60 * 60 * 1000),
+    );
+    return diff >= 1 ? diff : 1;
+  }, [checkInDate, checkOutDate]);
+
+  const effectiveBaseAmount = isShortlet
+    ? Math.round((context?.lockedBaseRent || 0) * computedNights)
+    : isSale && isDepositOnly && Number(depositAmount) > 0
+      ? Math.round(Number(depositAmount))
+      : context?.lockedBaseRent || 0;
+
   const otherFeesTotal = customFees.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const totalPackage = (context?.lockedBaseRent || 0) + otherFeesTotal;
+  const totalPackage = effectiveBaseAmount + otherFeesTotal;
 
   const latestStatus = context?.latestOffer?.status;
   const isOfferPaid = latestStatus === 'PAID';
@@ -350,6 +410,11 @@ export function TotalPackageOfferModal({
     tpl: selectedTemplateId,
     moveInDate,
     duration: tenancyDurationMonths,
+    checkInDate,
+    checkOutDate,
+    guestsCount,
+    isDepositOnly,
+    depositAmount,
     notes: notes.trim(),
   });
   const hasChanges = Boolean(initialSnapshot) && currentSnapshot !== initialSnapshot;
@@ -439,8 +504,16 @@ export function TotalPackageOfferModal({
 
   const handleSendOffer = async () => {
     if (!referralUuid || !context) return;
-    if (!moveInDate) {
+    if (!isShortlet && !isSale && !moveInDate) {
       toast.error('Please select a Move-In / Start Date');
+      return;
+    }
+    if (isShortlet && (!checkInDate || !checkOutDate || checkOutDate <= checkInDate)) {
+      toast.error('Check-out date must be after check-in date');
+      return;
+    }
+    if (isSale && isDepositOnly && !(Number(depositAmount) > 0)) {
+      toast.error('Enter a valid reservation deposit amount');
       return;
     }
     setIsSubmitting(true);
@@ -456,17 +529,34 @@ export function TotalPackageOfferModal({
               amount: Number(f.amount),
             })),
           documentTemplateId: selectedTemplateId ? Number(selectedTemplateId) : undefined,
-          moveInDate: moveInDate || undefined,
-          tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
+          ...(isShortlet
+            ? {
+                checkInDate,
+                checkOutDate,
+                guestsCount: Math.max(1, Number(guestsCount) || 1),
+              }
+            : isSale
+              ? {
+                  isDepositOnly,
+                  depositAmount: isDepositOnly ? Number(depositAmount) : undefined,
+                }
+              : {
+                  moveInDate: moveInDate || undefined,
+                  tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
+                }),
           notes: notes.trim() || undefined,
         }),
       });
       toast.success(
         isPendingApproval
-          ? 'Changes saved. Sign & Pay is now unlocked.'
+          ? isShortlet
+            ? 'Booking updated and approved.'
+            : 'Changes saved. Sign & Pay is now unlocked.'
           : hasSentOrSignedOffer
-            ? 'Total Package updated.'
-            : 'Total Package sent to prospect.',
+            ? 'Offer updated.'
+            : isShortlet
+              ? 'Booking offer sent to guest.'
+              : 'Offer sent to prospect.',
       );
       onOfferSent?.();
       onClose();
@@ -878,9 +968,17 @@ export function TotalPackageOfferModal({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                    <span>Base Annual Rent</span>
+                    <span>
+                      {isShortlet
+                        ? `Shortlet Stay (${computedNights} night${computedNights > 1 ? 's' : ''})`
+                        : isSale
+                          ? isDepositOnly
+                            ? 'Reservation Deposit'
+                            : 'Purchase Price'
+                          : 'Base Annual Rent'}
+                    </span>
                     <span style={{ color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatAllianceCurrency(context.lockedBaseRent, context.currency)}
+                      {formatAllianceCurrency(effectiveBaseAmount, context.currency)}
                     </span>
                   </div>
                   {validFeeRows.map((row) => (
@@ -984,7 +1082,7 @@ export function TotalPackageOfferModal({
                   )}
                 </div>
 
-                {!isOfferPaid && (
+                {!isOfferPaid && !isShortlet && !isSale && (
                   <div
                     style={{
                       display: 'grid',
@@ -1041,6 +1139,21 @@ export function TotalPackageOfferModal({
                     </div>
                   </div>
                 )}
+                {isShortlet && (
+                  <div
+                    style={{
+                      paddingTop: 12,
+                      marginTop: 12,
+                      borderTop: '1px solid var(--border)',
+                      fontSize: 12.5,
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Stay: {formatShortDate(checkInDate)} to {formatShortDate(checkOutDate)} ·{' '}
+                    {computedNights} night{computedNights > 1 ? 's' : ''} · {guestsCount} guest
+                    {Number(guestsCount) > 1 ? 's' : ''}
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -1083,10 +1196,18 @@ export function TotalPackageOfferModal({
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
                     <Lock size={12} color="var(--text-muted)" />
-                    <span>Base Annual Rent</span>
+                    <span>
+                      {isShortlet
+                        ? `Shortlet Stay (${computedNights} night${computedNights > 1 ? 's' : ''})`
+                        : isSale
+                          ? isDepositOnly
+                            ? 'Reservation Deposit'
+                            : 'Purchase Price'
+                          : 'Base Annual Rent'}
+                    </span>
                   </span>
                   <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatAllianceCurrency(context.lockedBaseRent, context.currency)}
+                    {formatAllianceCurrency(effectiveBaseAmount, context.currency)}
                   </strong>
                 </div>
 
@@ -1226,37 +1347,120 @@ export function TotalPackageOfferModal({
                 />
               </div>
 
-              {/* Dates */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Move-In Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={moveInDate}
-                    onChange={(e) => setMoveInDate(e.target.value)}
-                    className="form-input"
-                    style={{ fontSize: 13 }}
-                  />
+              {/* Intent-specific Date / Deposit Controls */}
+              {isShortlet ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      Check-in *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={checkInDate}
+                      onChange={(e) => setCheckInDate(e.target.value)}
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      Check-out *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={checkOutDate}
+                      onChange={(e) => setCheckOutDate(e.target.value)}
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      Guests
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={context.shortletConfig?.maxGuests || 50}
+                      value={guestsCount}
+                      onChange={(e) => setGuestsCount(e.target.value)}
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Tenancy Period
-                  </label>
-                  <FormSelect
-                    portalOnDesktop
-                    value={tenancyDurationMonths}
-                    onChange={(val) => setTenancyDurationMonths(val)}
-                    options={[
-                      { value: '12', label: '12 Months (Annual)' },
-                      { value: '6', label: '6 Months (Biannual)' },
-                      { value: '24', label: '24 Months (2 Years)' },
-                    ]}
-                  />
+              ) : isSale ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className={`btn ${!isDepositOnly ? 'btn--primary' : 'btn--secondary'}`}
+                      style={{ flex: 1, height: 34, fontSize: 12 }}
+                      onClick={() => setIsDepositOnly(false)}
+                    >
+                      Full Purchase Price
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${isDepositOnly ? 'btn--primary' : 'btn--secondary'}`}
+                      style={{ flex: 1, height: 34, fontSize: 12 }}
+                      onClick={() => setIsDepositOnly(true)}
+                    >
+                      Reservation Deposit
+                    </button>
+                  </div>
+                  {isDepositOnly && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        Deposit Amount ({context.currency}) *
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={depositAmount}
+                        onChange={(e) => setDepositAmount(e.target.value)}
+                        placeholder="e.g. 2000000"
+                        className="form-input"
+                        style={{ fontSize: 13 }}
+                      />
+                    </div>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      Move-In Date *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={moveInDate}
+                      onChange={(e) => setMoveInDate(e.target.value)}
+                      className="form-input"
+                      style={{ fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      Tenancy Period
+                    </label>
+                    <FormSelect
+                      portalOnDesktop
+                      value={tenancyDurationMonths}
+                      onChange={(val) => setTenancyDurationMonths(val)}
+                      options={[
+                        { value: '12', label: '12 Months (Annual)' },
+                        { value: '6', label: '6 Months (Biannual)' },
+                        { value: '24', label: '24 Months (2 Years)' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Optional note */}
               <div>

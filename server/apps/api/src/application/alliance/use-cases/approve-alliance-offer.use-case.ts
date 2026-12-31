@@ -15,6 +15,10 @@ import {
 import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 import { buildAllianceDealPath } from '../utils/alliance-url.util';
+import {
+  assertNoShortletOverlap,
+  formatShortletDateLabel,
+} from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class ApproveAllianceOfferUseCase {
@@ -35,6 +39,7 @@ export class ApproveAllianceOfferUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            intent: true,
             status: true,
             targetPropertyId: true,
             targetUnitId: true,
@@ -102,6 +107,19 @@ export class ApproveAllianceOfferUseCase {
       throw new NotFoundException('No offer pending approval found for this lead.');
     }
 
+    const listingIntent: string = referral.listing.intent || 'RENT';
+    const isShortlet = listingIntent === 'SHORTLET';
+    const isSale = listingIntent === 'SALE';
+    if (isShortlet && pendingOffer.checkInDate && pendingOffer.checkOutDate) {
+      await assertNoShortletOverlap(
+        this.prisma,
+        referral.listing.id,
+        new Date(pendingOffer.checkInDate),
+        new Date(pendingOffer.checkOutDate),
+        pendingOffer.id,
+      );
+    }
+
     const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
     const updated = await this.prisma.$transaction(async (tx: any) => {
@@ -139,19 +157,41 @@ export class ApproveAllianceOfferUseCase {
       const safeClientName = escapeHtml(referral.clientName || 'there');
       const safeListingTitle = escapeHtml(listingTitle);
 
+      const staySummary =
+        isShortlet && pendingOffer.checkInDate && pendingOffer.checkOutDate
+          ? ` (${formatShortletDateLabel(pendingOffer.checkInDate)} to ${formatShortletDateLabel(pendingOffer.checkOutDate)}, ${pendingOffer.nightsCount || 1} night${(pendingOffer.nightsCount || 1) > 1 ? 's' : ''})`
+          : '';
+      const heading = isShortlet
+        ? 'Your Booking Is Approved!'
+        : isSale
+          ? 'Your Purchase Offer Is Approved'
+          : "You're Approved to Proceed";
+      const subject = isShortlet
+        ? `Booking Approved: ${listingTitle}`
+        : isSale
+          ? `Offer Approved: ${listingTitle}`
+          : `Approved: Sign & Pay for ${listingTitle}`;
+      const bodyHtml = isShortlet
+        ? `<p>Hi <strong>${safeClientName}</strong>,</p><p>The host confirmed availability for <strong>${safeListingTitle}</strong>${staySummary}. Open your Booking Room to complete your <strong>${totalFormatted}</strong> payment and lock in your stay.</p>`
+        : isSale
+          ? `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your offer for <strong>${safeListingTitle}</strong> has been approved. Open your Deal Room to review any agreement and complete your <strong>${totalFormatted}</strong> payment.</p>`
+          : `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your application for <strong>${safeListingTitle}</strong> has been approved. Open your Deal Room to e-sign your tenancy agreement and complete your <strong>${totalFormatted}</strong> Total Package payment.</p>`;
+
       await this.allianceNotifications.notifyTenant({
         userId: referral.matchedUserId,
         guestEmail: referral.clientEmail,
-        title: 'Approved: Ready to Sign & Pay',
-        message: `Your application for "${listingTitle}" (${totalFormatted}) has been approved. Open your Deal Room to sign and pay.`,
+        title: isShortlet ? 'Booking Approved: Ready to Pay' : 'Approved: Ready to Sign & Pay',
+        message: isShortlet
+          ? `Your stay at "${listingTitle}"${staySummary} (${totalFormatted}) is approved. Open your Booking Room to pay.`
+          : `Your application for "${listingTitle}" (${totalFormatted}) has been approved. Open your Deal Room to sign and pay.`,
         type: 'ALLIANCE_OFFER',
         url: dealPath,
         push: true,
         email: {
-          subject: `Approved: Sign & Pay for ${listingTitle}`,
-          heading: "You're Approved to Proceed",
-          bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your application for <strong>${safeListingTitle}</strong> has been approved. Open your Deal Room to e-sign your tenancy agreement and complete your <strong>${totalFormatted}</strong> Total Package payment.</p>`,
-          ctaLabel: 'Open Deal Room',
+          subject,
+          heading,
+          bodyHtml,
+          ctaLabel: isShortlet ? 'Open Booking Room' : 'Open Deal Room',
           ctaUrl: dealPath,
         },
       });

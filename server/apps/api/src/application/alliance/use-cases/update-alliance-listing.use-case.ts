@@ -16,6 +16,7 @@ import { UpdateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
 import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class UpdateAllianceListingUseCase {
@@ -55,6 +56,24 @@ export class UpdateAllianceListingUseCase {
     if (dto.currency !== undefined) updatePayload.currency = dto.currency;
     if (dto.price !== undefined) updatePayload.price = dto.price;
     if (dto.intent !== undefined) updatePayload.intent = dto.intent;
+    const effectiveIntent = dto.intent ?? listing.intent;
+    if (effectiveIntent !== 'RENT') {
+      updatePayload.allowFlexibleRent = false;
+    }
+    if (dto.shortletConfig !== undefined || dto.intent !== undefined) {
+      updatePayload.shortletConfig = sanitizeShortletConfigOrNull(
+        effectiveIntent,
+        dto.shortletConfig !== undefined ? dto.shortletConfig : listing.shortletConfig,
+      );
+    }
+    if (dto.titleDocumentType !== undefined || dto.intent !== undefined) {
+      updatePayload.titleDocumentType =
+        effectiveIntent === 'SALE'
+          ? (dto.titleDocumentType !== undefined
+              ? dto.titleDocumentType?.trim() || null
+              : listing.titleDocumentType ?? null)
+          : null;
+    }
     if (dto.visibility !== undefined) updatePayload.visibility = dto.visibility;
     if (dto.address !== undefined) updatePayload.address = dto.address?.trim() || null;
     if (dto.city !== undefined) updatePayload.city = dto.city?.trim() || null;

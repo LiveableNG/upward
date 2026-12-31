@@ -1,8 +1,16 @@
 export type AllianceSourceType = 'LINKED_INVENTORY' | 'INDEPENDENT'
 export type AllianceTargetType = 'PROPERTY' | 'UNIT'
-export type AllianceListingIntent = 'RENT' | 'SALE'
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE'
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED'
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE'
+
+export interface AllianceShortletConfig {
+  minNights?: number
+  maxGuests?: number
+  checkInTime?: string
+  checkOutTime?: string
+  houseRules?: string | null
+}
 
 export interface AllianceQualification {
   id: number
@@ -122,6 +130,8 @@ export interface AllianceListing {
   includeCommissionInTotal?: boolean
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  titleDocumentType?: string | null
   createdAt: string
   updatedAt: string
   publishedAt: string | null
@@ -223,6 +233,8 @@ export interface CreateAllianceListingPayload {
   includeCommissionInTotal?: boolean
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  titleDocumentType?: string | null
 }
 
 export interface UpdateAllianceListingPayload {
@@ -245,6 +257,8 @@ export interface UpdateAllianceListingPayload {
   includeCommissionInTotal?: boolean
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  titleDocumentType?: string | null
 }
 
 export interface ListAllianceListingsParams {
@@ -300,6 +314,8 @@ export interface AllianceDiscoveredListingSummary {
   headline?: string | null
   description: string | null
   intent: AllianceListingIntent
+  shortletConfig?: AllianceShortletConfig | null
+  titleDocumentType?: string | null
   targetType: AllianceTargetType
   sourceType: AllianceSourceType
   propertyType?: string | null
@@ -451,6 +467,16 @@ export interface AllianceReferral {
   updatedAt: string
   shareUrl?: string
   isListingOwner?: boolean
+  latestOffer?: {
+    uuid: string
+    status: string
+    totalPackageAmount: number
+    checkInDate?: string | null
+    checkOutDate?: string | null
+    nightsCount?: number | null
+    guestsCount?: number | null
+    isDepositOnly?: boolean
+  } | null
   referralSource?: {
     name: string
     companyName?: string | null

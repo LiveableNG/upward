@@ -24,6 +24,11 @@ import {
   summarizeOfferFeeCategories,
 } from '../utils/alliance-contract-template.util';
 import { buildAllianceDealPath } from '../utils/alliance-url.util';
+import {
+  assertNoShortletOverlap,
+  formatShortletDateLabel,
+  parseShortletDates,
+} from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class CreateAllianceTotalPackageOfferUseCase {
@@ -49,6 +54,9 @@ export class CreateAllianceTotalPackageOfferUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            intent: true,
+            shortletConfig: true,
+            titleDocumentType: true,
             price: true,
             currency: true,
             address: true,
@@ -140,8 +148,51 @@ export class CreateAllianceTotalPackageOfferUseCase {
       }
     }
 
-    // Lock Base Rent & One-Time Commission Fee strictly from listing + referrer role
-    const baseRent = Math.max(0, Number(referral.listing.price || 0));
+    // Lock Base Price & One-Time Commission Fee strictly from listing + referrer role
+    const listingIntent: string = referral.listing.intent || 'RENT';
+    const isShortlet = listingIntent === 'SHORTLET';
+    const isSale = listingIntent === 'SALE';
+    const unitPrice = Math.max(0, Number(referral.listing.price || 0));
+
+    let checkInDate: Date | null = null;
+    let checkOutDate: Date | null = null;
+    let nightsCount: number | null = null;
+    let guestsCount: number | null = null;
+    let isDepositOnly = false;
+    let baseRent = unitPrice;
+    let baseLineLabel = 'Base Annual Rent';
+
+    if (isShortlet) {
+      const priorForDates = await (this.prisma as any).upward_alliance_offer.findFirst({
+        where: { referralId: referral.id },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, checkInDate: true, checkOutDate: true, guestsCount: true },
+      });
+      const parsed = parseShortletDates(
+        dto.checkInDate ?? priorForDates?.checkInDate,
+        dto.checkOutDate ?? priorForDates?.checkOutDate,
+      );
+      await assertNoShortletOverlap(
+        this.prisma,
+        referral.listing.id,
+        parsed.checkInDate,
+        parsed.checkOutDate,
+      );
+      checkInDate = parsed.checkInDate;
+      checkOutDate = parsed.checkOutDate;
+      nightsCount = parsed.nightsCount;
+      guestsCount = Math.max(1, Number(dto.guestsCount ?? priorForDates?.guestsCount ?? 1));
+      baseRent = Math.round(unitPrice * nightsCount);
+      baseLineLabel = `Shortlet Stay (${nightsCount} night${nightsCount > 1 ? 's' : ''})`;
+    } else if (isSale) {
+      if (dto.isDepositOnly && Number(dto.depositAmount) > 0) {
+        isDepositOnly = true;
+        baseRent = Math.round(Number(dto.depositAmount));
+        baseLineLabel = 'Reservation / Commitment Deposit';
+      } else {
+        baseLineLabel = 'Purchase Price';
+      }
+    }
     let isSubAgentReferrer = false;
     if (referral.referringPmId) {
       const refTeam = await getAgencyTeamPmIdsForSubAgent(this.prisma, referral.referringPmId);
@@ -186,7 +237,7 @@ export class CreateAllianceTotalPackageOfferUseCase {
       sortOrder: number;
     }> = [
       {
-        label: 'Base Annual Rent',
+        label: baseLineLabel,
         category: 'RENT',
         amount: baseRent,
         isLocked: true,
@@ -320,8 +371,13 @@ export class CreateAllianceTotalPackageOfferUseCase {
           documentTemplateId: dto.documentTemplateId ?? null,
           contractTitle,
           contractContent,
-          moveInDate: validMoveInDate,
-          tenancyDurationMonths,
+          moveInDate: isShortlet || isSale ? null : validMoveInDate,
+          tenancyDurationMonths: isShortlet || isSale ? 12 : tenancyDurationMonths,
+          checkInDate,
+          checkOutDate,
+          nightsCount,
+          guestsCount,
+          isDepositOnly,
           status: 'SENT',
           notes: dto.notes?.trim() || null,
           expiresAt,
@@ -368,31 +424,44 @@ export class CreateAllianceTotalPackageOfferUseCase {
       const safeClientName = escapeHtml(referral.clientName || 'there');
       const safeListingTitle = escapeHtml(listingTitle);
 
+      const roomName = isShortlet ? 'Booking Room' : 'Deal Room';
+      const offerNoun = isShortlet
+        ? 'Booking Offer'
+        : isSale
+          ? isDepositOnly
+            ? 'Reservation Deposit'
+            : 'Purchase Offer'
+          : 'Total Package';
+      const stayNote =
+        isShortlet && checkInDate && checkOutDate && nightsCount
+          ? ` (${formatShortletDateLabel(checkInDate)} to ${formatShortletDateLabel(checkOutDate)}, ${nightsCount} night${nightsCount > 1 ? 's' : ''})`
+          : '';
+
       const tenantNotification = wasPendingApproval
         ? {
-            title: 'Offer Updated & Approved',
-            message: `Your Total Package for "${listingTitle}" was updated to ${totalFormatted} and unlocked for signing and payment.`,
+            title: isShortlet ? 'Booking Updated & Approved' : 'Offer Updated & Approved',
+            message: `Your ${offerNoun} for "${listingTitle}"${stayNote} was updated to ${totalFormatted} and unlocked for payment.`,
             subject: `Updated & Approved: ${listingTitle}`,
-            heading: 'Your Offer Was Updated & Approved',
-            bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>The property manager updated your Total Package or agreement terms for <strong>${safeListingTitle}</strong> (<strong>${totalFormatted}</strong>) and unlocked signing and payment. Open your Deal Room to review the changes, sign, and pay.</p>`,
-            ctaLabel: 'Open Deal Room',
+            heading: isShortlet ? 'Your Booking Was Updated & Approved' : 'Your Offer Was Updated & Approved',
+            bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>The host updated your ${offerNoun} for <strong>${safeListingTitle}</strong>${stayNote} (<strong>${totalFormatted}</strong>) and unlocked checkout. Open your ${roomName} to review and complete payment.</p>`,
+            ctaLabel: `Open ${roomName}`,
           }
         : hadPriorOffer
           ? {
-              title: 'Total Package Offer Updated',
-              message: `Your Total Package for "${listingTitle}" was updated to ${totalFormatted}. Open your Deal Room to review.`,
+              title: `${offerNoun} Updated`,
+              message: `Your ${offerNoun} for "${listingTitle}"${stayNote} was updated to ${totalFormatted}. Open your ${roomName} to review.`,
               subject: `Offer Updated: ${listingTitle}`,
-              heading: 'Your Total Package Was Updated',
-              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>The property manager updated your Total Package or agreement terms for <strong>${safeListingTitle}</strong> to <strong>${totalFormatted}</strong>. Open your Deal Room to review the updated breakdown and proceed.</p>`,
-              ctaLabel: 'Open Deal Room',
+              heading: `Your ${offerNoun} Was Updated`,
+              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your ${offerNoun} for <strong>${safeListingTitle}</strong>${stayNote} has been updated to <strong>${totalFormatted}</strong>. Open your ${roomName} to review the updated breakdown and proceed.</p>`,
+              ctaLabel: `Open ${roomName}`,
             }
           : {
-              title: 'Your Total Package Offer Is Ready',
-              message: `Review and sign your itemized Total Package (${totalFormatted}) for "${listingTitle}".`,
-              subject: `Total Package Offer Ready: ${listingTitle}`,
-              heading: 'Your Total Package Offer Is Ready',
-              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your itemized Total Package of <strong>${totalFormatted}</strong> for <strong>${safeListingTitle}</strong> is ready. Open your Deal Room to review, sign your agreement, and complete payment.</p>`,
-              ctaLabel: 'Open Deal Room',
+              title: `Your ${offerNoun} Is Ready`,
+              message: `Review your itemized ${offerNoun} (${totalFormatted}) for "${listingTitle}"${stayNote}.`,
+              subject: `${offerNoun} Ready: ${listingTitle}`,
+              heading: `Your ${offerNoun} Is Ready`,
+              bodyHtml: `<p>Hi <strong>${safeClientName}</strong>,</p><p>Your itemized ${offerNoun} of <strong>${totalFormatted}</strong> for <strong>${safeListingTitle}</strong>${stayNote} is ready. Open your ${roomName} to review and complete payment.</p>`,
+              ctaLabel: `Open ${roomName}`,
             };
 
       await Promise.all([

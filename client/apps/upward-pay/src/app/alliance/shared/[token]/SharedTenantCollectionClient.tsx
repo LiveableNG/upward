@@ -21,7 +21,7 @@ interface SharedCollectionData {
     description?: string | null;
     price: number;
     currency: string;
-    intent?: 'RENT' | 'SALE';
+    intent?: 'RENT' | 'SHORTLET' | 'SALE';
     coBrokerCommissionType?: 'PERCENTAGE' | 'FIXED' | null;
     coBrokerCommissionRate?: number | null;
     subAgentCommissionRate?: number | null;

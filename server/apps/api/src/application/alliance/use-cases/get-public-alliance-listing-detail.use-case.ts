@@ -20,6 +20,10 @@ import {
   isS3HtmlTemplateKey,
   stripHtmlToExcerpt,
 } from '../utils/alliance-contract-template.util';
+import {
+  getConfirmedShortletDateRanges,
+  sanitizeShortletConfigOrNull,
+} from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class GetPublicAllianceListingDetailUseCase {
@@ -213,11 +217,19 @@ export class GetPublicAllianceListingDetailUseCase {
       }
     }
 
+    const bookedDateRanges =
+      listing.intent === 'SHORTLET' && this.prisma
+        ? await getConfirmedShortletDateRanges(this.prisma, listing.id)
+        : undefined;
+
     return {
       uuid: listing.uuid,
       title: listing.title,
       description: listing.description,
       intent: listing.intent,
+      shortletConfig: sanitizeShortletConfigOrNull(listing.intent, listing.shortletConfig),
+      titleDocumentType: listing.titleDocumentType ?? null,
+      bookedDateRanges,
       targetType: listing.targetType,
       price: listing.price,
       currency: listing.currency || 'NGN',

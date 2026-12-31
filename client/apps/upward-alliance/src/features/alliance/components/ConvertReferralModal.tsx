@@ -43,18 +43,40 @@ export function ConvertReferralModal({
   const [lockedCommission, setLockedCommission] = useState<number | null>(null)
   const [moveInDate, setMoveInDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
   const [tenancyDurationMonths, setTenancyDurationMonths] = useState<string>('12')
+  const [checkInDate, setCheckInDate] = useState<string>('')
+  const [checkOutDate, setCheckOutDate] = useState<string>('')
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+
+  const listingIntent = referral.listing?.intent || 'RENT'
+  const isShortlet = listingIntent === 'SHORTLET'
+  const isSale = listingIntent === 'SALE'
 
   useEffect(() => {
     if (!isOpen || !referral?.uuid) return
     let active = true
     setReceiptFile(null)
     setFormError(null)
-    setSourceAmount(referral.listing?.price ? String(referral.listing.price) : '0')
+    setSourceAmount(
+      referral.latestOffer?.totalPackageAmount
+        ? String(referral.latestOffer.totalPackageAmount)
+        : referral.listing?.price
+          ? String(referral.listing.price)
+          : '0',
+    )
     setMoveInDate(new Date().toISOString().slice(0, 10))
     setTenancyDurationMonths('12')
+    setCheckInDate(
+      referral.latestOffer?.checkInDate
+        ? String(referral.latestOffer.checkInDate).slice(0, 10)
+        : '',
+    )
+    setCheckOutDate(
+      referral.latestOffer?.checkOutDate
+        ? String(referral.latestOffer.checkOutDate).slice(0, 10)
+        : '',
+    )
 
     request<{ data: { lockedCommissionAmount: number; lockedBaseRent: number } }>(
       `/pm/alliance/referrals/${referral.uuid}/offer-context`,
@@ -62,7 +84,7 @@ export function ConvertReferralModal({
       .then((res) => {
         if (!active) return
         setLockedCommission(res.data?.lockedCommissionAmount ?? 0)
-        if (res.data?.lockedBaseRent) {
+        if (!referral.latestOffer?.totalPackageAmount && res.data?.lockedBaseRent) {
           setSourceAmount(String(res.data.lockedBaseRent))
         }
       })
@@ -72,7 +94,7 @@ export function ConvertReferralModal({
     return () => {
       active = false
     }
-  }, [isOpen, referral?.uuid, referral?.listing?.price])
+  }, [isOpen, referral?.uuid, referral?.listing?.price, referral?.latestOffer?.totalPackageAmount])
 
   const numAmount = parseFloat(sourceAmount) || 0
   const isSubmitting = isUploadingReceipt || convertMutation.isPending
@@ -132,12 +154,27 @@ export function ConvertReferralModal({
         uuid: referral.uuid,
         payload: {
           sourceAmount: numAmount,
-          moveInDate: moveInDate || undefined,
-          tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
+          ...(isShortlet
+            ? {
+                checkInDate: checkInDate || undefined,
+                checkOutDate: checkOutDate || undefined,
+              }
+            : isSale
+              ? {}
+              : {
+                  moveInDate: moveInDate || undefined,
+                  tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
+                }),
           ...uploadedReceipt,
         },
       })
-      toast.success('Offline payment confirmed. Tenant onboarded and listing archived.')
+      toast.success(
+        isShortlet
+          ? 'Booking confirmed. Listing remains open for other dates.'
+          : isSale
+            ? 'Offline payment confirmed. Purchase recorded and listing archived.'
+            : 'Offline payment confirmed. Tenant onboarded and listing archived.',
+      )
       setReceiptFile(null)
       onClose()
     } catch (err: any) {
@@ -278,53 +315,100 @@ export function ConvertReferralModal({
           />
         </div>
 
-        {/* Move-In Date + Tenancy Period */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: 'var(--text)',
-                marginBottom: 6,
-              }}
-            >
-              Move-In Date
-            </label>
-            <input
-              type="date"
-              value={moveInDate}
-              onChange={(e) => setMoveInDate(e.target.value)}
-              disabled={isSubmitting}
-              className="form-input"
-              style={{ width: '100%' }}
-            />
+        {/* Move-In Date + Tenancy Period (RENT) OR Stay Dates (SHORTLET) */}
+        {isShortlet ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
+                }}
+              >
+                Check-in Date
+              </label>
+              <input
+                type="date"
+                value={checkInDate}
+                onChange={(e) => setCheckInDate(e.target.value)}
+                disabled={isSubmitting}
+                className="form-input"
+                style={{ width: '100%' }}
+              />
+            </div>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
+                }}
+              >
+                Check-out Date
+              </label>
+              <input
+                type="date"
+                value={checkOutDate}
+                onChange={(e) => setCheckOutDate(e.target.value)}
+                disabled={isSubmitting}
+                className="form-input"
+                style={{ width: '100%' }}
+              />
+            </div>
           </div>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: 'var(--text)',
-                marginBottom: 6,
-              }}
-            >
-              Tenancy Period
-            </label>
-            <FormSelect
-              portalOnDesktop
-              value={tenancyDurationMonths}
-              onChange={(val) => setTenancyDurationMonths(val)}
-              options={[
-                { value: '6', label: '6 Months (Biannual)' },
-                { value: '12', label: '12 Months (Annual)' },
-                { value: '24', label: '24 Months (2 Years)' },
-              ]}
-            />
+        ) : !isSale ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
+                }}
+              >
+                Move-In Date
+              </label>
+              <input
+                type="date"
+                value={moveInDate}
+                onChange={(e) => setMoveInDate(e.target.value)}
+                disabled={isSubmitting}
+                className="form-input"
+                style={{ width: '100%' }}
+              />
+            </div>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
+                }}
+              >
+                Tenancy Period
+              </label>
+              <FormSelect
+                portalOnDesktop
+                value={tenancyDurationMonths}
+                onChange={(val) => setTenancyDurationMonths(val)}
+                options={[
+                  { value: '6', label: '6 Months (Biannual)' },
+                  { value: '12', label: '12 Months (Annual)' },
+                  { value: '24', label: '24 Months (2 Years)' },
+                ]}
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {/* Optional Payment Receipt Upload */}
         <div>
@@ -447,7 +531,11 @@ export function ConvertReferralModal({
             lineHeight: 1.45,
           }}
         >
-          Confirms payment, adds the tenant to Upward PM, and archives this listing.
+          {isShortlet
+            ? 'Confirms booking payment and keeps this shortlet live for other dates.'
+            : isSale
+              ? 'Confirms purchase payment, records the buyer receipt, and archives this listing as sold.'
+              : 'Confirms payment, adds the tenant to Upward PM, and archives this listing.'}
         </p>
       </form>
     </Modal>

@@ -25,7 +25,7 @@ export interface BulkAllianceListingUnitInput {
   title: string
   description?: string
   targetType?: 'PROPERTY' | 'UNIT'
-  intent?: 'RENT' | 'SALE'
+  intent?: 'RENT' | 'SHORTLET' | 'SALE'
   visibility?: 'ALLIANCE' | 'PRIVATE'
   currency?: string
   price: number
@@ -56,6 +56,14 @@ export interface BulkAllianceListingUnitInput {
     amount: number
   }>
   documentTemplateId?: number | null
+  shortletConfig?: {
+    minNights?: number
+    maxGuests?: number
+    checkInTime?: string
+    checkOutTime?: string
+    houseRules?: string | null
+  } | null
+  titleDocumentType?: string | null
   publishImmediately?: boolean
   media?: BulkAllianceListingMediaInput[]
 }

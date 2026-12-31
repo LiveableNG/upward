@@ -46,7 +46,7 @@ export class SignAllianceOfferUseCase {
     const referral = await (this.prisma as any).upward_alliance_referral.findUnique({
       where: { uuid: referralUuid },
       include: {
-        listing: { select: { title: true, pmId: true, status: true } },
+        listing: { select: { title: true, intent: true, pmId: true, status: true } },
         offers: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -105,7 +105,14 @@ export class SignAllianceOfferUseCase {
 
     if (this.allianceNotifications) {
       const listingTitle = referral.listing?.title || 'your listing';
-      const signerName = dto.signedByName.trim() || referral.clientName || 'The tenant';
+      const intent = referral.listing?.intent || 'RENT';
+      const agreementLabel =
+        intent === 'SHORTLET'
+          ? 'Guest Agreement'
+          : intent === 'SALE'
+            ? 'Sale Agreement'
+            : 'Tenancy Agreement';
+      const signerName = dto.signedByName.trim() || referral.clientName || 'The client';
       const totalFormatted = this.allianceNotifications.formatNaira(offer.totalPackageAmount);
       const recipients = Array.from(
         new Set(
@@ -117,15 +124,15 @@ export class SignAllianceOfferUseCase {
       await Promise.all([
         ...recipients.map((recipientPmId) =>
           this.allianceNotifications!.notifyPm(recipientPmId, {
-            title: 'Tenancy Agreement Signed',
-            message: `${signerName} signed the Total Package agreement (${totalFormatted}) for ${listingTitle}.`,
+            title: `${agreementLabel} Signed`,
+            message: `${signerName} signed the ${agreementLabel.toLowerCase()} (${totalFormatted}) for ${listingTitle}.`,
             type: 'ALLIANCE_OFFER_SIGNED',
             url: '/referrals',
             isPopup: true,
             email: {
               subject: `Agreement Signed: ${listingTitle}`,
-              heading: 'Tenancy Agreement Electronically Signed',
-              bodyHtml: `<p><strong>${signerName}</strong> has signed the tenancy agreement for <strong>${listingTitle}</strong> (${totalFormatted}).</p><p>They can now complete checkout via Paystack to finalize onboarding.</p>`,
+              heading: `${agreementLabel} Electronically Signed`,
+              bodyHtml: `<p><strong>${signerName}</strong> has signed the ${agreementLabel.toLowerCase()} for <strong>${listingTitle}</strong> (${totalFormatted}).</p><p>They can now complete checkout via Paystack to finalize.</p>`,
               ctaLabel: 'View Deal in Referrals',
               ctaUrl: '/referrals',
             },
@@ -133,15 +140,15 @@ export class SignAllianceOfferUseCase {
         ),
         this.allianceNotifications.notifyTenant({
           userId: user.id,
-          title: 'Agreement Signed — Ready to Pay',
-          message: `You signed the agreement for ${listingTitle}. Complete your ${totalFormatted} payment to move in.`,
+          title: 'Agreement Signed - Ready to Pay',
+          message: `You signed the agreement for ${listingTitle}. Complete your ${totalFormatted} payment to proceed.`,
           type: 'ALLIANCE_CONTRACT',
           url: '/dashboard/alliance?tab=deals',
           push: false,
           email: {
             subject: `Agreement Signed: ${listingTitle}`,
-            heading: 'Your Tenancy Agreement Is Signed',
-            bodyHtml: `<p>Hi <strong>${signerName}</strong>,</p><p>Your electronic signature for <strong>${listingTitle}</strong> has been recorded. Your Total Package of <strong>${totalFormatted}</strong> is ready for payment.</p>`,
+            heading: `Your ${agreementLabel} Is Signed`,
+            bodyHtml: `<p>Hi <strong>${signerName}</strong>,</p><p>Your electronic signature for <strong>${listingTitle}</strong> has been recorded. Your payment of <strong>${totalFormatted}</strong> is ready.</p>`,
             ctaLabel: 'Complete Payment in Upward Pay',
             ctaUrl: '/dashboard/alliance?tab=deals',
           },

@@ -61,9 +61,17 @@ export interface AlliancePmQualificationEntity {
 
 export type AllianceSourceType = 'LINKED_INVENTORY' | 'INDEPENDENT';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
-export type AllianceListingIntent = 'RENT' | 'SALE';
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE';
+
+export interface AllianceShortletConfig {
+  minNights?: number;
+  maxGuests?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+  houseRules?: string | null;
+}
 
 export interface AllianceListingPackageFee {
   label: string;
@@ -104,6 +112,8 @@ export interface AllianceListingEntity {
   shareWithParent?: boolean;
   packageFees?: AllianceListingPackageFee[] | null;
   documentTemplateId?: number | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -175,6 +185,8 @@ export interface AllianceDiscoveredListingSummary {
   coverImage: string | null;
   mediaCount: number;
   publishedAt: Date | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   isTrackedByCurrentPm?: boolean;
   ownerPm: {
     name: string;

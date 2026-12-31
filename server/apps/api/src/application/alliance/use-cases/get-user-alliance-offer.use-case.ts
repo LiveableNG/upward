@@ -47,7 +47,17 @@ export class GetUserAllianceOfferUseCase {
       where: { uuid: referralUuid },
       include: {
         listing: {
-          select: { uuid: true, title: true, address: true, city: true, state: true, currency: true },
+          select: {
+            uuid: true,
+            title: true,
+            intent: true,
+            shortletConfig: true,
+            titleDocumentType: true,
+            address: true,
+            city: true,
+            state: true,
+            currency: true,
+          },
         },
         offers: {
           orderBy: { createdAt: 'desc' },

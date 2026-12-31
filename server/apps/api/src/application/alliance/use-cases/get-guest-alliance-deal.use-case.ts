@@ -31,8 +31,9 @@ export class GetGuestAllianceDealUseCase {
                 businessName: true,
                 firstName: true,
                 lastName: true,
+                phone: true,
                 allianceProfile: {
-                  select: { companyName: true, displayName: true, pmTitle: true },
+                  select: { companyName: true, displayName: true, pmTitle: true, phone: true },
                 },
               },
             },
@@ -126,6 +127,12 @@ export class GetGuestAllianceDealUseCase {
       `${safeDecrypt(listing.pm?.firstName)} ${safeDecrypt(listing.pm?.lastName)}`.trim() ||
       'Property Manager';
 
+    const revealHostPhone =
+      listing.intent === 'SHORTLET' && rawOffer?.status === 'PAID';
+    const hostPhone = revealHostPhone
+      ? listing.pm?.allianceProfile?.phone || safeDecrypt(listing.pm?.phone) || null
+      : null;
+
     return {
       token,
       referralUuid: referral.uuid,
@@ -139,6 +146,8 @@ export class GetGuestAllianceDealUseCase {
         uuid: listing.uuid,
         title: listing.title,
         intent: listing.intent,
+        shortletConfig: listing.shortletConfig ?? null,
+        titleDocumentType: listing.titleDocumentType ?? null,
         status: listing.status,
         price: listing.price,
         currency: listing.currency || 'NGN',
@@ -151,6 +160,7 @@ export class GetGuestAllianceDealUseCase {
       pm: {
         displayName: pmName,
         pmTitle: listing.pm?.allianceProfile?.pmTitle || null,
+        phone: hostPhone,
       },
       offer,
     };

@@ -82,8 +82,9 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
             value={filters.intent || 'ALL'}
             icon={Tag}
             options={[
-              { label: 'Rent & Sale', value: 'ALL' },
+              { label: 'All Types', value: 'ALL' },
               { label: 'For Rent', value: 'RENT' },
+              { label: 'Shortlet', value: 'SHORTLET' },
               { label: 'For Sale', value: 'SALE' },
             ]}
             onChange={handleIntentChange}

@@ -58,6 +58,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       shareWithParent: item.shareWithParent !== false,
       packageFees: Array.isArray(item.packageFees) ? item.packageFees : [],
       documentTemplateId: item.documentTemplateId ?? null,
+      shortletConfig: item.shortletConfig ?? null,
+      titleDocumentType: item.titleDocumentType ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       publishedAt: item.publishedAt,
@@ -195,6 +197,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         settlementAccountId: data.settlementAccountId ?? null,
         packageFees: data.packageFees?.length ? data.packageFees : undefined,
         documentTemplateId: data.documentTemplateId ?? null,
+        shortletConfig: data.shortletConfig ?? undefined,
+        titleDocumentType: data.titleDocumentType ?? null,
       },
       include: {
         targetProperty: { select: { id: true, uuid: true, name: true, address: true } },

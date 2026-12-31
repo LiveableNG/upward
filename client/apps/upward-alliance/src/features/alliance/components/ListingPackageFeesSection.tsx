@@ -3,7 +3,10 @@
 import React from 'react'
 import Link from 'next/link'
 import { Plus, Trash2 } from 'lucide-react'
-import { AllianceListingPackageFee } from '../types/alliance.types'
+import {
+  AllianceListingIntent,
+  AllianceListingPackageFee,
+} from '../types/alliance.types'
 
 export interface AllianceDocumentTemplateOption {
   id: number
@@ -15,6 +18,7 @@ export interface AllianceDocumentTemplateOption {
 interface ListingPackageFeesSectionProps {
   basePrice: number
   currency?: string
+  intent?: AllianceListingIntent
   packageFees: AllianceListingPackageFee[]
   onPackageFeesChange: (next: AllianceListingPackageFee[]) => void
   documentTemplateId: number | null
@@ -24,15 +28,27 @@ interface ListingPackageFeesSectionProps {
   hideHeader?: boolean
 }
 
-const FEE_PRESETS: Array<{
-  label: string
-  category: AllianceListingPackageFee['category']
-}> = [
-  { label: 'Service Charge', category: 'SERVICE_CHARGE' },
-  { label: 'Caution Fee', category: 'CAUTION' },
-  { label: 'Legal Fee', category: 'LEGAL' },
-  { label: 'Other Fee', category: 'OTHER' },
-]
+const FEE_PRESETS_BY_INTENT: Record<
+  AllianceListingIntent,
+  Array<{ label: string; category: AllianceListingPackageFee['category'] }>
+> = {
+  RENT: [
+    { label: 'Service Charge', category: 'SERVICE_CHARGE' },
+    { label: 'Caution Fee', category: 'CAUTION' },
+    { label: 'Legal Fee', category: 'LEGAL' },
+    { label: 'Other Fee', category: 'OTHER' },
+  ],
+  SHORTLET: [
+    { label: 'Cleaning Fee', category: 'SERVICE_CHARGE' },
+    { label: 'Refundable Caution', category: 'CAUTION' },
+    { label: 'Other Fee', category: 'OTHER' },
+  ],
+  SALE: [
+    { label: 'Legal / Documentation', category: 'LEGAL' },
+    { label: 'Survey Fee', category: 'SERVICE_CHARGE' },
+    { label: 'Other Fee', category: 'OTHER' },
+  ],
+}
 
 function formatMoney(amount: number, currency = 'NGN'): string {
   const sym = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦'
@@ -42,6 +58,7 @@ function formatMoney(amount: number, currency = 'NGN'): string {
 export function ListingPackageFeesSection({
   basePrice,
   currency = 'NGN',
+  intent = 'RENT',
   packageFees,
   onPackageFeesChange,
   documentTemplateId,
@@ -50,6 +67,13 @@ export function ListingPackageFeesSection({
   disabled = false,
   hideHeader = false,
 }: ListingPackageFeesSectionProps) {
+  const presets = FEE_PRESETS_BY_INTENT[intent] || FEE_PRESETS_BY_INTENT.RENT
+  const templateLabel =
+    intent === 'SHORTLET'
+      ? 'Guest agreement (optional)'
+      : intent === 'SALE'
+        ? 'Offer letter / Contract of sale (optional)'
+        : 'Contract template'
   const addPresetFee = (preset: {
     label: string
     category: AllianceListingPackageFee['category']
@@ -164,7 +188,7 @@ export function ListingPackageFeesSection({
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-        {FEE_PRESETS.map((preset) => (
+        {presets.map((preset) => (
           <button
             key={preset.label}
             type="button"
@@ -196,7 +220,7 @@ export function ListingPackageFeesSection({
           }}
         >
           <label className="ds-label" style={{ margin: 0 }}>
-            Contract template
+            {templateLabel}
           </label>
           <Link href="/templates" className="ds-text-btn">
             Manage

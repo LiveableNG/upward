@@ -65,6 +65,19 @@ export function QuickCloseListingModal({
 
   if (!listing) return null
 
+  const isShortlet = listing.intent === 'SHORTLET'
+  const isSale = listing.intent === 'SALE'
+  const modalTitle = isShortlet
+    ? 'Record Offline Booking'
+    : isSale
+      ? 'Mark as Sold'
+      : 'Mark as Rented'
+  const submitLabel = isShortlet
+    ? 'Confirm Offline Booking'
+    : isSale
+      ? 'Mark as Sold & Close Deal'
+      : 'Mark as Rented & Close Deal'
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setFormError(null)
@@ -118,7 +131,7 @@ export function QuickCloseListingModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Mark as Rented"
+      title={modalTitle}
       subtitle={listing.title}
       icon={CheckCircle2}
       maxWidth={540}
@@ -143,7 +156,7 @@ export function QuickCloseListingModal({
             <span>
               {quickCloseMutation.isPending
                 ? 'Closing Deal...'
-                : 'Mark as Rented & Close Deal'}
+                : submitLabel}
             </span>
           </button>
         </div>
@@ -341,33 +354,35 @@ export function QuickCloseListingModal({
           />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Move-In Date
-            </label>
-            <input
-              type="date"
-              value={moveInDate}
-              onChange={(e) => setMoveInDate(e.target.value)}
-              className="form-input"
-            />
+        {!isShortlet && !isSale && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                Move-In Date
+              </label>
+              <input
+                type="date"
+                value={moveInDate}
+                onChange={(e) => setMoveInDate(e.target.value)}
+                className="form-input"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                Tenancy Duration
+              </label>
+              <select
+                value={tenancyDurationMonths}
+                onChange={(e) => setTenancyDurationMonths(e.target.value)}
+                className="form-input"
+              >
+                <option value="6">6 Months</option>
+                <option value="12">12 Months</option>
+                <option value="24">24 Months</option>
+              </select>
+            </div>
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Tenancy Duration
-            </label>
-            <select
-              value={tenancyDurationMonths}
-              onChange={(e) => setTenancyDurationMonths(e.target.value)}
-              className="form-input"
-            >
-              <option value="6">6 Months</option>
-              <option value="12">12 Months</option>
-              <option value="24">24 Months</option>
-            </select>
-          </div>
-        </div>
+        )}
 
         <div
           style={{
@@ -381,7 +396,11 @@ export function QuickCloseListingModal({
         >
           <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
-            This adds the tenant to your Upward PM unit, invites them to Upward Pay, archives the listing, and logs any referring agent commission.
+            {isShortlet
+              ? 'Records an offline booking payment, keeps this shortlet published for other dates, and logs any referring agent commission.'
+              : isSale
+                ? 'Records an offline purchase payment, archives this listing as sold, and logs any referring agent commission.'
+                : 'This adds the tenant to your Upward PM unit, invites them to Upward Pay, archives the listing, and logs any referring agent commission.'}
           </span>
         </div>
       </form>

@@ -1,5 +1,13 @@
-export type AllianceListingIntent = 'RENT' | 'SALE';
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
+
+export interface AllianceShortletConfig {
+  minNights?: number;
+  maxGuests?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+  houseRules?: string | null;
+}
 
 export interface PublicPmQualification {
   code: string;
@@ -51,6 +59,8 @@ export interface PublicAllianceListingCard {
   pm: PublicPmProfile;
   ratingSummary?: PublicRatingSummary;
   publishedAt?: string | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
@@ -73,6 +83,7 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
     excerpt?: string | null;
   } | null;
   referringPm?: PublicPmProfile | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
 }
 
 export interface PublicAllianceReferralContext {
@@ -108,6 +119,9 @@ export interface SubmitAllianceInquiryData {
   clientPhone?: string;
   message?: string;
   referralToken?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
+  guestsCount?: number;
 }
 
 export interface SubmitClientRatingData {
@@ -144,6 +158,8 @@ export interface UserAllianceJourney {
     price: number;
     currency: string;
     intent: string;
+    shortletConfig?: AllianceShortletConfig | null;
+    titleDocumentType?: string | null;
     address?: string | null;
     city?: string | null;
     state?: string | null;
@@ -169,13 +185,18 @@ export interface UserAllianceJourney {
   hasRated: boolean;
   latestOffer?: {
     uuid: string;
-    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    status: 'PENDING_APPROVAL' | 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
     totalPackageAmount: number;
     baseRent: number;
     currency: string;
     hasContract: boolean;
     signedAt?: string | null;
     paidAt?: string | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
   } | null;
 }
 

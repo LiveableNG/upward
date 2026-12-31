@@ -149,6 +149,8 @@ export function ListingCard({
             {formatPrice(listing.price, listing.currency)}
             {listing.intent === 'RENT' ? (
               <span className="alliance-listing-card__period"> /yr</span>
+            ) : listing.intent === 'SHORTLET' ? (
+              <span className="alliance-listing-card__period"> /night</span>
             ) : (
               <span className="alliance-listing-card__period"> · For Sale</span>
             )}

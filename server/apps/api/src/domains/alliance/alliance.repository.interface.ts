@@ -71,6 +71,8 @@ export interface CreateAllianceListingData {
   settlementAccountId?: number | null;
   packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
   documentTemplateId?: number | null;
+  shortletConfig?: import('./alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface UpdateAllianceListingData {
@@ -97,6 +99,8 @@ export interface UpdateAllianceListingData {
   settlementAccountId?: number | null;
   packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
   documentTemplateId?: number | null;
+  shortletConfig?: import('./alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;

@@ -140,7 +140,7 @@ interface BulkUnitDraft {
   id: string;
   title: string;
   description: string;
-  intent: 'RENT' | 'SALE';
+  intent: 'RENT' | 'SHORTLET' | 'SALE';
   price: string;
   propertyType: string;
   bedrooms: string;
@@ -161,11 +161,17 @@ interface BulkUnitDraft {
   splitProfileId?: number | null;
   packageFees: AllianceListingPackageFee[];
   documentTemplateId: number | null;
+  shortletMinNights: string;
+  shortletMaxGuests: string;
+  shortletCheckInTime: string;
+  shortletCheckOutTime: string;
+  shortletHouseRules: string;
+  titleDocumentType: string;
   media: UploadedMediaItem[];
 }
 
 interface SharedDefaults {
-  intent: 'RENT' | 'SALE';
+  intent: 'RENT' | 'SHORTLET' | 'SALE';
   city: string;
   state: string;
   address: string;
@@ -238,6 +244,12 @@ function createInitialUnit(): BulkUnitDraft {
     splitProfileId: null,
     packageFees: [],
     documentTemplateId: null,
+    shortletMinNights: '1',
+    shortletMaxGuests: '2',
+    shortletCheckInTime: '2:00 PM',
+    shortletCheckOutTime: '12:00 PM',
+    shortletHouseRules: '',
+    titleDocumentType: '',
     media: [],
   };
 }
@@ -350,6 +362,12 @@ export function UnifiedListingComposer() {
     splitProfileId: linkedProperty?.splitProfileId ?? null,
     packageFees: defaultPackageFees.map((f) => ({ ...f })),
     documentTemplateId: defaultDocumentTemplateId,
+    shortletMinNights: '1',
+    shortletMaxGuests: '2',
+    shortletCheckInTime: '2:00 PM',
+    shortletCheckOutTime: '12:00 PM',
+    shortletHouseRules: '',
+    titleDocumentType: '',
     media: [],
   });
 
@@ -999,6 +1017,18 @@ export function UnifiedListingComposer() {
               (f) => f.label.trim().length > 0 && Number(f.amount) > 0,
             ),
             documentTemplateId: u.documentTemplateId ?? undefined,
+            shortletConfig:
+              u.intent === 'SHORTLET'
+                ? {
+                    minNights: Math.max(1, Number(u.shortletMinNights) || 1),
+                    maxGuests: Math.max(1, Number(u.shortletMaxGuests) || 2),
+                    checkInTime: u.shortletCheckInTime.trim() || '2:00 PM',
+                    checkOutTime: u.shortletCheckOutTime.trim() || '12:00 PM',
+                    houseRules: u.shortletHouseRules.trim() || null,
+                  }
+                : null,
+            titleDocumentType:
+              u.intent === 'SALE' ? u.titleDocumentType.trim() || null : null,
             publishImmediately,
             media: u.media
               .filter((m) => m.status === 'uploaded' && m.storageKey && m.publicUrl)
@@ -1415,7 +1445,11 @@ export function UnifiedListingComposer() {
       activeUnit.propertyType || 'Apartment',
       activeUnit.bedrooms ? `${activeUnit.bedrooms} bed` : null,
       activeUnit.bathrooms ? `${activeUnit.bathrooms} bath` : null,
-      activeUnit.intent === 'SALE' ? 'For Sale' : 'For Rent',
+      activeUnit.intent === 'SALE'
+        ? 'For Sale'
+        : activeUnit.intent === 'SHORTLET'
+          ? 'Shortlet'
+          : 'For Rent',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -1452,13 +1486,25 @@ export function UnifiedListingComposer() {
 
         <div className="composer-preview__price">
           {activeBasePrice > 0 ? formatNaira(activeBasePrice) : '₦0'}
-          <span>{activeUnit.intent === 'SALE' ? 'outright' : '/ year'}</span>
+          <span>
+            {activeUnit.intent === 'SALE'
+              ? 'outright'
+              : activeUnit.intent === 'SHORTLET'
+                ? '/ night'
+                : '/ year'}
+          </span>
         </div>
 
         {activeUnitFees.length > 0 && (
           <div className="composer-preview__fees">
             <div className="composer-preview__fee-row">
-              <span>{activeUnit.intent === 'SALE' ? 'Asking price' : 'Annual rent'}</span>
+              <span>
+                {activeUnit.intent === 'SALE'
+                  ? 'Asking price'
+                  : activeUnit.intent === 'SHORTLET'
+                    ? 'Nightly rate'
+                    : 'Annual rent'}
+              </span>
               <span>{formatNaira(activeBasePrice)}</span>
             </div>
             {activeUnitFees.map((fee, idx) => (
@@ -1860,14 +1906,20 @@ export function UnifiedListingComposer() {
                     ? `e.g. Flat 2B - ${selectedProperty.name}`
                     : activeUnit.intent === 'SALE'
                       ? 'e.g. 4 Bedroom Terrace Duplex'
-                      : 'e.g. 2 Bedroom Serviced Flat'
+                      : activeUnit.intent === 'SHORTLET'
+                        ? 'e.g. Cozy 2-Bed Shortlet in Lekki Phase 1'
+                        : 'e.g. 2 Bedroom Serviced Flat'
                 }
               />
             </div>
 
             <div className="ds-field">
               <label className="ds-label">
-                {activeUnit.intent === 'SALE' ? 'Asking Sale Price (NGN) *' : 'Annual Rent (NGN) *'}
+                {activeUnit.intent === 'SALE'
+                  ? 'Asking Sale Price (NGN) *'
+                  : activeUnit.intent === 'SHORTLET'
+                    ? 'Nightly Rate (NGN) *'
+                    : 'Annual Rent (NGN) *'}
               </label>
               <input
                 type="number"
@@ -1875,12 +1927,22 @@ export function UnifiedListingComposer() {
                 className="form-input"
                 value={activeUnit.price}
                 onChange={(e) => updateUnit(activeUnit.id, { price: e.target.value })}
-                placeholder={activeUnit.intent === 'SALE' ? '85000000' : '4000000'}
+                placeholder={
+                  activeUnit.intent === 'SALE'
+                    ? '85000000'
+                    : activeUnit.intent === 'SHORTLET'
+                      ? '120000'
+                      : '4000000'
+                }
               />
               {formatNaira(activeUnit.price) && (
                 <span className="ds-hint">
                   {formatNaira(activeUnit.price)}
-                  {activeUnit.intent === 'RENT' ? ' / year' : ' outright'}
+                  {activeUnit.intent === 'RENT'
+                    ? ' / year'
+                    : activeUnit.intent === 'SHORTLET'
+                      ? ' / night'
+                      : ' outright'}
                 </span>
               )}
             </div>
@@ -1893,7 +1955,7 @@ export function UnifiedListingComposer() {
                 portalOnDesktop
                 value={activeUnit.intent}
                 onChange={(val) => {
-                  const nextIntent = val as 'RENT' | 'SALE';
+                  const nextIntent = val as 'RENT' | 'SHORTLET' | 'SALE';
                   updateUnit(activeUnit.id, { intent: nextIntent });
                   if (units.length === 1) {
                     setSharedDefaults((p) => ({ ...p, intent: nextIntent }));
@@ -1901,6 +1963,7 @@ export function UnifiedListingComposer() {
                 }}
                 options={[
                   { value: 'RENT', label: 'For Rent' },
+                  { value: 'SHORTLET', label: 'Shortlet' },
                   { value: 'SALE', label: 'For Sale' },
                 ]}
               />
@@ -1937,6 +2000,58 @@ export function UnifiedListingComposer() {
               />
             </div>
           </div>
+
+          {activeUnit.intent === 'SHORTLET' && (
+            <div className="ds-grid-2">
+              <div className="ds-field">
+                <label className="ds-label">Min Nights</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  className="form-input"
+                  value={activeUnit.shortletMinNights}
+                  onChange={(e) =>
+                    updateUnit(activeUnit.id, { shortletMinNights: e.target.value })
+                  }
+                />
+              </div>
+              <div className="ds-field">
+                <label className="ds-label">Max Guests</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  className="form-input"
+                  value={activeUnit.shortletMaxGuests}
+                  onChange={(e) =>
+                    updateUnit(activeUnit.id, { shortletMaxGuests: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          {activeUnit.intent === 'SALE' && (
+            <div className="ds-field" style={{ maxWidth: 340 }}>
+              <label className="ds-label">Title Document (optional)</label>
+              <FormSelect
+                portalOnDesktop
+                value={activeUnit.titleDocumentType}
+                onChange={(val) => updateUnit(activeUnit.id, { titleDocumentType: val })}
+                placeholder="Select title document"
+                options={[
+                  { value: '', label: 'Not specified' },
+                  { value: 'C of O', label: 'C of O' },
+                  { value: "Governor's Consent", label: "Governor's Consent" },
+                  { value: 'Deed of Assignment', label: 'Deed of Assignment' },
+                  { value: 'Gazette', label: 'Gazette' },
+                  { value: 'Excision', label: 'Excision' },
+                  { value: 'Registered Survey', label: 'Registered Survey' },
+                ]}
+              />
+            </div>
+          )}
 
           <div className="ds-field">
             <label className="ds-label">Description</label>
@@ -2099,18 +2214,71 @@ export function UnifiedListingComposer() {
               )}
 
               {moreTab === 'fees' && (
-                <ListingPackageFeesSection
-                  hideHeader
-                  basePrice={Number(activeUnit.price) || 0}
-                  currency="NGN"
-                  packageFees={activeUnit.packageFees}
-                  onPackageFeesChange={(next) => updateUnit(activeUnit.id, { packageFees: next })}
-                  documentTemplateId={activeUnit.documentTemplateId}
-                  onDocumentTemplateIdChange={(next) =>
-                    updateUnit(activeUnit.id, { documentTemplateId: next })
-                  }
-                  documentTemplates={templates}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <ListingPackageFeesSection
+                    hideHeader
+                    intent={activeUnit.intent}
+                    basePrice={Number(activeUnit.price) || 0}
+                    currency="NGN"
+                    packageFees={activeUnit.packageFees}
+                    onPackageFeesChange={(next) => updateUnit(activeUnit.id, { packageFees: next })}
+                    documentTemplateId={activeUnit.documentTemplateId}
+                    onDocumentTemplateIdChange={(next) =>
+                      updateUnit(activeUnit.id, { documentTemplateId: next })
+                    }
+                    documentTemplates={templates}
+                  />
+                  {activeUnit.intent === 'SHORTLET' && (
+                    <div
+                      style={{
+                        borderTop: '1px solid var(--border)',
+                        paddingTop: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12,
+                      }}
+                    >
+                      <div className="ds-grid-2">
+                        <div className="ds-field">
+                          <label className="ds-label">Check-in time</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="2:00 PM"
+                            value={activeUnit.shortletCheckInTime}
+                            onChange={(e) =>
+                              updateUnit(activeUnit.id, { shortletCheckInTime: e.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="ds-field">
+                          <label className="ds-label">Check-out time</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="12:00 PM"
+                            value={activeUnit.shortletCheckOutTime}
+                            onChange={(e) =>
+                              updateUnit(activeUnit.id, { shortletCheckOutTime: e.target.value })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="ds-field">
+                        <label className="ds-label">House rules (optional)</label>
+                        <textarea
+                          rows={3}
+                          className="form-input"
+                          placeholder="No smoking indoors, no parties, quiet hours after 10 PM..."
+                          value={activeUnit.shortletHouseRules}
+                          onChange={(e) =>
+                            updateUnit(activeUnit.id, { shortletHouseRules: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               {moreTab === 'location' && (

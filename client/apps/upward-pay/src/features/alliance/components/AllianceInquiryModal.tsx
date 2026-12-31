@@ -5,13 +5,23 @@ import Link from 'next/link';
 import { Send, CheckCircle2, ShieldCheck, ArrowRight, FileText } from 'lucide-react';
 import { useSubmitAllianceInquiry } from '../hooks/useAllianceMarketplace';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
-import type { PublicPmProfile } from '../types/alliance.types';
+import type {
+  AllianceListingIntent,
+  AllianceShortletConfig,
+  PublicPmProfile,
+} from '../types/alliance.types';
 
 interface AllianceInquiryModalProps {
   isOpen: boolean;
   onClose: () => void;
   listingUuid: string;
   listingTitle: string;
+  listingIntent?: AllianceListingIntent;
+  unitPrice?: number | null;
+  currency?: string;
+  packageFees?: Array<{ label: string; category: string; amount: number }>;
+  shortletConfig?: AllianceShortletConfig | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
   referralToken?: string;
   referringPm?: PublicPmProfile;
   initialClientName?: string;
@@ -26,6 +36,12 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   onClose,
   listingUuid,
   listingTitle,
+  listingIntent = 'RENT',
+  unitPrice = 0,
+  currency = 'NGN',
+  packageFees = [],
+  shortletConfig,
+  bookedDateRanges = [],
   referralToken,
   referringPm,
   initialClientName = '',
@@ -34,14 +50,50 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   signupHref,
   loginHref,
 }) => {
+  const isShortlet = listingIntent === 'SHORTLET';
+  const isSale = listingIntent === 'SALE';
+  const minNights = Math.max(1, Number(shortletConfig?.minNights || 1));
+  const maxGuests = Math.max(1, Number(shortletConfig?.maxGuests || 2));
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const defaultCheckOutIso = new Date(Date.now() + minNights * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
   const [clientName, setClientName] = useState(initialClientName);
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState(initialClientEmail);
   const [message, setMessage] = useState('');
+  const [checkInDate, setCheckInDate] = useState(todayIso);
+  const [checkOutDate, setCheckOutDate] = useState(defaultCheckOutIso);
+  const [guestsCount, setGuestsCount] = useState(1);
   const [isSuccess, setIsSuccess] = useState(false);
   const [dealUrl, setDealUrl] = useState<string | null>(null);
   const [offerGenerated, setOfferGenerated] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const nightsCount =
+    checkInDate && checkOutDate
+      ? Math.round(
+          (new Date(checkOutDate).getTime() - new Date(checkInDate).getTime()) /
+            (24 * 60 * 60 * 1000),
+        )
+      : 0;
+
+  const overlapConflict = isShortlet && checkInDate && checkOutDate && nightsCount > 0
+    ? bookedDateRanges.find(
+        (range) => range.checkInDate < checkOutDate && range.checkOutDate > checkInDate,
+      )
+    : undefined;
+
+  const staySubtotal = isShortlet
+    ? Math.max(0, Math.round(Number(unitPrice || 0) * Math.max(0, nightsCount)))
+    : 0;
+  const extraFeesTotal = isShortlet
+    ? packageFees.reduce((sum, f) => sum + (Number(f.amount) || 0), 0)
+    : 0;
+  const estimatedTotal = staySubtotal + extraFeesTotal;
+  const sym = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦';
 
   useEffect(() => {
     if (initialClientName && !clientName) {
@@ -76,6 +128,23 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       return;
     }
 
+    if (isShortlet) {
+      if (!checkInDate || !checkOutDate || nightsCount < 1) {
+        setErrorMessage('Please choose valid check-in and check-out dates.');
+        return;
+      }
+      if (nightsCount < minNights) {
+        setErrorMessage(`Minimum stay for this shortlet is ${minNights} night${minNights > 1 ? 's' : ''}.`);
+        return;
+      }
+      if (overlapConflict) {
+        setErrorMessage(
+          `Those dates overlap a confirmed booking (${overlapConflict.checkInDate} to ${overlapConflict.checkOutDate}).`,
+        );
+        return;
+      }
+    }
+
     submitInquiry(
       {
         listingUuid,
@@ -85,8 +154,19 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
           clientPhone: clientPhone.trim(),
           message:
             message.trim() ||
-            'I am interested in this apartment and would like to arrange an inspection or proceed.',
+            (isShortlet
+              ? `I would like to book this shortlet for ${nightsCount} night${nightsCount > 1 ? 's' : ''}.`
+              : isSale
+                ? 'I am interested in purchasing this property and would like to arrange an inspection.'
+                : 'I am interested in this apartment and would like to arrange an inspection or proceed.'),
           referralToken: referralToken || undefined,
+          ...(isShortlet
+            ? {
+                checkInDate,
+                checkOutDate,
+                guestsCount,
+              }
+            : {}),
         },
       },
       {
@@ -139,11 +219,15 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
           >
             <CheckCircle2 size={32} />
           </div>
-          <h3 className="pay-alliance-modal__title">Interest Sent</h3>
+          <h3 className="pay-alliance-modal__title">
+            {isShortlet ? 'Booking Request Sent' : 'Interest Sent'}
+          </h3>
           <p className="pay-alliance-modal__subtitle" style={{ maxWidth: '360px' }}>
-            {offerGenerated
-              ? 'Your Total Package breakdown and personalized agreement preview are ready in your Deal Room. We also emailed you the link.'
-              : 'The agent has received your details and will reach out to you shortly. We emailed you a link to track your inquiry.'}
+            {isShortlet
+              ? 'Your dates are saved in your Booking Room. We emailed you the link and will notify you once the host confirms availability.'
+              : offerGenerated
+                ? 'Your Total Package breakdown and personalized agreement preview are ready in your Deal Room. We also emailed you the link.'
+                : 'The agent has received your details and will reach out to you shortly. We emailed you a link to track your inquiry.'}
           </p>
           {referringPm && (
             <div
@@ -179,7 +263,7 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
               onClick={handleClose}
             >
               <FileText size={15} />
-              <span>Open Your Deal Room</span>
+              <span>{isShortlet ? 'Open Booking Room' : 'Open Your Deal Room'}</span>
               <ArrowRight size={15} />
             </Link>
           ) : (
@@ -223,7 +307,9 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
         </div>
       ) : (
         <div>
-          <h3 className="pay-alliance-modal__title">I&apos;m Interested</h3>
+          <h3 className="pay-alliance-modal__title">
+            {isShortlet ? 'Request Booking' : "I'm Interested"}
+          </h3>
           <p
             className="pay-alliance-modal__subtitle"
             style={{
@@ -274,6 +360,122 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="pay-alliance-modal__form" style={{ marginTop: '18px' }}>
+            {isShortlet && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div className="pay-alliance-modal__field">
+                    <label className="pay-alliance-modal__label">Check-in</label>
+                    <input
+                      type="date"
+                      required
+                      min={todayIso}
+                      value={checkInDate}
+                      onChange={(e) => setCheckInDate(e.target.value)}
+                      className="pay-alliance-modal__input"
+                    />
+                  </div>
+                  <div className="pay-alliance-modal__field">
+                    <label className="pay-alliance-modal__label">Check-out</label>
+                    <input
+                      type="date"
+                      required
+                      min={checkInDate || todayIso}
+                      value={checkOutDate}
+                      onChange={(e) => setCheckOutDate(e.target.value)}
+                      className="pay-alliance-modal__input"
+                    />
+                  </div>
+                </div>
+
+                <div className="pay-alliance-modal__field">
+                  <label className="pay-alliance-modal__label">
+                    Guests (max {maxGuests})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxGuests}
+                    value={guestsCount}
+                    onChange={(e) =>
+                      setGuestsCount(
+                        Math.min(maxGuests, Math.max(1, Number(e.target.value) || 1)),
+                      )
+                    }
+                    className="pay-alliance-modal__input"
+                  />
+                </div>
+
+                {overlapConflict && (
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: '#b91c1c',
+                      background: '#fef2f2',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                    }}
+                  >
+                    Unavailable: overlaps a confirmed booking ({overlapConflict.checkInDate} to{' '}
+                    {overlapConflict.checkOutDate}).
+                  </div>
+                )}
+
+                {nightsCount > 0 && !overlapConflict && Number(unitPrice || 0) > 0 && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--bg)',
+                      fontSize: '12.5px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                      <span>
+                        {sym}
+                        {Math.round(Number(unitPrice)).toLocaleString()} x {nightsCount} night
+                        {nightsCount > 1 ? 's' : ''}
+                      </span>
+                      <span>
+                        {sym}
+                        {staySubtotal.toLocaleString()}
+                      </span>
+                    </div>
+                    {packageFees.map((f, idx) => (
+                      <div
+                        key={idx}
+                        style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}
+                      >
+                        <span>{f.label}</span>
+                        <span>
+                          {sym}
+                          {Math.round(Number(f.amount)).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontWeight: 700,
+                        color: 'var(--text)',
+                        paddingTop: '4px',
+                        borderTop: '1px solid var(--border-solid, #e2ddd7)',
+                      }}
+                    >
+                      <span>Estimated Total</span>
+                      <span>
+                        {sym}
+                        {estimatedTotal.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="pay-alliance-modal__field">
               <label className="pay-alliance-modal__label">Full Name</label>
               <input
@@ -363,12 +565,18 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || Boolean(overlapConflict)}
                 className="pay-alliance-modal__submit-btn"
                 style={{ padding: '0 24px' }}
               >
                 <Send size={15} />
-                <span>{isPending ? 'Sending...' : 'Send Interest'}</span>
+                <span>
+                  {isPending
+                    ? 'Sending...'
+                    : isShortlet
+                      ? 'Send Booking Request'
+                      : 'Send Interest'}
+                </span>
               </button>
             </div>
           </form>

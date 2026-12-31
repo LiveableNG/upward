@@ -57,10 +57,18 @@ export function sanitizePackageFees(raw: unknown): SanitizedPackageFee[] {
  * Safe no-op if an active offer exists or neither field is configured.
  * Commission is always embedded inside baseRent (never added as a tenant line item).
  */
+export interface Stage1BookingOptions {
+  checkInDate?: Date;
+  checkOutDate?: Date;
+  nightsCount?: number;
+  guestsCount?: number;
+}
+
 export async function autoGenerateStage1OfferIfConfigured(
   prisma: PrismaService | any,
   referralId: number,
   s3Service?: S3Service,
+  bookingOptions?: Stage1BookingOptions,
 ): Promise<{ uuid: string; totalPackageAmount: number } | null> {
   if (!prisma?.upward_alliance_referral || !prisma?.upward_alliance_offer) {
     return null;
@@ -73,6 +81,9 @@ export async function autoGenerateStage1OfferIfConfigured(
         select: {
           id: true,
           pmId: true,
+          intent: true,
+          shortletConfig: true,
+          titleDocumentType: true,
           title: true,
           price: true,
           currency: true,
@@ -104,9 +115,19 @@ export async function autoGenerateStage1OfferIfConfigured(
     return null;
   }
 
+  const intent: string = referral.listing.intent || 'RENT';
+  const isShortlet = intent === 'SHORTLET';
+  const isSale = intent === 'SALE';
+  const hasBookingDates = Boolean(
+    isShortlet &&
+      bookingOptions?.checkInDate &&
+      bookingOptions?.checkOutDate &&
+      Number(bookingOptions?.nightsCount || 0) >= 1,
+  );
+
   const fees = sanitizePackageFees(referral.listing.packageFees);
   const templateId: number | null = referral.listing.documentTemplateId ?? null;
-  if (fees.length === 0 && !templateId) {
+  if (!hasBookingDates && fees.length === 0 && !templateId) {
     return null;
   }
 
@@ -147,7 +168,14 @@ export async function autoGenerateStage1OfferIfConfigured(
     }
   }
 
-  const baseRent = Math.max(0, Math.round(Number(referral.listing.price || 0)));
+  const unitPrice = Math.max(0, Math.round(Number(referral.listing.price || 0)));
+  const nightsCount = hasBookingDates ? Math.max(1, Number(bookingOptions?.nightsCount || 1)) : 1;
+  const baseRent = hasBookingDates ? unitPrice * nightsCount : unitPrice;
+  const baseLineLabel = hasBookingDates
+    ? `Shortlet Stay (${nightsCount} night${nightsCount > 1 ? 's' : ''})`
+    : isSale
+      ? 'Asking Sale Price'
+      : 'Base Annual Rent';
   let isSubAgentReferrer = false;
   if (referral.referringPmId) {
     try {
@@ -260,7 +288,7 @@ export async function autoGenerateStage1OfferIfConfigured(
 
   const itemsToCreate = [
     {
-      label: 'Base Annual Rent',
+      label: baseLineLabel,
       category: 'RENT' as const,
       amount: baseRent,
       isLocked: true,
@@ -293,6 +321,10 @@ export async function autoGenerateStage1OfferIfConfigured(
         contractTitle,
         contractContent,
         tenancyDurationMonths: 12,
+        checkInDate: hasBookingDates ? bookingOptions?.checkInDate : null,
+        checkOutDate: hasBookingDates ? bookingOptions?.checkOutDate : null,
+        nightsCount: hasBookingDates ? nightsCount : null,
+        guestsCount: hasBookingDates ? Number(bookingOptions?.guestsCount || 1) : null,
         status: 'PENDING_APPROVAL',
         notes: null,
         expiresAt,
