@@ -1,23 +1,14 @@
 import React from 'react';
 import Link from 'next/link';
-import {
-  MapPin,
-  Bed,
-  Bath,
-  ShieldCheck,
-  Star,
-  Image as ImageIcon,
-  ArrowUpRight,
-  Building2,
-} from 'lucide-react';
+import { ShieldCheck, Star, Building2, Zap } from 'lucide-react';
 import { MarketingHeader } from '@/components/layout/marketing-header';
 import { MarketingFooter } from '@/components/layout/marketing-footer';
 import {
   fetchPublicListings,
   getAllianceListingImage,
-  ALLIANCE_REAL_ESTATE_PLACEHOLDERS,
   type PublicAllianceListingCard,
 } from '@/lib/alliance';
+import '@/styles/web-alliance.css';
 
 interface AlliancePageProps {
   searchParams: Promise<{
@@ -29,9 +20,17 @@ interface AlliancePageProps {
   }>;
 }
 
+const INTENT_FILTERS = [
+  { key: '', label: 'All Properties', href: '/alliance' },
+  { key: 'RENT', label: 'For Rent', href: '/alliance?intent=RENT' },
+  { key: 'SHORTLET', label: 'Shortlets', href: '/alliance?intent=SHORTLET' },
+  { key: 'SALE', label: 'For Sale', href: '/alliance?intent=SALE' },
+] as const;
+
 export default async function WebAllianceMarketplacePage({ searchParams }: AlliancePageProps) {
   const resolvedParams = await searchParams;
   const page = resolvedParams.page ? parseInt(resolvedParams.page, 10) : 1;
+  const activeIntent = resolvedParams.intent || '';
 
   const { items, meta } = await fetchPublicListings({
     intent: resolvedParams.intent,
@@ -43,78 +42,62 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
   });
 
   const formatPrice = (amount?: number | null, currency = 'NGN') => {
-    if (amount === undefined || amount === null) return 'Price on Request';
+    if (amount === undefined || amount === null) return 'Price on request';
     const symbol = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦';
-    return `${symbol}${amount.toLocaleString()}`;
+    return `${symbol}${Math.round(amount).toLocaleString()}`;
   };
 
   return (
     <div style={{ background: '#faf9f5', minHeight: '100vh', color: '#141413' }}>
       <MarketingHeader />
 
-      {/* Hero Header */}
-      <section style={{ paddingTop: 108, paddingBottom: 28, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
+      {/* Clean Editorial Header */}
+      <section style={{ paddingTop: 108, paddingBottom: 24, borderBottom: '1px solid rgba(20, 20, 19, 0.08)' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 20px' }}>
-          <h1 style={{ fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', fontWeight: 700, letterSpacing: '-0.02em', margin: '0 0 10px 0', lineHeight: 1.18 }}>
-            Verified Homes &amp; Managed Properties
+          <h1
+            style={{
+              fontSize: 'clamp(1.75rem, 4vw, 2.4rem)',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              margin: '0 0 8px 0',
+              lineHeight: 1.18,
+            }}
+          >
+            Verified Apartments, Shortlets &amp; Homes
           </h1>
-          <p style={{ fontSize: '0.98rem', color: '#685c49', maxWidth: 640, margin: 0, lineHeight: 1.55 }}>
-            Browse verified apartments represented by accredited professional property managers. Sign in with Upward Pay to rent with credibility.
+          <p style={{ fontSize: '0.96rem', color: '#685c49', maxWidth: 620, margin: 0, lineHeight: 1.55 }}>
+            Browse vetted properties managed by accredited property managers. Transparent upfront pricing with zero hidden agent fees.
           </p>
 
-          {/* Quick Filter Bar */}
-          <div style={{ marginTop: 22, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            <Link
-              href="/alliance"
-              style={{
-                padding: '8px 18px',
-                borderRadius: 12,
-                fontSize: 13,
-                fontWeight: 600,
-                textDecoration: 'none',
-                background: !resolvedParams.intent ? '#141413' : '#fff',
-                color: !resolvedParams.intent ? '#fff' : '#141413',
-                border: '1px solid rgba(20, 20, 19, 0.12)',
-              }}
-            >
-              All Properties
-            </Link>
-            <Link
-              href="/alliance?intent=RENT"
-              style={{
-                padding: '8px 18px',
-                borderRadius: 12,
-                fontSize: 13,
-                fontWeight: 600,
-                textDecoration: 'none',
-                background: resolvedParams.intent === 'RENT' ? '#141413' : '#fff',
-                color: resolvedParams.intent === 'RENT' ? '#fff' : '#141413',
-                border: '1px solid rgba(20, 20, 19, 0.12)',
-              }}
-            >
-              For Rent
-            </Link>
-            <Link
-              href="/alliance?intent=SALE"
-              style={{
-                padding: '8px 18px',
-                borderRadius: 12,
-                fontSize: 13,
-                fontWeight: 600,
-                textDecoration: 'none',
-                background: resolvedParams.intent === 'SALE' ? '#141413' : '#fff',
-                color: resolvedParams.intent === 'SALE' ? '#fff' : '#141413',
-                border: '1px solid rgba(20, 20, 19, 0.12)',
-              }}
-            >
-              For Sale
-            </Link>
+          {/* Filter Pills */}
+          <div style={{ marginTop: 20, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {INTENT_FILTERS.map((f) => {
+              const isActive = activeIntent === f.key;
+              return (
+                <Link
+                  key={f.key || 'all'}
+                  href={f.href}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                    background: isActive ? '#141413' : '#ffffff',
+                    color: isActive ? '#ffffff' : '#141413',
+                    border: '1px solid rgba(20, 20, 19, 0.12)',
+                  }}
+                >
+                  {f.label}
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Main Grid Section */}
-      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 20px 64px 20px' }}>
+      {/* Borderless Editorial Feed Grid */}
+      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 20px 72px 20px' }}>
         <div
           style={{
             display: 'flex',
@@ -127,14 +110,26 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
             color: '#685c49',
           }}
         >
-          <span>Showing {items.length} of {meta.total} properties</span>
+          <span>
+            Showing {items.length} of {meta.total} properties
+          </span>
         </div>
 
         {items.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '80px 20px', background: '#fff', borderRadius: 20, border: '1px dashed rgba(20, 20, 19, 0.15)' }}>
-            <Building2 size={48} color="#a8a29e" style={{ margin: '0 auto 16px' }} />
-            <h3 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px' }}>No properties found</h3>
-            <p style={{ fontSize: 14, color: '#685c49', margin: '0 0 20px' }}>Try resetting your filter to view all verified listings.</p>
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '72px 20px',
+              background: '#fff',
+              borderRadius: 20,
+              border: '1px dashed rgba(20, 20, 19, 0.15)',
+            }}
+          >
+            <Building2 size={44} color="#a8a29e" style={{ margin: '0 auto 14px' }} />
+            <h3 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 6px' }}>No properties found</h3>
+            <p style={{ fontSize: 13.5, color: '#685c49', margin: '0 0 18px' }}>
+              Try switching category to explore all verified listings.
+            </p>
             <Link
               href="/alliance"
               style={{
@@ -152,105 +147,103 @@ export default async function WebAllianceMarketplacePage({ searchParams }: Allia
             </Link>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 24 }}>
-            {items.map((listing: PublicAllianceListingCard) => (
-              <Link
-                key={listing.uuid}
-                href={`/alliance/${listing.uuid}`}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  background: '#fff',
-                  borderRadius: 20,
-                  overflow: 'hidden',
-                  border: '1px solid rgba(20, 20, 19, 0.08)',
-                  textDecoration: 'none',
-                  color: 'inherit',
-                  transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                }}
-              >
-                {/* Photo */}
-                <div style={{ position: 'relative', aspectRatio: '16/10', background: '#f0ede6', overflow: 'hidden' }}>
-                  <img
-                    src={getAllianceListingImage(listing)}
-                    alt={listing.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                  />
+          <div className="web-alliance-grid">
+            {items.map((listing: PublicAllianceListingCard) => {
+              const isShortlet = listing.intent === 'SHORTLET';
+              const isSale = listing.intent === 'SALE';
+              const isInstantBook = isShortlet && !listing.shortletConfig?.requireHostApproval;
+              const ratingScore = listing.ratingSummary?.averageScore;
+              const totalRatings = listing.ratingSummary?.totalRatings || 0;
+              const hasQualifications = (listing.pm.qualifications || []).length > 0;
 
-                  {/* Intent tag */}
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: 12,
-                      left: 12,
-                      background: listing.intent === 'SALE' ? '#059669' : '#141413',
-                      color: '#fff',
-                      padding: '4px 10px',
-                      borderRadius: 20,
-                      fontSize: 11,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {listing.intent === 'SALE' ? 'For Sale' : 'For Rent'}
-                  </span>
-                </div>
+              const locationSummary =
+                [listing.city, listing.state].filter(Boolean).join(', ') ||
+                listing.address ||
+                'Nigeria';
 
-                {/* Body */}
-                <div style={{ padding: 18, display: 'flex', flexDirection: 'column', flex: 1 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <span style={{ fontSize: 20, fontWeight: 800, color: '#141413' }}>
-                      {formatPrice(listing.price, listing.currency)}
-                      {listing.intent === 'RENT' && <span style={{ fontSize: 12, fontWeight: 500, color: '#685c49' }}> / yr</span>}
+              const specParts: string[] = [];
+              if (isShortlet && listing.shortletConfig?.maxGuests) {
+                specParts.push(`${listing.shortletConfig.maxGuests} guests`);
+              }
+              if (listing.bedrooms !== null && listing.bedrooms !== undefined) {
+                specParts.push(`${listing.bedrooms} ${listing.bedrooms === 1 ? 'bed' : 'beds'}`);
+              }
+              if (listing.bathrooms !== null && listing.bathrooms !== undefined) {
+                specParts.push(`${listing.bathrooms} ${listing.bathrooms === 1 ? 'bath' : 'baths'}`);
+              }
+              if (isSale && listing.titleDocumentType) {
+                specParts.push(listing.titleDocumentType);
+              }
+
+              return (
+                <Link
+                  key={listing.uuid}
+                  href={`/alliance/${listing.uuid}`}
+                  className="web-alliance-card"
+                >
+                  <div className="web-alliance-card__media">
+                    <img
+                      src={getAllianceListingImage(listing)}
+                      alt={listing.title}
+                      className="web-alliance-card__img"
+                      loading="lazy"
+                    />
+                    <span
+                      className={`web-alliance-card__pill ${
+                        isShortlet
+                          ? 'web-alliance-card__pill--shortlet'
+                          : isSale
+                            ? 'web-alliance-card__pill--sale'
+                            : ''
+                      }`}
+                    >
+                      {isShortlet ? 'Shortlet' : isSale ? 'For Sale' : 'For Rent'}
                     </span>
-                    <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#f0ede6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <ArrowUpRight size={16} />
+                  </div>
+
+                  <div className="web-alliance-card__body">
+                    <div className="web-alliance-card__head">
+                      <h3 className="web-alliance-card__title" title={listing.title}>
+                        {listing.title}
+                      </h3>
+                      {totalRatings > 0 && ratingScore ? (
+                        <span className="web-alliance-card__rating">
+                          <Star size={12} fill="currentColor" />
+                          <span>{ratingScore.toFixed(1)}</span>
+                        </span>
+                      ) : hasQualifications ? (
+                        <ShieldCheck size={14} color="#16a34a" style={{ flexShrink: 0 }} />
+                      ) : null}
+                    </div>
+
+                    <p className="web-alliance-card__sub">
+                      {locationSummary}
+                      {specParts.length > 0 ? ` · ${specParts.slice(0, 2).join(' · ')}` : ''}
+                    </p>
+
+                    <div className="web-alliance-card__price-row">
+                      <div>
+                        <span className="web-alliance-card__price">
+                          {formatPrice(listing.price, listing.currency)}
+                        </span>
+                        {listing.intent === 'RENT' && (
+                          <span className="web-alliance-card__period"> / yr</span>
+                        )}
+                        {isShortlet && (
+                          <span className="web-alliance-card__period"> / night</span>
+                        )}
+                      </div>
+                      {isInstantBook && (
+                        <span className="web-alliance-card__instant">
+                          <Zap size={11} />
+                          <span>Instant</span>
+                        </span>
+                      )}
                     </div>
                   </div>
-
-                  <h3 style={{ fontSize: 15, fontWeight: 700, margin: '10px 0 4px', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {listing.title}
-                  </h3>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#685c49', marginBottom: 12 }}>
-                    <MapPin size={14} color="#a8a29e" />
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {[listing.address, listing.city, listing.state].filter(Boolean).join(', ') || 'Location on Request'}
-                    </span>
-                  </div>
-
-                  {/* Specs */}
-                  <div style={{ display: 'flex', gap: 12, fontSize: 12, color: '#141413', fontWeight: 600, marginTop: 'auto', paddingTop: 12, borderTop: '1px solid rgba(20, 20, 19, 0.05)' }}>
-                    {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Bed size={14} color="#685c49" />
-                        <span>{listing.bedrooms} Beds</span>
-                      </div>
-                    )}
-                    {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Bath size={14} color="#685c49" />
-                        <span>{listing.bathrooms} Baths</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* PM line */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(20, 20, 19, 0.05)', fontSize: 11, color: '#685c49' }}>
-                    <span style={{ fontWeight: 600, color: '#141413', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      {listing.pm.displayName}
-                      <ShieldCheck size={14} color="#059669" />
-                    </span>
-                    {listing.ratingSummary && listing.ratingSummary.totalRatings > 0 && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 3, fontWeight: 700, color: '#141413' }}>
-                        <Star size={12} fill="#f59e0b" color="#f59e0b" />
-                        {listing.ratingSummary.averageScore.toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>

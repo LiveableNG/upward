@@ -18,6 +18,7 @@ COPY client/apps/upward-pm/package.json ./client/apps/upward-pm/package.json
 COPY client/libs/ui/package.json ./client/libs/ui/package.json
 COPY client/libs/shared/package.json ./client/libs/shared/package.json
 COPY client/libs/core/package.json ./client/libs/core/package.json
+COPY client/libs/document-editor/package.json ./client/libs/document-editor/package.json
 COPY common/shared-types/package.json ./common/shared-types/package.json
 COPY common/utils/package.json ./common/utils/package.json
 
@@ -39,6 +40,7 @@ ENV NODE_ENV=production
 COPY client/libs/ui ./client/libs/ui
 COPY client/libs/shared ./client/libs/shared
 COPY client/libs/core ./client/libs/core
+COPY client/libs/document-editor ./client/libs/document-editor
 COPY client/libs/assets ./client/libs/assets
 COPY client/apps/upward-pm ./client/apps/upward-pm
 

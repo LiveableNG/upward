@@ -16,6 +16,8 @@ import { ActivityLogService } from '../../../shared/application/activity-log.ser
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { CreateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { resolveAlliancePublishPolicy } from '../utils/alliance-actor-policy';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class CreateAllianceListingUseCase {
@@ -38,12 +40,22 @@ export class CreateAllianceListingUseCase {
     }
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
+    const publishUnderPrincipal = Boolean(
+      dto.publishUnderPrincipal && policy.isApprovedSubAgent && policy.linkedPrincipalPmId,
+    );
+    const listingOwnerPmId = publishUnderPrincipal
+      ? (policy.linkedPrincipalPmId as number)
+      : pmId;
+
     let targetPropertyId: number | null = null;
     let targetUnitId: number | null = null;
 
     // 2. Validate source/target combinations
     if (dto.sourceType === 'LINKED_INVENTORY') {
-      if (actor.identitySource === 'GOOD_TENANTS' || profile.source === 'GOOD_TENANTS') {
+      if (
+        !publishUnderPrincipal &&
+        (actor.identitySource === 'GOOD_TENANTS' || profile.source === 'GOOD_TENANTS')
+      ) {
         throw new ForbiddenException(
           'Good Tenants accounts can only create independent Alliance listings',
         );
@@ -61,12 +73,12 @@ export class CreateAllianceListingUseCase {
           select: { id: true, pmId: true, name: true, address: true, state: true, country: true },
         });
 
-        if (!property || property.pmId !== pmId) {
+        if (!property || property.pmId !== listingOwnerPmId) {
           throw new NotFoundException('Canonical property not found in your inventory');
         }
 
         // Validate employee assignment if custom access
-        if (actor.isEmployee && actor.accessLevel === 'CUSTOM' && actor.employeeId) {
+        if (!publishUnderPrincipal && actor.isEmployee && actor.accessLevel === 'CUSTOM' && actor.employeeId) {
           const assignment = await (this.prisma as any).upward_pm_employee_property.findFirst({
             where: { employeeId: actor.employeeId, propertyId: property.id },
           });
@@ -96,11 +108,11 @@ export class CreateAllianceListingUseCase {
           },
         });
 
-        if (!unit || unit.property.pmId !== pmId) {
+        if (!unit || unit.property.pmId !== listingOwnerPmId) {
           throw new NotFoundException('Canonical unit not found in your inventory');
         }
 
-        if (actor.isEmployee && actor.accessLevel === 'CUSTOM' && actor.employeeId) {
+        if (!publishUnderPrincipal && actor.isEmployee && actor.accessLevel === 'CUSTOM' && actor.employeeId) {
           const assignment = await (this.prisma as any).upward_pm_employee_property.findFirst({
             where: { employeeId: actor.employeeId, propertyId: unit.property.id },
           });
@@ -117,12 +129,92 @@ export class CreateAllianceListingUseCase {
       }
     }
 
+    // For UPWARD_PM owners (or sub-agents publishing under an UPWARD_PM Principal),
+    // automatically find-or-create a canonical property + unit so My Home onboarding
+    // and future rent renewals work cleanly without duplicate buildings.
+    const resolvedIntent = dto.intent || 'RENT';
+    const shouldAutoLinkPmUnit = resolvedIntent === 'RENT';
+    const effectiveOwnerSource = publishUnderPrincipal ? policy.principalSource : policy.source;
+    let resolvedSourceType = dto.sourceType;
+    if (shouldAutoLinkPmUnit && effectiveOwnerSource === 'UPWARD_PM' && !targetPropertyId && !targetUnitId) {
+      const cleanAddress = dto.address?.trim() || '';
+      const cleanCity = dto.city?.trim() || '';
+      const cleanState = dto.state?.trim() || 'Lagos';
+      let existingProp: { id: number } | null = null;
+      if (cleanAddress || cleanCity) {
+        const orConds: any[] = [];
+        if (cleanAddress) {
+          orConds.push({ address: { equals: cleanAddress, mode: 'insensitive' } });
+          orConds.push({ name: { equals: cleanAddress, mode: 'insensitive' } });
+        } else if (cleanCity) {
+          orConds.push({ name: { equals: `${cleanCity} Property`, mode: 'insensitive' } });
+        }
+        existingProp = await (this.prisma as any).upward_pm_property.findFirst({
+          where: {
+            pmId: listingOwnerPmId,
+            ...(orConds.length ? { OR: orConds } : {}),
+            ...(cleanCity ? { area: { equals: cleanCity, mode: 'insensitive' } } : {}),
+            state: { equals: cleanState, mode: 'insensitive' },
+          },
+          select: { id: true },
+        });
+      }
+      if (existingProp) {
+        targetPropertyId = existingProp.id;
+      } else {
+        const createdProp = await (this.prisma as any).upward_pm_property.create({
+          data: {
+            pmId: listingOwnerPmId,
+            name:
+              cleanAddress ||
+              (cleanCity ? `${cleanCity} Property` : dto.title.trim().slice(0, 120)),
+            address: cleanAddress || null,
+            area: cleanCity || null,
+            state: cleanState,
+            country: dto.country?.trim() || 'Nigeria',
+            propertyType: dto.propertyType?.trim() || 'Apartment',
+            settlementAccountId: publishUnderPrincipal ? policy.lockedSettlementAccountId : null,
+          },
+          select: { id: true },
+        });
+        targetPropertyId = createdProp.id;
+      }
+
+      const createdPmUnit = await (this.prisma as any).upward_pm_unit.create({
+        data: {
+          propertyId: targetPropertyId,
+          unitName: dto.title.trim().slice(0, 120),
+          unitType: dto.propertyType?.trim() || 'Apartment',
+          rentAmount: dto.price ?? 0,
+          status: 'VACANT',
+        },
+        select: { id: true },
+      });
+      targetUnitId = createdPmUnit.id;
+      resolvedSourceType = 'LINKED_INVENTORY';
+    }
+
+    const sanitizedPackageFees = sanitizePackageFees(dto.packageFees);
+    let validatedTemplateId: number | null = null;
+    if (dto.documentTemplateId) {
+      const tpl = await (this.prisma as any).upward_pm_document_template.findFirst({
+        where: { id: dto.documentTemplateId, pmId: listingOwnerPmId },
+        select: { id: true },
+      });
+      if (!tpl) {
+        throw new BadRequestException(
+          'Selected contract template does not belong to this listing owner.',
+        );
+      }
+      validatedTemplateId = tpl.id;
+    }
+
     // 3. Create listing in DRAFT status
     const listing = await this.listingRepo.create({
-      pmId,
-      sourceType: dto.sourceType,
+      pmId: listingOwnerPmId,
+      sourceType: resolvedSourceType,
       targetType: dto.targetType,
-      intent: dto.intent || 'RENT',
+      intent: resolvedIntent,
       visibility: dto.visibility || 'ALLIANCE',
       targetPropertyId,
       targetUnitId,
@@ -137,13 +229,24 @@ export class CreateAllianceListingUseCase {
       propertyType: dto.propertyType?.trim() || null,
       bedrooms: dto.bedrooms ?? null,
       bathrooms: dto.bathrooms ?? null,
-      allowFlexibleRent: dto.allowFlexibleRent ?? false,
-      allowedPaymentPlans: dto.allowedPaymentPlans?.length ? dto.allowedPaymentPlans : ['ANNUAL'],
+      allowFlexibleRent: resolvedIntent === 'RENT' ? (dto.allowFlexibleRent ?? false) : false,
+      allowedPaymentPlans:
+        resolvedIntent === 'RENT' && dto.allowedPaymentPlans?.length
+          ? dto.allowedPaymentPlans
+          : ['ANNUAL'],
       coBrokerCommissionType: dto.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: dto.coBrokerCommissionRate ?? null,
-      subAgentCommissionRate: dto.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: dto.includeCommissionInTotal ?? true,
-      shareWithParent: dto.shareWithParent ?? true,
+      subAgentCommissionRate: policy.isApprovedSubAgent ? 0 : (dto.subAgentCommissionRate ?? null),
+      includeCommissionInTotal: dto.includeCommissionInTotal ?? false,
+      shareWithParent: publishUnderPrincipal,
+      settlementAccountId: publishUnderPrincipal && !targetPropertyId
+        ? policy.lockedSettlementAccountId
+        : undefined,
+      packageFees: sanitizedPackageFees,
+      documentTemplateId: validatedTemplateId,
+      shortletConfig: sanitizeShortletConfigOrNull(resolvedIntent, dto.shortletConfig),
+      titleDocumentType:
+        resolvedIntent === 'SALE' ? dto.titleDocumentType?.trim() || null : null,
     });
 
     // 4. Activity Log

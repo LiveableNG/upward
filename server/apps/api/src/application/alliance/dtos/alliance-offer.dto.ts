@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -60,6 +61,32 @@ export class CreateAllianceTotalPackageOfferDto {
   @Min(1)
   @Max(60)
   tenancyDurationMonths?: number;
+
+  @IsOptional()
+  @IsString()
+  checkInDate?: string;
+
+  @IsOptional()
+  @IsString()
+  checkOutDate?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  guestsCount?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  isDepositOnly?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(1_000_000_000)
+  depositAmount?: number;
 }
 
 export class CreateAllianceDocumentTemplateDto {
@@ -71,6 +98,24 @@ export class CreateAllianceDocumentTemplateDto {
   @IsString()
   @IsNotEmpty()
   content!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  type?: string;
+}
+
+export class UpdateAllianceDocumentTemplateDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(180)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  content?: string;
 
   @IsOptional()
   @IsString()

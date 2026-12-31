@@ -721,10 +721,13 @@
 .pay-alliance-detail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6, 24px);
+  gap: var(--space-5, 20px);
+  width: 100%;
   max-width: 1100px;
   margin: 0 auto;
-  padding-bottom: 80px;
+  padding: 20px 20px 96px 20px;
+  box-sizing: border-box;
+  overflow-x: clip;
 }
 
 .pay-alliance-detail__top-bar {
@@ -879,32 +882,47 @@
 /* Detail 2-Column Grid */
 .pay-alliance-detail__grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 28px;
   align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.pay-alliance-detail__grid > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 @media (max-width: 900px) {
   .pay-alliance-detail__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 }
 
 .pay-alliance-detail__main-col {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pay-alliance-detail__card {
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 24px;
+  padding: 22px;
   box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.04));
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
 }
 
 .pay-alliance-detail__badges-row {
@@ -952,8 +970,10 @@
 /* Features Grid */
 .pay-alliance-features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .pay-alliance-features__box {
@@ -964,6 +984,8 @@
   padding: 12px 14px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.04));
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .pay-alliance-features__box-icon {
@@ -992,11 +1014,35 @@
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 24px;
+  padding: 22px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .pay-alliance-detail {
+    padding: 14px 14px 96px 14px;
+    gap: 14px;
+  }
+
+  .pay-alliance-detail__card,
+  .pay-alliance-sticky-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .pay-alliance-detail__property-title {
+    font-size: 1.45rem;
+  }
+
+  .pay-alliance-sticky-card {
+    position: static;
+  }
 }
 
 .pay-alliance-sticky-card__label {
@@ -1059,8 +1105,11 @@
   background: #ffffff;
   border-radius: var(--radius-xl, 20px);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  padding: 22px;
+  padding: 20px;
   display: flex;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   flex-direction: column;
   gap: 14px;
 }
@@ -2987,4 +3036,829 @@
   .pay-flex-rent__mobile-only {
     display: none;
   }
+}
+
+
+/* ==========================================================================
+   Editorial Feed Cards & Shortlet / Listing Detail Redesign (Airbnb-inspired)
+   ========================================================================== */
+
+.pay-alliance-card--editorial {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  gap: 10px;
+}
+
+.pay-alliance-card--editorial:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__media {
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface, #f3f1ec);
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__intent-badge {
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text, #141413);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__intent-badge--sale {
+  background: rgba(255, 255, 255, 0.92);
+  color: #166534;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__intent-badge--shortlet {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--clay, #d97757);
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__body {
+  padding: 2px 2px 0;
+  gap: 3px;
+}
+
+.pay-alliance-card__headline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text, #141413);
+  line-height: 1.3;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__rating {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text, #141413);
+  flex-shrink: 0;
+}
+
+.pay-alliance-card__verified-dot {
+  color: #16a34a;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pay-alliance-card__subline {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted, #6b7280);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__price-row {
+  margin-top: 3px;
+  margin-bottom: 0;
+  align-items: center;
+}
+
+.pay-alliance-card__price-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__price {
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.pay-alliance-card--editorial .pay-alliance-card__price-period {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-secondary, #4a4642);
+}
+
+.pay-alliance-card__instant-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--clay, #d97757);
+}
+
+/* ==========================================================================
+   Desktop 5-Photo Bento Mosaic & Photo Tour Modal
+   ========================================================================== */
+
+.pay-alliance-gallery__mosaic {
+  display: none;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  gap: 8px;
+  height: 410px;
+  background: var(--surface, #f3f1ec);
+}
+
+@media (min-width: 768px) {
+  .pay-alliance-gallery__mosaic {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+  }
+
+  .pay-alliance-gallery__mosaic--two {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pay-alliance-gallery__hero--mobile-only {
+    display: none;
+  }
+}
+
+.pay-alliance-gallery__mosaic-main,
+.pay-alliance-gallery__mosaic-cell {
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: var(--surface, #f3f1ec);
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pay-alliance-gallery__mosaic-main img,
+.pay-alliance-gallery__mosaic-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease;
+}
+
+.pay-alliance-gallery__mosaic-main:hover img,
+.pay-alliance-gallery__mosaic-cell:hover img {
+  filter: brightness(0.92);
+  transform: scale(1.02);
+}
+
+.pay-alliance-gallery__mosaic-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  height: 100%;
+}
+
+.pay-alliance-gallery__mosaic--two .pay-alliance-gallery__mosaic-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.pay-alliance-gallery__mosaic--three .pay-alliance-gallery__mosaic-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.pay-alliance-gallery__show-all-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(20, 20, 19, 0.22);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--text, #141413);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  transition: transform 0.15s ease, background 0.15s ease;
+  z-index: 4;
+}
+
+.pay-alliance-gallery__show-all-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.pay-alliance-lightbox__mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  background: #ffffff;
+  color: var(--text, #141413);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pay-alliance-tour {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px 40px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.pay-alliance-tour__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.pay-alliance-tour__heading {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text, #141413);
+  margin: 0 0 12px;
+}
+
+.pay-alliance-tour__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.pay-alliance-tour__tile {
+  border: none;
+  padding: 0;
+  background: var(--surface, #f3f1ec);
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  cursor: pointer;
+}
+
+.pay-alliance-tour__tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==========================================================================
+   Flat Hairline-Divided Editorial Detail Column
+   ========================================================================== */
+
+.pay-alliance-detail__grid--editorial {
+  grid-template-columns: minmax(0, 1fr) 365px;
+  gap: 44px;
+}
+
+@media (max-width: 960px) {
+  .pay-alliance-detail__grid--editorial {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+.pay-editorial-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pay-editorial-section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.09));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pay-editorial-section--hero {
+  padding-top: 6px;
+  gap: 6px;
+}
+
+.pay-editorial-section--hosts {
+  border-bottom: none;
+  padding-bottom: 8px;
+}
+
+.pay-editorial-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--clay, #d97757);
+}
+
+.pay-editorial-specs {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--text, #141413);
+  font-weight: 500;
+}
+
+.pay-editorial-section__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text, #141413);
+  letter-spacing: -0.015em;
+}
+
+.pay-editorial-prose {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--text-secondary, #4a4642);
+  white-space: pre-line;
+}
+
+.pay-editorial-outline-btn {
+  align-self: flex-start;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--text, #141413);
+  background: transparent;
+  color: var(--text, #141413);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease;
+}
+
+.pay-editorial-outline-btn:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Highlights Strip */
+.pay-shortlet-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pay-shortlet-highlights__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.pay-shortlet-highlights__icon {
+  color: var(--text, #141413);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pay-shortlet-highlights__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text, #141413);
+  line-height: 1.3;
+}
+
+.pay-shortlet-highlights__desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted, #6b7280);
+}
+
+/* Amenities Grid */
+.pay-shortlet-amenities__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+
+@media (max-width: 520px) {
+  .pay-shortlet-amenities__grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+.pay-shortlet-amenities__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--text, #141413);
+}
+
+.pay-shortlet-amenities__icon {
+  color: var(--text-secondary, #4a4642);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pay-shortlet-amenities__sheet-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pay-shortlet-amenities__sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  font-size: 14.5px;
+  color: var(--text, #141413);
+}
+
+.pay-shortlet-amenities__sheet-row:last-child {
+  border-bottom: none;
+}
+
+/* Inline Availability Calendar */
+.pay-shortlet-cal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pay-shortlet-cal__sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #6b7280);
+}
+
+.pay-shortlet-cal__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay-shortlet-cal__nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  background: transparent;
+  color: var(--text, #141413);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pay-shortlet-cal__nav-btn:hover {
+  background: var(--surface, #f5f4f0);
+}
+
+.pay-shortlet-cal__months {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+@media (max-width: 720px) {
+  .pay-shortlet-cal__months {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .pay-shortlet-cal__month--desktop-second {
+    display: none;
+  }
+}
+
+.pay-shortlet-cal__month-label {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text, #141413);
+  margin-bottom: 10px;
+}
+
+.pay-shortlet-cal__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted, #6b7280);
+  margin-bottom: 6px;
+}
+
+.pay-shortlet-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.pay-shortlet-cal__day {
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text, #141413);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.pay-shortlet-cal__day:hover:not(:disabled) {
+  background: var(--surface, #f3f1ec);
+}
+
+.pay-shortlet-cal__day--in-range {
+  border-radius: 8px;
+  background: rgba(217, 119, 87, 0.14);
+  color: var(--text, #141413);
+  font-weight: 600;
+}
+
+.pay-shortlet-cal__day--edge {
+  background: var(--text, #141413) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.pay-shortlet-cal__day--disabled {
+  color: var(--text-muted, #9ca3af);
+  opacity: 0.45;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.pay-shortlet-cal__footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pay-shortlet-cal__clear {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #141413);
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Things to Know */
+.pay-shortlet-know__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 720px) {
+  .pay-shortlet-know__grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.pay-shortlet-know__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text, #141413);
+}
+
+.pay-shortlet-know__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary, #4a4642);
+}
+
+.pay-shortlet-know__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary, #4a4642);
+  white-space: pre-line;
+}
+
+/* ==========================================================================
+   Airbnb-Inspired Sticky Shortlet Booking Rail & All-In Price Tag
+   ========================================================================== */
+
+.pay-booking-rail {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pay-booking-rail__fees-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text, #141413);
+}
+
+.pay-booking-rail__fees-icon {
+  color: var(--clay, #d97757);
+  flex-shrink: 0;
+}
+
+.pay-booking-card {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.07);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pay-booking-card__price-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.pay-booking-card__total {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text, #141413);
+  letter-spacing: -0.02em;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pay-booking-card__nights {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary, #4a4642);
+}
+
+.pay-booking-card__chevron {
+  color: var(--text-muted, #6b7280);
+  align-self: center;
+}
+
+.pay-booking-card__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  font-size: 13px;
+  color: var(--text-secondary, #4a4642);
+}
+
+.pay-booking-card__breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pay-booking-card__breakdown-row--total {
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  font-weight: 700;
+  color: var(--text, #141413);
+}
+
+.pay-booking-card__inputs {
+  border: 1px solid rgba(20, 20, 19, 0.25);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pay-booking-card__dates-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid rgba(20, 20, 19, 0.2);
+}
+
+.pay-booking-card__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+
+.pay-booking-card__cell--left {
+  border-right: 1px solid rgba(20, 20, 19, 0.2);
+}
+
+.pay-booking-card__guests-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+
+.pay-booking-card__cell-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text, #141413);
+}
+
+.pay-booking-card__date-input,
+.pay-booking-card__select {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text, #141413);
+  font-family: inherit;
+  outline: none;
+  width: 100%;
+}
+
+.pay-booking-card__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pay-booking-card__reassurance {
+  margin: -4px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted, #6b7280);
+}
+
+.pay-booking-card__guest-note {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted, #6b7280);
+}
+
+.pay-booking-card__guest-note a {
+  color: var(--clay, #d97757);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pay-alliance-detail__mobile-price-sub {
+  font-size: 11.5px;
+  color: var(--text-muted, #6b7280);
+  font-weight: 500;
 }

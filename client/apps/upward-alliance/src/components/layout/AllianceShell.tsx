@@ -21,11 +21,15 @@ import {
   PanelLeft,
   MoreVertical,
   BadgeCheck,
-  Sparkles,
+  ArrowUpRight,
+  FileText,
+  Lock,
 } from 'lucide-react';
 import { UpwardLogo, NotificationsMenu, NotificationPopup } from '@upward/ui';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 import { CompleteProfileGateModal } from '@/components/auth/CompleteProfileGateModal';
+import { WorkspacePackageModal } from '@/components/auth/WorkspacePackageModal';
+import { AllianceFeatureGate } from '@/components/auth/AllianceFeatureGate';
 import {
   useAllianceNotificationActions,
   useAllianceNotificationPopups,
@@ -41,21 +45,93 @@ const MARKETPLACE_NAV = [
 const BROKERAGE_NAV = [
   { href: '/shares', label: 'Shared Links', icon: Link2 },
   { href: '/referrals', label: 'Referrals & Leads', icon: Share2 },
+  { href: '/templates', label: 'Contracts', icon: FileText },
   { href: '/team', label: 'Team & Sub-Agents', icon: Users },
   { href: '/commissions', label: 'Commissions', icon: Coins },
+];
+
+const GATED_FULL_ROUTES: Array<{ prefix: string; title: string; description: string }> = [
+  {
+    prefix: '/listings/new',
+    title: 'Listing Publishing Is Locked',
+    description:
+      'Complete quick account verification or join an approved Principal to publish single and multi-unit listings under your own entity.',
+  },
+  {
+    prefix: '/listings/bulk',
+    title: 'Listing Publishing Is Locked',
+    description:
+      'Complete quick account verification or join an approved Principal to publish multiple units in one workspace.',
+  },
+  {
+    prefix: '/listings',
+    title: 'My Listings Requires Full Access',
+    description:
+      'Verify your account to create, edit, and manage your own listings. You can keep referring partner properties in Lite Mode anytime.',
+  },
+  {
+    prefix: '/shares',
+    title: 'Shared Collections Require Full Access',
+    description:
+      'Verify your account to curate branded property collections. Individual 1-click referral links are already available on Discover.',
+  },
+  {
+    prefix: '/templates',
+    title: 'Contract Studio Requires Full Access',
+    description:
+      'Verify your account to author reusable tenancy agreements, import Word documents, and auto-fill offers.',
+  },
+  {
+    prefix: '/team',
+    title: 'Team & Sub-Agents Require Full Access',
+    description:
+      'Verify your account to invite sub-agents, manage your team hierarchy, and configure settlement accounts.',
+  },
+];
+
+const LITE_NAV = [
+  { href: '/discover', label: 'Discover', icon: Compass },
+  { href: '/referrals', label: 'My Referrals', icon: Share2 },
+  { href: '/commissions', label: 'Commissions', icon: Coins },
+  { href: '/settings', label: 'Payout & Profile', icon: UserCog },
 ];
 
 export function AllianceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, actor, identitySource, returnUrl, isLoading, isAuthenticated, logout } =
-    useAllianceAuth();
+  const {
+    profile,
+    actor,
+    identitySource,
+    canPublishListings,
+    workspaceMode,
+    openPackageModal,
+    returnUrl,
+    isLoading,
+    isAuthenticated,
+    logout,
+  } = useAllianceAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [openMenu, setOpenMenu] = useState<'workspace' | 'account' | null>(null);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const headerMenusRef = useRef<HTMLDivElement>(null);
+
+  const effectiveMode: 'LITE' | 'FULL' = workspaceMode;
+
+  const isGatedPath = (href: string) =>
+    !canPublishListings &&
+    ['/listings', '/listings/new', '/shares', '/templates', '/team'].some(
+      (p) => href === p || href.startsWith(`${p}/`),
+    );
+
+  const activeGateConfig =
+    effectiveMode === 'FULL' && !canPublishListings
+      ? GATED_FULL_ROUTES.find(
+          (route) => pathname === route.prefix || pathname.startsWith(`${route.prefix}/`),
+        ) ?? null
+      : null;
 
   useEffect(() => {
     setAvatarImgFailed(false);
@@ -119,7 +195,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
           <h1>Launch from your Property Manager Dashboard</h1>
           <p>
-            Upward Alliance is accessed seamlessly from your Upward PM or Good Tenants dashboard —
+            Upward Alliance is accessed seamlessly from your Upward PM or Good Tenants dashboard,
             no separate password required.
           </p>
           <div className="alliance-shell__unauth-actions">
@@ -211,16 +287,24 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             !pathname.startsWith('/listings/new') &&
             !pathname.startsWith('/listings/bulk'))
         : pathname === href || pathname.startsWith(`${href}/`);
+    const locked = effectiveMode === 'FULL' && isGatedPath(href);
     return (
       <Link
         key={href}
         href={href}
-        className={`alliance-shell__nav-link ${active ? 'alliance-shell__nav-link--active' : ''}`}
+        className={`alliance-shell__nav-link ${active ? 'alliance-shell__nav-link--active' : ''} ${
+          locked ? 'alliance-shell__nav-link--locked' : ''
+        }`}
         style={{ position: 'relative' }}
         onClick={() => setMobileOpen(false)}
       >
         <Icon size={21} strokeWidth={active ? 2 : 1.7} />
-        {!isCollapsed && <span>{label}</span>}
+        {!isCollapsed && (
+          <>
+            <span style={{ flex: 1 }}>{label}</span>
+            {locked && <Lock size={13} color="var(--text-muted)" aria-label="Verification required" />}
+          </>
+        )}
         {isCollapsed && <span className="alliance-shell__tooltip">{label}</span>}
       </Link>
     );
@@ -277,15 +361,69 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="alliance-shell__nav">
-          <div className="alliance-shell__nav-group">
-            {MARKETPLACE_NAV.map(renderNavItem)}
-          </div>
-          <div className="alliance-shell__nav-divider" />
-          <div className="alliance-shell__nav-group">
-            {BROKERAGE_NAV.filter((item) => !(isCustomEmployee && item.href === '/team')).map(
-              renderNavItem,
-            )}
-          </div>
+          {effectiveMode === 'LITE' ? (
+            <>
+              <div className="alliance-shell__nav-group">
+                {LITE_NAV.map(renderNavItem)}
+              </div>
+              {!isCollapsed && (
+                <div
+                  style={{
+                    margin: '16px 8px 4px',
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border-strong)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {!canPublishListings && <Lock size={13} color="var(--clay)" />}
+                    <span>{canPublishListings ? 'Need publishing tools?' : 'Unlock Full Workspace'}</span>
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    {canPublishListings
+                      ? 'Switch to Full mode to publish units, edit contracts, and manage teams.'
+                      : 'Compare Lite vs Full or verify your account to publish listings and contracts.'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      openPackageModal();
+                    }}
+                    className="btn btn--primary"
+                    style={{
+                      height: '32px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <span>{canPublishListings ? 'Switch to Full' : 'Compare & Upgrade'}</span>
+                    <ArrowUpRight size={13} />
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="alliance-shell__nav-group">
+                {MARKETPLACE_NAV.map(renderNavItem)}
+              </div>
+              <div className="alliance-shell__nav-divider" />
+              <div className="alliance-shell__nav-group">
+                {BROKERAGE_NAV.filter((item) => !(isCustomEmployee && item.href === '/team')).map(
+                  renderNavItem,
+                )}
+              </div>
+            </>
+          )}
         </nav>
       </aside>
 
@@ -304,10 +442,34 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="alliance-shell__header-right" ref={headerMenusRef}>
-            <Link href="/listings/new" className="alliance-shell__quick-cta">
-              <Plus size={15} />
-              <span>New Listing</span>
-            </Link>
+            {effectiveMode === 'FULL' &&
+            pathname !== '/listings' &&
+            pathname !== '/listings/new' &&
+            pathname !== '/listings/bulk' ? (
+              <Link href="/listings/new" className="alliance-shell__quick-cta">
+                <Plus size={15} />
+                <span>New Listing</span>
+              </Link>
+            ) : effectiveMode !== 'FULL' && !canPublishListings ? (
+              <Link
+                href="/upgrade"
+                className="btn btn--secondary"
+                style={{
+                  height: '34px',
+                  padding: '0 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  color: 'var(--forest)',
+                }}
+              >
+                <Building2 size={14} />
+                <span>Publish Listings</span>
+              </Link>
+            ) : null}
 
             <NotificationsMenu
               notifications={notifData?.notifications ?? []}
@@ -351,10 +513,24 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         <ShieldCheck size={14} color="var(--forest)" aria-label="Verified" />
                       )}
                     </span>
-                    <span className="alliance-shell__popover-sub">{sourceLabel}</span>
+                    <span className="alliance-shell__popover-sub">
+                      {sourceLabel} · {effectiveMode === 'LITE' ? 'Lite (Refer & Earn)' : 'Full Package'}
+                    </span>
                   </div>
 
                   <div className="alliance-shell__popover-group">
+                    <button
+                      type="button"
+                      className="alliance-shell__popover-item"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        openPackageModal();
+                      }}
+                    >
+                      <ArrowLeftRight size={16} />
+                      <span>Switch Package ({effectiveMode === 'LITE' ? 'Lite' : 'Full'})</span>
+                    </button>
+
                     <Link
                       href="/settings"
                       className="alliance-shell__popover-item"
@@ -388,7 +564,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         className="alliance-shell__popover-item"
                         onClick={() => setOpenMenu(null)}
                       >
-                        <Sparkles size={16} color="var(--forest)" />
+                        <ArrowUpRight size={16} color="var(--forest)" />
                         <span>Upgrade to Upward PM</span>
                       </Link>
                     ) : (
@@ -485,9 +661,19 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="alliance-shell__content">{children}</main>
+        <main className="alliance-shell__content">
+          {activeGateConfig ? (
+            <AllianceFeatureGate
+              title={activeGateConfig.title}
+              description={activeGateConfig.description}
+            />
+          ) : (
+            children
+          )}
+        </main>
       </div>
       <CompleteProfileGateModal />
+      <WorkspacePackageModal />
       <NotificationPopup
         popups={notifPopups}
         defaultUrl="/referrals"

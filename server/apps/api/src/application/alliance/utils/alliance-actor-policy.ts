@@ -6,35 +6,27 @@ export interface ResolvedAlliancePublishPolicy {
   source: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT';
   isVerifiedPrincipal: boolean;
   isSupervisedSubAgent: boolean;
+  isApprovedSubAgent?: boolean;
+  canPublishIndependently?: boolean;
+  linkedPrincipalPmId?: number | null;
   principalPmId: number | null;
   principalSource: 'UPWARD_PM' | 'GOOD_TENANTS' | 'ALLIANCE_DIRECT' | null;
   principalDisplayName: string | null;
-  /** When set (supervised sub-agent), rent settlement defaults to this Principal account */
+  /** When set (approved sub-agent), rent settlement locks to this Principal account when publishing under Principal */
   lockedSettlementAccountId: number | null;
 }
 
 /**
- * Checks whether `actorPmId` is the approved Principal of `listingOwnerPmId`.
+ * Approved sub-agents own their personal listings outright (`listing.pmId === subAgentPmId`),
+ * while listings published under a Principal are created directly with `listing.pmId === principalPmId`.
+ * Therefore another PM is never allowed to override a listing owned by a different approved sub-agent.
  */
 export async function isPrincipalOfListingOwner(
-  prisma: PrismaService,
-  actorPmId: number,
-  listingOwnerPmId: number,
+  _prisma: PrismaService,
+  _actorPmId: number,
+  _listingOwnerPmId: number,
 ): Promise<boolean> {
-  if (actorPmId === listingOwnerPmId) return false;
-  const subProfile = await (prisma as any).upward_alliance_pm_profile.findUnique({
-    where: { pmId: listingOwnerPmId },
-    select: {
-      parentProfileId: true,
-      subAgentStatus: true,
-      parentProfile: { select: { pmId: true } },
-    },
-  });
-  return Boolean(
-    subProfile?.parentProfileId &&
-      subProfile?.subAgentStatus === 'APPROVED' &&
-      subProfile?.parentProfile?.pmId === actorPmId,
-  );
+  return false;
 }
 
 /**
@@ -125,14 +117,17 @@ export async function resolveAlliancePublishPolicy(
     | 'GOOD_TENANTS'
     | 'ALLIANCE_DIRECT';
 
-  const isSupervisedSubAgent = Boolean(
+  const hasApprovedParent = Boolean(
     profile.parentProfileId &&
       profile.subAgentStatus === 'APPROVED' &&
       profile.parentProfile?.pmId,
   );
+  const isVerified = profile.verificationStatus === 'VERIFIED';
 
-  // A supervised sub-agent ALWAYS operates under their Principal's rent settlement rules
-  if (isSupervisedSubAgent) {
+  // Approving a sub-agent automatically verifies them.
+  // They can manage their own settlement accounts, templates, and personal listings,
+  // OR opt to publish directly under their Principal (`publishUnderPrincipal: true`).
+  if (hasApprovedParent) {
     const principalPmId: number = profile.parentProfile.pmId;
     const principalAccount = await (prisma as any).upward_settlement_account.findFirst({
       where: { pmId: principalPmId },
@@ -143,8 +138,11 @@ export async function resolveAlliancePublishPolicy(
     return {
       pmId,
       source,
-      isVerifiedPrincipal: false,
-      isSupervisedSubAgent: true,
+      isVerifiedPrincipal: true,
+      isSupervisedSubAgent: false,
+      isApprovedSubAgent: true,
+      canPublishIndependently: true,
+      linkedPrincipalPmId: principalPmId,
       principalPmId,
       principalSource: (profile.parentProfile.source || 'UPWARD_PM') as
         | 'UPWARD_PM'
@@ -157,7 +155,7 @@ export async function resolveAlliancePublishPolicy(
   }
 
   const isApprovedHostPm = source === 'UPWARD_PM' || source === 'GOOD_TENANTS';
-  const isVerifiedIndependent = profile.verificationStatus === 'VERIFIED';
+  const isVerifiedIndependent = isVerified;
 
   if (!isApprovedHostPm && !isVerifiedIndependent) {
     throw new ForbiddenException({
@@ -172,6 +170,8 @@ export async function resolveAlliancePublishPolicy(
     source,
     isVerifiedPrincipal: true,
     isSupervisedSubAgent: false,
+    canPublishIndependently: true,
+    linkedPrincipalPmId: null,
     principalPmId: null,
     principalSource: null,
     principalDisplayName: null,

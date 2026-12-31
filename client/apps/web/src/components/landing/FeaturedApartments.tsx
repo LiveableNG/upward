@@ -99,7 +99,11 @@ export function FeaturedApartments({ listings }: FeaturedApartmentsProps) {
                               : 'landing-apt-card__tag--rent'
                           }`}
                         >
-                          {item.intent === 'SALE' ? 'For Sale' : 'For Rent'}
+                          {item.intent === 'SHORTLET'
+                            ? 'Shortlet'
+                            : item.intent === 'SALE'
+                              ? 'For Sale'
+                              : 'For Rent'}
                         </span>
                       </div>
 
@@ -109,6 +113,9 @@ export function FeaturedApartments({ listings }: FeaturedApartmentsProps) {
                             {formatPrice(item.price, item.currency)}
                             {item.intent === 'RENT' && (
                               <span className="landing-apt-card__period"> / yr</span>
+                            )}
+                            {item.intent === 'SHORTLET' && (
+                              <span className="landing-apt-card__period"> / night</span>
                             )}
                           </span>
                           <span className="landing-apt-card__arrow" aria-hidden="true">

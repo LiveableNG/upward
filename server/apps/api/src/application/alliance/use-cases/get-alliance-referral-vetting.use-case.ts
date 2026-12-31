@@ -8,6 +8,15 @@ import {
   isPrincipalOfListingOwner,
   resolveAlliancePublishPolicy,
 } from '../utils/alliance-actor-policy';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import {
+  isBinaryS3DocumentKey,
+  isS3HtmlTemplateKey,
+} from '../utils/alliance-contract-template.util';
+import {
+  getConfirmedShortletDateRanges,
+  sanitizeShortletConfigOrNull,
+} from '../utils/alliance-shortlet.util';
 
 function maskEmail(email?: string | null): string | null {
   if (!email || !email.includes('@')) return null;
@@ -32,16 +41,6 @@ export class GetAllianceReferralVettingUseCase {
     private readonly s3Service?: S3Service,
   ) {}
 
-  private isS3DocumentKey(content?: string | null): boolean {
-    if (!content) return false;
-    const trimmed = content.trim();
-    return (
-      !trimmed.includes('\n') &&
-      !trimmed.startsWith('<') &&
-      (trimmed.startsWith('pm-docs/') || /\.(html|pdf)$/i.test(trimmed))
-    );
-  }
-
   async execute(referralUuid: string, actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
@@ -54,8 +53,13 @@ export class GetAllianceReferralVettingUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            intent: true,
+            shortletConfig: true,
+            titleDocumentType: true,
             price: true,
             currency: true,
+            packageFees: true,
+            documentTemplateId: true,
             coBrokerCommissionType: true,
             coBrokerCommissionRate: true,
             subAgentCommissionRate: true,
@@ -91,19 +95,22 @@ export class GetAllianceReferralVettingUseCase {
       actorPolicy = null;
     }
 
-    // Determine Principal PM ID (who owns templates & settlement accounts)
+    // Determine Principal PM ID (who owns templates & settlement accounts).
+    // Independently verified sub-agents own their own listings/templates/payouts.
     let principalPmId = listingOwnerPmId;
     const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: listingOwnerPmId },
       select: {
         parentProfileId: true,
         subAgentStatus: true,
+        verificationStatus: true,
         parentProfile: { select: { pmId: true } },
       },
     });
     if (
       ownerProfile?.parentProfileId &&
       ownerProfile?.subAgentStatus === 'APPROVED' &&
+      ownerProfile?.verificationStatus !== 'VERIFIED' &&
       ownerProfile?.parentProfile?.pmId
     ) {
       principalPmId = ownerProfile.parentProfile.pmId;
@@ -111,7 +118,8 @@ export class GetAllianceReferralVettingUseCase {
 
     const actorIsPrincipal = pmId === principalPmId;
     const actorIsSubAgentOfListing = Boolean(
-      actorPolicy?.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId,
+      (actorPolicy?.isSupervisedSubAgent && actorPolicy.principalPmId === principalPmId) ||
+        actorPolicy?.linkedPrincipalPmId === principalPmId,
     );
 
     // Locked business rules:
@@ -179,14 +187,25 @@ export class GetAllianceReferralVettingUseCase {
     // Principal until a Total Package offer has been sent/signed/paid.
     const rawLatestOffer = referral.offers?.[0] || null;
     let latestOffer = rawLatestOffer;
-    if (rawLatestOffer && this.isS3DocumentKey(rawLatestOffer.contractContent)) {
-      const contractPreviewUrl = this.s3Service
-        ? await this.s3Service.getDownloadUrl(rawLatestOffer.contractContent).catch(() => null)
-        : null;
-      latestOffer = {
-        ...rawLatestOffer,
-        contractPreviewUrl,
-      };
+    if (rawLatestOffer) {
+      if (isS3HtmlTemplateKey(rawLatestOffer.contractContent)) {
+        const fetchedHtml = this.s3Service
+          ? await this.s3Service.getFileContent(rawLatestOffer.contractContent).catch(() => null)
+          : null;
+        latestOffer = {
+          ...rawLatestOffer,
+          contractContent: fetchedHtml,
+          contractPreviewUrl: null,
+        };
+      } else if (isBinaryS3DocumentKey(rawLatestOffer.contractContent)) {
+        const contractPreviewUrl = this.s3Service
+          ? await this.s3Service.getDownloadUrl(rawLatestOffer.contractContent).catch(() => null)
+          : null;
+        latestOffer = {
+          ...rawLatestOffer,
+          contractPreviewUrl,
+        };
+      }
     }
     const isExternalAgentLead = !isSubAgentReferrer && !isDirectPrincipalLead;
     const contactsRevealed =
@@ -209,24 +228,55 @@ export class GetAllianceReferralVettingUseCase {
 
     const availableTemplates = await Promise.all(
       rawTemplates.map(async (tpl: any) => {
-        const isS3Key = this.isS3DocumentKey(tpl.content);
-        const previewUrl =
-          isS3Key && this.s3Service
+        if (isS3HtmlTemplateKey(tpl.content)) {
+          const fetchedHtml = this.s3Service
+            ? await this.s3Service.getFileContent(tpl.content).catch(() => null)
+            : null;
+          return {
+            ...tpl,
+            content: fetchedHtml,
+            previewUrl: null,
+          };
+        }
+        if (isBinaryS3DocumentKey(tpl.content)) {
+          const previewUrl = this.s3Service
             ? await this.s3Service.getDownloadUrl(tpl.content).catch(() => null)
             : null;
+          return {
+            ...tpl,
+            content: null,
+            previewUrl,
+          };
+        }
         return {
           ...tpl,
-          content: isS3Key ? null : tpl.content,
-          previewUrl,
+          content: tpl.content,
+          previewUrl: null,
         };
       }),
     );
 
+    const listingIntent: string = referral.listing.intent || 'RENT';
+    const bookedDateRanges =
+      listingIntent === 'SHORTLET'
+        ? await getConfirmedShortletDateRanges(
+            this.prisma,
+            referral.listing.id,
+            latestOffer?.id,
+            referral.listing.shortletConfig,
+          )
+        : undefined;
+
     return {
       referralUuid: referral.uuid,
+      dealToken: referral.shareToken || null,
       stage: referral.stage,
       status: referral.status,
       listingTitle: referral.listing.title,
+      listingIntent,
+      shortletConfig: sanitizeShortletConfigOrNull(listingIntent, referral.listing.shortletConfig),
+      titleDocumentType: referral.listing.titleDocumentType ?? null,
+      bookedDateRanges,
       currency: referral.listing.currency || 'NGN',
       lockedBaseRent: baseRent,
       lockedCommissionAmount,
@@ -247,6 +297,8 @@ export class GetAllianceReferralVettingUseCase {
         isVerifiedUser,
       },
       availableTemplates,
+      listingPackageFees: sanitizePackageFees(referral.listing.packageFees),
+      listingDocumentTemplateId: referral.listing.documentTemplateId ?? null,
       latestOffer,
     };
   }

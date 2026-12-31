@@ -80,6 +80,8 @@ model upward_alliance_pm_profile {
   disabledAt              DateTime?
   pmTitle                 String?
   bio                     String?
+  selectedWorkspaceMode   String?                           @db.VarChar(16)
+  workspaceModeSelectedAt DateTime?
 
   // Verification & Company Directory
   verificationStatus      UpwardAllianceVerificationStatus  @default(UNVERIFIED)
@@ -164,6 +166,7 @@ enum UpwardAllianceTargetType {
 
 enum UpwardAllianceListingIntent {
   RENT
+  SHORTLET
   SALE
 }
 
@@ -246,6 +249,14 @@ model upward_alliance_listing {
   settlementAccountId      Int?
   splitProfileId           Int?
 
+  // Upfront Total Package Fees & Stage-1 Default Contract Template
+  packageFees              Json?
+  documentTemplateId       Int?
+
+  // Shortlet & For Sale Specific Config
+  shortletConfig           Json?
+  titleDocumentType        String?                          @db.VarChar(100)
+
   // Timestamps
   createdAt              DateTime                         @default(now())
   updatedAt              DateTime                         @updatedAt
@@ -275,6 +286,7 @@ model upward_alliance_listing {
   @@index([targetUnitId])
   @@index([settlementAccountId])
   @@index([splitProfileId])
+  @@index([documentTemplateId])
   @@index([createdAt])
 }
 
@@ -294,6 +306,26 @@ model upward_alliance_listing_media {
 
   @@index([listingId])
   @@index([listingId, sortOrder])
+}
+
+model upward_alliance_media_asset {
+  id                   Int      @id @default(autoincrement())
+  uuid                 String   @unique @default(uuid())
+  pmId                 Int
+  propertyId           Int?
+  propertyUuid         String?  @db.VarChar(64)
+  label                String?  @db.VarChar(180)
+  storageKey           String   @db.VarChar(500)
+  publicUrl            String   @db.VarChar(1000)
+  mimeType             String   @db.VarChar(100)
+  fileSize             Int
+  uploadedByEmployeeId Int?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([pmId, createdAt])
+  @@index([pmId, propertyId])
+  @@index([storageKey])
 }
 
 model upward_alliance_listing_tracker {
@@ -526,6 +558,7 @@ model upward_alliance_share_event {
 }
 
 enum UpwardAllianceOfferStatus {
+  PENDING_APPROVAL
   SENT
   SIGNED
   PAID
@@ -572,6 +605,13 @@ model upward_alliance_offer {
   moveInDate            DateTime?
   tenancyDurationMonths Int                        @default(12)
   paymentRequestId      Int?
+
+  // Shortlet Booking & Sale Deposit Fields
+  checkInDate           DateTime?
+  checkOutDate          DateTime?
+  nightsCount           Int?
+  guestsCount           Int?
+  isDepositOnly         Boolean                    @default(false)
 
   // Payment & Onboarding metadata
   status              UpwardAllianceOfferStatus  @default(SENT)

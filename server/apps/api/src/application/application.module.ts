@@ -692,6 +692,7 @@ import { RemovePmQualificationUseCase } from './alliance/use-cases/remove-pm-qua
 import { GetPmAssignedQualificationsUseCase } from './alliance/use-cases/get-pm-assigned-qualifications.use-case'
 import { GetPmAllianceProfileUseCase } from './alliance/use-cases/get-pm-alliance-profile.use-case'
 import { UpdatePmAllianceProfileUseCase } from './alliance/use-cases/update-pm-alliance-profile.use-case'
+import { SelectAllianceWorkspaceModeUseCase } from './alliance/use-cases/select-alliance-workspace-mode.use-case'
 import { AllianceNotificationService } from './alliance/services/alliance-notification.service'
 import { CreateAllianceListingUseCase } from './alliance/use-cases/create-alliance-listing.use-case'
 import { GetAllianceListingUseCase } from './alliance/use-cases/get-alliance-listing.use-case'
@@ -716,6 +717,8 @@ import { GetAllianceReferralDetailUseCase } from './alliance/use-cases/get-allia
 import { UpdateAllianceLeadStageUseCase } from './alliance/use-cases/update-alliance-lead-stage.use-case'
 import { CloseAllianceReferralUseCase } from './alliance/use-cases/close-alliance-referral.use-case'
 import { ConvertAllianceReferralUseCase } from './alliance/use-cases/convert-alliance-referral.use-case'
+import { UploadAllianceReferralReceiptUseCase } from './alliance/use-cases/upload-alliance-referral-receipt.use-case'
+import { QuickCloseAllianceListingUseCase } from './alliance/use-cases/quick-close-alliance-listing.use-case'
 import { ListPmAllianceCommissionsUseCase } from './alliance/use-cases/list-pm-alliance-commissions.use-case'
 import { GetAllianceCommissionDetailUseCase } from './alliance/use-cases/get-alliance-commission-detail.use-case'
 import { SubmitAllianceRatingUseCase } from './alliance/use-cases/submit-alliance-rating.use-case'
@@ -730,7 +733,18 @@ import { WithdrawUserAllianceJourneyUseCase } from './alliance/use-cases/withdra
 import { AcceptUserAllianceJourneyUseCase } from './alliance/use-cases/accept-user-alliance-journey.use-case'
 import { GetAllianceReferralVettingUseCase } from './alliance/use-cases/get-alliance-referral-vetting.use-case'
 import { CreateAllianceDocumentTemplateUseCase } from './alliance/use-cases/create-alliance-document-template.use-case'
+import { ListAllianceDocumentTemplatesUseCase } from './alliance/use-cases/list-alliance-document-templates.use-case'
+import { UpdateAllianceDocumentTemplateUseCase } from './alliance/use-cases/update-alliance-document-template.use-case'
+import { DeleteAllianceDocumentTemplateUseCase } from './alliance/use-cases/delete-alliance-document-template.use-case'
+import { ListAllianceMediaLibraryUseCase } from './alliance/use-cases/list-alliance-media-library.use-case'
+import { DeleteAllianceMediaAssetUseCase } from './alliance/use-cases/delete-alliance-media-asset.use-case'
 import { CreateAllianceTotalPackageOfferUseCase } from './alliance/use-cases/create-alliance-total-package-offer.use-case'
+import { ApproveAllianceOfferUseCase } from './alliance/use-cases/approve-alliance-offer.use-case'
+import { GetGuestAllianceDealUseCase } from './alliance/use-cases/get-guest-alliance-deal.use-case'
+import { SignGuestAllianceDealUseCase } from './alliance/use-cases/sign-guest-alliance-deal.use-case'
+import { InitializeGuestAllianceDealPaymentUseCase } from './alliance/use-cases/initialize-guest-alliance-deal-payment.use-case'
+import { PayGuestAllianceDealUseCase } from './alliance/use-cases/pay-guest-alliance-deal.use-case'
+import { ClaimGuestAllianceAccountUseCase } from './alliance/use-cases/claim-guest-alliance-account.use-case'
 import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-alliance-offer.use-case'
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
 import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
@@ -810,6 +824,7 @@ const UseCases: any[] = [
   GetPmAssignedQualificationsUseCase,
   GetPmAllianceProfileUseCase,
   UpdatePmAllianceProfileUseCase,
+  SelectAllianceWorkspaceModeUseCase,
   AllianceNotificationService,
   CreateAllianceListingUseCase,
   GetAllianceListingUseCase,
@@ -834,6 +849,8 @@ const UseCases: any[] = [
   UpdateAllianceLeadStageUseCase,
   CloseAllianceReferralUseCase,
   ConvertAllianceReferralUseCase,
+  UploadAllianceReferralReceiptUseCase,
+  QuickCloseAllianceListingUseCase,
   ListPmAllianceCommissionsUseCase,
   GetAllianceCommissionDetailUseCase,
   SubmitAllianceRatingUseCase,
@@ -848,7 +865,18 @@ const UseCases: any[] = [
   AcceptUserAllianceJourneyUseCase,
   GetAllianceReferralVettingUseCase,
   CreateAllianceDocumentTemplateUseCase,
+  ListAllianceDocumentTemplatesUseCase,
+  UpdateAllianceDocumentTemplateUseCase,
+  DeleteAllianceDocumentTemplateUseCase,
+  ListAllianceMediaLibraryUseCase,
+  DeleteAllianceMediaAssetUseCase,
   CreateAllianceTotalPackageOfferUseCase,
+  ApproveAllianceOfferUseCase,
+  GetGuestAllianceDealUseCase,
+  SignGuestAllianceDealUseCase,
+  InitializeGuestAllianceDealPaymentUseCase,
+  PayGuestAllianceDealUseCase,
+  ClaimGuestAllianceAccountUseCase,
   GetUserAllianceOfferUseCase,
   SignAllianceOfferUseCase,
   DeclineUserAllianceOfferUseCase,

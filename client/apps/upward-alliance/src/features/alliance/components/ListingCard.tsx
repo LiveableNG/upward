@@ -1,48 +1,82 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   Building2,
   Home,
-  Globe,
-  Link2,
   AlertCircle,
   Eye,
   Edit,
   Send,
   EyeOff,
   Archive,
-  Bookmark,
   MapPin,
-  Image as ImageIcon,
   Share2,
-  User,
+  CheckCircle2,
+  Check,
+  MoreHorizontal,
+  Calendar,
 } from 'lucide-react'
 import { AllianceListing } from '../types/alliance.types'
+import { formatListingLocation } from '../utils/formatLocation'
 
 interface ListingCardProps {
   listing: AllianceListing
+  showCreator?: boolean
   onPublish?: (uuid: string) => void
   onUnpublish?: (uuid: string) => void
   onArchive?: (uuid: string) => void
   onShare?: (listing: AllianceListing) => void
+  onCopyLink?: (listing: AllianceListing) => void
+  onMarkRented?: (listing: AllianceListing) => void
   isPublishing?: boolean
   isUnpublishing?: boolean
   isArchiving?: boolean
 }
 
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  PUBLISHED: { label: 'Published', className: 'alliance-listing-card__status-pill--published' },
+  DRAFT: { label: 'Draft', className: 'alliance-listing-card__status-pill--draft' },
+  UNPUBLISHED: { label: 'Unpublished', className: 'alliance-listing-card__status-pill--unpublished' },
+  ARCHIVED: { label: 'Archived', className: 'alliance-listing-card__status-pill--archived' },
+}
+
 export function ListingCard({
   listing,
+  showCreator = false,
   onPublish,
   onUnpublish,
   onArchive,
   onShare,
+  onCopyLink,
+  onMarkRented,
   isPublishing,
   isUnpublishing,
   isArchiving,
 }: ListingCardProps) {
+  const [copied, setCopied] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuWrapRef = useRef<HTMLDivElement>(null)
   const isActionPending = isPublishing || isUnpublishing || isArchiving
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [menuOpen])
 
   const formatPrice = (amount: number, currency: string = 'NGN') => {
     return new Intl.NumberFormat('en-NG', {
@@ -52,381 +86,297 @@ export function ListingCard({
     }).format(amount)
   }
 
-  const getStatusBadge = () => {
-    switch (listing.status) {
-      case 'PUBLISHED':
-        return (
-          <span
-            style={{
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              background: 'rgba(22, 101, 52, 0.1)',
-              color: 'var(--forest)',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px',
-            }}
-          >
-            Published
-          </span>
-        )
-      case 'UNPUBLISHED':
-        return (
-          <span
-            style={{
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              background: 'rgba(234, 179, 8, 0.12)',
-              color: '#854d0e',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px',
-            }}
-          >
-            Unpublished
-          </span>
-        )
-      case 'ARCHIVED':
-        return (
-          <span
-            style={{
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              background: 'rgba(100, 116, 139, 0.12)',
-              color: 'var(--text-muted)',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px',
-            }}
-          >
-            Archived
-          </span>
-        )
-      case 'DRAFT':
-      default:
-        return (
-          <span
-            style={{
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              background: 'rgba(59, 130, 246, 0.12)',
-              color: '#1d4ed8',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px',
-            }}
-          >
-            Draft
-          </span>
-        )
+  const statusInfo = STATUS_META[listing.status] || STATUS_META.DRAFT!
+  const hasMedia = Boolean(listing.media && listing.media.length > 0 && listing.media[0]?.publicUrl)
+  const isArchived = listing.status === 'ARCHIVED'
+  const isPublished = listing.status === 'PUBLISHED'
+  const isDraftOrUnpublished = listing.status === 'DRAFT' || listing.status === 'UNPUBLISHED'
+  const isShortlet = listing.intent === 'SHORTLET'
+  const isSale = listing.intent === 'SALE'
+
+  const locationText = formatListingLocation({
+    address: listing.address,
+    city: listing.city,
+    state: listing.state,
+  })
+
+  const creatorName = listing.postedBy?.name || listing.createdBy?.name || null
+  const createdDateLabel = new Date(listing.createdAt).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+
+  const metaParts: string[] = []
+  if (isShortlet) {
+    const minN = Math.max(1, Number(listing.shortletConfig?.minNights || 1))
+    const maxG = Math.max(1, Number(listing.shortletConfig?.maxGuests || 2))
+    metaParts.push(`${minN}+ night${minN > 1 ? 's' : ''}`)
+    metaParts.push(`${maxG} guest${maxG > 1 ? 's' : ''}`)
+    metaParts.push(listing.shortletConfig?.requireHostApproval ? 'Host approval' : 'Instant Book')
+  } else {
+    metaParts.push(createdDateLabel)
+    if ((listing.trackerCount ?? 0) > 0) {
+      metaParts.push(`${listing.trackerCount} tracking`)
     }
   }
-
-  const hasMedia = listing.media && listing.media.length > 0 && listing.media[0]?.publicUrl
+  if (showCreator && creatorName) {
+    metaParts.push(`By ${creatorName}`)
+  }
 
   return (
-    <div className="alliance-listing-card">
-      <div>
-        {/* Header Badges */}
-        <div className="alliance-listing-card__header" style={{ marginBottom: '12px' }}>
-          <div className="alliance-listing-card__badges">
-            <span
-              style={{
-                padding: '3px 8px',
-                borderRadius: '6px',
-                background: listing.intent === 'SALE' ? 'rgba(217, 119, 87, 0.15)' : 'rgba(22, 101, 52, 0.1)',
-                color: listing.intent === 'SALE' ? '#c2501f' : 'var(--forest)',
-                fontSize: '11px',
-                fontWeight: 700,
-              }}
-            >
-              FOR {listing.intent}
-            </span>
-
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '3px 8px',
-                borderRadius: '6px',
-                background: 'var(--ivory-dim)',
-                color: 'var(--text-secondary)',
-                fontSize: '11px',
-                fontWeight: 600,
-              }}
-            >
-              {listing.targetType === 'PROPERTY' ? <Building2 size={12} /> : <Home size={12} />}
-              {listing.targetType === 'PROPERTY' ? 'Property' : 'Unit'}
-            </span>
-
-            {listing.postedBy?.name && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '3px 8px',
-                  borderRadius: '999px',
-                  background: 'var(--forest-faint)',
-                  color: 'var(--forest)',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  border: '1px solid rgba(22, 101, 52, 0.18)',
-                }}
-              >
-                Posted by {listing.postedBy.name}
-              </span>
-            )}
-
-            {!listing.postedBy?.name && listing.createdBy?.name && (
-              <span
-                title={`${listing.createdBy.name} (${listing.createdBy.role})`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '3px 8px',
-                  borderRadius: '999px',
-                  background: 'var(--ivory-dim)',
-                  color: 'var(--text-secondary)',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  border: '1px solid var(--border)',
-                }}
-              >
-                <User size={11} />
-                <span>Created by {listing.createdBy.name}</span>
-              </span>
-            )}
-
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '3px 8px',
-                borderRadius: '6px',
-                background: 'var(--ivory-dim)',
-                color: 'var(--text-secondary)',
-                fontSize: '11px',
-                fontWeight: 600,
-              }}
-            >
-              {listing.sourceType === 'LINKED_INVENTORY' ? <Link2 size={12} /> : <Globe size={12} />}
-              {listing.sourceType === 'LINKED_INVENTORY' ? 'Linked' : 'Independent'}
-            </span>
-          </div>
-
-          <div>{getStatusBadge()}</div>
-        </div>
-
-        {/* Cover Image Preview or Clean Minimal Placeholder */}
-        <Link href={`/listings/${listing.uuid}`}>
-          <div className="alliance-listing-card__media-preview">
-            {hasMedia ? (
-              <img
-                src={listing.media![0].publicUrl}
-                alt={listing.title}
-                className="alliance-listing-card__media-img"
-              />
-            ) : (
-              <div
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  color: 'var(--text-muted)',
-                  background: 'linear-gradient(135deg, var(--ivory-dim) 0%, rgba(22, 101, 52, 0.04) 100%)',
-                }}
-              >
-                {listing.targetType === 'PROPERTY' ? (
-                  <Building2 size={32} strokeWidth={1.5} style={{ opacity: 0.5 }} />
-                ) : (
-                  <Home size={32} strokeWidth={1.5} style={{ opacity: 0.5 }} />
-                )}
-                <span style={{ fontSize: '11px', fontWeight: 600, opacity: 0.7 }}>No photo uploaded</span>
-              </div>
-            )}
-          </div>
+    <article
+      className={`alliance-listing-card ${isArchived ? 'alliance-listing-card--archived' : ''}`}
+    >
+      {/* Photo-first header with single status pill */}
+      <div className="alliance-listing-card__photo-wrap">
+        <Link href={`/listings/${listing.uuid}`} className="alliance-listing-card__photo-link">
+          {hasMedia ? (
+            <img
+              src={listing.media![0]!.publicUrl}
+              alt={listing.title}
+              className="alliance-listing-card__media-img"
+            />
+          ) : (
+            <div className="alliance-listing-card__photo-empty">
+              {listing.targetType === 'PROPERTY' ? (
+                <Building2 size={28} strokeWidth={1.5} style={{ opacity: 0.45 }} />
+              ) : (
+                <Home size={28} strokeWidth={1.5} style={{ opacity: 0.45 }} />
+              )}
+              <span>No photo</span>
+            </div>
+          )}
         </Link>
 
-        {/* Price & Title */}
-        <div style={{ marginTop: '12px', marginBottom: '6px' }}>
+        <span className={`alliance-listing-card__status-pill ${statusInfo.className}`}>
+          {statusInfo.label}
+        </span>
+      </div>
+
+      {/* Minimal Card Body */}
+      <div className="alliance-listing-card__body">
+        <div className="alliance-listing-card__price-row">
           <div className="alliance-listing-card__price">
             {formatPrice(listing.price, listing.currency)}
-            {listing.intent === 'RENT' && (
-              <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)' }}> /yr</span>
+            {listing.intent === 'RENT' ? (
+              <span className="alliance-listing-card__period"> /yr</span>
+            ) : listing.intent === 'SHORTLET' ? (
+              <span className="alliance-listing-card__period"> /night</span>
+            ) : (
+              <span className="alliance-listing-card__period"> · For Sale</span>
             )}
           </div>
-        </div>
-
-        <Link
-          href={`/listings/${listing.uuid}`}
-          style={{ textDecoration: 'none', color: 'inherit' }}
-        >
-          <h3 className="alliance-listing-card__title" title={listing.title}>
-            {listing.title}
-          </h3>
-        </Link>
-
-        {/* Location & Specs Row */}
-        <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          {(listing.address || listing.city || listing.state) && (
-            <div
-              style={{
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              <MapPin size={12} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {[listing.address, listing.city, listing.state].filter(Boolean).join(', ')}
-              </span>
-            </div>
-          )}
-
-          {listing.sourceType === 'LINKED_INVENTORY' && (
-            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-              Linked: {listing.targetProperty ? listing.targetProperty.name : listing.targetUnit?.unitName}
-            </div>
-          )}
-        </div>
-
-        {/* Stale Source Warning */}
-        {listing.isSourceDeleted && (
-          <div
+          <span
+            className="alliance-listing-card__type"
             style={{
-              marginTop: '10px',
-              padding: '6px 10px',
-              borderRadius: '6px',
-              background: 'var(--error-bg)',
-              color: 'var(--error)',
-              fontSize: '11px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
+              fontWeight: 700,
+              fontSize: 11,
+              padding: '2px 8px',
+              borderRadius: 999,
+              background: isShortlet
+                ? 'rgba(217, 119, 87, 0.12)'
+                : isSale
+                  ? 'rgba(22, 101, 52, 0.1)'
+                  : 'var(--surface, #f5f4f0)',
+              color: isShortlet
+                ? 'var(--clay, #d97757)'
+                : isSale
+                  ? '#166534'
+                  : 'var(--text-secondary, #4a4642)',
             }}
           >
-            <AlertCircle size={14} />
-            Original canonical inventory was deleted.
+            {isShortlet ? 'Shortlet' : isSale ? 'For Sale' : 'For Rent'}
+          </span>
+        </div>
+
+        <h3 className="alliance-listing-card__title" title={listing.title}>
+          <Link href={`/listings/${listing.uuid}`} className="alliance-listing-card__title-link">
+            {listing.title}
+          </Link>
+        </h3>
+
+        {locationText && (
+          <div className="alliance-listing-card__location" title={locationText}>
+            <MapPin size={12} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
+            <span>{locationText}</span>
+          </div>
+        )}
+
+        <div className="alliance-listing-card__meta-line">
+          {metaParts.join(' · ')}
+        </div>
+
+        {listing.isSourceDeleted && (
+          <div className="alliance-listing-card__warning">
+            <AlertCircle size={13} style={{ flexShrink: 0 }} />
+            <span>Linked property or unit was deleted.</span>
           </div>
         )}
       </div>
 
-      {/* Footer & Actions */}
+      {/* Clean Single-Line Footer Actions (zero wrapping) */}
       <div className="alliance-listing-card__footer">
-        {/* Meta Row: Date & PM Tracking Interest */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', fontSize: '11.5px' }}>
-          <span style={{ color: 'var(--text-muted)' }}>
-            {new Date(listing.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-          </span>
-
-          {(listing.trackerCount ?? 0) > 0 && (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '11px',
-                color: 'var(--forest)',
-                fontWeight: 700,
-                background: 'rgba(22, 101, 52, 0.08)',
-                padding: '2px 8px',
-                borderRadius: '9999px',
-              }}
-            >
-              <Bookmark size={11} /> {listing.trackerCount} tracking
-            </span>
-          )}
-        </div>
-
-        {/* Action Buttons Row */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
-          {listing.status === 'PUBLISHED' && onShare && (
-            <button
-              type="button"
-              onClick={() => onShare(listing)}
-              className="alliance-btn alliance-btn--primary"
-              style={{ flex: 1, height: '34px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              title="Refer client or generate share link"
-            >
-              <Share2 size={13} /> Refer Client
-            </button>
-          )}
-
-          {(listing.status === 'DRAFT' || listing.status === 'UNPUBLISHED') && onPublish && (
-            <button
-              type="button"
-              onClick={() => onPublish(listing.uuid)}
-              disabled={isActionPending}
-              className="alliance-btn alliance-btn--primary"
-              style={{ flex: 1, height: '34px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-            >
-              <Send size={13} /> {isPublishing ? 'Publishing...' : 'Publish'}
-            </button>
-          )}
-
+        {isArchived ? (
           <Link
             href={`/listings/${listing.uuid}`}
-            className="alliance-btn alliance-btn--secondary"
-            style={{ height: '34px', padding: '0 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-            title="View listing details"
+            className="ds-neutral-btn alliance-listing-card__action-fill"
           >
-            <Eye size={13} /> View
+            <Eye size={13} />
+            <span>View details</span>
           </Link>
+        ) : (
+          <div className="alliance-listing-card__action-row">
+            {isPublished && (onCopyLink || onShare) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onCopyLink) {
+                    onCopyLink(listing)
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 2500)
+                  } else if (onShare) {
+                    onShare(listing)
+                  }
+                }}
+                className="btn btn--primary alliance-listing-card__action-primary"
+                title="Copy personal referral link"
+              >
+                {copied ? <Check size={13} /> : <Share2 size={13} />}
+                <span>{copied ? 'Copied' : 'Copy link'}</span>
+              </button>
+            )}
 
-          {listing.status !== 'ARCHIVED' && (
-            <Link
-              href={`/listings/${listing.uuid}/edit`}
-              className="alliance-btn alliance-btn--secondary"
-              style={{ height: '34px', padding: '0 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-              title="Edit listing"
-            >
-              <Edit size={13} />
-            </Link>
-          )}
+            {isDraftOrUnpublished && onPublish && (
+              <button
+                type="button"
+                onClick={() => onPublish(listing.uuid)}
+                disabled={isActionPending}
+                className="btn btn--primary alliance-listing-card__action-primary"
+              >
+                <Send size={13} />
+                <span>{isPublishing ? 'Publishing...' : 'Publish'}</span>
+              </button>
+            )}
 
-          {listing.status === 'PUBLISHED' && onUnpublish && (
-            <button
-              type="button"
-              onClick={() => onUnpublish(listing.uuid)}
-              disabled={isActionPending}
-              className="alliance-btn alliance-btn--secondary"
-              style={{ height: '34px', padding: '0 10px', fontSize: '12px', color: '#b45309' }}
-              title="Unpublish listing"
-            >
-              <EyeOff size={13} />
-            </button>
-          )}
+            {isPublished && isShortlet && (
+              <Link
+                href={`/listings/${listing.uuid}#availability`}
+                className="ds-neutral-btn alliance-listing-card__action-secondary"
+                title="Manage availability calendar and bookings"
+              >
+                <Calendar size={13} />
+                <span>Manage dates</span>
+              </Link>
+            )}
 
-          {listing.status !== 'ARCHIVED' && onArchive && (
-            <button
-              type="button"
-              onClick={() => onArchive(listing.uuid)}
-              disabled={isActionPending}
-              className="alliance-btn alliance-btn--secondary"
-              style={{ height: '34px', padding: '0 10px', fontSize: '12px', color: 'var(--text-muted)' }}
-              title="Archive listing"
-            >
-              <Archive size={13} />
-            </button>
-          )}
-        </div>
+            {isPublished && !isShortlet && onMarkRented && (
+              <button
+                type="button"
+                onClick={() => onMarkRented(listing)}
+                className="ds-neutral-btn alliance-listing-card__action-secondary"
+                title={isSale ? 'Mark as sold and close offline deal' : 'Mark as rented and close offline deal'}
+              >
+                <CheckCircle2 size={13} />
+                <span>{isSale ? 'Mark sold' : 'Mark rented'}</span>
+              </button>
+            )}
+
+            {isDraftOrUnpublished && (
+              <Link
+                href={`/listings/${listing.uuid}/edit`}
+                className="ds-neutral-btn alliance-listing-card__action-secondary"
+              >
+                <Edit size={13} />
+                <span>Edit</span>
+              </Link>
+            )}
+
+            <div className="alliance-listing-card__menu-wrap" ref={menuWrapRef}>
+              <button
+                type="button"
+                className="ds-neutral-btn alliance-listing-card__menu-trigger"
+                aria-label={`More actions for ${listing.title}`}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+              >
+                <MoreHorizontal size={15} />
+              </button>
+
+              {menuOpen && (
+                <div className="alliance-listing-card__menu" role="menu">
+                  <Link
+                    href={`/listings/${listing.uuid}`}
+                    className="alliance-listing-card__menu-item"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <Eye size={13} />
+                    <span>View details</span>
+                  </Link>
+
+                  <Link
+                    href={`/listings/${listing.uuid}/edit`}
+                    className="alliance-listing-card__menu-item"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <Edit size={13} />
+                    <span>Edit listing</span>
+                  </Link>
+
+                  {isDraftOrUnpublished && !isShortlet && onMarkRented && (
+                    <button
+                      type="button"
+                      className="alliance-listing-card__menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onMarkRented(listing)
+                      }}
+                    >
+                      <CheckCircle2 size={13} />
+                      <span>{isSale ? 'Mark sold' : 'Mark rented'}</span>
+                    </button>
+                  )}
+
+                  {isPublished && onUnpublish && (
+                    <button
+                      type="button"
+                      className="alliance-listing-card__menu-item alliance-listing-card__menu-item--warn"
+                      role="menuitem"
+                      disabled={isActionPending}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onUnpublish(listing.uuid)
+                      }}
+                    >
+                      <EyeOff size={13} />
+                      <span>Unpublish</span>
+                    </button>
+                  )}
+
+                  {onArchive && (
+                    <button
+                      type="button"
+                      className="alliance-listing-card__menu-item alliance-listing-card__menu-item--danger"
+                      role="menuitem"
+                      disabled={isActionPending}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onArchive(listing.uuid)
+                      }}
+                    >
+                      <Archive size={13} />
+                      <span>Archive</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </article>
   )
 }

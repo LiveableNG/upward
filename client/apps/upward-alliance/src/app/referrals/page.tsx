@@ -23,7 +23,6 @@ import {
   ChevronDown,
   X,
   Share2,
-  Sparkles,
   ExternalLink,
 } from 'lucide-react'
 import {
@@ -36,211 +35,82 @@ import {
   AllianceLeadStage,
   AllianceReferralStatus,
 } from '@/features/alliance/types/alliance.types'
-import { useToast } from '@upward/ui'
+import {
+  ConfirmationModal,
+  ControlBar,
+  FilterDropdown,
+  FilterGroup,
+  SearchInput,
+  useToast,
+} from '@upward/ui'
+import { useAllianceAuth } from '@/features/auth/AllianceAuthContext'
 import { ConvertReferralModal } from '@/features/alliance/components/ConvertReferralModal'
 import { TotalPackageOfferModal } from '@/features/alliance/components/TotalPackageOfferModal'
 import { RatingModal } from '@/features/alliance/components/RatingModal'
-import { ControlBar } from '@upward/ui'
-import { SearchInput } from '@upward/ui'
-import { FilterGroup } from '@upward/ui'
-import { FilterDropdown } from '@upward/ui'
-import { useAllianceAuth } from '@/features/auth/AllianceAuthContext'
 
-type LeadPotential = 'HIGH' | 'MEDIUM' | 'LOW'
+type SimpleStageKey =
+  | 'NEW_LEAD'
+  | 'VIEWING_TALKING'
+  | 'CONTRACT_PAYMENT'
+  | 'CLOSED'
+  | 'LOST'
 
-const STAGES: { value: AllianceLeadStage; label: string; next?: AllianceLeadStage; nextLabel?: string }[] = [
-  { value: 'NEW', label: 'New', next: 'CONTACTED', nextLabel: 'Mark as Contacted' },
-  { value: 'CONTACTED', label: 'Contacted', next: 'INTERESTED', nextLabel: 'Mark as Interested' },
-  { value: 'INTERESTED', label: 'Interested', next: 'VIEWING', nextLabel: 'Schedule Viewing' },
-  { value: 'VIEWING', label: 'Viewing', next: 'APPLICATION', nextLabel: 'Mark as Application' },
-  { value: 'APPLICATION', label: 'Application', next: 'CONVERTED', nextLabel: 'Record Converted Deal' },
-  { value: 'CONVERTED', label: 'Converted' },
-  { value: 'LOST', label: 'Lost' },
+const SIMPLE_STAGES: {
+  key: SimpleStageKey
+  label: string
+  matches: AllianceLeadStage[]
+  targetStage: AllianceLeadStage
+  nextKey?: SimpleStageKey
+  nextLabel?: string
+}[] = [
+  {
+    key: 'NEW_LEAD',
+    label: 'New Lead',
+    matches: ['NEW'],
+    targetStage: 'NEW',
+    nextKey: 'VIEWING_TALKING',
+    nextLabel: 'Move to Viewing / Talking',
+  },
+  {
+    key: 'VIEWING_TALKING',
+    label: 'Viewing / Talking',
+    matches: ['CONTACTED', 'INTERESTED', 'VIEWING'],
+    targetStage: 'VIEWING',
+    nextKey: 'CONTRACT_PAYMENT',
+    nextLabel: 'Send Total Package',
+  },
+  {
+    key: 'CONTRACT_PAYMENT',
+    label: 'Contract & Payment',
+    matches: ['APPLICATION'],
+    targetStage: 'APPLICATION',
+    nextKey: 'CLOSED',
+    nextLabel: 'Mark as Closed',
+  },
+  {
+    key: 'CLOSED',
+    label: 'Closed',
+    matches: ['CONVERTED'],
+    targetStage: 'CONVERTED',
+  },
+  {
+    key: 'LOST',
+    label: 'Archived / Lost',
+    matches: ['LOST'],
+    targetStage: 'LOST',
+  },
 ]
 
-/**
- * Portaled Lead Potential Selector
- */
-function PotentialDropdown({
-  potential,
-  onSelect,
-}: {
-  potential: LeadPotential
-  onSelect: (potential: LeadPotential) => void
-}) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [coords, setCoords] = useState<{ top: number; left: number; openUp: boolean }>({
-    top: 0,
-    left: 0,
-    openUp: false,
-  })
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  const handleToggle = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (!isOpen && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect()
-      const spaceBelow = window.innerHeight - rect.bottom
-      const openUp = spaceBelow < 220
-      setCoords({
-        top: openUp ? rect.top - 6 : rect.bottom + 6,
-        left: rect.left,
-        openUp,
-      })
-    }
-    setIsOpen(!isOpen)
-  }
-
-  useEffect(() => {
-    if (!isOpen) return
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(e.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false)
-      }
-    }
-    const handleScroll = () => setIsOpen(false)
-
-    document.addEventListener('mousedown', handleOutsideClick)
-    window.addEventListener('scroll', handleScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick)
-      window.removeEventListener('scroll', handleScroll, true)
-    }
-  }, [isOpen])
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={handleToggle}
-        className={`alliance-potential-pill alliance-potential-pill--${potential.toLowerCase()}`}
-        title="Click to adjust lead potential"
-      >
-        <span>●</span>
-        <span>{potential}</span>
-        <ChevronDown size={11} />
-      </button>
-
-      {isOpen &&
-        createPortal(
-          <div
-            ref={menuRef}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: 'fixed',
-              top: coords.openUp ? 'auto' : coords.top,
-              bottom: coords.openUp ? window.innerHeight - coords.top : 'auto',
-              left: coords.left,
-              background: '#ffffff',
-              borderRadius: '10px',
-              border: '1px solid rgba(0, 0, 0, 0.1)',
-              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.14)',
-              padding: '8px',
-              width: '230px',
-              zIndex: 9999,
-            }}
-          >
-            <div
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: '#8a8a8a',
-                padding: '4px 8px',
-                textTransform: 'uppercase',
-              }}
-            >
-              Lead Potential
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('HIGH')
-                setIsOpen(false)
-              }}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                padding: '6px 8px',
-                borderRadius: '6px',
-                background: potential === 'HIGH' ? 'rgba(22, 101, 52, 0.08)' : 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: 'var(--forest)',
-              }}
-            >
-              <div>● High Potential</div>
-              <div style={{ fontSize: '11px', fontWeight: 400, color: '#6b6b6b' }}>
-                Strong buying intent & conversion likelihood.
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('MEDIUM')
-                setIsOpen(false)
-              }}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                padding: '6px 8px',
-                borderRadius: '6px',
-                background: potential === 'MEDIUM' ? 'rgba(217, 119, 6, 0.08)' : 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: '#b45309',
-                marginTop: '2px',
-              }}
-            >
-              <div>● Medium Potential</div>
-              <div style={{ fontSize: '11px', fontWeight: 400, color: '#6b6b6b' }}>
-                Developing interest and ongoing discovery.
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('LOW')
-                setIsOpen(false)
-              }}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                padding: '6px 8px',
-                borderRadius: '6px',
-                background: potential === 'LOW' ? 'rgba(100, 116, 139, 0.08)' : 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: '#475569',
-                marginTop: '2px',
-              }}
-            >
-              <div>● Low Potential</div>
-              <div style={{ fontSize: '11px', fontWeight: 400, color: '#6b6b6b' }}>
-                Early-stage or uncertain engagement.
-              </div>
-            </button>
-          </div>,
-          document.body,
-        )}
-    </>
-  )
+function toSimpleStageKey(stage?: AllianceLeadStage, status?: AllianceReferralStatus): SimpleStageKey {
+  if (status === 'CLOSED' || stage === 'LOST') return 'LOST'
+  if (status === 'CONVERTED' || stage === 'CONVERTED') return 'CLOSED'
+  if (stage === 'APPLICATION') return 'CONTRACT_PAYMENT'
+  if (stage === 'CONTACTED' || stage === 'INTERESTED' || stage === 'VIEWING') return 'VIEWING_TALKING'
+  return 'NEW_LEAD'
 }
 
 /**
- * Portaled Lead Stage Selector
+ * Portaled Simplified 4-Stage Lead Selector
  */
 function StageDropdown({
   currentStage,
@@ -262,23 +132,21 @@ function StageDropdown({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const currentStageObj = STAGES.find((s) => s.value === currentStage) || STAGES[0]
-  const isConverted = currentStage === 'CONVERTED'
-  const isTerminal = isClosed || isConverted || currentStage === 'LOST'
+  const currentKey = toSimpleStageKey(currentStage, isClosed ? 'CLOSED' : undefined)
+  const currentStageObj = SIMPLE_STAGES.find((s) => s.key === currentKey) || SIMPLE_STAGES[0]
+  const isConverted = currentKey === 'CLOSED'
+  const isTerminal = isClosed || isConverted || currentKey === 'LOST'
 
-  // Manual stage transitions allowed in the dropdown (CONVERTED is system-driven; NEW cannot jump straight to APPLICATION)
-  const selectableStages = STAGES.filter((s) => {
-    if (s.value === 'CONVERTED') return false
-    if (currentStage === 'NEW' && s.value === 'APPLICATION') return false
+  const selectableStages = SIMPLE_STAGES.filter((s) => {
+    if (s.key === 'CLOSED') return false
+    if (currentKey === 'NEW_LEAD' && s.key === 'CONTRACT_PAYMENT') return false
     return true
   })
 
-  // Only show fast-advance arrow for active CRM progression (never from NEW or APPLICATION -> CONVERTED)
   const canFastAdvance =
     !isTerminal &&
-    Boolean(currentStageObj.next) &&
-    currentStage !== 'NEW' &&
-    currentStageObj.next !== 'CONVERTED' &&
+    Boolean(currentStageObj.nextKey) &&
+    currentStageObj.nextKey !== 'CLOSED' &&
     Boolean(onAdvance)
 
   const handleToggle = (e: React.MouseEvent) => {
@@ -286,7 +154,7 @@ function StageDropdown({
     if (!isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect()
       const spaceBelow = window.innerHeight - rect.bottom
-      const openUp = spaceBelow < 260
+      const openUp = spaceBelow < 240
       setCoords({
         top: openUp ? rect.top - 6 : rect.bottom + 6,
         left: rect.left,
@@ -332,10 +200,10 @@ function StageDropdown({
           background: isConverted ? 'rgba(22, 163, 74, 0.12)' : 'rgba(100, 116, 139, 0.12)',
           color: isConverted ? '#15803d' : '#64748b',
         }}
-        title={isConverted ? 'Deal finalized and locked' : 'Lead closed'}
+        title={isConverted ? 'Deal finalized and locked' : 'Lead archived or lost'}
       >
         {isConverted && <CheckCircle2 size={13} />}
-        <span>{isConverted ? 'Converted' : 'Lost'}</span>
+        <span>{isConverted ? 'Closed' : 'Archived / Lost'}</span>
       </span>
     )
   }
@@ -354,7 +222,6 @@ function StageDropdown({
         <ChevronDown size={12} color="#8a8a8a" />
       </button>
 
-      {/* Fast Advance Stage Arrow (only active CRM steps, never terminal) */}
       {canFastAdvance && onAdvance && (
         <button
           type="button"
@@ -363,7 +230,7 @@ function StageDropdown({
             onAdvance()
           }}
           className="alliance-stage-advance-btn"
-          title={`Advance to ${currentStageObj.nextLabel}`}
+          title={currentStageObj.nextLabel}
         >
           <ChevronRight size={16} />
         </button>
@@ -384,7 +251,7 @@ function StageDropdown({
               border: '1px solid rgba(0, 0, 0, 0.1)',
               boxShadow: '0 10px 28px rgba(0, 0, 0, 0.14)',
               padding: '6px',
-              width: '190px',
+              width: '195px',
               zIndex: 9999,
             }}
           >
@@ -401,10 +268,10 @@ function StageDropdown({
             </div>
             {selectableStages.map((s) => (
               <button
-                key={s.value}
+                key={s.key}
                 type="button"
                 onClick={() => {
-                  onSelect(s.value)
+                  onSelect(s.targetStage)
                   setIsOpen(false)
                 }}
                 style={{
@@ -412,19 +279,19 @@ function StageDropdown({
                   textAlign: 'left',
                   padding: '7px 10px',
                   borderRadius: '6px',
-                  background: currentStage === s.value ? 'rgba(22, 101, 52, 0.08)' : 'transparent',
+                  background: currentKey === s.key ? 'rgba(22, 101, 52, 0.08)' : 'transparent',
                   border: 'none',
                   cursor: 'pointer',
                   fontSize: '12.5px',
-                  fontWeight: currentStage === s.value ? 700 : 500,
-                  color: currentStage === s.value ? 'var(--forest)' : '#171717',
+                  fontWeight: currentKey === s.key ? 700 : 500,
+                  color: currentKey === s.key ? 'var(--forest)' : '#171717',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
                 <span>{s.label}</span>
-                {currentStage === s.value && <Check size={14} />}
+                {currentKey === s.key && <Check size={14} />}
               </button>
             ))}
           </div>,
@@ -439,8 +306,7 @@ export default function AllianceReferralsPage() {
   const { profile } = useAllianceAuth()
   const [search, setSearch] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<AllianceReferralStatus | 'ALL'>('ALL')
-  const [selectedStage, setSelectedStage] = useState<AllianceLeadStage | 'ALL'>('ALL')
-  const [selectedPotentialFilter, setSelectedPotentialFilter] = useState<LeadPotential | 'ALL'>('ALL')
+  const [selectedStage, setSelectedStage] = useState<SimpleStageKey | 'ALL'>('ALL')
   const [selectedSourceFilter, setSelectedSourceFilter] = useState<
     'ALL' | 'OWNER' | 'TEAM' | 'SUB_AGENT' | 'EXTERNAL_AGENT' | 'DIRECT_INQUIRY'
   >('ALL')
@@ -451,36 +317,30 @@ export default function AllianceReferralsPage() {
   const [activeDrawerReferral, setActiveDrawerReferral] = useState<AllianceReferral | null>(null)
   const [mounted, setMounted] = useState(false)
 
-  // Local storage map for lead potential temperature
-  const [potentials, setPotentials] = useState<Record<string, LeadPotential>>({})
-
   useEffect(() => {
     setMounted(true)
-    try {
-      const stored = localStorage.getItem('upward_alliance_lead_potentials')
-      if (stored) setPotentials(JSON.parse(stored))
-    } catch {}
   }, [])
 
-  const handleSetPotential = (uuid: string, potential: LeadPotential) => {
-    const updated = { ...potentials, [uuid]: potential }
-    setPotentials(updated)
-    try {
-      localStorage.setItem('upward_alliance_lead_potentials', JSON.stringify(updated))
-    } catch {}
-    toast.success(`Lead potential set to ${potential}`)
-  }
+  useEffect(() => {
+    if (!activeDrawerReferral) return
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveDrawerReferral(null)
+    }
+    window.addEventListener('keydown', handleEsc)
+    return () => window.removeEventListener('keydown', handleEsc)
+  }, [activeDrawerReferral])
 
-  const getPotential = (referral: AllianceReferral): LeadPotential => {
-    if (potentials[referral.uuid]) return potentials[referral.uuid]
-    if (referral.matchedUser || (referral.clientEmail && referral.clientPhone)) return 'HIGH'
-    if (referral.clientEmail || referral.clientPhone) return 'MEDIUM'
-    return 'LOW'
+  const isReferralListingOwner = (r: AllianceReferral) => {
+    if (typeof r.isListingOwner === 'boolean') return r.isListingOwner
+    return Boolean(
+      profile?.pmId &&
+        r.listing &&
+        ((r.listing as any).pmId === profile.pmId || (r.listing.pm as any)?.id === profile.pmId),
+    )
   }
 
   const { data, isLoading, isError, error } = useAllianceReferrals({
     status: selectedStatus === 'ALL' ? undefined : selectedStatus,
-    stage: selectedStage === 'ALL' ? undefined : selectedStage,
     search: search.trim() || undefined,
   })
 
@@ -488,23 +348,26 @@ export default function AllianceReferralsPage() {
   const closeReferralMutation = useCloseAllianceReferral()
 
   const handleCopyLink = async (referral: AllianceReferral) => {
-    const token = referral.shareToken || referral.referralToken || (referral as any).token || referral.uuid
+    const stage = referral.stage || referral.leadStage || 'NEW'
+    const isDealStage = ['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(stage)
+    const token = referral.shareToken || referral.referralToken || (referral as any).token
     const payBaseUrl = (
       process.env.NEXT_PUBLIC_UPWARD_PAY_URL || 'https://upward.goodtenants.io'
     ).replace(/\/+$/, '')
     const url =
-      referral.shareUrl ||
-      (token ? `${payBaseUrl}/alliance/ref/${token}` : '')
+      isDealStage && token
+        ? `${payBaseUrl}/alliance/deal/${token}`
+        : referral.shareUrl || (token ? `${payBaseUrl}/alliance/ref/${token}` : '')
 
     if (!url) {
-      toast.error('Referral share link not available')
+      toast.error(isDealStage ? 'Deal link not available' : 'Referral link not available')
       return
     }
 
     try {
       await navigator.clipboard.writeText(url)
       setCopiedToken(referral.uuid)
-      toast.success('Referral share link copied')
+      toast.success(isDealStage ? 'Deal Room link copied' : 'Referral link copied')
       setTimeout(() => setCopiedToken(null), 2500)
     } catch {
       toast.error('Failed to copy link')
@@ -513,15 +376,19 @@ export default function AllianceReferralsPage() {
 
   const handleStageChange = async (referral: AllianceReferral, newStage: AllianceLeadStage) => {
     if (newStage === 'APPLICATION') {
+      setActiveDrawerReferral(null)
       setOfferReferralUuid(referral.uuid)
       return
     }
     if (newStage === 'CONVERTED') {
+      if (!isReferralListingOwner(referral)) return
+      setActiveDrawerReferral(null)
       setConvertReferral(referral)
       return
     }
     if (newStage === 'LOST') {
-      handleCloseReferral(referral.uuid)
+      setActiveDrawerReferral(null)
+      setCloseConfirmReferral(referral)
       return
     }
 
@@ -544,21 +411,26 @@ export default function AllianceReferralsPage() {
   }
 
   const handleAdvanceStage = (referral: AllianceReferral) => {
-    const stage = referral.stage || referral.leadStage || 'NEW'
-    const current = STAGES.find((s) => s.value === stage)
-    if (!current?.next) return
-    handleStageChange(referral, current.next)
+    const stageKey = toSimpleStageKey(referral.stage || referral.leadStage || 'NEW', referral.status)
+    const current = SIMPLE_STAGES.find((s) => s.key === stageKey)
+    if (!current?.nextKey) return
+    const nextObj = SIMPLE_STAGES.find((s) => s.key === current.nextKey)
+    if (!nextObj) return
+    handleStageChange(referral, nextObj.targetStage)
   }
 
-  const handleCloseReferral = async (referralUuid: string) => {
-    if (!confirm('Are you sure you want to close this referral / mark as lost?')) return
+  const [closeConfirmReferral, setCloseConfirmReferral] = useState<AllianceReferral | null>(null)
+
+  const handleConfirmCloseReferral = async () => {
+    if (!closeConfirmReferral) return
+    const targetUuid = closeConfirmReferral.uuid
     try {
       await closeReferralMutation.mutateAsync({
-        uuid: referralUuid,
+        uuid: targetUuid,
         payload: { reason: 'Closed by referring PM' },
       })
-      toast.success('Lead marked as closed/lost')
-      if (activeDrawerReferral?.uuid === referralUuid) {
+      toast.success('Lead marked as closed / lost. Any pending offer has been expired.')
+      if (activeDrawerReferral?.uuid === targetUuid) {
         setActiveDrawerReferral({
           ...activeDrawerReferral,
           status: 'CLOSED',
@@ -566,6 +438,7 @@ export default function AllianceReferralsPage() {
           leadStage: 'LOST',
         })
       }
+      setCloseConfirmReferral(null)
     } catch (err: any) {
       toast.error(err.message || 'Failed to close lead')
     }
@@ -619,9 +492,10 @@ export default function AllianceReferralsPage() {
 
   const rawReferrals = data?.items || []
 
-  // Filter by potential and source if selected
+  // Filter by simplified stage and source
   const referrals = rawReferrals.filter((r) => {
-    if (selectedPotentialFilter !== 'ALL' && getPotential(r) !== selectedPotentialFilter) {
+    const key = toSimpleStageKey(r.stage || r.leadStage || 'NEW', r.status)
+    if (selectedStage !== 'ALL' && key !== selectedStage) {
       return false
     }
     if (selectedSourceFilter !== 'ALL') {
@@ -635,16 +509,14 @@ export default function AllianceReferralsPage() {
     return true
   })
 
-  // Stage count statistics for horizontal tabs
+  // Stage count statistics for simplified 4-stage tabs + Archived/Lost
   const stageCounts: Record<string, number> = {
     ALL: rawReferrals.length,
-    NEW: rawReferrals.filter((r) => (r.stage || r.leadStage || 'NEW') === 'NEW').length,
-    CONTACTED: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'CONTACTED').length,
-    INTERESTED: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'INTERESTED').length,
-    VIEWING: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'VIEWING').length,
-    APPLICATION: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'APPLICATION').length,
-    CONVERTED: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'CONVERTED').length,
-    LOST: rawReferrals.filter((r) => (r.stage || r.leadStage) === 'LOST' || r.status === 'CLOSED').length,
+    NEW_LEAD: rawReferrals.filter((r) => toSimpleStageKey(r.stage || r.leadStage || 'NEW', r.status) === 'NEW_LEAD').length,
+    VIEWING_TALKING: rawReferrals.filter((r) => toSimpleStageKey(r.stage || r.leadStage, r.status) === 'VIEWING_TALKING').length,
+    CONTRACT_PAYMENT: rawReferrals.filter((r) => toSimpleStageKey(r.stage || r.leadStage, r.status) === 'CONTRACT_PAYMENT').length,
+    CLOSED: rawReferrals.filter((r) => toSimpleStageKey(r.stage || r.leadStage, r.status) === 'CLOSED').length,
+    LOST: rawReferrals.filter((r) => toSimpleStageKey(r.stage || r.leadStage, r.status) === 'LOST').length,
   }
 
   return (
@@ -701,15 +573,15 @@ export default function AllianceReferralsPage() {
           <span className="alliance-pipeline-tab__count">{stageCounts.ALL}</span>
         </button>
 
-        {STAGES.map((st) => (
+        {SIMPLE_STAGES.map((st) => (
           <button
-            key={st.value}
+            key={st.key}
             type="button"
-            onClick={() => setSelectedStage(st.value)}
-            className={`alliance-pipeline-tab ${selectedStage === st.value ? 'alliance-pipeline-tab--active' : ''}`}
+            onClick={() => setSelectedStage(st.key)}
+            className={`alliance-pipeline-tab ${selectedStage === st.key ? 'alliance-pipeline-tab--active' : ''}`}
           >
             <span>{st.label}</span>
-            <span className="alliance-pipeline-tab__count">{stageCounts[st.value] || 0}</span>
+            <span className="alliance-pipeline-tab__count">{stageCounts[st.key] || 0}</span>
           </button>
         ))}
       </div>
@@ -724,25 +596,12 @@ export default function AllianceReferralsPage() {
 
         <FilterGroup>
           <FilterDropdown
-            label="Potential"
-            value={selectedPotentialFilter}
-            icon={Sparkles}
-            options={[
-              { label: 'All Potential', value: 'ALL' },
-              { label: 'High Potential', value: 'HIGH' },
-              { label: 'Medium Potential', value: 'MEDIUM' },
-              { label: 'Low Potential', value: 'LOW' },
-            ]}
-            onChange={(val) => setSelectedPotentialFilter(val as any)}
-          />
-
-          <FilterDropdown
             label="Stage"
             value={selectedStage}
             icon={Layers}
             options={[
               { label: 'All Stages', value: 'ALL' },
-              ...STAGES.map((s) => ({ label: s.label, value: s.value })),
+              ...SIMPLE_STAGES.map((s) => ({ label: s.label, value: s.key })),
             ]}
             onChange={(val) => setSelectedStage(val as any)}
           />
@@ -848,7 +707,7 @@ export default function AllianceReferralsPage() {
             No referrals yet
           </h3>
           <p style={{ fontSize: '13.5px', color: '#6b6b6b', maxWidth: '440px', margin: 0, lineHeight: 1.5 }}>
-            {search || selectedStage !== 'ALL' || selectedPotentialFilter !== 'ALL'
+            {search || selectedStage !== 'ALL' || selectedSourceFilter !== 'ALL'
               ? 'No referred clients match your active filters. Try clearing search filters.'
               : 'When you refer a client to an Alliance listing, their opportunity will appear here in your sales pipeline.'}
           </p>
@@ -868,17 +727,15 @@ export default function AllianceReferralsPage() {
           <table className="alliance-lead-table">
             <thead>
               <tr>
-                <th style={{ width: '26%' }}>Client</th>
-                <th style={{ width: '24%' }}>Property</th>
+                <th style={{ width: '28%' }}>Client</th>
+                <th style={{ width: '26%' }}>Property</th>
                 <th style={{ width: '16%' }}>Referred By</th>
-                <th style={{ width: '11%' }}>Potential</th>
-                <th style={{ width: '11%' }}>Stage</th>
-                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '14%' }}>Stage</th>
+                <th style={{ width: '16%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {referrals.map((referral) => {
-                const potential = getPotential(referral)
                 const isClosed = referral.status === 'CLOSED' || (referral.stage || referral.leadStage) === 'LOST'
                 const referralStage = referral.stage || referral.leadStage || 'NEW'
                 const clientDisplayName = referral.clientName || referral.clientEmail || 'Unnamed Prospect'
@@ -929,8 +786,7 @@ export default function AllianceReferralsPage() {
                         <div>
                           <Link
                             href={
-                              (referral.listing as any).pmId === profile?.pmId ||
-                              (referral.listing.pm as any)?.id === profile?.pmId
+                              isReferralListingOwner(referral)
                                 ? `/listings/${referral.listing.uuid}`
                                 : `/discover/${referral.listing.uuid}`
                             }
@@ -948,7 +804,20 @@ export default function AllianceReferralsPage() {
                           </div>
                           <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--forest)', marginTop: '2px' }}>
                             {formatPrice(referral.listing.price, referral.listing.currency)}
+                            {referral.listing.intent === 'SHORTLET' ? ' / night' : ''}
                           </div>
+                          {referral.listing.intent === 'SHORTLET' &&
+                            referral.latestOffer?.checkInDate &&
+                            referral.latestOffer?.checkOutDate && (
+                              <div style={{ fontSize: '11.5px', color: '#525252', marginTop: '2px' }}>
+                                {new Date(referral.latestOffer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                                {' - '}
+                                {new Date(referral.latestOffer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                                {' · '}
+                                {referral.latestOffer.nightsCount || 1} night
+                                {(referral.latestOffer.nightsCount || 1) > 1 ? 's' : ''}
+                              </div>
+                            )}
                         </div>
                       ) : (
                         <span style={{ fontSize: '12.5px', color: '#8a8a8a' }}>No property attached</span>
@@ -985,19 +854,11 @@ export default function AllianceReferralsPage() {
                           </span>
                         </div>
                       ) : (
-                        <span style={{ fontSize: '12px', color: '#8a8a8a' }}>—</span>
+                        <span style={{ fontSize: '12px', color: '#8a8a8a' }}>Direct</span>
                       )}
                     </td>
 
-                    {/* Potential Temperature Column (Portaled Dropdown) */}
-                    <td>
-                      <PotentialDropdown
-                        potential={potential}
-                        onSelect={(p) => handleSetPotential(referral.uuid, p)}
-                      />
-                    </td>
-
-                    {/* Pipeline Stage Column (Portaled Dropdown) */}
+                    {/* Pipeline Stage Column (Portaled 4-Stage Dropdown) */}
                     <td>
                       <StageDropdown
                         currentStage={referralStage}
@@ -1042,7 +903,11 @@ export default function AllianceReferralsPage() {
                             >
                               <DollarSign size={13} />
                               <span>
-                                {referralStage === 'CONVERTED' ? 'Signed Proof' : 'Total Package'}
+                                {referralStage === 'CONVERTED'
+                                  ? 'Signed Proof'
+                                  : referral.listing?.intent === 'SHORTLET'
+                                    ? 'Review Booking'
+                                    : 'Total Package'}
                               </span>
                             </button>
                           )}
@@ -1059,7 +924,13 @@ export default function AllianceReferralsPage() {
                             alignItems: 'center',
                             gap: '4px',
                           }}
-                          title="Copy client referral link"
+                          title={
+                            ['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                              referralStage,
+                            )
+                              ? 'Copy prospect Deal Room link'
+                              : 'Copy client referral link'
+                          }
                         >
                           {copiedToken === referral.uuid ? (
                             <>
@@ -1069,7 +940,13 @@ export default function AllianceReferralsPage() {
                           ) : (
                             <>
                               <Copy size={13} />
-                              <span>Copy Link</span>
+                              <span>
+                                {['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                                  referralStage,
+                                )
+                                  ? 'Deal Link'
+                                  : 'Copy Link'}
+                              </span>
                             </>
                           )}
                         </button>
@@ -1099,14 +976,6 @@ export default function AllianceReferralsPage() {
                     {activeDrawerReferral.clientName || activeDrawerReferral.clientEmail || 'Client Opportunity'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                    <span
-                      className={`alliance-potential-pill alliance-potential-pill--${getPotential(
-                        activeDrawerReferral,
-                      ).toLowerCase()}`}
-                    >
-                      <span>●</span>
-                      <span>{getPotential(activeDrawerReferral)} POTENTIAL</span>
-                    </span>
                     <span style={{ fontSize: '12px', color: '#8a8a8a' }}>
                       Referred {new Date(activeDrawerReferral.createdAt).toLocaleDateString()}
                     </span>
@@ -1132,7 +1001,11 @@ export default function AllianceReferralsPage() {
               <div className="alliance-drawer__body">
                 {/* Next Action Shortcut */}
                 {activeDrawerReferral.status !== 'CLOSED' && (() => {
-                  const drawerStage = activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW'
+                  const drawerStageKey = toSimpleStageKey(
+                    activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW',
+                    activeDrawerReferral.status,
+                  )
+                  const canConfirmOfflineClose = isReferralListingOwner(activeDrawerReferral)
                   return (
                     <div
                       style={{
@@ -1154,45 +1027,44 @@ export default function AllianceReferralsPage() {
                         Suggested Next Action
                       </div>
                       <div style={{ fontSize: '13.5px', color: '#171717', fontWeight: 600, marginBottom: '12px' }}>
-                        {drawerStage === 'NEW' &&
-                          'Reach out to client to introduce property opportunities.'}
-                        {drawerStage === 'CONTACTED' &&
-                          'Follow up on client interest and questions.'}
-                        {drawerStage === 'INTERESTED' &&
-                          'Coordinate physical or virtual property viewing.'}
-                        {drawerStage === 'VIEWING' &&
-                          'Assist client with leasing/purchase application.'}
-                        {drawerStage === 'APPLICATION' &&
-                          'Record confirmed transaction and earn commission attribution.'}
-                        {drawerStage === 'CONVERTED' &&
-                          'Deal completed! Rate your co-brokerage partner.'}
+                        {drawerStageKey === 'NEW_LEAD' &&
+                          'Follow up with the prospect to arrange viewing or share details.'}
+                        {drawerStageKey === 'VIEWING_TALKING' &&
+                          'Confirm interest and move forward to contract and payment.'}
+                        {drawerStageKey === 'CONTRACT_PAYMENT' &&
+                          (canConfirmOfflineClose
+                            ? 'Wait for online payment or record offline payment to close the deal.'
+                            : 'Waiting for the tenant to complete payment or for the listing owner to confirm.')}
+                        {drawerStageKey === 'CLOSED' &&
+                          'Deal completed. Rate your co-brokerage partner.'}
                       </div>
 
-                      {drawerStage !== 'CONVERTED' && (
-                        <button
-                          type="button"
-                          onClick={() => handleAdvanceStage(activeDrawerReferral)}
-                          className="btn btn--primary"
-                          style={{
-                            width: '100%',
-                            height: '40px',
-                            fontSize: '13.5px',
-                            fontWeight: 600,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                          }}
-                        >
-                          <span>
-                            {STAGES.find((s) => s.value === drawerStage)?.nextLabel ||
-                              'Advance Stage'}
-                          </span>
-                          <ChevronRight size={15} />
-                        </button>
-                      )}
+                      {drawerStageKey !== 'CLOSED' &&
+                        (drawerStageKey !== 'CONTRACT_PAYMENT' || canConfirmOfflineClose) && (
+                          <button
+                            type="button"
+                            onClick={() => handleAdvanceStage(activeDrawerReferral)}
+                            className="btn btn--primary"
+                            style={{
+                              width: '100%',
+                              height: '40px',
+                              fontSize: '13.5px',
+                              fontWeight: 600,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <span>
+                              {SIMPLE_STAGES.find((s) => s.key === drawerStageKey)?.nextLabel ||
+                                'Advance Stage'}
+                            </span>
+                            <ChevronRight size={15} />
+                          </button>
+                        )}
 
-                      {drawerStage === 'CONVERTED' && (
+                      {drawerStageKey === 'CLOSED' && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1337,7 +1209,11 @@ export default function AllianceReferralsPage() {
                       }}
                     >
                       <Link
-                        href={`/discover/${activeDrawerReferral.listing.uuid}`}
+                        href={
+                          isReferralListingOwner(activeDrawerReferral)
+                            ? `/listings/${activeDrawerReferral.listing.uuid}`
+                            : `/discover/${activeDrawerReferral.listing.uuid}`
+                        }
                         style={{
                           fontSize: '14px',
                           fontWeight: 700,
@@ -1365,7 +1241,20 @@ export default function AllianceReferralsPage() {
                           activeDrawerReferral.listing.price,
                           activeDrawerReferral.listing.currency,
                         )}
+                        {activeDrawerReferral.listing.intent === 'SHORTLET' ? ' / night' : ''}
                       </div>
+                      {activeDrawerReferral.listing.intent === 'SHORTLET' &&
+                        activeDrawerReferral.latestOffer?.checkInDate &&
+                        activeDrawerReferral.latestOffer?.checkOutDate && (
+                          <div style={{ fontSize: '12px', color: '#404040', fontWeight: 600 }}>
+                            {new Date(activeDrawerReferral.latestOffer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                            {' - '}
+                            {new Date(activeDrawerReferral.latestOffer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                            {' · '}
+                            {activeDrawerReferral.latestOffer.nightsCount || 1} night
+                            {(activeDrawerReferral.latestOffer.nightsCount || 1) > 1 ? 's' : ''}
+                          </div>
+                        )}
                       {activeDrawerReferral.listing.pm && (
                         <div
                           style={{
@@ -1386,20 +1275,26 @@ export default function AllianceReferralsPage() {
                   </div>
                 )}
 
-                {/* Vertical Pipeline Timeline */}
+                {/* Vertical Pipeline Timeline (4 Clear Stages) */}
                 <div>
                   <div className="alliance-drawer-section-label">Pipeline History</div>
                   <div className="alliance-timeline">
                     {(() => {
-                      const drawerStage = activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW'
-                      const currentStageIndex = STAGES.findIndex((s) => s.value === drawerStage)
+                      const drawerStageKey = toSimpleStageKey(
+                        activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW',
+                        activeDrawerReferral.status,
+                      )
+                      const activeTimeline = SIMPLE_STAGES.slice(0, 4)
+                      const currentStageIndex = activeTimeline.findIndex(
+                        (s) => s.key === drawerStageKey,
+                      )
 
-                      return STAGES.slice(0, 6).map((stage, idx) => {
+                      return activeTimeline.map((stage, idx) => {
                         const isCompleted = currentStageIndex > idx
-                        const isCurrent = drawerStage === stage.value
+                        const isCurrent = drawerStageKey === stage.key
 
                         return (
-                          <div key={stage.value} className="alliance-timeline-node">
+                          <div key={stage.key} className="alliance-timeline-node">
                             <div
                               className={`alliance-timeline-dot ${
                                 isCurrent
@@ -1445,7 +1340,11 @@ export default function AllianceReferralsPage() {
                     activeDrawerReferral.stage !== 'CONVERTED' && (
                       <button
                         type="button"
-                        onClick={() => setOfferReferralUuid(activeDrawerReferral.uuid)}
+                        onClick={() => {
+                          const targetUuid = activeDrawerReferral.uuid
+                          setActiveDrawerReferral(null)
+                          setOfferReferralUuid(targetUuid)
+                        }}
                         className="btn btn--primary"
                         style={{
                           width: '100%',
@@ -1459,7 +1358,13 @@ export default function AllianceReferralsPage() {
                         }}
                       >
                         <DollarSign size={14} />
-                        <span>Total Package &amp; Contract</span>
+                        <span>
+                          {activeDrawerReferral.listing?.intent === 'SHORTLET'
+                            ? 'Review Booking & Dates'
+                            : activeDrawerReferral.listing?.intent === 'SALE'
+                              ? 'Purchase Offer & Agreement'
+                              : 'Total Package & Contract'}
+                        </span>
                       </button>
                     )}
 
@@ -1470,13 +1375,23 @@ export default function AllianceReferralsPage() {
                     style={{ width: '100%', height: '40px', fontSize: '13px', fontWeight: 600 }}
                   >
                     <Copy size={14} />
-                    <span>Copy Referral Share Link</span>
+                    <span>
+                      {['INTERESTED', 'VIEWING', 'APPLICATION', 'CONVERTED'].includes(
+                        activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW',
+                      )
+                        ? 'Copy Deal Room Link'
+                        : 'Copy Referral Link'}
+                    </span>
                   </button>
 
                   {activeDrawerReferral.status !== 'CLOSED' && (
                     <button
                       type="button"
-                      onClick={() => handleCloseReferral(activeDrawerReferral.uuid)}
+                      onClick={() => {
+                        const target = activeDrawerReferral
+                        setActiveDrawerReferral(null)
+                        setCloseConfirmReferral(target)
+                      }}
                       className="btn btn--text"
                       style={{ color: '#dc2626', fontSize: '12.5px', height: '32px' }}
                     >
@@ -1514,6 +1429,22 @@ export default function AllianceReferralsPage() {
           referral={ratingReferral}
         />
       )}
+
+      {/* Close / Mark Lead as Lost Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={Boolean(closeConfirmReferral)}
+        title="Mark Lead as Lost?"
+        message={
+          closeConfirmReferral
+            ? `Are you sure you want to close ${closeConfirmReferral.clientName}'s lead for "${closeConfirmReferral.listing?.title || 'this listing'}"? Any pending unpaid offer will expire immediately and the client will be notified.`
+            : 'Are you sure you want to close this lead and mark it as lost?'
+        }
+        confirmLabel="Mark as Lost"
+        confirmVariant="danger"
+        onConfirm={handleConfirmCloseReferral}
+        onClose={() => setCloseConfirmReferral(null)}
+        isLoading={closeReferralMutation.isPending}
+      />
     </div>
   )
 }

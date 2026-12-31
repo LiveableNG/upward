@@ -13,6 +13,11 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 import { resolveListingCreatorsMap } from '../utils/alliance-employee-scope.util';
+import {
+  getConfirmedShortletDateRanges,
+  getHostShortletBookings,
+  sanitizeShortletConfigOrNull,
+} from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class GetAllianceListingUseCase {
@@ -80,9 +85,43 @@ export class GetAllianceListingUseCase {
       createdBy = creatorsMap.get(listing.uuid) ?? null;
     }
 
+    let documentTemplate: { id: number; uuid: string; name: string; type: string } | null = null;
+    if (listing.documentTemplateId) {
+      try {
+        documentTemplate = await (this.prisma as any).upward_pm_document_template.findUnique({
+          where: { id: listing.documentTemplateId },
+          select: { id: true, uuid: true, name: true, type: true },
+        });
+      } catch {
+        documentTemplate = null;
+      }
+    }
+
+    const normalizedShortletConfig = sanitizeShortletConfigOrNull(
+      listing.intent,
+      listing.shortletConfig,
+    );
+    const shortletBookings =
+      listing.intent === 'SHORTLET'
+        ? await getHostShortletBookings(this.prisma, listing.id)
+        : undefined;
+    const bookedDateRanges =
+      listing.intent === 'SHORTLET'
+        ? await getConfirmedShortletDateRanges(
+            this.prisma,
+            listing.id,
+            undefined,
+            normalizedShortletConfig,
+          )
+        : undefined;
+
     return {
       ...listing,
+      shortletConfig: normalizedShortletConfig,
+      shortletBookings,
+      bookedDateRanges,
       createdBy,
+      documentTemplate,
     };
   }
 }

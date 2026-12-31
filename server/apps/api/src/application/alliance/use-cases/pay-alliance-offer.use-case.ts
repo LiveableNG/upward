@@ -20,6 +20,10 @@ import { SyncUnitToUpwardUseCase } from '../../pm/use-cases/units/sync-unit.use-
 import { buildAllianceTotalPackageSplits } from '../utils/alliance-settlement-splits.util';
 import { PayAllianceOfferDto } from '../dtos/alliance-offer.dto';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
+import {
+  assertNoShortletOverlap,
+  formatShortletDateLabel,
+} from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class PayAllianceOfferUseCase {
@@ -109,11 +113,18 @@ export class PayAllianceOfferUseCase {
             uuid: true,
             pmId: true,
             title: true,
+            intent: true,
+            shortletConfig: true,
+            titleDocumentType: true,
+            status: true,
             currency: true,
             targetUnitId: true,
             targetPropertyId: true,
             settlementAccountId: true,
             splitProfileId: true,
+            address: true,
+            city: true,
+            state: true,
           },
         },
         offers: {
@@ -148,6 +159,17 @@ export class PayAllianceOfferUseCase {
         alreadyPaid: true,
       };
     }
+    if (referral.listing.status === 'ARCHIVED') {
+      throw new BadRequestException('This listing is no longer available.');
+    }
+    if (referral.status === 'CLOSED' || referral.status === 'LOST' || referral.stage === 'LOST') {
+      throw new BadRequestException('This inquiry has been closed and is no longer active.');
+    }
+    if (offer.status === 'PENDING_APPROVAL') {
+      throw new BadRequestException(
+        'This offer is awaiting Property Manager approval before signing or payment.',
+      );
+    }
     if (offer.status === 'DECLINED' || offer.status === 'EXPIRED') {
       throw new BadRequestException('This Total Package offer is no longer active');
     }
@@ -177,17 +199,44 @@ export class PayAllianceOfferUseCase {
       );
     }
 
+    const listingIntent: string = referral.listing.intent || 'RENT';
+    const isShortlet = listingIntent === 'SHORTLET';
+    const isSale = listingIntent === 'SALE';
+    const isRent = !isShortlet && !isSale;
+
+    if (isShortlet && offer.checkInDate && offer.checkOutDate) {
+      await assertNoShortletOverlap(
+        this.prisma,
+        referral.listing.id,
+        new Date(offer.checkInDate),
+        new Date(offer.checkOutDate),
+        offer.id,
+        referral.listing.shortletConfig,
+      );
+    }
+
     const principalProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: offer.principalPmId },
       select: { source: true },
     });
     const isGoodTenants = principalProfile?.source === 'GOOD_TENANTS';
     const now = new Date();
-    const rentStartDate = offer.moveInDate ? new Date(offer.moveInDate) : now;
+    const rentStartDate =
+      isShortlet && offer.checkInDate
+        ? new Date(offer.checkInDate)
+        : offer.moveInDate
+          ? new Date(offer.moveInDate)
+          : now;
     const durationMonths = Number(offer.tenancyDurationMonths || 12);
-    const rentEndDate = new Date(rentStartDate);
-    rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
-    rentEndDate.setDate(rentEndDate.getDate() - 1);
+    const rentEndDate =
+      isShortlet && offer.checkOutDate
+        ? new Date(offer.checkOutDate)
+        : (() => {
+            const end = new Date(rentStartDate);
+            end.setMonth(end.getMonth() + durationMonths);
+            end.setDate(end.getDate() - 1);
+            return end;
+          })();
 
     const firstName =
       this.safeDecrypt(user.firstName) || referral.clientName.split(' ')[0] || 'Tenant';
@@ -263,14 +312,25 @@ export class PayAllianceOfferUseCase {
     const result = await this.prisma.$transaction(async (tx: any) => {
       let onboardedTenantId: number | null = null;
       let targetUnitUuid: string | null = null;
-      let propertyAddressLabel = referral.listing.title;
+      let propertyAddressLabel =
+        [referral.listing.address, referral.listing.city, referral.listing.state]
+          .filter(Boolean)
+          .join(', ') || referral.listing.title;
       let sourceRentPaymentId: number | null = null;
       let sentDocumentId: number | null = null;
-      let handoverStatus: string = isGoodTenants ? 'GT_PENDING' : 'ONBOARDED';
+      let handoverStatus: string = isShortlet
+        ? 'BOOKING_CONFIRMED'
+        : isSale
+          ? offer.isDepositOnly
+            ? 'DEPOSIT_PAID'
+            : 'PURCHASE_COMPLETED'
+          : isGoodTenants
+            ? 'GT_PENDING'
+            : 'ONBOARDED';
 
-      // 1. Upward PM Onboarding: create/link upward_pm_tenant, flip upward_pm_unit VACANT -> OCCUPIED,
+      // 1. Upward PM Onboarding (RENT only): create/link upward_pm_tenant, flip upward_pm_unit VACANT -> OCCUPIED,
       //    and record the initial rent payment so SyncUnitToUpwardUseCase builds location/company/manager/subaccount/DVA.
-      if (!isGoodTenants && referral.listing.targetUnitId) {
+      if (isRent && !isGoodTenants && referral.listing.targetUnitId) {
         const emailHash = userEmail ? this.hashLower(userEmail) : null;
         let pmTenant = emailHash
           ? await tx.upward_pm_tenant.findFirst({
@@ -360,7 +420,7 @@ export class PayAllianceOfferUseCase {
           select: { id: true },
         });
         sourceRentPaymentId = rentPayment.id;
-      } else if (!isGoodTenants) {
+      } else if (isRent && !isGoodTenants) {
         handoverStatus = 'MANUAL_ONBOARDING_PENDING';
       }
 
@@ -386,6 +446,19 @@ export class PayAllianceOfferUseCase {
         where: { reference: paymentReference },
         select: { id: true },
       });
+      const txPaymentType = isShortlet
+        ? 'Shortlet Booking'
+        : isSale
+          ? offer.isDepositOnly
+            ? 'Property Reservation Deposit'
+            : 'Property Purchase'
+          : 'Total Package';
+      const txNarration = isShortlet
+        ? `Shortlet Booking - ${referral.listing.title} (${offer.nightsCount || 1} night${(offer.nightsCount || 1) > 1 ? 's' : ''})`
+        : isSale
+          ? `${txPaymentType} - ${referral.listing.title}`
+          : `Total Package - ${referral.listing.title}`;
+
       const sourceTx =
         existingTx ??
         (await tx.upward_transaction.create({
@@ -398,8 +471,8 @@ export class PayAllianceOfferUseCase {
             amount: offer.totalPackageAmount,
             currency: offer.currency || 'NGN',
             reference: paymentReference,
-            narration: `Total Package — ${referral.listing.title}`,
-            paymentType: 'Total Package',
+            narration: txNarration,
+            paymentType: txPaymentType,
             propertyAddress: propertyAddressLabel,
             lineItems: (offer.items || []).map((item: any) => ({
               name: item.label,
@@ -498,13 +571,42 @@ export class PayAllianceOfferUseCase {
         });
       }
 
-      // 7. Auto-archive the filled Alliance listing
-      await tx.upward_alliance_listing.update({
-        where: { id: referral.listing.id },
-        data: {
-          status: 'ARCHIVED',
-        },
-      });
+      // 7. For RENT & SALE: auto-archive the filled listing and expire competing open offers.
+      //    For SHORTLET: keep listing PUBLISHED for other dates and only expire overlapping open offers.
+      if (isShortlet) {
+        if (offer.checkInDate && offer.checkOutDate) {
+          await tx.upward_alliance_offer.updateMany({
+            where: {
+              listingId: referral.listing.id,
+              id: { not: offer.id },
+              status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+              checkInDate: { lt: offer.checkOutDate },
+              checkOutDate: { gt: offer.checkInDate },
+            },
+            data: {
+              status: 'EXPIRED',
+            },
+          });
+        }
+      } else {
+        await tx.upward_alliance_listing.update({
+          where: { id: referral.listing.id },
+          data: {
+            status: 'ARCHIVED',
+          },
+        });
+
+        await tx.upward_alliance_offer.updateMany({
+          where: {
+            listingId: referral.listing.id,
+            id: { not: offer.id },
+            status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+          },
+          data: {
+            status: 'EXPIRED',
+          },
+        });
+      }
 
       return {
         offer: updatedOffer,
@@ -516,10 +618,9 @@ export class PayAllianceOfferUseCase {
       };
     });
 
-    // 8. Run canonical Upward PM SyncUnitToUpwardUseCase so location, company, manager, subaccount,
-    //    upward_user_property (VERIFIED, paid=baseRent), notification & background permanent DVA are created identically to PM onboarding.
+    // 8. Run canonical Upward PM SyncUnitToUpwardUseCase (RENT only)
     let syncedUserPropertyId: number | null = null;
-    if (!isGoodTenants && result.targetUnitUuid) {
+    if (isRent && !isGoodTenants && result.targetUnitUuid) {
       try {
         await this.syncUnitToUpwardUseCase.execute(result.targetUnitUuid, offer.principalPmId);
         const syncedProp = await this.prisma.upward_user_property.findFirst({
@@ -535,8 +636,8 @@ export class PayAllianceOfferUseCase {
       }
     }
 
-    // 8b. Record a verified PAID_ON_TIME upward_rent_cycle so the tenant's Upward Score updates immediately
-    if (offer.baseRent > 0) {
+    // 8b. Record a verified PAID_ON_TIME upward_rent_cycle so the tenant's Upward Score updates immediately (RENT only)
+    if (isRent && offer.baseRent > 0) {
       try {
         await (this.prisma as any).upward_rent_cycle.create({
           data: {
@@ -588,38 +689,55 @@ export class PayAllianceOfferUseCase {
       const tenantDisplay = `${firstName} ${lastName}`.trim() || referral.clientName || 'Tenant';
       const totalFormatted = this.allianceNotifications.formatNaira(offer.totalPackageAmount);
       const commissionFormatted = this.allianceNotifications.formatNaira(offer.commissionAmount);
-      const didSyncUnit = Boolean(!isGoodTenants && result.targetUnitUuid);
+      const didSyncUnit = Boolean(isRent && !isGoodTenants && result.targetUnitUuid);
+      const stayNote =
+        isShortlet && offer.checkInDate && offer.checkOutDate
+          ? ` (${formatShortletDateLabel(offer.checkInDate)} to ${formatShortletDateLabel(offer.checkOutDate)}, ${offer.nightsCount || 1} night${(offer.nightsCount || 1) > 1 ? 's' : ''})`
+          : '';
+      const tenantCtaUrl = isRent ? '/dashboard/my-home' : `/alliance/deal/${referral.shareToken}`;
+      const tenantHeading = isShortlet
+        ? 'Booking Confirmed!'
+        : isSale
+          ? offer.isDepositOnly
+            ? 'Reservation Deposit Confirmed'
+            : 'Purchase Confirmed'
+          : 'Payment Confirmed - Welcome Home!';
+      const tenantBodyHtml = isShortlet
+        ? `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>Your shortlet booking for <strong>${listingTitle}</strong>${stayNote} is confirmed (${totalFormatted}, Ref: <code>${paymentReference}</code>).</p><p>View your Booking Pass for check-in details, house rules, and host contact.</p>`
+        : isSale
+          ? `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>We received your ${offer.isDepositOnly ? 'reservation deposit' : 'purchase payment'} of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>View your receipt and agreement in your Deal Room.</p>`
+          : `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>We have received your Total Package payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your signed tenancy agreement is saved in your Upward Pay Documents vault and your new home is ready in <strong>My Home</strong>.</p>`;
 
       const tasks: Promise<void>[] = [
         this.allianceNotifications.notifyPm(offer.principalPmId, {
-          title: 'Total Package Paid & Deal Converted',
-          message: `${tenantDisplay} paid ${totalFormatted} for ${listingTitle}. Settlement is queued for the next hourly payout.`,
+          title: isShortlet ? 'Shortlet Booking Confirmed' : 'Total Package Paid & Deal Converted',
+          message: `${tenantDisplay} paid ${totalFormatted} for ${listingTitle}${stayNote}. Settlement is queued for the next hourly payout.`,
           type: 'ALLIANCE_DEAL_CONVERTED',
           url: '/referrals',
           isPopup: true,
           email: {
             subject: `Payment Confirmed: ${listingTitle} (${totalFormatted})`,
-            heading: 'Total Package Payment Received',
-            bodyHtml: `<p><strong>${tenantDisplay}</strong> has completed payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your rent split and package fees have been queued for the next automated settlement run.</p>`,
+            heading: isShortlet ? 'Shortlet Booking Payment Received' : 'Total Package Payment Received',
+            bodyHtml: `<p><strong>${tenantDisplay}</strong> has completed payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong>${stayNote} (Ref: <code>${paymentReference}</code>).</p><p>Your settlement has been queued for the next automated payout run.</p>`,
             ctaLabel: 'View Converted Deal',
             ctaUrl: '/referrals',
           },
         }),
         this.allianceNotifications.notifyTenant({
           userId: user.id,
-          title: 'Payment Confirmed — Welcome Home!',
-          message: `Your ${totalFormatted} payment for ${listingTitle} is confirmed. Your agreement and receipt are in Upward Pay.`,
+          title: tenantHeading,
+          message: `Your ${totalFormatted} payment for ${listingTitle}${stayNote} is confirmed.`,
           type: 'PAYMENT',
-          url: '/dashboard/my-home',
+          url: tenantCtaUrl,
           // SyncUnitToUpwardUseCase already sends an in-app + push alert when unit sync runs
           inApp: !didSyncUnit,
           push: !didSyncUnit,
           email: {
-            subject: `Payment Receipt & Welcome Home: ${listingTitle}`,
-            heading: 'Payment Confirmed — Welcome Home!',
-            bodyHtml: `<p>Hi <strong>${tenantDisplay}</strong>,</p><p>We have received your Total Package payment of <strong>${totalFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${paymentReference}</code>).</p><p>Your signed tenancy agreement is saved in your Upward Pay Documents vault and your new home is ready in <strong>My Home</strong>.</p>`,
-            ctaLabel: 'Open My Home',
-            ctaUrl: '/dashboard/my-home',
+            subject: `${tenantHeading}: ${listingTitle}`,
+            heading: tenantHeading,
+            bodyHtml: tenantBodyHtml,
+            ctaLabel: isShortlet ? 'View Booking Pass' : isSale ? 'Open Deal Room' : 'Open My Home',
+            ctaUrl: tenantCtaUrl,
           },
         }),
       ];
@@ -655,13 +773,15 @@ export class PayAllianceOfferUseCase {
         );
       }
 
-      tasks.push(
-        this.allianceNotifications.notifyListingTrackersArchived(
-          referral.listing.id,
-          listingTitle,
-          'RENTED',
-        ),
-      );
+      if (!isShortlet) {
+        tasks.push(
+          this.allianceNotifications.notifyListingTrackersArchived(
+            referral.listing.id,
+            listingTitle,
+            'RENTED',
+          ),
+        );
+      }
 
       await Promise.all(tasks);
     }

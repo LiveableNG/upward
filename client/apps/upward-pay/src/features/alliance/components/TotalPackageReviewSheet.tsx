@@ -11,10 +11,14 @@ import {
   Type as TypeIcon,
   Upload,
   RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Download,
 } from 'lucide-react';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
 import { FlexibleRentComingSoon } from './FlexibleRentComingSoon';
 import { useToast } from '@/components/common/Toast';
+import { isHtmlContract, sanitizeContractHtml } from '../utils/sanitizeContractHtml';
 import { request } from '@/lib/api-client';
 import { useAuth } from '@/features/auth/AuthContext';
 import { openPaystackInline } from '@/features/goals/utils/paystackInline';
@@ -33,11 +37,20 @@ interface TenantOfferData {
   listing: {
     uuid: string;
     title: string;
+    intent?: 'RENT' | 'SHORTLET' | 'SALE';
+    shortletConfig?: {
+      minNights?: number;
+      maxGuests?: number;
+      checkInTime?: string;
+      checkOutTime?: string;
+      houseRules?: string | null;
+    } | null;
+    titleDocumentType?: string | null;
     currency?: string;
   };
   offer: {
     uuid: string;
-    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    status: 'PENDING_APPROVAL' | 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
     baseRent: number;
     commissionAmount: number;
     otherFeesTotal: number;
@@ -49,6 +62,11 @@ interface TenantOfferData {
     isExternalDocument?: boolean;
     moveInDate?: string | null;
     tenancyDurationMonths?: number | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
     signedByName?: string | null;
     signedSignatureData?: string | null;
     signedAt?: string | null;
@@ -93,6 +111,16 @@ export function TotalPackageReviewSheet({
   const [isPaystackOpen, setIsPaystackOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
+  const [showContract, setShowContract] = useState(false);
+  const [agreedHouseRules, setAgreedHouseRules] = useState(false);
+
+  const isShortlet = data?.listing?.intent === 'SHORTLET';
+  const isSale = data?.listing?.intent === 'SALE';
+  const hasHouseRulesGate = Boolean(
+    isShortlet &&
+      !data?.offer?.contractContent &&
+      data?.listing?.shortletConfig?.houseRules,
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -211,6 +239,7 @@ export function TotalPackageReviewSheet({
   };
 
   const offer = data?.offer;
+  const isPendingApproval = offer?.status === 'PENDING_APPROVAL';
   const needsSignature = Boolean(offer?.contractContent && offer?.status === 'SENT');
   const canPay = Boolean(
     offer && (offer.status === 'SIGNED' || (!offer.contractContent && offer.status === 'SENT')),
@@ -262,7 +291,7 @@ export function TotalPackageReviewSheet({
     if (!referralUuid || !offer) return;
     setIsPaying(true);
     try {
-      // 1. Initialize real Paystack transaction (supports Bank Transfer, Card, Bank, USSD)
+      // 1. Initialize real Paystack transaction (Bank Transfer only)
       const initRes = await request<{
         data: { accessCode?: string; authorizationUrl?: string; reference: string; amount: number };
       }>(`/user/alliance/journeys/${referralUuid}/offer/pay/initialize`, {
@@ -329,12 +358,54 @@ export function TotalPackageReviewSheet({
     }
   };
 
+  const handleDownloadContractPdf = () => {
+    if (!offer) return;
+    if (offer.contractPreviewUrl) {
+      window.open(offer.contractPreviewUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const content = String(offer.contractContent || '');
+    if (!content) return;
+    const win = window.open('', '_blank', 'width=840,height=940');
+    if (!win) {
+      toast.error('Pop-up blocked. Please allow pop-ups to download the agreement PDF.');
+      return;
+    }
+    const safeTitle = String(offer.contractTitle || 'Tenancy Agreement').replace(/</g, '&lt;');
+    const bodyHtml = isHtmlContract(content)
+      ? sanitizeContractHtml(content)
+      : `<pre style="white-space:pre-wrap;font-family:Inter,sans-serif;font-size:13.5px;margin:0;">${content
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')}</pre>`;
+    win.document.write(`<!doctype html>
+<html><head><title>${safeTitle}</title>
+<style>
+  body { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.7; padding: 48px; color: #0a0a0f; max-width: 794px; margin: 0 auto; font-size: 13.5px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #d4d4d8; padding: 8px 10px; }
+</style></head><body>${bodyHtml}</body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+  };
+
   return (
     <>
     <BottomSheetModal
       isOpen={isOpen && !isPaystackOpen && !showDeclineConfirm}
       onClose={onClose}
-      title="Total Package Offer"
+      title={
+        isShortlet
+          ? 'Shortlet Booking Offer'
+          : isSale
+            ? data?.offer?.isDepositOnly
+              ? 'Reservation Deposit Offer'
+              : 'Purchase Offer'
+            : 'Total Package Offer'
+      }
       subtitle={data?.listing?.title}
       maxWidth="md"
       footer={
@@ -362,7 +433,7 @@ export function TotalPackageReviewSheet({
               <button
                 type="button"
                 onClick={() => void handlePay()}
-                disabled={isPaying}
+                disabled={isPaying || (hasHouseRulesGate && !agreedHouseRules)}
                 className="pay-alliance-sheet__btn pay-alliance-sheet__btn--primary"
                 style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
@@ -405,13 +476,71 @@ export function TotalPackageReviewSheet({
             >
               <CheckCircle2 size={20} style={{ flexShrink: 0 }} />
               <div>
-                <div>Total Package Paid &amp; Home Secured</div>
+                <div>
+                  {isShortlet
+                    ? 'Booking Confirmed'
+                    : isSale
+                      ? offer.isDepositOnly
+                        ? 'Reservation Deposit Paid'
+                        : 'Purchase Confirmed'
+                      : 'Total Package Paid & Home Secured'}
+                </div>
                 {offer.paymentReference && (
                   <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 2 }}>
                     Ref: {offer.paymentReference}
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {isShortlet && offer.checkInDate && offer.checkOutDate && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'var(--shell-page-bg, var(--surface))',
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <strong style={{ color: 'var(--text)' }}>
+                {new Date(offer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                {' '}to{' '}
+                {new Date(offer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+              </strong>
+              {' '}· {offer.nightsCount || 1} night{(offer.nightsCount || 1) > 1 ? 's' : ''}
+              {' '}· {offer.guestsCount || 1} guest{(offer.guestsCount || 1) > 1 ? 's' : ''}
+            </div>
+          )}
+
+          {hasHouseRulesGate && offer.status === 'SENT' && (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 12,
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                background: 'var(--shell-page-bg, var(--surface))',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+                lineHeight: 1.5,
+              }}
+            >
+              <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+                House Rules
+              </div>
+              <div style={{ whiteSpace: 'pre-line', marginBottom: 8 }}>
+                {data?.listing?.shortletConfig?.houseRules}
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', color: 'var(--text)', fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={agreedHouseRules}
+                  onChange={(e) => setAgreedHouseRules(e.target.checked)}
+                />
+                <span>I agree to the house rules</span>
+              </label>
             </div>
           )}
 
@@ -436,7 +565,13 @@ export function TotalPackageReviewSheet({
                 color: 'var(--shell-ink-muted, var(--text-muted))',
               }}
             >
-              Itemized Total Package
+              {isShortlet
+                ? 'Booking Cost Breakdown'
+                : isSale
+                  ? offer.isDepositOnly
+                    ? 'Reservation Deposit Breakdown'
+                    : 'Purchase Breakdown'
+                  : 'Itemized Total Package'}
             </span>
 
             {offer.items.map((item) => (
@@ -467,44 +602,81 @@ export function TotalPackageReviewSheet({
                 alignItems: 'center',
               }}
             >
-              <strong style={{ fontSize: 14, color: 'var(--text)' }}>Total Package</strong>
+              <strong style={{ fontSize: 14, color: 'var(--text)' }}>
+                {isShortlet ? 'Total Stay' : isSale ? 'Total Due' : 'Total Package'}
+              </strong>
               <strong style={{ fontSize: 19, color: 'var(--skin-primary, var(--clay))' }}>
                 {formatMoney(offer.totalPackageAmount, offer.currency)}
               </strong>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: 12,
-                color: 'var(--shell-ink-muted, var(--text-muted))',
-                paddingTop: 4,
-              }}
-            >
-              <span>Tenancy Period</span>
-              <strong style={{ color: 'var(--text-secondary)' }}>
-                {offer.moveInDate
-                  ? (() => {
-                      const start = new Date(offer.moveInDate);
-                      const end = new Date(start);
-                      end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
-                      end.setDate(end.getDate() - 1);
-                      return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-                    })()
-                  : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
-              </strong>
-            </div>
+            {isShortlet ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Check-in / Check-out</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {data?.listing?.shortletConfig?.checkInTime || '2:00 PM'} ·{' '}
+                  {data?.listing?.shortletConfig?.checkOutTime || '12:00 PM'}
+                </strong>
+              </div>
+            ) : isSale ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Transaction Type</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {offer.isDepositOnly ? 'Reservation Deposit' : 'Outright Purchase'}
+                </strong>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Tenancy Period</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {offer.moveInDate
+                    ? (() => {
+                        const start = new Date(offer.moveInDate);
+                        const end = new Date(start);
+                        end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
+                        end.setDate(end.getDate() - 1);
+                        return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+                      })()
+                    : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
+                </strong>
+              </div>
+            )}
           </div>
 
           {offer.notes && (
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0 }}>
-              <strong>Note from Manager:</strong> {offer.notes}
+              <strong>Note from {isShortlet ? 'Host' : 'Manager'}:</strong> {offer.notes}
             </p>
           )}
 
-          {offer.status !== 'PAID' && (
+          {!isShortlet && !isSale && offer.status !== 'PAID' && !isPendingApproval && (
             <FlexibleRentComingSoon
               annualRent={offer.baseRent}
               currency={offer.currency}
@@ -512,124 +684,174 @@ export function TotalPackageReviewSheet({
             />
           )}
 
-          {/* Tenancy Agreement & 3-Mode E-Signature Pad */}
+          {isPendingApproval && (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid var(--shell-border, var(--border-solid))',
+                background: 'var(--bg)',
+                fontSize: 12.5,
+                lineHeight: 1.5,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 2 }}>
+                {isShortlet
+                  ? 'Waiting for host confirmation'
+                  : 'Waiting for Property Manager approval'}
+              </strong>
+              {isShortlet
+                ? 'Your dates are saved. Payment will unlock here as soon as the host confirms availability.'
+                : 'You can review your breakdown and download the personalized agreement below. Signing and payment will unlock here once the manager approves your application after vetting/inspection.'}
+            </div>
+          )}
+
+          {/* Tenancy Agreement (Collapsible Dropdown + PDF Download) & 3-Mode E-Signature Pad */}
           {offer.contractContent && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  border: '1px solid var(--shell-border, var(--border-solid))',
+                  background: 'var(--bg)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowContract((prev) => !prev)}
                   style={{
+                    flex: 1,
+                    minWidth: 0,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 6,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: 'var(--text)',
+                    gap: 8,
+                    padding: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
                   }}
                 >
-                  <FileText size={15} style={{ color: 'var(--clay)' }} />
-                  <span>{offer.contractTitle || 'Tenancy Agreement'}</span>
-                </span>
-                {offer.signedAt && (
+                  <FileText size={15} style={{ color: 'var(--clay)', flexShrink: 0 }} />
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: 700,
-                      color: '#16a34a',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
+                      color: 'var(--text)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    <ShieldCheck size={13} />
-                    <span>Signed</span>
+                    {offer.contractTitle || 'Tenancy Agreement'}
                   </span>
-                )}
-              </div>
-
-              {offer.contractPreviewUrl ? (
-                <a
-                  href={offer.contractPreviewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    border: '1px solid var(--shell-border, var(--border-solid))',
-                    background: 'var(--bg)',
-                    textDecoration: 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 10,
-                        background: 'var(--shell-tint, #fbede5)',
-                        color: 'var(--skin-primary, var(--clay))',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <FileText size={18} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 13.5,
-                          fontWeight: 700,
-                          color: 'var(--text)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {offer.contractTitle || 'Tenancy Agreement'}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                        Tap to read the full agreement before signing
-                      </div>
-                    </div>
-                  </div>
+                  {offer.signedAt && (
+                    <ShieldCheck size={13} style={{ color: '#16a34a', flexShrink: 0 }} />
+                  )}
                   <span
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: 'var(--skin-primary, var(--clay))',
-                      whiteSpace: 'nowrap',
+                      gap: 2,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
                       flexShrink: 0,
                     }}
                   >
-                    <span>Read</span>
-                    <ExternalLink size={13} />
+                    <span>{showContract ? 'Hide' : 'View'}</span>
+                    {showContract ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </span>
-                </a>
-              ) : (
-                <div
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadContractPdf}
                   style={{
-                    maxHeight: 160,
-                    overflowY: 'auto',
-                    padding: 12,
-                    borderRadius: 12,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '6px 10px',
+                    borderRadius: 8,
                     border: '1px solid var(--shell-border, var(--border-solid))',
-                    background: 'var(--bg)',
-                    fontSize: 12.5,
-                    lineHeight: 1.6,
-                    color: 'var(--text-secondary)',
-                    whiteSpace: 'pre-wrap',
+                    background: '#ffffff',
+                    color: 'var(--skin-primary, var(--clay))',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                   }}
                 >
-                  {offer.contractContent}
-                </div>
+                  <Download size={12} />
+                  <span>PDF</span>
+                </button>
+              </div>
+
+              {showContract && (
+                offer.contractPreviewUrl ? (
+                  <a
+                    href={offer.contractPreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: '#ffffff',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      Open the full agreement document in a new tab
+                    </span>
+                    <ExternalLink size={14} style={{ color: 'var(--skin-primary, var(--clay))', flexShrink: 0 }} />
+                  </a>
+                ) : isHtmlContract(offer.contractContent) ? (
+                  <div
+                    style={{
+                      maxHeight: 260,
+                      overflowY: 'auto',
+                      padding: 16,
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: '#ffffff',
+                      fontSize: 12.5,
+                      lineHeight: 1.65,
+                      color: 'var(--text, #0a0a0f)',
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: sanitizeContractHtml(offer.contractContent),
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      maxHeight: 200,
+                      overflowY: 'auto',
+                      padding: 12,
+                      borderRadius: 12,
+                      border: '1px solid var(--shell-border, var(--border-solid))',
+                      background: 'var(--bg)',
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      color: 'var(--text-secondary)',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {offer.contractContent}
+                  </div>
+                )
               )}
 
               {needsSignature && (

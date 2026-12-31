@@ -33,7 +33,7 @@ export function useAllianceReferral(shareToken: string | undefined) {
   return useQuery({
     queryKey: ['alliance-referral-context', shareToken],
     queryFn: () => resolveReferralContext(shareToken!),
-    enabled: !!shareToken,
+    enabled: Boolean(shareToken && !shareToken.startsWith('agt_')),
     staleTime: 5 * 60 * 1000,
   });
 }

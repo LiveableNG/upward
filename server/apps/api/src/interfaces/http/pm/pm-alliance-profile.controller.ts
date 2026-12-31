@@ -13,11 +13,13 @@ import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-
 import { CurrentPmActor } from '../../../application/auth/decorators/current-pm-actor.decorator';
 import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import {
+  SelectAllianceWorkspaceModeDto,
   UpdatePmAllianceProfileDto,
   VerifyAllianceBankAccountDto,
 } from '../../../application/alliance/dtos/alliance.dto';
 import { GetPmAllianceProfileUseCase } from '../../../application/alliance/use-cases/get-pm-alliance-profile.use-case';
 import { UpdatePmAllianceProfileUseCase } from '../../../application/alliance/use-cases/update-pm-alliance-profile.use-case';
+import { SelectAllianceWorkspaceModeUseCase } from '../../../application/alliance/use-cases/select-alliance-workspace-mode.use-case';
 import { IssueUpwardPmAllianceSsoTokenUseCase } from '../../../application/alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case';
 import {
   GetBanksUseCase,
@@ -30,6 +32,7 @@ export class PmAllianceProfileController {
   constructor(
     private readonly getProfileUseCase: GetPmAllianceProfileUseCase,
     private readonly updateProfileUseCase: UpdatePmAllianceProfileUseCase,
+    private readonly selectWorkspaceModeUseCase: SelectAllianceWorkspaceModeUseCase,
     private readonly issueSsoTokenUseCase: IssueUpwardPmAllianceSsoTokenUseCase,
     private readonly getBanksUseCase: GetBanksUseCase,
     private readonly verifyAccountUseCase: VerifyAccountUseCase,
@@ -48,6 +51,16 @@ export class PmAllianceProfileController {
     @Body() body: UpdatePmAllianceProfileDto,
   ) {
     const data = await this.updateProfileUseCase.execute(actor.ownerPmId, body);
+    return { data };
+  }
+
+  @Patch('workspace-mode')
+  @HttpCode(HttpStatus.OK)
+  async selectWorkspaceMode(
+    @CurrentPmActor() actor: PmActorContext,
+    @Body() body: SelectAllianceWorkspaceModeDto,
+  ) {
+    const data = await this.selectWorkspaceModeUseCase.execute(actor, body);
     return { data };
   }
 

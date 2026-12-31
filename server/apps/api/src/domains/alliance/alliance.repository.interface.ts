@@ -68,6 +68,11 @@ export interface CreateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  settlementAccountId?: number | null;
+  packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
+  shortletConfig?: import('./alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface UpdateAllianceListingData {
@@ -91,6 +96,11 @@ export interface UpdateAllianceListingData {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  settlementAccountId?: number | null;
+  packageFees?: import('./alliance.entity').AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
+  shortletConfig?: import('./alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;
@@ -110,6 +120,9 @@ export interface IAllianceListingRepository {
     pmId: number,
     options?: {
       status?: AllianceListingStatus;
+      excludeArchived?: boolean;
+      draftsOnly?: boolean;
+      search?: string;
       targetType?: AllianceTargetType;
       sourceType?: AllianceSourceType;
       skip?: number;
@@ -154,7 +167,7 @@ export interface IAllianceListingRepository {
     skip?: number;
     take?: number;
   }): Promise<{ items: AllianceListingEntity[]; total: number }>;
-  findPublicByUuid(uuid: string, allowPrivate?: boolean): Promise<AllianceListingEntity | null>;
+  findPublicByUuid(uuid: string, allowPrivate?: boolean, includeArchived?: boolean): Promise<AllianceListingEntity | null>;
   deleteDraft(id: number): Promise<boolean>;
 }
 

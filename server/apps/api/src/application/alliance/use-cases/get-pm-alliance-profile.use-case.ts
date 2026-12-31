@@ -57,16 +57,21 @@ export class GetPmAllianceProfileUseCase {
       pmId = pm.id;
     }
 
-    const [profile, qualifications, subscription, pmDomain, settlementAccounts] = await Promise.all([
-      this.profileRepo.ensureProfile(pmId),
-      this.pmQualRepo.findByPmId(pmId),
-      this.prisma.upward_subscription.findUnique({
-        where: { pmId },
-        select: { tier: true },
-      }),
-      this.pmRepo.findById(pmId),
-      this.settlementAccountRepo.findByPmId(pmId),
-    ]);
+    const [profile, qualifications, subscription, pmDomain, settlementAccounts, pmMeta] =
+      await Promise.all([
+        this.profileRepo.ensureProfile(pmId),
+        this.pmQualRepo.findByPmId(pmId),
+        this.prisma.upward_subscription.findUnique({
+          where: { pmId },
+          select: { tier: true },
+        }),
+        this.pmRepo.findById(pmId),
+        this.settlementAccountRepo.findByPmId(pmId),
+        this.prisma.upward_property_manager.findUnique({
+          where: { id: pmId },
+          select: { pmType: true, passwordHash: true },
+        }),
+      ]);
 
     let parentProfile: {
       id: number;
@@ -176,12 +181,43 @@ export class GetPmAllianceProfileUseCase {
       }
     }
 
+    const resolvedSource = profile.source || 'UPWARD_PM';
+    const isApprovedHostPm =
+      (resolvedSource === 'UPWARD_PM' || resolvedSource === 'GOOD_TENANTS') &&
+      Boolean(profile.isEnabled);
+    const isVerifiedAgent =
+      profile.verificationStatus === 'VERIFIED' && Boolean(profile.isEnabled);
+    const isApprovedSubAgent = Boolean(
+      profile.parentProfileId &&
+        profile.subAgentStatus === 'APPROVED' &&
+        profile.isEnabled,
+    );
+    const canPublishListings = isApprovedHostPm || isVerifiedAgent || isApprovedSubAgent;
+    const rawSelectedMode = profile.selectedWorkspaceMode;
+    const selectedWorkspaceMode: 'LITE' | 'FULL' | null =
+      rawSelectedMode === 'LITE' || rawSelectedMode === 'FULL' ? rawSelectedMode : null;
+    const workspaceMode: 'LITE' | 'FULL' = selectedWorkspaceMode ?? (canPublishListings ? 'FULL' : 'LITE');
+
+    const isGoodTenants =
+      resolvedSource === 'GOOD_TENANTS' || pmMeta?.pmType === 'ALLIANCE_FEDERATED_GT';
+    const hasExistingUpwardPmAccount = Boolean(
+      pmMeta &&
+        !isGoodTenants &&
+        pmMeta.pmType !== 'ALLIANCE_DIRECT_AGENT' &&
+        pmMeta.passwordHash !== 'ALLIANCE_DIRECT_OTP' &&
+        pmMeta.passwordHash !== 'FEDERATED_GT_SSO',
+    );
+    const needsUpwardPmPassword =
+      resolvedSource === 'ALLIANCE_DIRECT' && !isGoodTenants && !hasExistingUpwardPmAccount;
+
     return {
       id: profile.id,
       uuid: profile.uuid,
       pmId: profile.pmId,
       pmUuid,
-      source: profile.source || 'UPWARD_PM',
+      source: resolvedSource,
+      hasExistingUpwardPmAccount,
+      needsUpwardPmPassword,
       externalPmId: profile.externalPmId ?? null,
       displayName: resolvedDisplayName,
       email: resolvedEmail,
@@ -204,6 +240,11 @@ export class GetPmAllianceProfileUseCase {
       payoutAccount,
       settlementAccounts: mappedSettlementAccounts,
       isEnabled: profile.isEnabled,
+      canPublishListings,
+      workspaceMode,
+      selectedWorkspaceMode,
+      workspaceModeSelectedAt: profile.workspaceModeSelectedAt ?? null,
+      hasSelectedWorkspaceMode: Boolean(selectedWorkspaceMode),
       enabledAt: profile.enabledAt,
       disabledAt: profile.disabledAt,
       pmTitle: profile.pmTitle,

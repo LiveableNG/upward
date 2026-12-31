@@ -31,13 +31,7 @@ export default function AllianceDiscoverPage() {
 
       {/* Listings Feed */}
       {loadingListings ? (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: '20px',
-          }}
-        >
+        <div className="alliance-discovery-grid">
           {[1, 2, 3, 4, 5, 6].map((idx) => (
             <div
               key={idx}
@@ -114,13 +108,7 @@ export default function AllianceDiscoverPage() {
       ) : (
         <>
           {/* Listings Grid */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-              gap: '20px',
-            }}
-          >
+          <div className="alliance-discovery-grid">
             {listings.map((item) => (
               <DiscoveryCard key={item.uuid} listing={item} />
             ))}

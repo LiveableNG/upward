@@ -33,3 +33,4 @@ export type CheckboxState = {
 }
 
 export * from './alliance-rent-plan'
+export * from './shortlet-catalog'

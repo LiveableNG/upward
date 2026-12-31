@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -67,11 +68,23 @@ import { ReviewSubAgentUseCase } from '../../../application/alliance/use-cases/r
 import { ResolvePrincipalInviteUseCase } from '../../../application/alliance/use-cases/resolve-principal-invite.use-case';
 import { GetAllianceReferralVettingUseCase } from '../../../application/alliance/use-cases/get-alliance-referral-vetting.use-case';
 import { CreateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/create-alliance-document-template.use-case';
+import { ListAllianceDocumentTemplatesUseCase } from '../../../application/alliance/use-cases/list-alliance-document-templates.use-case';
+import { UpdateAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/update-alliance-document-template.use-case';
+import { DeleteAllianceDocumentTemplateUseCase } from '../../../application/alliance/use-cases/delete-alliance-document-template.use-case';
+import { ListAllianceMediaLibraryUseCase } from '../../../application/alliance/use-cases/list-alliance-media-library.use-case';
+import { DeleteAllianceMediaAssetUseCase } from '../../../application/alliance/use-cases/delete-alliance-media-asset.use-case';
 import { CreateAllianceTotalPackageOfferUseCase } from '../../../application/alliance/use-cases/create-alliance-total-package-offer.use-case';
+import { ApproveAllianceOfferUseCase } from '../../../application/alliance/use-cases/approve-alliance-offer.use-case';
 import {
   CreateAllianceDocumentTemplateDto,
   CreateAllianceTotalPackageOfferDto,
+  UpdateAllianceDocumentTemplateDto,
 } from '../../../application/alliance/dtos/alliance-offer.dto';
+import {
+  GetDocumentSignatureContextUseCase,
+  SavePmSignatureUseCase,
+  UploadPmSignatureUseCase,
+} from '../../../application/pm/use-cases/branding';
 
 @Controller()
 export class AllianceMarketplaceExtendedController {
@@ -104,7 +117,16 @@ export class AllianceMarketplaceExtendedController {
     private readonly resolvePrincipalInviteUc: ResolvePrincipalInviteUseCase,
     private readonly getReferralVettingUc: GetAllianceReferralVettingUseCase,
     private readonly createTemplateUc: CreateAllianceDocumentTemplateUseCase,
+    private readonly listTemplatesUc: ListAllianceDocumentTemplatesUseCase,
+    private readonly updateTemplateUc: UpdateAllianceDocumentTemplateUseCase,
+    private readonly deleteTemplateUc: DeleteAllianceDocumentTemplateUseCase,
+    private readonly listMediaLibraryUc: ListAllianceMediaLibraryUseCase,
+    private readonly deleteMediaAssetUc: DeleteAllianceMediaAssetUseCase,
     private readonly createOfferUc: CreateAllianceTotalPackageOfferUseCase,
+    private readonly approveOfferUc: ApproveAllianceOfferUseCase,
+    private readonly getDocSignatureContextUc: GetDocumentSignatureContextUseCase,
+    private readonly uploadPmSignatureUc: UploadPmSignatureUseCase,
+    private readonly savePmSignatureUc: SavePmSignatureUseCase,
   ) {}
 
   private extractOptionalAlliancePmId(req: Request): number | undefined {
@@ -391,6 +413,24 @@ export class AllianceMarketplaceExtendedController {
     return { data };
   }
 
+  @Post('pm/alliance/referrals/:uuid/offers/approve')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async approveTotalPackageOffer(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.approveOfferUc.execute(uuid, actor);
+    return { data };
+  }
+
+  @Get('pm/alliance/templates')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listDocumentTemplates(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listTemplatesUc.execute(actor);
+    return { data };
+  }
+
   @Post('pm/alliance/templates')
   @UseGuards(AllianceJwtAuthGuard)
   @HttpCode(HttpStatus.CREATED)
@@ -400,5 +440,113 @@ export class AllianceMarketplaceExtendedController {
   ) {
     const data = await this.createTemplateUc.execute(dto, actor);
     return { data };
+  }
+
+  @Patch('pm/alliance/templates/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async updateDocumentTemplate(
+    @Param('uuid') uuid: string,
+    @Body() dto: UpdateAllianceDocumentTemplateDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.updateTemplateUc.execute(uuid, dto, actor);
+    return { data };
+  }
+
+  @Delete('pm/alliance/templates/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async deleteDocumentTemplate(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.deleteTemplateUc.execute(uuid, actor);
+    return { data };
+  }
+
+  // --- Persistent Media Asset Library ---
+
+  @Get('pm/alliance/media-library')
+  @UseGuards(AllianceJwtAuthGuard)
+  async listMediaLibrary(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.listMediaLibraryUc.execute(actor);
+    return { data };
+  }
+
+  @Delete('pm/alliance/media-library/:uuid')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async deleteMediaAsset(
+    @Param('uuid') uuid: string,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    const data = await this.deleteMediaAssetUc.execute(uuid, actor);
+    return { data };
+  }
+
+  // --- Shared Signatures (reuses Upward PM upward_pm_signature infrastructure) ---
+
+  @Get('pm/alliance/signatures')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async listSignatures(@CurrentPmActor() actor: PmActorContext) {
+    const data = await this.getDocSignatureContextUc.execute({
+      actorPmId: actor.ownerPmId,
+    });
+    return { data };
+  }
+
+  @Post('pm/alliance/signatures/upload')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async uploadSignature(
+    @CurrentPmActor() actor: PmActorContext,
+    @Body() body: { base64Data?: string; contentType?: string },
+  ) {
+    if (!body?.base64Data || !body?.contentType) {
+      throw new BadRequestException('base64Data and contentType are required');
+    }
+    const data = await this.uploadPmSignatureUc.execute({
+      pmId: actor.ownerPmId,
+      base64Data: body.base64Data,
+      contentType: body.contentType,
+    });
+    return { data };
+  }
+
+  @Post('pm/alliance/signatures')
+  @UseGuards(AllianceJwtAuthGuard)
+  @HttpCode(HttpStatus.CREATED)
+  async saveSignature(
+    @CurrentPmActor() actor: PmActorContext,
+    @Body()
+    body: {
+      name?: string;
+      type?: string;
+      fileKey?: string;
+      content?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    if (!body?.type) {
+      throw new BadRequestException('Signature type is required');
+    }
+    const saved = await this.savePmSignatureUc.execute({
+      pmId: actor.ownerPmId,
+      name: body.name,
+      type: body.type,
+      fileKey: body.fileKey,
+      content: body.content,
+      isDefault: body.isDefault,
+    });
+    return {
+      data: {
+        ...saved,
+        fileUrl: saved.fileKey
+          ? `/api/v1/public/documents/signatures/${saved.uuid}/image`
+          : null,
+      },
+    };
   }
 }

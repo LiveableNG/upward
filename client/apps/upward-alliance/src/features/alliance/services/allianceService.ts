@@ -49,6 +49,9 @@ export async function listAllianceListings(params?: ListAllianceListingsParams):
   const searchParams = new URLSearchParams()
   if (params?.scope) searchParams.set('scope', params.scope)
   if (params?.status) searchParams.set('status', params.status)
+  if (params?.excludeArchived) searchParams.set('excludeArchived', 'true')
+  if (params?.draftsOnly) searchParams.set('draftsOnly', 'true')
+  if (params?.search?.trim()) searchParams.set('search', params.search.trim())
   if (params?.targetType) searchParams.set('targetType', params.targetType)
   if (params?.sourceType) searchParams.set('sourceType', params.sourceType)
   if (params?.page) searchParams.set('page', String(params.page))
@@ -223,6 +226,7 @@ export async function listAllianceReferrals(
   if (params?.status && params.status !== 'ALL') searchParams.set('status', params.status)
   const stageVal = params?.stage || params?.leadStage
   if (stageVal && stageVal !== 'ALL') searchParams.set('stage', stageVal)
+  if (params?.listingUuid) searchParams.set('listingUuid', params.listingUuid)
   if (params?.search) searchParams.set('search', params.search)
   if (params?.page) searchParams.set('page', String(params.page))
   if (params?.limit) searchParams.set('limit', String(params.limit))
@@ -278,12 +282,42 @@ export async function closeAllianceReferral(
 }
 
 // Stage 3: Commission & Rating API
+export async function uploadAllianceReferralReceipt(
+  uuid: string,
+  file: File,
+): Promise<import('../types/alliance.types').UploadAllianceReferralReceiptResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await request<any>(
+    `/pm/alliance/referrals/${uuid}/receipt-upload`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  )
+  return (res?.data ?? res) as import('../types/alliance.types').UploadAllianceReferralReceiptResponse
+}
+
 export async function convertAllianceReferral(
   uuid: string,
   payload: import('../types/alliance.types').ConvertAllianceReferralPayload,
 ): Promise<import('../types/alliance.types').ConvertAllianceReferralResponse> {
   const res = await request<any>(
     `/pm/alliance/referrals/${uuid}/convert`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return (res?.data ?? res) as import('../types/alliance.types').ConvertAllianceReferralResponse
+}
+
+export async function quickCloseAllianceListing(
+  listingUuid: string,
+  payload: import('../types/alliance.types').QuickCloseAllianceListingPayload,
+): Promise<import('../types/alliance.types').ConvertAllianceReferralResponse> {
+  const res = await request<any>(
+    `/pm/alliance/listings/${listingUuid}/quick-close`,
     {
       method: 'POST',
       body: JSON.stringify(payload),

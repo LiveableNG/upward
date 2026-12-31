@@ -33,12 +33,12 @@ interface UserAllianceJourneysListProps {
 }
 
 const STAGE_STEP_MAP: Record<string, { step: number; label: string }> = {
-  NEW: { step: 1, label: 'Inquiry Sent' },
-  CONTACTED: { step: 1, label: 'Manager Contacted' },
-  INTERESTED: { step: 2, label: 'Interest Confirmed' },
-  VIEWING: { step: 3, label: 'Inspection Scheduled' },
-  APPLICATION: { step: 4, label: 'Application & Offer' },
-  CONVERTED: { step: 5, label: 'Deal Secured' },
+  NEW: { step: 1, label: 'Interest Sent' },
+  CONTACTED: { step: 1, label: 'Interest Sent' },
+  INTERESTED: { step: 1, label: 'Interest Sent' },
+  VIEWING: { step: 1, label: 'Inspection & Vetting' },
+  APPLICATION: { step: 2, label: 'Sign & Pay' },
+  CONVERTED: { step: 3, label: 'Deal Secured' },
   LOST: { step: 0, label: 'Closed' },
 };
 
@@ -231,13 +231,39 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
             const referringPm = journey.referringPm;
             const isClosed = journey.status === 'CLOSED' || journey.stage === 'LOST';
             const isConverted = journey.stage === 'CONVERTED' || journey.status === 'CONVERTED';
-            const stageMeta = STAGE_STEP_MAP[journey.stage] || {
-              step: 1,
-              label: journey.stageLabel || 'In Progress',
-            };
+            const isShortlet = listing.intent === 'SHORTLET';
+            const isSale = listing.intent === 'SALE';
+            const isRent = !isShortlet && !isSale;
+            const stageMeta = isShortlet
+              ? isConverted
+                ? { step: 3, label: 'Booking Confirmed' }
+                : journey.latestOffer?.status === 'SENT' || journey.latestOffer?.status === 'SIGNED'
+                  ? { step: 2, label: 'Ready to Pay' }
+                  : isClosed
+                    ? { step: 0, label: 'Closed' }
+                    : { step: 1, label: 'Request Sent' }
+              : isSale
+                ? isConverted
+                  ? { step: 3, label: journey.latestOffer?.isDepositOnly ? 'Deposit Paid' : 'Purchase Secured' }
+                  : journey.latestOffer?.status === 'SENT' || journey.latestOffer?.status === 'SIGNED'
+                    ? { step: 2, label: 'Offer Ready' }
+                    : isClosed
+                      ? { step: 0, label: 'Closed' }
+                      : { step: 1, label: 'Inquiry Sent' }
+                : STAGE_STEP_MAP[journey.stage] || {
+                    step: 1,
+                    label: journey.stageLabel || 'In Progress',
+                  };
+            const dealRoomHref = journey.shareToken
+              ? `/alliance/deal/${encodeURIComponent(journey.shareToken)}`
+              : null;
             const detailHref = journey.shareToken
               ? `/dashboard/alliance/${listing.uuid}?ref=${encodeURIComponent(journey.shareToken)}`
               : `/dashboard/alliance/${listing.uuid}`;
+            const stayDatesLabel =
+              isShortlet && journey.latestOffer?.checkInDate && journey.latestOffer?.checkOutDate
+                ? `${new Date(journey.latestOffer.checkInDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })} - ${new Date(journey.latestOffer.checkOutDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${journey.latestOffer.nightsCount || 1} night${(journey.latestOffer.nightsCount || 1) > 1 ? 's' : ''}`
+                : null;
 
             return (
               <div key={journey.referralUuid} className="pay-deals__card">
@@ -279,18 +305,27 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                       <span className="pay-deals__price">
                         {formatPrice(listing.price, listing.currency)}
                       </span>
-                      {listing.intent !== 'SALE' && (
+                      {isRent && (
                         <span className="pay-deals__period"> / yr</span>
                       )}
+                      {isShortlet && (
+                        <span className="pay-deals__period"> / night</span>
+                      )}
                     </div>
-                    {listing.propertyType && (
-                      <span className="pay-deals__type-tag">{listing.propertyType}</span>
-                    )}
+                    <span className="pay-deals__type-tag">
+                      {isShortlet ? 'Shortlet' : isSale ? 'For Sale' : listing.propertyType || 'For Rent'}
+                    </span>
                   </div>
 
                   <Link href={detailHref} className="pay-deals__title">
                     {listing.title}
                   </Link>
+
+                  {stayDatesLabel && (
+                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text)', marginBottom: '2px' }}>
+                      {stayDatesLabel}
+                    </div>
+                  )}
 
                   <div className="pay-deals__meta-row">
                     <MapPin size={13} />
@@ -307,16 +342,16 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                     <ShieldCheck size={14} style={{ color: '#16a34a', flexShrink: 0 }} />
                   </div>
 
-                  {/* Clean 5-Segment Progress Bar (Never merges or overlaps on mobile) */}
+                  {/* Clean 3-Segment Progress Bar */}
                   {!isClosed && (
                     <div className="pay-deals__progress">
                       <div className="pay-deals__progress-head">
                         <span>
-                          Step {stageMeta.step} of 5 · <strong>{stageMeta.label}</strong>
+                          Step {stageMeta.step} of 3 · <strong>{stageMeta.label}</strong>
                         </span>
                       </div>
                       <div className="pay-deals__progress-bars" aria-hidden="true">
-                        {[1, 2, 3, 4, 5].map((n) => (
+                        {[1, 2, 3].map((n) => (
                           <span
                             key={n}
                             className={`pay-deals__progress-seg ${
@@ -369,20 +404,37 @@ export const UserAllianceJourneysList: React.FC<UserAllianceJourneysListProps> =
                           >
                             <FileText size={15} />
                             <span>
-                              {journey.latestOffer.status === 'SIGNED'
-                                ? 'Pay Total Package'
-                                : 'Review Total Package'}
+                              {isShortlet
+                                ? 'Pay & Confirm Stay'
+                                : journey.latestOffer.status === 'SIGNED'
+                                  ? 'Pay Total Package'
+                                  : isSale
+                                    ? 'Review Offer'
+                                    : 'Review Total Package'}
                             </span>
                           </button>
                         ) : isConverted ? (
-                          <Link
-                            href="/dashboard/my-home?returnTo=%2Fdashboard%2Falliance%3Ftab%3Ddeals"
-                            className="pay-deals__btn pay-deals__btn--primary pay-deals__btn--full"
-                          >
-                            <Home size={15} />
-                            <span>Go to My Home</span>
-                            <ArrowUpRight size={15} />
-                          </Link>
+                          isRent ? (
+                            <Link
+                              href="/dashboard/my-home?returnTo=%2Fdashboard%2Falliance%3Ftab%3Ddeals"
+                              className="pay-deals__btn pay-deals__btn--primary pay-deals__btn--full"
+                            >
+                              <Home size={15} />
+                              <span>Go to My Home</span>
+                              <ArrowUpRight size={15} />
+                            </Link>
+                          ) : (
+                            <Link
+                              href={dealRoomHref || detailHref}
+                              className="pay-deals__btn pay-deals__btn--primary pay-deals__btn--full"
+                            >
+                              <FileText size={15} />
+                              <span>
+                                {isShortlet ? 'View Booking Pass' : 'View Purchase & Receipt'}
+                              </span>
+                              <ArrowUpRight size={15} />
+                            </Link>
+                          )
                         ) : isClosed ? (
                           <span
                             className="pay-deals__btn pay-deals__btn--ghost"

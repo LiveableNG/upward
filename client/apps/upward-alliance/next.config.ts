@@ -3,7 +3,7 @@ import type { NextConfig } from 'next';
 const isStandalone = process.env['NEXT_STANDALONE'] === 'true';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@upward/ui', '@upward/client-shared'],
+  transpilePackages: ['@upward/ui', '@upward/client-shared', '@upward/document-editor'],
   ...(isStandalone ? { output: 'standalone' as const } : {}),
   images: {
     unoptimized: true,

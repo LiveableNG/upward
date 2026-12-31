@@ -135,6 +135,9 @@ importers:
       '@upward/client-shared':
         specifier: workspace:*
         version: link:../../libs/shared
+      '@upward/document-editor':
+        specifier: workspace:*
+        version: link:../../libs/document-editor
       '@upward/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -344,6 +347,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.96.2
         version: 5.96.2(react@19.2.4)
+      '@upward/document-editor':
+        specifier: workspace:*
+        version: link:../../libs/document-editor
       '@upward/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -500,6 +506,67 @@ importers:
         specifier: workspace:*
         version: link:../../../common/shared-types
     devDependencies:
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
+  client/libs/document-editor:
+    dependencies:
+      '@hufe921/canvas-editor':
+        specifier: ^1.1.0
+        version: 1.5.0
+      '@hufe921/canvas-editor-plugin-autosave':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-case':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-catalog':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-codeblock':
+        specifier: ^0.0.2
+        version: 0.0.2(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-docx':
+        specifier: ^1.0.0
+        version: 1.0.0(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-find-replace':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-floating-toolbar':
+        specifier: ^0.0.4
+        version: 0.0.4(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-formula':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-mention':
+        specifier: ^0.0.2
+        version: 0.0.2(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-signature':
+        specifier: ^0.0.1
+        version: 0.0.1(@hufe921/canvas-editor@1.5.0)
+      '@hufe921/canvas-editor-plugin-special-characters':
+        specifier: ^0.0.3
+        version: 0.0.3(@hufe921/canvas-editor@1.5.0)
+      mammoth:
+        specifier: ^1.12.0
+        version: 1.12.0
+    devDependencies:
+      '@types/react':
+        specifier: ^19
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.0)
+      lucide-react:
+        specifier: ^1.9.0
+        version: 1.47.0(react@19.2.4)
+      react:
+        specifier: 19.2.4
+        version: 19.2.4
+      react-dom:
+        specifier: 19.2.4
+        version: 19.2.4(react@19.2.4)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
@@ -1967,6 +2034,64 @@ packages:
       zod:
         optional: true
 
+  '@hufe921/canvas-editor-plugin-autosave@0.0.1':
+    resolution: {integrity: sha512-Dmy2i99zh32zrwAOD5sbLnXY9Pmsd0eAR68FkqzWlzDCxKJ4cCt8A9sXLagcGwmPRhaUUKAAUAhoLai+WcBvAw==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=1.0.0'
+
+  '@hufe921/canvas-editor-plugin-case@0.0.1':
+    resolution: {integrity: sha512-JNRgQeQPJ9C5AhZJF2yF4p7/AKqNjUBKUL59CsLx3cC4laDnhNenaEFhGqp0vDza9wtf8n/Y0ufg6d6JGZ8TCA==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.88'
+
+  '@hufe921/canvas-editor-plugin-catalog@0.0.1':
+    resolution: {integrity: sha512-JlI+NzlLx8d7IG3rRGAts4OAm90kA+1SkTMvyYwRbfzxr3OtAzzh68gZ1NiZBnobYTAyTpyOPqYOE+EAr+dP8w==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=1.0.0'
+
+  '@hufe921/canvas-editor-plugin-codeblock@0.0.2':
+    resolution: {integrity: sha512-Iz7m9lyErnPMGLrmwrjrqmjLTic2yqH+bbVABu3M2JmCPf7Im816x5ulGLLrySvtFngz+toPQrCMYZ0Expe2jA==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.37'
+
+  '@hufe921/canvas-editor-plugin-docx@1.0.0':
+    resolution: {integrity: sha512-f3MIzNU6RyJ6ZYT7SW8ZKBS260hJnq4eidPOD2e4YmauGJzvqtePf2Hrser0+mJkDkv4hyZ4bes6AsEYyVLbng==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.42'
+
+  '@hufe921/canvas-editor-plugin-find-replace@0.0.1':
+    resolution: {integrity: sha512-i3jBBlU4WsxlnmwjXATz9zjWO+LM5SJNSRGe3T0gFlU3ZU43mC4QdbT50SAvQuc6cxvvUsecjqyZfin/Px20yw==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=1.0.0'
+
+  '@hufe921/canvas-editor-plugin-floating-toolbar@0.0.4':
+    resolution: {integrity: sha512-df9JxoIpb8/awOOKwuNkSQ0gCSs5gsxZDRpneRr8ZY+v8XMzhoZ/2TvvOTMukKU8QttDNEezJKSmzUmYcgMc9Q==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.58'
+
+  '@hufe921/canvas-editor-plugin-formula@0.0.1':
+    resolution: {integrity: sha512-JJBia8VJQoKH8MkiC1wZ0iggT5NNZ0zXdTi5s/1E1dwYeW7vVcfk/5JZJ5MhuY43bHF/8E2p9vavO58aIU9HKw==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.37'
+
+  '@hufe921/canvas-editor-plugin-mention@0.0.2':
+    resolution: {integrity: sha512-+Kk17793mt77XdT3zM25GEg2FetWmZ4pMyfeaoSjYi289izVBKNumMJeA2+ZJDGKMenYsHo2v8nHKnFzhj311Q==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=1.0.0'
+
+  '@hufe921/canvas-editor-plugin-signature@0.0.1':
+    resolution: {integrity: sha512-8XVMH1DXr8VH6jryYkoSG6SlI08PhtA9bGtzGgNxRWQSdr4AFFs6E9EI2vE7BiEzFvBuyT5NtceIWR82mOn5yQ==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.37'
+
+  '@hufe921/canvas-editor-plugin-special-characters@0.0.3':
+    resolution: {integrity: sha512-T8Shp6z78dmrJ3a4yoDl7d1lviTmBhkBbHcaH6Tkjpj/BkzmifvwQN/b/AgO/ADQyZB+tkBxeWEETLlTzQw6yA==}
+    peerDependencies:
+      '@hufe921/canvas-editor': '>=0.9.37'
+
+  '@hufe921/canvas-editor@1.5.0':
+    resolution: {integrity: sha512-XhyJi5QiE0ci+Fd7SxgPNSW7wYRR0C4ZTKUDbvl+rlL74U5GRiqn1Ob0rD8tEtkZ+lGmiVnCg6V2OCVCn+1lGw==}
+
   '@hugerte/framework-integration-shared@1.2.0':
     resolution: {integrity: sha512-ogcvVO0dFcb/HQAY7itj8xnmeMcHZmtMaOj9uC34ZYopnvj12TGWnfRQwbt8jZMlmoZk2z1TTLmJgvQBuH013A==}
     peerDependencies:
@@ -3200,6 +3325,9 @@ packages:
 
   '@rushstack/eslint-patch@1.16.1':
     resolution: {integrity: sha512-TvZbIpeKqGQQ7X0zSCvPH9riMSFQFSggnfBjFZ1mEoILW+UuXCKwOoPcgjMwiUtRqFZ8jWhPJc4um14vC6I4ag==}
+
+  '@simonwep/pickr@1.10.3':
+    resolution: {integrity: sha512-/vDqVAPU2mOOc5MXqia5MH+pwyfmSUyBKxSaj+YTZB78RmGfOtRXwD54fFmyHeUJ3Y4YWVGLJCy4zjxgDfylRA==}
 
   '@sinclair/typebox@0.34.48':
     resolution: {integrity: sha512-kKJTNuK3AQOrgjjotVxMrCn1sUJwM76wMszfq1kdU4uYVJjvEWuFQ6HgvLt4Xz3fSmZlTOxJ/Ie13KnIcWQXFA==}
@@ -4937,6 +5065,13 @@ packages:
   color-name@1.1.4:
     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
 
+  color-string@1.9.1:
+    resolution: {integrity: sha512-shrVawQFojnZv6xM40anx4CkoDP+fZsw/ZerEMsW/pyzsRbElpsL/DBVW7q3ExxwusdNXI3lXpuhEZkzs8p5Eg==}
+
+  color@4.2.3:
+    resolution: {integrity: sha512-1rXeuUUiGGrykh+CeBdu5Ie7OJwinCgQY0bc7GCRxy5xVHy+moaqkpL/jqQq0MtQOeYcrqEz4abc5f0KtU7W4A==}
+    engines: {node: '>=12.5.0'}
+
   colorette@2.0.20:
     resolution: {integrity: sha512-IfEDxwoWIjkeXL1eXcDiow4UbKjhLdq6/EuSVR9GMN7KVH3r9gQ83e73hsz1Nd1T3ijd5xv1wcWRYO+D6kCI2w==}
 
@@ -5365,6 +5500,10 @@ packages:
   doctrine@2.1.0:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
     engines: {node: '>=0.10.0'}
+
+  docx@8.5.0:
+    resolution: {integrity: sha512-4SbcbedPXTciySXiSnNNLuJXpvxFe5nqivbiEHXyL8P/w0wx2uW7YXNjnYgjW0e2e6vy+L/tMISU/oAiXCl57Q==}
+    engines: {node: '>=10'}
 
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
@@ -6391,6 +6530,9 @@ packages:
   is-arrayish@0.2.1:
     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
 
+  is-arrayish@0.3.4:
+    resolution: {integrity: sha512-m6UrgzFVUYawGBh1dUsWR5M2Clqic9RVXC/9f8ceNlv2IcO9j9J/z8UoCLPqtsPBFNzEpfR3xftohbfqDx8EQA==}
+
   is-async-function@2.1.1:
     resolution: {integrity: sha512-9dgM/cZBnNvjzaMYHVoxxfPj2QXt22Ev7SuuPrs+xav0ukGB0S6d4ydZdEiM48kLx5kDV+QBPrpVnFyefL8kkQ==}
     engines: {node: '>= 0.4'}
@@ -6836,6 +6978,10 @@ packages:
 
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
+
+  katex@0.16.47:
+    resolution: {integrity: sha512-Eeo8Ys1doU1z+x8AZsPpQu+p/QcZBI5PeOo7QGQdy2x2m0MU/hYagBbGOmXwr5KVbEfVuWv9LpnQWeehogurjg==}
+    hasBin: true
 
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
@@ -7447,6 +7593,11 @@ packages:
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
+  nanoid@5.1.16:
+    resolution: {integrity: sha512-kVrnsrJqMR8+oLJnGEmSWw9BivK5mt7H3FZatVRjrc5wGqFYuBxX1yG7+A7Gi5AefkX6t/oCkizcQgpu0cY1dQ==}
+    engines: {node: ^18 || >=20}
+    hasBin: true
+
   napi-postinstall@0.3.4:
     resolution: {integrity: sha512-PHI5f1O0EP5xJ9gQmFGMS6IZcrVvTjpXjz7Na41gTE7eE2hK11lg04CECCYEEjdc17EV4DO+fkGEtt7TpTaTiQ==}
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
@@ -8004,6 +8155,10 @@ packages:
       typescript:
         optional: true
 
+  prismjs@1.30.0:
+    resolution: {integrity: sha512-DEvV2ZF2r2/63V+tK8hQvrR2ZGn10srHbXviTlcv7Kpzw8jWiNTqbVgjO3IY8RxrrOUF8VPMQQFysYYYv0YZxw==}
+    engines: {node: '>=6'}
+
   process-nextick-args@2.0.1:
     resolution: {integrity: sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag==}
 
@@ -8506,6 +8661,9 @@ packages:
 
   simple-plist@1.3.1:
     resolution: {integrity: sha512-iMSw5i0XseMnrhtIzRb7XpQEXepa9xhWxGUojHBL43SIpQuDQkh3Wpy67ZbDzZVr6EKxvwVChnVpdl8hEVLDiw==}
+
+  simple-swizzle@0.2.4:
+    resolution: {integrity: sha512-nAu1WFPQSMNr2Zn9PGSZK9AGn4t/y97lEm+MXTtUDwfP0ksAIX4nO+6ruD9Jwut4C49SB1Ws+fbXsm/yScWOHw==}
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
@@ -9477,6 +9635,9 @@ packages:
   xml2js@0.6.2:
     resolution: {integrity: sha512-T4rieHaC1EXcES0Kxxj4JWgaUQHDk+qwHcYOCFHfiwKz7tOVPLq7Hjq9dM1WCMhylqMEfP7hMcOIChvotiZegA==}
     engines: {node: '>=4.0.0'}
+
+  xml@1.0.1:
+    resolution: {integrity: sha512-huCv9IH9Tcf95zuYCsQraZtWnJvBtLVE0QHMOs8bWyZAFZNDcYjsPq1nEx8jKA9y+Beo9v+7OBPRisQTjinQMw==}
 
   xmlbuilder@10.1.1:
     resolution: {integrity: sha512-OyzrcFLL/nb6fMGHbiRDuPup9ljBycsdCypwuyg5AAHvyWzGfChJpCXMG88AGTIMFhGZ9RccFN1e6lhg3hkwKg==}
@@ -11111,6 +11272,58 @@ snapshots:
       effect: 3.18.4
       zod: 3.25.76
 
+  '@hufe921/canvas-editor-plugin-autosave@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-case@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-catalog@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-codeblock@0.0.2(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+      prismjs: 1.30.0
+
+  '@hufe921/canvas-editor-plugin-docx@1.0.0(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+      color: 4.2.3
+      docx: 8.5.0
+      jszip: 3.10.1
+
+  '@hufe921/canvas-editor-plugin-find-replace@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-floating-toolbar@0.0.4(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+      '@simonwep/pickr': 1.10.3
+
+  '@hufe921/canvas-editor-plugin-formula@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+      katex: 0.16.47
+
+  '@hufe921/canvas-editor-plugin-mention@0.0.2(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-signature@0.0.1(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor-plugin-special-characters@0.0.3(@hufe921/canvas-editor@1.5.0)':
+    dependencies:
+      '@hufe921/canvas-editor': 1.5.0
+
+  '@hufe921/canvas-editor@1.5.0': {}
+
   '@hugerte/framework-integration-shared@1.2.0(hugerte@1.0.10)':
     dependencies:
       hugerte: 1.0.10
@@ -12318,6 +12531,8 @@ snapshots:
   '@rtsao/scc@1.1.0': {}
 
   '@rushstack/eslint-patch@1.16.1': {}
+
+  '@simonwep/pickr@1.10.3': {}
 
   '@sinclair/typebox@0.34.48': {}
 
@@ -14361,6 +14576,16 @@ snapshots:
 
   color-name@1.1.4: {}
 
+  color-string@1.9.1:
+    dependencies:
+      color-name: 1.1.4
+      simple-swizzle: 0.2.4
+
+  color@4.2.3:
+    dependencies:
+      color-convert: 2.0.1
+      color-string: 1.9.1
+
   colorette@2.0.20: {}
 
   combined-stream@1.0.8:
@@ -14754,6 +14979,14 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
+  docx@8.5.0:
+    dependencies:
+      '@types/node': 20.19.43
+      jszip: 3.10.1
+      nanoid: 5.1.16
+      xml: 1.0.1
+      xml-js: 1.6.11
+
   dom-accessibility-api@0.5.16: {}
 
   dom-serializer@1.4.1:
@@ -15089,8 +15322,8 @@ snapshots:
       '@typescript-eslint/parser': 8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)
       eslint: 9.39.4(jiti@2.7.0)
       eslint-import-resolver-node: 0.3.9
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@2.7.0))
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0))
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.4(jiti@2.7.0))
       eslint-plugin-react: 7.37.5(eslint@9.39.4(jiti@2.7.0))
       eslint-plugin-react-hooks: 5.2.0(eslint@9.39.4(jiti@2.7.0))
@@ -15177,6 +15410,21 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)):
+    dependencies:
+      '@nolyfill/is-core-module': 1.0.39
+      debug: 4.4.3
+      eslint: 9.39.4(jiti@2.7.0)
+      get-tsconfig: 4.13.6
+      is-bun-module: 2.0.0
+      stable-hash: 0.0.5
+      tinyglobby: 0.2.15
+      unrs-resolver: 1.11.1
+    optionalDependencies:
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))
+    transitivePeerDependencies:
+      - supports-color
+
   eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.70.1(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0)):
     dependencies:
       '@nolyfill/is-core-module': 1.0.39
@@ -15222,14 +15470,14 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-module-utils@2.12.1(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0)):
+  eslint-module-utils@2.12.1(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)):
     dependencies:
       debug: 3.2.7
     optionalDependencies:
       '@typescript-eslint/parser': 8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)
       eslint: 9.39.4(jiti@2.7.0)
       eslint-import-resolver-node: 0.3.9
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@2.7.0))
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))
     transitivePeerDependencies:
       - supports-color
 
@@ -15254,7 +15502,17 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0)):
+  eslint-module-utils@2.12.1(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0)):
+    dependencies:
+      debug: 3.2.7
+    optionalDependencies:
+      eslint: 9.39.4(jiti@2.7.0)
+      eslint-import-resolver-node: 0.3.9
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@2.7.0))
+    transitivePeerDependencies:
+      - supports-color
+
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.1.9
@@ -15265,7 +15523,7 @@ snapshots:
       doctrine: 2.1.0
       eslint: 9.39.4(jiti@2.7.0)
       eslint-import-resolver-node: 0.3.9
-      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0))
+      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))
       hasown: 2.0.2
       is-core-module: 2.16.1
       is-glob: 4.0.3
@@ -15350,7 +15608,7 @@ snapshots:
       doctrine: 2.1.0
       eslint: 9.39.4(jiti@2.7.0)
       eslint-import-resolver-node: 0.3.9
-      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.57.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0))
+      eslint-module-utils: 2.12.1(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.7.0))
       hasown: 2.0.2
       is-core-module: 2.16.1
       is-glob: 4.0.3
@@ -16416,6 +16674,8 @@ snapshots:
 
   is-arrayish@0.2.1: {}
 
+  is-arrayish@0.3.4: {}
+
   is-async-function@2.1.1:
     dependencies:
       async-function: 1.0.0
@@ -17092,6 +17352,10 @@ snapshots:
       jwa: 2.0.1
       safe-buffer: 5.2.1
 
+  katex@0.16.47:
+    dependencies:
+      commander: 8.3.0
+
   keyv@4.5.4:
     dependencies:
       json-buffer: 3.0.1
@@ -17608,6 +17872,8 @@ snapshots:
   nanoid@3.3.11: {}
 
   nanoid@3.3.19: {}
+
+  nanoid@5.1.16: {}
 
   napi-postinstall@0.3.4: {}
 
@@ -18193,6 +18459,8 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - magicast
+
+  prismjs@1.30.0: {}
 
   process-nextick-args@2.0.1: {}
 
@@ -18829,6 +19097,10 @@ snapshots:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
       plist: 3.1.0
+
+  simple-swizzle@0.2.4:
+    dependencies:
+      is-arrayish: 0.3.4
 
   sisteransi@1.0.5: {}
 
@@ -19932,6 +20204,8 @@ snapshots:
     dependencies:
       sax: 1.6.0
       xmlbuilder: 11.0.1
+
+  xml@1.0.1: {}
 
   xmlbuilder@10.1.1: {}
 

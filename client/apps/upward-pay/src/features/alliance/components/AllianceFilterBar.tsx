@@ -143,6 +143,7 @@ export const AllianceFilterBar: React.FC<AllianceFilterBarProps> = ({
           [
             { label: 'All', active: !query.intent && !query.propertyType && !query.bedrooms, onClick: () => onChange({ intent: undefined, propertyType: undefined, bedrooms: undefined, page: 1 }) },
             { label: 'For Rent', active: query.intent === 'RENT', onClick: () => onChange({ intent: query.intent === 'RENT' ? undefined : 'RENT', page: 1 }) },
+            { label: 'Shortlet', active: query.intent === 'SHORTLET', onClick: () => onChange({ intent: query.intent === 'SHORTLET' ? undefined : 'SHORTLET', page: 1 }) },
             { label: 'For Sale', active: query.intent === 'SALE', onClick: () => onChange({ intent: query.intent === 'SALE' ? undefined : 'SALE', page: 1 }) },
             { label: '1+ Bed', active: query.bedrooms === 1, onClick: () => onChange({ bedrooms: query.bedrooms === 1 ? undefined : 1, page: 1 }) },
             { label: '2+ Beds', active: query.bedrooms === 2, onClick: () => onChange({ bedrooms: query.bedrooms === 2 ? undefined : 2, page: 1 }) },
@@ -211,6 +212,7 @@ export const AllianceFilterBar: React.FC<AllianceFilterBarProps> = ({
                 [
                   { label: 'All', value: undefined },
                   { label: 'For Rent', value: 'RENT' as AllianceListingIntent },
+                  { label: 'Shortlet', value: 'SHORTLET' as AllianceListingIntent },
                   { label: 'For Sale', value: 'SALE' as AllianceListingIntent },
                 ] as const
               ).map((opt) => (

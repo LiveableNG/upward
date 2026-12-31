@@ -32,6 +32,8 @@ export interface AlliancePmProfileEntity {
   disabledAt: Date | null;
   pmTitle: string | null;
   bio: string | null;
+  selectedWorkspaceMode?: 'LITE' | 'FULL' | null;
+  workspaceModeSelectedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,9 +61,42 @@ export interface AlliancePmQualificationEntity {
 
 export type AllianceSourceType = 'LINKED_INVENTORY' | 'INDEPENDENT';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
-export type AllianceListingIntent = 'RENT' | 'SALE';
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE';
+
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE';
+
+export interface AllianceShortletBlockedRange {
+  id: string;
+  startDate: string;
+  endDate: string;
+  note?: string | null;
+}
+
+export interface AllianceShortletConfig {
+  minNights?: number;
+  maxGuests?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+  houseRules?: string | null;
+  requireHostApproval?: boolean;
+  amenities?: string[];
+  cancellationPolicy?: AllianceShortletCancellationPolicy;
+  cautionRefundNote?: string | null;
+  blockedDates?: AllianceShortletBlockedRange[];
+  photoLabels?: Record<string, string>;
+}
+
+export interface AllianceListingPackageFee {
+  label: string;
+  category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+  amount: number;
+}
 
 export interface AllianceListingEntity {
   id: number;
@@ -94,6 +129,10 @@ export interface AllianceListingEntity {
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
   shareWithParent?: boolean;
+  packageFees?: AllianceListingPackageFee[] | null;
+  documentTemplateId?: number | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -165,6 +204,8 @@ export interface AllianceDiscoveredListingSummary {
   coverImage: string | null;
   mediaCount: number;
   publishedAt: Date | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
   isTrackedByCurrentPm?: boolean;
   ownerPm: {
     name: string;

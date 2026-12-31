@@ -9,6 +9,8 @@ import {
   BulkAllianceListingsJobError,
   BulkAllianceListingsJobProgress,
 } from '../../../shared/infrastructure/queue/queue.constants';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 export async function createSingleAllianceBulkListing(
   prisma: PrismaService,
@@ -16,10 +18,12 @@ export async function createSingleAllianceBulkListing(
   unit: BulkAllianceListingUnitInput,
   now: Date,
   employeeId?: number,
+  createdBySubAgentPmId?: number,
 ) {
+  const resolvedIntent = unit.intent || 'RENT';
   const shouldPublish = Boolean(unit.publishImmediately);
   const plans =
-    unit.allowFlexibleRent && unit.allowedPaymentPlans?.length
+    resolvedIntent === 'RENT' && unit.allowFlexibleRent && unit.allowedPaymentPlans?.length
       ? Array.from(new Set(['ANNUAL', ...unit.allowedPaymentPlans]))
       : ['ANNUAL'];
 
@@ -77,8 +81,8 @@ export async function createSingleAllianceBulkListing(
         if (existingUnit) {
           targetUnitId = existingUnit.id;
         }
-      } else {
-        // Atomically create the canonical upward_pm_unit under this property
+      } else if (resolvedIntent === 'RENT') {
+        // Atomically create the canonical upward_pm_unit under this property (Rent only)
         const createdPmUnit = await (prisma as any).upward_pm_unit.create({
           data: {
             propertyId: property.id,
@@ -94,6 +98,21 @@ export async function createSingleAllianceBulkListing(
     }
   }
 
+  const sanitizedFees = sanitizePackageFees(unit.packageFees);
+  let validatedTemplateId: number | null = null;
+  if (unit.documentTemplateId) {
+    const tplOwnerPmId = unit.inventoryOwnerPmId || pmId;
+    const tpl = await (prisma as any).upward_pm_document_template
+      .findFirst({
+        where: { id: unit.documentTemplateId, pmId: tplOwnerPmId },
+        select: { id: true },
+      })
+      .catch(() => null);
+    if (tpl) {
+      validatedTemplateId = tpl.id;
+    }
+  }
+
   const created = await (prisma as any).upward_alliance_listing.create({
     data: {
       pmId,
@@ -101,7 +120,7 @@ export async function createSingleAllianceBulkListing(
       targetType: unit.targetType || 'UNIT',
       targetPropertyId,
       targetUnitId,
-      intent: unit.intent || 'RENT',
+      intent: resolvedIntent,
       status: shouldPublish ? 'PUBLISHED' : 'DRAFT',
       visibility: unit.visibility || 'ALLIANCE',
       title: unit.title.trim(),
@@ -115,13 +134,18 @@ export async function createSingleAllianceBulkListing(
       propertyType: resolvedPropertyType,
       bedrooms: unit.bedrooms ?? null,
       bathrooms: unit.bathrooms ?? null,
-      allowFlexibleRent: Boolean(unit.allowFlexibleRent),
+      allowFlexibleRent: resolvedIntent === 'RENT' ? Boolean(unit.allowFlexibleRent) : false,
       allowedPaymentPlans: plans,
       coBrokerCommissionType: unit.coBrokerCommissionType ?? 'FIXED',
       coBrokerCommissionRate: unit.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: unit.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: unit.includeCommissionInTotal ?? true,
+      includeCommissionInTotal: unit.includeCommissionInTotal ?? false,
       shareWithParent: unit.shareWithParent ?? true,
+      packageFees: sanitizedFees.length ? sanitizedFees : undefined,
+      documentTemplateId: validatedTemplateId,
+      shortletConfig: sanitizeShortletConfigOrNull(resolvedIntent, unit.shortletConfig) ?? undefined,
+      titleDocumentType:
+        resolvedIntent === 'SALE' ? unit.titleDocumentType?.trim() || null : null,
       settlementAccountId: resolvedSettlementAccountId,
       splitProfileId: resolvedSplitProfileId,
       publishedAt: shouldPublish ? now : null,
@@ -159,6 +183,7 @@ export async function createSingleAllianceBulkListing(
           targetType: unit.targetType || 'UNIT',
           status: created.status,
           bulk: true,
+          ...(createdBySubAgentPmId ? { createdBySubAgentPmId } : {}),
         },
       },
     });
@@ -183,7 +208,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
   async process(
     job: Job<BulkAllianceListingsJobData>,
   ): Promise<BulkAllianceListingsJobProgress> {
-    const { pmId, employeeId, units } = job.data;
+    const { pmId, employeeId, createdBySubAgentPmId, units } = job.data;
     const total = units.length;
     const now = new Date();
 
@@ -209,6 +234,7 @@ export class BulkAllianceListingsProcessor extends WorkerHost {
           unit,
           now,
           employeeId,
+          createdBySubAgentPmId,
         );
         createdUuids.push(listing.uuid);
       } catch (err: unknown) {

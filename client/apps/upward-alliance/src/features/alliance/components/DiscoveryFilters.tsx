@@ -6,10 +6,7 @@ import {
   AllianceTargetType,
   DiscoverAllianceListingsParams,
 } from '../types/alliance.types'
-import { ControlBar } from '@upward/ui'
-import { SearchInput } from '@upward/ui'
-import { FilterGroup } from '@upward/ui'
-import { FilterDropdown } from '@upward/ui'
+import { SearchInput, FilterDropdown } from '@upward/ui'
 import { ArrowUpDown, Tag, Layers, Bookmark, BookmarkCheck } from 'lucide-react'
 
 interface DiscoveryFiltersProps {
@@ -85,21 +82,22 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
             value={filters.intent || 'ALL'}
             icon={Tag}
             options={[
-              { label: 'All Intent', value: 'ALL' },
+              { label: 'All Types', value: 'ALL' },
               { label: 'For Rent', value: 'RENT' },
+              { label: 'Shortlet', value: 'SHORTLET' },
               { label: 'For Sale', value: 'SALE' },
             ]}
             onChange={handleIntentChange}
           />
 
           <FilterDropdown
-            label="Target Level"
+            label="Listing Type"
             value={filters.targetType || 'ALL'}
             icon={Layers}
             options={[
-              { label: 'All Targets', value: 'ALL' },
-              { label: 'Property Level', value: 'PROPERTY' },
-              { label: 'Unit Level', value: 'UNIT' },
+              { label: 'Property & Unit', value: 'ALL' },
+              { label: 'Whole Property', value: 'PROPERTY' },
+              { label: 'Single Unit', value: 'UNIT' },
             ]}
             onChange={handleTargetTypeChange}
           />
@@ -109,7 +107,7 @@ export function DiscoveryFilters({ filters, onFiltersChange }: DiscoveryFiltersP
             value={filters.sortBy || 'newest'}
             icon={ArrowUpDown}
             options={[
-              { label: 'Newest Published', value: 'newest' },
+              { label: 'Newest', value: 'newest' },
               { label: 'Price: Low to High', value: 'price_asc' },
               { label: 'Price: High to Low', value: 'price_desc' },
             ]}

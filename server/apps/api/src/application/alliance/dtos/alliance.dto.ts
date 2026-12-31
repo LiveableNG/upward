@@ -1,4 +1,12 @@
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class ToggleAllianceEnablementDto {
   @IsBoolean()
@@ -90,6 +98,11 @@ export class UpdatePmAllianceProfileDto {
   @IsOptional()
   @MaxLength(160)
   accountName?: string;
+}
+
+export class SelectAllianceWorkspaceModeDto {
+  @IsEnum(['LITE', 'FULL'])
+  mode!: 'LITE' | 'FULL';
 }
 
 export class VerifyAllianceBankAccountDto {

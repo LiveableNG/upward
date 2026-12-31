@@ -1,0 +1,12 @@
+ALTER TYPE "UpwardAllianceListingIntent" ADD VALUE IF NOT EXISTS 'SHORTLET';
+
+ALTER TABLE "upward_alliance_listing"
+  ADD COLUMN IF NOT EXISTS "shortletConfig" JSONB,
+  ADD COLUMN IF NOT EXISTS "titleDocumentType" VARCHAR(100);
+
+ALTER TABLE "upward_alliance_offer"
+  ADD COLUMN IF NOT EXISTS "checkInDate" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "checkOutDate" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "nightsCount" INTEGER,
+  ADD COLUMN IF NOT EXISTS "guestsCount" INTEGER,
+  ADD COLUMN IF NOT EXISTS "isDepositOnly" BOOLEAN NOT NULL DEFAULT false;

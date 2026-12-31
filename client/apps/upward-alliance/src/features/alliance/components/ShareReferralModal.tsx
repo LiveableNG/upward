@@ -1,9 +1,7 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useState } from 'react'
 import {
-  X,
   Share2,
   CheckCircle2,
   Copy,
@@ -15,11 +13,17 @@ import {
   AlertCircle,
   ExternalLink,
   ShieldCheck,
+  MessageCircle,
 } from 'lucide-react'
-import { useCreateAllianceReferral } from '../hooks/useAlliance'
-import { AllianceReferral } from '../types/alliance.types'
-import { useToast } from '@upward/ui'
+import { Modal, useToast } from '@upward/ui'
 import Link from 'next/link'
+import { useAllianceProfile, useCreateAllianceReferral } from '../hooks/useAlliance'
+import { AllianceReferral } from '../types/alliance.types'
+import {
+  buildQuickReferralUrl,
+  buildWhatsAppShareUrl,
+  copyReferralUrl,
+} from '../utils/referralLink'
 
 interface ShareReferralModalProps {
   isOpen: boolean
@@ -41,22 +45,17 @@ export function ShareReferralModal({
   listingLocation,
 }: ShareReferralModalProps) {
   const toast = useToast()
+  const { data: profile } = useAllianceProfile()
   const createReferralMutation = useCreateAllianceReferral()
 
-  const [mounted, setMounted] = useState(false)
   const [clientName, setClientName] = useState('')
   const [clientEmail, setClientEmail] = useState('')
   const [clientPhone, setClientPhone] = useState('')
   const [clientNotes, setClientNotes] = useState('')
   const [createdReferral, setCreatedReferral] = useState<AllianceReferral | null>(null)
   const [isCopied, setIsCopied] = useState(false)
+  const [isQuickCopied, setIsQuickCopied] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  if (!isOpen || !mounted) return null
 
   const handleReset = () => {
     setClientName('')
@@ -111,9 +110,7 @@ export function ShareReferralModal({
     const payBaseUrl = (
       process.env.NEXT_PUBLIC_UPWARD_PAY_URL || 'https://upward.goodtenants.io'
     ).replace(/\/+$/, '')
-    const url =
-      createdReferral?.shareUrl ||
-      `${payBaseUrl}/alliance/ref/${token}`
+    const url = createdReferral?.shareUrl || `${payBaseUrl}/alliance/ref/${token}`
 
     try {
       await navigator.clipboard.writeText(url)
@@ -134,109 +131,99 @@ export function ShareReferralModal({
     }).format(amount)
   }
 
-  return createPortal(
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '16px',
-      }}
-      onClick={handleReset}
-    >
-      <div
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: '16px',
-          width: '100%',
-          maxWidth: '520px',
-          boxShadow: '0 20px 40px rgba(0, 0, 0, 0.12)',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div
-          style={{
-            padding: '18px 20px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                background: 'rgba(22, 101, 52, 0.12)',
-                color: 'var(--forest)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Share2 size={18} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text)' }}>
-                {createdReferral ? 'Referral Link Ready' : 'Refer Client / Share Listing'}
-              </h3>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-                {createdReferral
-                  ? 'Share this unique link with your prospective client'
-                  : 'You own the referral relationship and future commission attribution'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleReset}
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleReset}
+      title={createdReferral ? 'Referral Link Ready' : 'Refer Client / Share Listing'}
+      subtitle={
+        createdReferral
+          ? 'Share this unique link with your prospective client'
+          : 'You own the referral relationship and future commission attribution'
+      }
+      icon={Share2}
+      maxWidth={520}
+      footer={
+        createdReferral ? (
+          <div
             style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--text-muted)',
-              padding: '4px',
               display: 'flex',
+              justifyContent: 'space-between',
               alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '6px',
+              width: '100%',
             }}
           >
-            <X size={18} />
-          </button>
-        </div>
-
+            <Link
+              href="/referrals"
+              className="btn btn--secondary"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13,
+                textDecoration: 'none',
+              }}
+              onClick={handleReset}
+            >
+              <ExternalLink size={14} />
+              <span>View in Lead Pipeline</span>
+            </Link>
+            <button type="button" onClick={handleReset} className="btn btn--primary" style={{ height: 36 }}>
+              Done
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, width: '100%' }}>
+            <button
+              type="button"
+              onClick={handleReset}
+              className="btn btn--secondary"
+              disabled={createReferralMutation.isPending}
+              style={{ height: 38, padding: '0 16px' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="share-referral-form"
+              className="btn btn--primary"
+              disabled={createReferralMutation.isPending}
+              style={{
+                height: 38,
+                padding: '0 20px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Share2 size={16} />
+              <span>
+                {createReferralMutation.isPending
+                  ? 'Generating Referral...'
+                  : 'Create Referral Link'}
+              </span>
+            </button>
+          </div>
+        )
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {/* Listing Snippet */}
         <div
           style={{
-            padding: '12px 20px',
-            background: 'var(--bg)',
+            padding: '10px 0 12px',
             borderBottom: '1px solid var(--border)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            fontSize: '13px',
+            gap: 12,
+            fontSize: 13,
           }}
         >
-          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: '12px' }}>
+          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             <div style={{ fontWeight: 600, color: 'var(--text)' }}>{listingTitle}</div>
             {listingLocation && (
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{listingLocation}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{listingLocation}</div>
             )}
           </div>
           {listingPrice !== undefined && (
@@ -246,289 +233,364 @@ export function ShareReferralModal({
           )}
         </div>
 
-        {/* Modal Body */}
-        <div style={{ padding: '20px' }}>
-          {createdReferral ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div
-                style={{
-                  padding: '16px',
-                  background: 'rgba(22, 101, 52, 0.08)',
-                  border: '1px solid rgba(22, 101, 52, 0.2)',
-                  borderRadius: '12px',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <CheckCircle2 size={22} color="var(--forest)" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--forest)' }}>
-                    Referral Active & Attributed
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.4 }}>
-                    {createdReferral.matchedUser ? (
-                      <span>
-                        Client was matched to registered Upward user{' '}
-                        <strong>{createdReferral.matchedUser.firstName || createdReferral.matchedUser.email}</strong>.
-                      </span>
-                    ) : (
-                      <span>Client recorded as an external prospect. Exclusivity secured for this listing.</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Share URL Box */}
+        {createdReferral ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div
+              style={{
+                padding: 16,
+                background: 'rgba(22, 101, 52, 0.08)',
+                border: '1px solid rgba(22, 101, 52, 0.2)',
+                borderRadius: 12,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 12,
+              }}
+            >
+              <CheckCircle2 size={22} color="var(--forest)" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Client Referral Link
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="text"
-                    readOnly
-                    value={
-                      createdReferral.shareUrl ||
-                      `${(process.env.NEXT_PUBLIC_UPWARD_PAY_URL || 'https://upward.goodtenants.io').replace(/\/+$/, '')}/alliance/ref/${
-                        createdReferral.shareToken ||
-                        createdReferral.referralToken ||
-                        (createdReferral as any).token ||
-                        createdReferral.uuid ||
-                        ''
-                      }`
-                    }
-                    style={{
-                      flex: 1,
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg)',
-                      color: 'var(--text)',
-                      fontSize: '12px',
-                      fontFamily: 'monospace',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="btn btn--primary"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '0 14px',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      height: '40px',
-                    }}
-                  >
-                    {isCopied ? <Check size={16} /> : <Copy size={16} />}
-                    <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                  </button>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--forest)' }}>
+                  Referral Active &amp; Attributed
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
+                  {createdReferral.matchedUser ? (
+                    <span>
+                      Client was matched to registered Upward user{' '}
+                      <strong>
+                        {createdReferral.matchedUser.firstName || createdReferral.matchedUser.email}
+                      </strong>
+                      .
+                    </span>
+                  ) : (
+                    <span>
+                      Client recorded as an external prospect. Exclusivity secured for this listing.
+                    </span>
+                  )}
                 </div>
               </div>
+            </div>
 
-              {/* Action Buttons */}
-              <div
+            {/* Share URL Box */}
+            <div>
+              <label
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginTop: '12px',
-                  paddingTop: '16px',
-                  borderTop: '1px solid var(--border)',
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  marginBottom: 6,
                 }}
               >
-                <Link
-                  href="/referrals"
-                  className="btn btn--secondary"
+                Client Referral Link
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={
+                    createdReferral.shareUrl ||
+                    `${(process.env.NEXT_PUBLIC_UPWARD_PAY_URL || 'https://upward.goodtenants.io').replace(/\/+$/, '')}/alliance/ref/${
+                      createdReferral.shareToken ||
+                      createdReferral.referralToken ||
+                      (createdReferral as any).token ||
+                      createdReferral.uuid ||
+                      ''
+                    }`
+                  }
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '13px',
-                    textDecoration: 'none',
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--text)',
+                    fontSize: 12,
+                    fontFamily: 'monospace',
                   }}
-                  onClick={handleReset}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="btn btn--primary"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '0 14px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    height: 40,
+                  }}
                 >
-                  <ExternalLink size={14} />
-                  <span>View in Lead Pipeline</span>
-                </Link>
-                <button type="button" onClick={handleReset} className="btn btn--primary" style={{ height: '36px' }}>
-                  Done
+                  {isCopied ? <Check size={16} /> : <Copy size={16} />}
+                  <span>{isCopied ? 'Copied' : 'Copy'}</span>
                 </button>
               </div>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {formError && (
-                <div
+          </div>
+        ) : (
+          <form
+            id="share-referral-form"
+            onSubmit={handleSubmit}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 10,
+                background: 'var(--forest-faint)',
+                border: '1px solid rgba(22, 101, 52, 0.18)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--forest)' }}>
+                Quick share without entering client details
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = buildQuickReferralUrl(listingUuid, profile?.uuid)
+                    const ok = await copyReferralUrl(url)
+                    if (ok) {
+                      setIsQuickCopied(true)
+                      toast.success(
+                        'Referral link copied. Share it on WhatsApp or with your client.',
+                      )
+                      setTimeout(() => setIsQuickCopied(false), 2500)
+                    } else {
+                      toast.error('Failed to copy link')
+                    }
+                  }}
+                  className="btn btn--primary"
                   style={{
-                    padding: '12px 14px',
-                    borderRadius: '8px',
-                    background: 'rgba(239, 68, 68, 0.1)',
-                    border: '1px solid rgba(239, 68, 68, 0.25)',
-                    display: 'flex',
+                    flex: 1,
+                    height: 36,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '8px',
-                    color: 'var(--danger)',
-                    fontSize: '13px',
+                    justifyContent: 'center',
+                    gap: 6,
                   }}
                 >
-                  <AlertCircle size={16} style={{ flexShrink: 0 }} />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                  <User size={14} color="var(--text-muted)" />
-                  Client / Prospect Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. John Okon"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  {isQuickCopied ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{isQuickCopied ? 'Copied' : 'Copy Referral Link'}</span>
+                </button>
+                <a
+                  href={buildWhatsAppShareUrl({
+                    title: listingTitle,
+                    priceLabel: listingPrice ? formatPrice(listingPrice, listingCurrency) : undefined,
+                    location: listingLocation,
+                    url: buildQuickReferralUrl(listingUuid, profile?.uuid),
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn--secondary"
                   style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg)',
-                    color: 'var(--text)',
-                    fontSize: '13px',
+                    height: 36,
+                    padding: '0 12px',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    color: '#15803d',
+                    textDecoration: 'none',
                   }}
-                />
+                >
+                  <MessageCircle size={14} />
+                  <span>WhatsApp</span>
+                </a>
               </div>
+            </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                    <Mail size={14} color="var(--text-muted)" />
-                    Client Email
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="client@example.com"
-                    value={clientEmail}
-                    onChange={(e) => setClientEmail(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg)',
-                      color: 'var(--text)',
-                      fontSize: '13px',
-                    }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                    <Phone size={14} color="var(--text-muted)" />
-                    Client Phone
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="08012345678"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg)',
-                      color: 'var(--text)',
-                      fontSize: '13px',
-                    }}
-                  />
-                </div>
-              </div>
+            <div
+              style={{
+                fontSize: 11.5,
+                color: 'var(--text-muted)',
+                textAlign: 'center',
+                margin: '-4px 0',
+              }}
+            >
+              Or log a specific client below to pre-register them
+            </div>
 
-              <div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '6px' }}>
-                  <FileText size={14} color="var(--text-muted)" />
-                  Private Client Notes <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 400 }}>(visible only to you)</span>
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Relocating next month, budget is flexible"
-                  value={clientNotes}
-                  onChange={(e) => setClientNotes(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg)',
-                    color: 'var(--text)',
-                    fontSize: '13px',
-                    resize: 'vertical',
-                  }}
-                />
-              </div>
-
+            {formError && (
               <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 8,
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  color: 'var(--danger)',
+                  fontSize: 13,
+                }}
+              >
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div>
+              <label
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  background: 'rgba(22, 101, 52, 0.05)',
-                  border: '1px solid rgba(22, 101, 52, 0.15)',
-                  fontSize: '11px',
-                  color: 'var(--text-secondary)',
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
                 }}
               >
-                <ShieldCheck size={16} color="var(--forest)" style={{ flexShrink: 0 }} />
-                <span>
-                  By creating this referral, you secure exclusivity for this client on this listing. The listing owner does not receive your client's contact info.
-                </span>
-              </div>
-
-              {/* Form Action Buttons */}
-              <div
+                <User size={14} color="var(--text-muted)" />
+                Client / Prospect Name
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. John Okon"
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
                 style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '10px',
-                  marginTop: '8px',
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: 13,
                 }}
-              >
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="btn btn--secondary"
-                  disabled={createReferralMutation.isPending}
-                  style={{ height: '38px', padding: '0 16px' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn--primary"
-                  disabled={createReferralMutation.isPending}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label
                   style={{
-                    height: '38px',
-                    padding: '0 20px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    marginBottom: 6,
                   }}
                 >
-                  <Share2 size={16} />
-                  <span>{createReferralMutation.isPending ? 'Generating Referral...' : 'Create Referral Link'}</span>
-                </button>
+                  <Mail size={14} color="var(--text-muted)" />
+                  Client Email
+                </label>
+                <input
+                  type="email"
+                  placeholder="client@example.com"
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--text)',
+                    fontSize: 13,
+                  }}
+                />
               </div>
-            </form>
-          )}
-        </div>
+              <div>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    marginBottom: 6,
+                  }}
+                >
+                  <Phone size={14} color="var(--text-muted)" />
+                  Client Phone
+                </label>
+                <input
+                  type="tel"
+                  placeholder="08012345678"
+                  value={clientPhone}
+                  onChange={(e) => setClientPhone(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--text)',
+                    fontSize: 13,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  marginBottom: 6,
+                }}
+              >
+                <FileText size={14} color="var(--text-muted)" />
+                Private Client Notes{' '}
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
+                  (visible only to you)
+                </span>
+              </label>
+              <textarea
+                rows={2}
+                placeholder="e.g. Relocating next month, budget is flexible"
+                value={clientNotes}
+                onChange={(e) => setClientNotes(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: 13,
+                  resize: 'vertical',
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'rgba(22, 101, 52, 0.05)',
+                border: '1px solid rgba(22, 101, 52, 0.15)',
+                fontSize: 11,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ShieldCheck size={16} color="var(--forest)" style={{ flexShrink: 0 }} />
+              <span>
+                By creating this referral, you secure exclusivity for this client on this listing.
+                The listing owner does not receive your client&apos;s contact info.
+              </span>
+            </div>
+          </form>
+        )}
       </div>
-    </div>,
-    document.body
+    </Modal>
   )
 }

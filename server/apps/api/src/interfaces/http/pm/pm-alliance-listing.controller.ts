@@ -29,6 +29,8 @@ import { UpdateAllianceListingUseCase } from '../../../application/alliance/use-
 import { PublishAllianceListingUseCase } from '../../../application/alliance/use-cases/publish-alliance-listing.use-case';
 import { UnpublishAllianceListingUseCase } from '../../../application/alliance/use-cases/unpublish-alliance-listing.use-case';
 import { ArchiveAllianceListingUseCase } from '../../../application/alliance/use-cases/archive-alliance-listing.use-case';
+import { QuickCloseAllianceListingUseCase } from '../../../application/alliance/use-cases/quick-close-alliance-listing.use-case';
+import { QuickCloseAllianceListingDto } from '../../../application/alliance/dtos/alliance-commission.dto';
 import { ListPmAllianceListingsUseCase } from '../../../application/alliance/use-cases/list-pm-alliance-listings.use-case';
 import { RequestAllianceMediaUploadUseCase } from '../../../application/alliance/use-cases/request-alliance-media-upload.use-case';
 import { ConfirmAllianceMediaUploadUseCase } from '../../../application/alliance/use-cases/confirm-alliance-media-upload.use-case';
@@ -51,6 +53,7 @@ export class PmAllianceListingController {
     private readonly publishListingUseCase: PublishAllianceListingUseCase,
     private readonly unpublishListingUseCase: UnpublishAllianceListingUseCase,
     private readonly archiveListingUseCase: ArchiveAllianceListingUseCase,
+    private readonly quickCloseListingUseCase: QuickCloseAllianceListingUseCase,
     private readonly listListingsUseCase: ListPmAllianceListingsUseCase,
     private readonly requestMediaUploadUseCase: RequestAllianceMediaUploadUseCase,
     private readonly confirmMediaUploadUseCase: ConfirmAllianceMediaUploadUseCase,
@@ -143,6 +146,15 @@ export class PmAllianceListingController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     return this.archiveListingUseCase.execute(uuid, actor);
+  }
+
+  @Post(':uuid/quick-close')
+  async quickClose(
+    @Param('uuid') uuid: string,
+    @Body() dto: QuickCloseAllianceListingDto,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    return this.quickCloseListingUseCase.execute(uuid, dto, actor);
   }
 
   @Post(':uuid/media/upload')

@@ -27,7 +27,14 @@ export interface AllianceAuthProfile {
   parentProfileId?: number | null;
   subAgentStatus?: 'PENDING' | 'APPROVED' | 'REVOKED' | null;
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null;
+  hasExistingUpwardPmAccount?: boolean;
+  needsUpwardPmPassword?: boolean;
   isEnabled: boolean;
+  canPublishListings?: boolean;
+  workspaceMode?: 'LITE' | 'FULL';
+  selectedWorkspaceMode?: 'LITE' | 'FULL' | null;
+  workspaceModeSelectedAt?: string | null;
+  hasSelectedWorkspaceMode?: boolean;
   pmTitle: string | null;
   bio: string | null;
 }
@@ -46,6 +53,14 @@ interface AllianceAuthContextValue {
   actor: AllianceActorInfo;
   identitySource: AllianceIdentitySource | null;
   canLinkInventory: boolean;
+  canPublishListings: boolean;
+  workspaceMode: 'LITE' | 'FULL';
+  selectedWorkspaceMode: 'LITE' | 'FULL' | null;
+  hasSelectedWorkspaceMode: boolean;
+  isPackageModalOpen: boolean;
+  openPackageModal: () => void;
+  closePackageModal: () => void;
+  selectWorkspaceMode: (mode: 'LITE' | 'FULL') => Promise<void>;
   returnUrl: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -65,6 +80,11 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
   const [canLinkInventory, setCanLinkInventory] = useState(false);
   const [returnUrl, setReturnUrlState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
+  const [employeeModeOverride, setEmployeeModeOverride] = useState<'LITE' | 'FULL' | null>(null);
+
+  const openPackageModal = useCallback(() => setIsPackageModalOpen(true), []);
+  const closePackageModal = useCallback(() => setIsPackageModalOpen(false), []);
 
   const setReturnUrl = useCallback((url: string | null) => {
     setReturnUrlState(url);
@@ -93,6 +113,17 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
       setActor(res.data.actor ?? { isEmployee: false });
       setIdentitySource(res.data.identitySource);
       setCanLinkInventory(res.data.canLinkInventory);
+
+      if (typeof window !== 'undefined') {
+        const fetchedActor = res.data.actor;
+        if (fetchedActor?.isEmployee && fetchedActor.employeeId) {
+          const empKey = `upward_alliance_emp_mode:${res.data.profile.pmId}:${fetchedActor.employeeId}`;
+          const savedEmp = window.localStorage.getItem(empKey);
+          setEmployeeModeOverride(savedEmp === 'LITE' || savedEmp === 'FULL' ? savedEmp : null);
+        } else {
+          setEmployeeModeOverride(null);
+        }
+      }
 
       if (typeof window !== 'undefined') {
         const storedReturn = sessionStorage.getItem(RETURN_URL_STORAGE_KEY);
@@ -130,9 +161,79 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
     setActor({ isEmployee: false });
     setIdentitySource(null);
     setCanLinkInventory(false);
+    setEmployeeModeOverride(null);
+    setIsPackageModalOpen(false);
     setReturnUrl(null);
     queryClient.clear();
   }, [setReturnUrl, queryClient]);
+
+  const selectWorkspaceMode = useCallback(
+    async (mode: 'LITE' | 'FULL') => {
+      if (actor?.isEmployee && actor.employeeId && profile?.pmId) {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(
+            `upward_alliance_emp_mode:${profile.pmId}:${actor.employeeId}`,
+            mode,
+          );
+        }
+        setEmployeeModeOverride(mode);
+        setIsPackageModalOpen(false);
+        return;
+      }
+
+      const modeRes = await request<{ data?: { reconciledUpwardPm?: boolean } }>(
+        '/pm/alliance/profile/workspace-mode',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ mode }),
+        },
+      );
+
+      if (mode === 'FULL' && (profile?.hasExistingUpwardPmAccount || modeRes?.data?.reconciledUpwardPm)) {
+        await refreshAuth();
+        setIsPackageModalOpen(false);
+        return;
+      }
+
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              selectedWorkspaceMode: mode,
+              workspaceMode: mode,
+              hasSelectedWorkspaceMode: true,
+              workspaceModeSelectedAt: new Date().toISOString(),
+            }
+          : prev,
+      );
+      setIsPackageModalOpen(false);
+    },
+    [actor?.isEmployee, actor?.employeeId, profile?.pmId, profile?.hasExistingUpwardPmAccount, refreshAuth],
+  );
+
+  const canPublishListings = (() => {
+    if (!profile) return false;
+    if (typeof profile.canPublishListings === 'boolean') return profile.canPublishListings;
+    const src = profile.source || identitySource || 'UPWARD_PM';
+    const isHost = (src === 'UPWARD_PM' || src === 'GOOD_TENANTS') && profile.isEnabled;
+    const isVerified = profile.verificationStatus === 'VERIFIED' && profile.isEnabled;
+    const isSubAgent = Boolean(
+      profile.parentProfileId && profile.subAgentStatus === 'APPROVED' && profile.isEnabled,
+    );
+    return isHost || isVerified || isSubAgent;
+  })();
+  const selectedWorkspaceMode: 'LITE' | 'FULL' | null = actor?.isEmployee
+    ? employeeModeOverride
+    : profile?.selectedWorkspaceMode === 'LITE' || profile?.selectedWorkspaceMode === 'FULL'
+      ? profile.selectedWorkspaceMode
+      : null;
+
+  const hasSelectedWorkspaceMode = actor?.isEmployee
+    ? Boolean(employeeModeOverride)
+    : Boolean(profile?.hasSelectedWorkspaceMode || selectedWorkspaceMode);
+
+  const workspaceMode: 'LITE' | 'FULL' =
+    selectedWorkspaceMode ?? profile?.workspaceMode ?? (canPublishListings ? 'FULL' : 'LITE');
 
   return (
     <AllianceAuthContext.Provider
@@ -141,6 +242,14 @@ export function AllianceAuthProvider({ children }: { children: React.ReactNode }
         actor,
         identitySource,
         canLinkInventory,
+        canPublishListings,
+        workspaceMode,
+        selectedWorkspaceMode,
+        hasSelectedWorkspaceMode,
+        isPackageModalOpen,
+        openPackageModal,
+        closePackageModal,
+        selectWorkspaceMode,
         returnUrl,
         isLoading,
         isAuthenticated: Boolean(profile),

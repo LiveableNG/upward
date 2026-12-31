@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -18,6 +19,10 @@ import {
   AllianceListingVisibility,
   AllianceTargetType,
 } from '../../../domains/alliance/alliance.entity';
+import {
+  AllianceListingPackageFeeDto,
+  AllianceShortletConfigDto,
+} from './alliance-listing.dto';
 
 export class PresignTempAllianceMediaDto {
   @IsString()
@@ -46,6 +51,19 @@ export class UploadTempAllianceMediaDto {
   @IsString()
   @IsOptional()
   filename?: string;
+
+  @IsOptional()
+  @IsString()
+  propertyUuid?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  saveToLibrary?: boolean;
 }
 
 export class BulkUnitMediaItemDto {
@@ -80,7 +98,7 @@ export class BulkUnitItemDto {
   @IsOptional()
   targetType?: AllianceTargetType;
 
-  @IsEnum(['RENT', 'SALE'] as const)
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const)
   @IsOptional()
   intent?: AllianceListingIntent;
 
@@ -184,6 +202,26 @@ export class BulkUnitItemDto {
   @IsOptional()
   shareWithParent?: boolean;
 
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllianceListingPackageFeeDto)
+  @IsOptional()
+  packageFees?: AllianceListingPackageFeeDto[];
+
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  documentTemplateId?: number | null;
+
+  @ValidateNested()
+  @Type(() => AllianceShortletConfigDto)
+  @IsOptional()
+  shortletConfig?: AllianceShortletConfigDto | null;
+
+  @IsString()
+  @IsOptional()
+  titleDocumentType?: string | null;
+
   @IsBoolean()
   @IsOptional()
   publishImmediately?: boolean;
@@ -196,6 +234,10 @@ export class BulkUnitItemDto {
 }
 
 export class BulkCreateAllianceListingsDto {
+  @IsBoolean()
+  @IsOptional()
+  publishUnderPrincipal?: boolean;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
@@ -234,6 +276,10 @@ export class QuickCreateAlliancePropertyDto {
   @IsOptional()
   @Type(() => Number)
   splitProfileId?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  publishUnderPrincipal?: boolean;
 }
 
 export class CreateAllianceSettlementAccountDto {

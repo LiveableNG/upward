@@ -15,6 +15,8 @@ import { PmActorContext } from '../../../domains/pm/types/pm-actor-context';
 import { UpdateAllianceListingDto } from '../dtos/alliance-listing.dto';
 import { isPrincipalOfListingOwner } from '../utils/alliance-actor-policy';
 import { assertEmployeeListingAccess } from '../utils/alliance-employee-scope.util';
+import { sanitizePackageFees } from '../utils/alliance-stage1-offer.util';
+import { sanitizeShortletConfigOrNull } from '../utils/alliance-shortlet.util';
 
 @Injectable()
 export class UpdateAllianceListingUseCase {
@@ -54,6 +56,35 @@ export class UpdateAllianceListingUseCase {
     if (dto.currency !== undefined) updatePayload.currency = dto.currency;
     if (dto.price !== undefined) updatePayload.price = dto.price;
     if (dto.intent !== undefined) updatePayload.intent = dto.intent;
+    const effectiveIntent = dto.intent ?? listing.intent;
+    if (effectiveIntent !== 'RENT') {
+      updatePayload.allowFlexibleRent = false;
+    }
+    if (dto.shortletConfig !== undefined || dto.intent !== undefined) {
+      const mergedShortletConfig =
+        dto.shortletConfig !== undefined
+          ? dto.shortletConfig === null
+            ? null
+            : {
+                ...(listing.shortletConfig && typeof listing.shortletConfig === 'object'
+                  ? listing.shortletConfig
+                  : {}),
+                ...dto.shortletConfig,
+              }
+          : listing.shortletConfig;
+      updatePayload.shortletConfig = sanitizeShortletConfigOrNull(
+        effectiveIntent,
+        mergedShortletConfig,
+      );
+    }
+    if (dto.titleDocumentType !== undefined || dto.intent !== undefined) {
+      updatePayload.titleDocumentType =
+        effectiveIntent === 'SALE'
+          ? (dto.titleDocumentType !== undefined
+              ? dto.titleDocumentType?.trim() || null
+              : listing.titleDocumentType ?? null)
+          : null;
+    }
     if (dto.visibility !== undefined) updatePayload.visibility = dto.visibility;
     if (dto.address !== undefined) updatePayload.address = dto.address?.trim() || null;
     if (dto.city !== undefined) updatePayload.city = dto.city?.trim() || null;
@@ -69,6 +100,26 @@ export class UpdateAllianceListingUseCase {
     if (dto.subAgentCommissionRate !== undefined) updatePayload.subAgentCommissionRate = dto.subAgentCommissionRate;
     if (dto.includeCommissionInTotal !== undefined) updatePayload.includeCommissionInTotal = dto.includeCommissionInTotal;
     if (dto.shareWithParent !== undefined) updatePayload.shareWithParent = dto.shareWithParent;
+    if (dto.packageFees !== undefined) {
+      updatePayload.packageFees = sanitizePackageFees(dto.packageFees);
+    }
+    if (dto.documentTemplateId !== undefined) {
+      if (dto.documentTemplateId === null) {
+        updatePayload.documentTemplateId = null;
+      } else if (this.prisma) {
+        const tplOwnerPmId = isPrincipalModerator ? actor.ownerPmId : listing.pmId;
+        const tpl = await (this.prisma as any).upward_pm_document_template.findFirst({
+          where: { id: dto.documentTemplateId, pmId: tplOwnerPmId },
+          select: { id: true },
+        });
+        if (!tpl) {
+          throw new BadRequestException(
+            'Selected contract template does not belong to your account.',
+          );
+        }
+        updatePayload.documentTemplateId = tpl.id;
+      }
+    }
 
     const updated = await this.listingRepo.update(listing.id, updatePayload);
 

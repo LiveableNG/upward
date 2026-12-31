@@ -24,6 +24,8 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { EncryptionService } from '../../../shared/infrastructure/common/encryption.service';
 import { S3Service } from '../../../shared/infrastructure/common/s3/s3.service';
 import { SyncUnitToUpwardUseCase } from '../../pm/use-cases/units/sync-unit.use-case';
+import { InviteTenantUseCase } from '../../pm/use-cases/tenants/invite-tenant.use-case';
+import { PASS_PLACEHOLDERS } from '../../../domains/users/user.repository';
 import { AllianceNotificationService } from '../services/alliance-notification.service';
 import {
   getAgencyTeamPmIdsForSubAgent,
@@ -56,6 +58,8 @@ export class ConvertAllianceReferralUseCase {
     private readonly s3Service?: S3Service,
     @Optional()
     private readonly allianceNotifications?: AllianceNotificationService,
+    @Optional()
+    private readonly inviteTenantUseCase?: InviteTenantUseCase,
   ) {}
 
   private safeDecrypt(value?: string | null): string | null {
@@ -114,7 +118,7 @@ export class ConvertAllianceReferralUseCase {
           : false;
       if (!isListingOwner && !isPrincipal) {
         throw new ForbiddenException(
-          'Only the listing owner or Principal can confirm deal conversion',
+          'Only the listing owner can confirm deal conversion',
         );
       }
 
@@ -192,7 +196,7 @@ export class ConvertAllianceReferralUseCase {
     const baseCommissionNote = dto.notes?.trim() || 'Offline payment confirmed by manager';
     const commissionNotes =
       commissionAmount > 0 && !isDirectPrincipalOwner
-        ? `${baseCommissionNote} — Offline payment: settle commission directly with referring agent`
+        ? `${baseCommissionNote} - Offline payment: settle commission directly with referring agent`
         : baseCommissionNote;
 
     const commission = await this.commissionRepo.create({
@@ -211,66 +215,16 @@ export class ConvertAllianceReferralUseCase {
       earnedAt: now,
     });
 
-    // 6b. Multi-Tier Supervision Override: If referring PM is an APPROVED sub-agent,
-    // record Principal override commission using per-listing subAgentCommissionRate (or 20% of sub-agent commission).
-    let principalOverrideCommission = null;
-    if (this.prisma) {
-      try {
-        const referringProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
-          where: { pmId: referral.referringPmId },
-          include: {
-            parentProfile: { select: { id: true, pmId: true, displayName: true } },
-          },
-        });
-
-        if (
-          referringProfile?.parentProfileId &&
-          referringProfile?.subAgentStatus === 'APPROVED' &&
-          referringProfile?.parentProfile?.pmId &&
-          referringProfile.parentProfile.pmId !== referral.referringPmId
-        ) {
-          const overrideTxRef = `${txRef}_principal_override`;
-          const existingOverride = await this.commissionRepo.findByReferralAndTxRef(
-            referral.id,
-            overrideTxRef,
-          );
-          if (!existingOverride) {
-            const listingSubAgentRate = referral.listing?.subAgentCommissionRate;
-            const overrideRate =
-              listingSubAgentRate && listingSubAgentRate > 0 ? listingSubAgentRate : Math.round(rate * 0.2 * 100) / 100;
-            const overrideAmount =
-              listingSubAgentRate && listingSubAgentRate > 0
-                ? Math.round(dto.sourceAmount * (listingSubAgentRate / 100) * 100) / 100
-                : Math.round(commissionAmount * 0.2 * 100) / 100;
-
-            if (overrideAmount > 0) {
-              principalOverrideCommission = await this.commissionRepo.create({
-                referralId: referral.id,
-                referringPmId: referringProfile.parentProfile.pmId,
-                listingId: referral.listingId,
-                sourceTransactionId: dto.sourceTransactionId ?? null,
-                transactionReference: overrideTxRef,
-                commissionType: 'PERCENTAGE',
-                sourceAmount: dto.sourceAmount,
-                commissionRate: overrideRate,
-                commissionAmount: overrideAmount,
-                currency: referral.listing?.currency || 'NGN',
-                status: 'EARNED',
-                notes: `Principal supervision override for sub-agent ${referringProfile.displayName || `#${referral.referringPmId}`}`,
-                earnedAt: now,
-              });
-            }
-          }
-        }
-      } catch (err: any) {
-        this.logger.warn(`Failed to compute Principal override commission: ${err.message}`);
-      }
-    }
-
     // 6c. Canonical Upward PM Onboarding, Manual Receipt, Signed Agreement Archival & Listing Archival
     let handoverStatus = 'MANUAL_ONBOARDING_PENDING';
     let didSyncUnit = false;
+    let didRunInviteFlow = false;
     let principalPmId = referral.listing?.pmId ?? actor?.ownerPmId ?? 0;
+    const expectedReceiptPrefix = `pm-docs/receipts/pm_${principalPmId}/`;
+    const validReceiptUrl =
+      dto.receiptUrl && dto.receiptUrl.startsWith(expectedReceiptPrefix)
+        ? dto.receiptUrl
+        : null;
 
     if (this.prisma && referral.listingId) {
       try {
@@ -282,6 +236,7 @@ export class ConvertAllianceReferralUseCase {
               uuid: true,
               pmId: true,
               title: true,
+              intent: true,
               price: true,
               currency: true,
               address: true,
@@ -315,19 +270,38 @@ export class ConvertAllianceReferralUseCase {
         ]);
 
         if (listingRecord) {
+          const listingIntent: string = listingRecord.intent || 'RENT';
+          const isShortlet = listingIntent === 'SHORTLET';
+          const isSale = listingIntent === 'SALE';
+          const isRent = !isShortlet && !isSale;
+
           principalPmId = latestOffer?.principalPmId ?? listingRecord.pmId;
           const ownerProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
             where: { pmId: principalPmId },
-            select: { source: true, parentProfile: { select: { pmId: true, source: true } } },
+            select: {
+              source: true,
+              verificationStatus: true,
+              parentProfile: { select: { pmId: true, source: true } },
+            },
           });
-          if (ownerProfile?.parentProfile?.pmId && !latestOffer?.principalPmId) {
+          if (
+            ownerProfile?.parentProfile?.pmId &&
+            ownerProfile?.verificationStatus !== 'VERIFIED' &&
+            !latestOffer?.principalPmId
+          ) {
             principalPmId = ownerProfile.parentProfile.pmId;
           }
           const isGoodTenants =
             (ownerProfile?.parentProfile?.source || ownerProfile?.source) === 'GOOD_TENANTS';
 
-          const rentStartDate = latestOffer?.moveInDate ? new Date(latestOffer.moveInDate) : now;
-          const durationMonths = Number(latestOffer?.tenancyDurationMonths || 12);
+          const parsedDtoMoveIn = dto.moveInDate ? new Date(dto.moveInDate) : null;
+          const validDtoMoveIn =
+            parsedDtoMoveIn && !Number.isNaN(parsedDtoMoveIn.getTime()) ? parsedDtoMoveIn : null;
+          const rentStartDate =
+            validDtoMoveIn || (latestOffer?.moveInDate ? new Date(latestOffer.moveInDate) : now);
+          const durationMonths = Number(
+            dto.tenancyDurationMonths || latestOffer?.tenancyDurationMonths || 12,
+          );
           const rentEndDate = new Date(rentStartDate);
           rentEndDate.setMonth(rentEndDate.getMonth() + durationMonths);
           rentEndDate.setDate(rentEndDate.getDate() - 1);
@@ -420,30 +394,48 @@ export class ConvertAllianceReferralUseCase {
           const txResult = await (this.prisma as any).$transaction(async (tx: any) => {
             let targetUnitUuid: string | null = null;
             let onboardedTenantId: number | null = null;
-            let txHandover = isGoodTenants ? 'GT_PENDING' : 'MANUAL_ONBOARDING_PENDING';
+            let onboardedTenantUuid: string | null = null;
+            let txHandover = isShortlet
+              ? 'BOOKING_CONFIRMED'
+              : isSale
+                ? 'PURCHASE_COMPLETED'
+                : isGoodTenants
+                  ? 'GT_PENDING'
+                  : 'MANUAL_ONBOARDING_PENDING';
 
-            if (!isGoodTenants && listingRecord.targetUnitId) {
+            if (isRent && !isGoodTenants && listingRecord.targetUnitId) {
               const emailHash = userEmail ? this.hashLower(userEmail) : null;
+              const phoneHash = userPhone ? this.hashLower(userPhone) : null;
               let pmTenant = emailHash
                 ? await tx.upward_pm_tenant.findFirst({
                     where: { pmId: principalPmId, emailHash },
                   })
-                : null;
+                : phoneHash
+                  ? await tx.upward_pm_tenant.findFirst({
+                      where: { pmId: principalPmId, phoneHash },
+                    })
+                  : null;
 
               if (!pmTenant) {
                 pmTenant = await tx.upward_pm_tenant.create({
                   data: {
                     uuid: randomUUID(),
                     pmId: principalPmId,
-                    firstName,
-                    lastName,
+                    firstNameEncrypted: this.encryption
+                      ? this.encryption.encrypt(firstName)
+                      : firstName,
+                    firstNameSearch: firstName.toLowerCase(),
+                    lastNameEncrypted: this.encryption
+                      ? this.encryption.encrypt(lastName || 'Tenant')
+                      : lastName || 'Tenant',
+                    lastNameSearch: (lastName || 'tenant').toLowerCase(),
                     emailEncrypted:
                       userEmail && this.encryption ? this.encryption.encrypt(userEmail) : userEmail,
                     emailHash,
                     phoneEncrypted:
                       userPhone && this.encryption ? this.encryption.encrypt(userPhone) : userPhone,
-                    phoneHash: userPhone ? this.hashLower(userPhone) : null,
-                    inviteStatus: matchedUser ? 'ON_UPWARD' : 'INVITED',
+                    phoneHash,
+                    inviteStatus: matchedUser ? 'ON_UPWARD' : 'PENDING',
                   },
                 });
               } else if (matchedUser && pmTenant.inviteStatus !== 'ON_UPWARD') {
@@ -453,6 +445,7 @@ export class ConvertAllianceReferralUseCase {
                 });
               }
               onboardedTenantId = pmTenant.id;
+              onboardedTenantUuid = pmTenant.uuid;
 
               const updatedUnit = await tx.upward_pm_unit.update({
                 where: { id: listingRecord.targetUnitId },
@@ -472,61 +465,28 @@ export class ConvertAllianceReferralUseCase {
               await tx.upward_pm_rent_payment.create({
                 data: {
                   uuid: randomUUID(),
-                  pmId: principalPmId,
                   unitId: listingRecord.targetUnitId,
                   tenantId: pmTenant.id,
                   amount: baseRent,
+                  rentAmountAtPayment: baseRent,
                   paymentDate: now,
                   periodStart: rentStartDate,
                   periodEnd: rentEndDate,
                   method: 'Offline / Manual',
                   reference: txRef,
                   status: 'SUCCESS',
-                  notes: `Initial rent via Upward Alliance Offline Payment (${txRef})`,
+                  notes: `Initial payment via Upward Alliance Offline Payment (${txRef})`,
+                  ...(validReceiptUrl
+                    ? {
+                        receiptUrl: validReceiptUrl,
+                        receiptFileName: dto.receiptFileName || 'receipt',
+                        receiptFileType: dto.receiptFileType || null,
+                        receiptFileSize: dto.receiptFileSize ?? null,
+                      }
+                    : {}),
                 },
               });
               txHandover = 'ONBOARDED';
-            }
-
-            // Manual tenant receipt in upward_transaction (isManual: true so hourly cron skips it)
-            if (matchedUser) {
-              const existingTx = await tx.upward_transaction.findUnique({
-                where: { reference: txRef },
-                select: { id: true },
-              });
-              if (!existingTx) {
-                await tx.upward_transaction.create({
-                  data: {
-                    uuid: randomUUID(),
-                    userId: matchedUser.id,
-                    type: 'RENT',
-                    transactionType: 'PAYMENT',
-                    status: 'SUCCESS',
-                    amount: dto.sourceAmount,
-                    currency: listingRecord.currency || 'NGN',
-                    reference: txRef,
-                    narration: `Total Package (Offline) — ${listingRecord.title}`,
-                    paymentType: 'Total Package (Offline)',
-                    propertyAddress: propertyAddressLabel,
-                    lineItems:
-                      latestOffer?.items?.length > 0
-                        ? latestOffer.items.map((it: any) => ({
-                            name: it.label,
-                            amount: Number(it.amount),
-                            category: it.category,
-                          }))
-                        : [{ name: 'Base Annual Rent', amount: baseRent, category: 'RENT' }],
-                    rentStartDate,
-                    rentEndDate,
-                    totalInvoiceAmount: dto.sourceAmount,
-                    historicalPaidToDate: dto.sourceAmount,
-                    remainingBalance: 0,
-                    isPartial: false,
-                    isManual: true,
-                    settlementStatus: 'SETTLED',
-                  },
-                });
-              }
             }
 
             let sentDocumentId: number | null = null;
@@ -564,46 +524,218 @@ export class ConvertAllianceReferralUseCase {
               });
             }
 
-            await tx.upward_alliance_listing.update({
-              where: { id: listingRecord.id },
-              data: { status: 'ARCHIVED' },
-            });
+            if (isShortlet) {
+              const overlapStart = dto.checkInDate
+                ? new Date(dto.checkInDate)
+                : latestOffer?.checkInDate
+                  ? new Date(latestOffer.checkInDate)
+                  : null;
+              const overlapEnd = dto.checkOutDate
+                ? new Date(dto.checkOutDate)
+                : latestOffer?.checkOutDate
+                  ? new Date(latestOffer.checkOutDate)
+                  : null;
+              if (overlapStart && overlapEnd) {
+                await tx.upward_alliance_offer.updateMany({
+                  where: {
+                    listingId: listingRecord.id,
+                    ...(latestOffer ? { id: { not: latestOffer.id } } : {}),
+                    status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+                    checkInDate: { lt: overlapEnd },
+                    checkOutDate: { gt: overlapStart },
+                  },
+                  data: { status: 'EXPIRED' },
+                });
+              }
+            } else {
+              await tx.upward_alliance_listing.update({
+                where: { id: listingRecord.id },
+                data: { status: 'ARCHIVED' },
+              });
 
-            return { targetUnitUuid, handoverStatus: txHandover };
+              await tx.upward_alliance_offer.updateMany({
+                where: {
+                  listingId: listingRecord.id,
+                  status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+                },
+                data: { status: 'EXPIRED' },
+              });
+            }
+
+            return { targetUnitUuid, onboardedTenantUuid, handoverStatus: txHandover };
           });
 
           handoverStatus = txResult.handoverStatus;
 
-          // Post-commit canonical sync to Upward Pay (My Home, location, company, manager, permanent DVA)
+          // Post-commit canonical onboarding:
+          // 1) If RENT and linked PM unit exists, run the same Upward PM InviteTenantUseCase pipeline
+          //    (provisions shadow INVITED user if new, syncs unit/My Home, sends TENANT_INVITE/RECORD_ADDED)
+          //    or fall back to SyncUnitToUpwardUseCase for already-matched users.
+          let effectiveUserId: number | null = matchedUser?.id ?? null;
           let syncedUserPropertyId: number | null = null;
-          if (
-            !isGoodTenants &&
-            txResult.targetUnitUuid &&
-            matchedUser &&
-            this.syncUnitToUpwardUseCase
-          ) {
-            try {
-              await this.syncUnitToUpwardUseCase.execute(txResult.targetUnitUuid, principalPmId);
-              didSyncUnit = true;
+
+          if (isRent && !isGoodTenants && txResult.targetUnitUuid) {
+            if (txResult.onboardedTenantUuid && this.inviteTenantUseCase && (userEmail || userPhone)) {
+              try {
+                await this.inviteTenantUseCase.execute(
+                  principalPmId,
+                  txResult.onboardedTenantUuid,
+                  undefined,
+                  actor,
+                );
+                didRunInviteFlow = true;
+                didSyncUnit = true;
+              } catch (inviteErr: any) {
+                this.logger.warn(
+                  `InviteTenantUseCase failed after offline conversion (${txRef}), falling back to SyncUnitToUpward: ${inviteErr?.message}`,
+                );
+              }
+            }
+
+            if (!effectiveUserId && (userEmail || userPhone)) {
+              const orClauses: any[] = [];
+              if (userEmail) orClauses.push({ emailHash: this.hashLower(userEmail) });
+              if (userPhone) orClauses.push({ phoneHash: this.hashLower(userPhone) });
+              const foundUser = await this.prisma.upward_user.findFirst({
+                where: { OR: orClauses },
+                orderBy: { id: 'desc' },
+                select: { id: true },
+              });
+              if (foundUser?.id) {
+                effectiveUserId = foundUser.id;
+              }
+            }
+
+            if (!didSyncUnit && effectiveUserId && this.syncUnitToUpwardUseCase) {
+              try {
+                await this.syncUnitToUpwardUseCase.execute(txResult.targetUnitUuid, principalPmId);
+                didSyncUnit = true;
+              } catch (syncErr: any) {
+                this.logger.error(
+                  `SyncUnitToUpwardUseCase failed after offline conversion (${txRef}): ${syncErr?.message}`,
+                );
+              }
+            }
+
+            if (effectiveUserId && listingRecord.targetUnitId) {
               const syncedProp = await this.prisma.upward_user_property.findFirst({
-                where: { userId: matchedUser.id, pmUnitId: listingRecord.targetUnitId },
+                where: { userId: effectiveUserId, pmUnitId: listingRecord.targetUnitId },
                 orderBy: { createdAt: 'desc' },
                 select: { id: true },
               });
               syncedUserPropertyId = syncedProp?.id ?? null;
-            } catch (syncErr: any) {
-              this.logger.error(
-                `SyncUnitToUpwardUseCase failed after offline conversion (${txRef}): ${syncErr?.message}`,
-              );
+            }
+          } else if (!effectiveUserId && (userEmail || userPhone)) {
+            // Independent Alliance listing without a linked PM unit: still provision shadow INVITED user
+            // so the offline tenant can claim their account via OTP and keep their receipt & score.
+            const emailHash = userEmail ? this.hashLower(userEmail) : null;
+            const phoneHash = userPhone ? this.hashLower(userPhone) : null;
+            const orClauses: any[] = [];
+            if (emailHash) orClauses.push({ emailHash });
+            if (phoneHash) orClauses.push({ phoneHash });
+            let shadowUser = orClauses.length
+              ? await this.prisma.upward_user.findFirst({
+                  where: { OR: orClauses },
+                  orderBy: { id: 'desc' },
+                  select: { id: true },
+                })
+              : null;
+            if (!shadowUser && this.encryption) {
+              const safeEmail = userEmail || `tenant+${referral.id}@upward.ng`;
+              shadowUser = await this.prisma.upward_user.create({
+                data: {
+                  email: this.encryption.encrypt(safeEmail),
+                  emailHash: this.encryption.hash(safeEmail),
+                  firstName: this.encryption.encrypt(firstName),
+                  firstNameHash: this.encryption.hash(firstName),
+                  lastName: this.encryption.encrypt(lastName || 'Resident'),
+                  lastNameHash: this.encryption.hash(lastName || 'Resident'),
+                  phone: userPhone ? this.encryption.encrypt(userPhone) : null,
+                  phoneHash: userPhone ? this.encryption.hash(userPhone) : null,
+                  passwordHash: PASS_PLACEHOLDERS.INVITED,
+                  isFromInvite: true,
+                  joinedAt: null,
+                  authProvider: 'email',
+                },
+                select: { id: true },
+              });
+            }
+            if (shadowUser?.id) {
+              effectiveUserId = shadowUser.id;
             }
           }
 
-          if (matchedUser && baseRent > 0) {
+          if (effectiveUserId && referral.matchedUserId !== effectiveUserId) {
+            await (this.prisma as any).upward_alliance_referral
+              .update({
+                where: { id: referral.id },
+                data: { matchedUserId: effectiveUserId },
+              })
+              .catch(() => undefined);
+          }
+
+          // Manual tenant receipt in upward_transaction (isManual: true so hourly cron skips it)
+          if (effectiveUserId) {
+            const existingTx = await this.prisma.upward_transaction.findUnique({
+              where: { reference: txRef },
+              select: { id: true },
+            });
+            if (!existingTx) {
+              const offlineType = isShortlet
+                ? 'Shortlet Booking (Offline)'
+                : isSale
+                  ? 'Property Purchase (Offline)'
+                  : 'Total Package (Offline)';
+              await this.prisma.upward_transaction.create({
+                data: {
+                  uuid: randomUUID(),
+                  userId: effectiveUserId,
+                  type: 'RENT',
+                  transactionType: 'PAYMENT',
+                  status: 'SUCCESS',
+                  amount: dto.sourceAmount,
+                  currency: listingRecord.currency || 'NGN',
+                  reference: txRef,
+                  narration: `${offlineType} - ${listingRecord.title}`,
+                  paymentType: offlineType,
+                  propertyAddress: propertyAddressLabel,
+                  lineItems:
+                    latestOffer?.items?.length > 0
+                      ? latestOffer.items.map((it: any) => ({
+                          name: it.label,
+                          amount: Number(it.amount),
+                          category: it.category,
+                        }))
+                      : [
+                          {
+                            name: isShortlet
+                              ? 'Shortlet Stay'
+                              : isSale
+                                ? 'Purchase Price'
+                                : 'Base Annual Rent',
+                            amount: baseRent,
+                            category: 'RENT',
+                          },
+                        ],
+                  rentStartDate,
+                  rentEndDate,
+                  totalInvoiceAmount: dto.sourceAmount,
+                  historicalPaidToDate: dto.sourceAmount,
+                  remainingBalance: 0,
+                  isPartial: false,
+                  isManual: true,
+                  settlementStatus: 'SETTLED',
+                },
+              });
+            }
+          }
+
+          if (isRent && effectiveUserId && baseRent > 0) {
             await (this.prisma as any).upward_rent_cycle
               .create({
                 data: {
                   uuid: randomUUID(),
-                  userId: matchedUser.id,
+                  userId: effectiveUserId,
                   userPropertyId: syncedUserPropertyId,
                   source: 'ALLIANCE_OFFLINE',
                   amountOwed: baseRent,
@@ -612,7 +744,7 @@ export class ConvertAllianceReferralUseCase {
                   dueDate: rentStartDate,
                   paidAt: now,
                   status: 'PAID_ON_TIME',
-                  description: `Initial Rent (Offline) — ${listingRecord.title} (${txRef})`,
+                  description: `Initial Rent (Offline) - ${listingRecord.title} (${txRef})`,
                 },
               })
               .catch((cycleErr: any) =>
@@ -622,12 +754,12 @@ export class ConvertAllianceReferralUseCase {
               );
           }
 
-          if (signedDocS3Key && matchedUser) {
+          if (signedDocS3Key && effectiveUserId) {
             await this.prisma.upward_user_contract
               .create({
                 data: {
                   uuid: randomUUID(),
-                  userId: matchedUser.id,
+                  userId: effectiveUserId,
                   userPropertyId: syncedUserPropertyId,
                   fileName: signedDocFileName,
                   fileUrl: signedDocS3Key,
@@ -668,6 +800,7 @@ export class ConvertAllianceReferralUseCase {
             commissionAmount,
             rate,
             handoverStatus,
+            ...(validReceiptUrl ? { receiptUrl: validReceiptUrl } : {}),
           },
         });
       } catch (err: any) {
@@ -682,23 +815,26 @@ export class ConvertAllianceReferralUseCase {
       const commissionFormatted = this.allianceNotifications.formatNaira(commissionAmount);
       const tasks: Promise<void>[] = [];
 
-      if (referral.matchedUserId || referral.clientEmail) {
+      if (!didRunInviteFlow && (referral.matchedUserId || referral.clientEmail)) {
+        const claimUrl = referral.clientEmail
+          ? `/login?email=${encodeURIComponent(referral.clientEmail)}&redirect=%2Fdashboard%2Fmy-home`
+          : '/dashboard/my-home';
         tasks.push(
           this.allianceNotifications.notifyTenant({
             userId: referral.matchedUserId,
             guestEmail: referral.clientEmail,
-            title: 'Offline Payment Confirmed — Welcome Home!',
+            title: 'Offline Payment Confirmed',
             message: `Your ${amountFormatted} payment for "${listingTitle}" has been confirmed by the manager.`,
             type: 'PAYMENT',
-            url: '/dashboard/my-home',
+            url: claimUrl,
             inApp: !didSyncUnit,
             push: !didSyncUnit,
             email: {
               subject: `Payment Confirmed: ${listingTitle}`,
-              heading: 'Your Payment Is Confirmed — Welcome Home!',
-              bodyHtml: `<p>Hi <strong>${referral.clientName}</strong>,</p><p>Your property manager has confirmed receipt of your offline payment of <strong>${amountFormatted}</strong> for <strong>${listingTitle}</strong> (Ref: <code>${txRef}</code>).</p><p>Your home and receipt are now available in Upward Pay.</p>`,
+              heading: 'Your Payment Is Confirmed',
+              bodyHtml: `<p>Hi <strong>${this.escapeHtml(referral.clientName)}</strong>,</p><p>Your property manager has confirmed receipt of your payment of <strong>${amountFormatted}</strong> for <strong>${this.escapeHtml(listingTitle)}</strong>.</p><p>Your home, rent schedule, and receipt are ready in Upward Pay.</p>`,
               ctaLabel: 'Open My Home',
-              ctaUrl: '/dashboard/my-home',
+              ctaUrl: claimUrl,
             },
           }),
         );
@@ -723,7 +859,8 @@ export class ConvertAllianceReferralUseCase {
         );
       }
 
-      if (referral.listingId) {
+      const isConvertedShortlet = referral.listing?.intent === 'SHORTLET';
+      if (referral.listingId && !isConvertedShortlet) {
         tasks.push(
           this.allianceNotifications.notifyListingTrackersArchived(
             referral.listingId,
@@ -753,7 +890,6 @@ export class ConvertAllianceReferralUseCase {
     return {
       referral: updatedReferral,
       commission,
-      principalOverrideCommission,
       handoverStatus,
       isNew: true,
     };

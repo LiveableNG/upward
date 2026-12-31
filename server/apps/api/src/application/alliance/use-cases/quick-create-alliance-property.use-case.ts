@@ -17,14 +17,19 @@ export class QuickCreateAlliancePropertyUseCase {
     const pmId = actor.ownerPmId;
     const policy = await resolveAlliancePublishPolicy(this.prisma, pmId);
 
-    const effectiveOwnerPmId = policy.isSupervisedSubAgent ? policy.principalPmId : pmId;
-    const effectiveOwnerSource = policy.isSupervisedSubAgent
+    const publishUnderPrincipal = Boolean(
+      dto.publishUnderPrincipal && policy.isApprovedSubAgent && policy.linkedPrincipalPmId,
+    );
+    const effectiveOwnerPmId = publishUnderPrincipal
+      ? (policy.linkedPrincipalPmId as number)
+      : pmId;
+    const effectiveOwnerSource = publishUnderPrincipal
       ? policy.principalSource
       : policy.source;
 
     if (!effectiveOwnerPmId || effectiveOwnerSource !== 'UPWARD_PM') {
       throw new ForbiddenException(
-        'Only Upward PM Principals and their approved sub-agents can quick-create Upward PM properties',
+        'Upgrade to Upward PM (or publish under an Upward PM Principal) to create Upward PM properties',
       );
     }
 
@@ -37,7 +42,10 @@ export class QuickCreateAlliancePropertyUseCase {
     let validatedSettlementAccountId: number | null = null;
     let validatedSplitProfileId: number | null = null;
 
-    if (dto.splitProfileId) {
+    if (publishUnderPrincipal) {
+      validatedSettlementAccountId = policy.lockedSettlementAccountId ?? null;
+      validatedSplitProfileId = null;
+    } else if (dto.splitProfileId) {
       const sp = await (this.prisma as any).upward_pm_split_profile.findFirst({
         where: { id: dto.splitProfileId, pmId: effectiveOwnerPmId },
         select: { id: true },
@@ -55,8 +63,6 @@ export class QuickCreateAlliancePropertyUseCase {
         throw new ForbiddenException('Selected settlement account does not belong to this agency');
       }
       validatedSettlementAccountId = acc.id;
-    } else if (policy.isSupervisedSubAgent && policy.lockedSettlementAccountId) {
-      validatedSettlementAccountId = policy.lockedSettlementAccountId;
     }
 
     const created = await (this.prisma as any).upward_pm_property.create({

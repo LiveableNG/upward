@@ -7,6 +7,73 @@ import { resolveEmployeeAllowedPropertyIds } from '../utils/alliance-employee-sc
 export class GetAllianceComposerContextUseCase {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async loadPmProperties(ownerPmId: number, allowedPropertyIds: number[] | null) {
+    const rawProperties = await (this.prisma as any).upward_pm_property.findMany({
+      where: {
+        pmId: ownerPmId,
+        ...(allowedPropertyIds !== null ? { id: { in: allowedPropertyIds } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        uuid: true,
+        name: true,
+        address: true,
+        area: true,
+        state: true,
+        country: true,
+        propertyType: true,
+        settlementAccountId: true,
+        splitProfileId: true,
+        units: {
+          where: {
+            status: { in: ['VACANT', 'AVAILABLE'] },
+          },
+          orderBy: { unitName: 'asc' },
+          select: {
+            id: true,
+            uuid: true,
+            unitName: true,
+            unitType: true,
+            rentAmount: true,
+            status: true,
+            allianceListings: {
+              where: { status: { in: ['PUBLISHED', 'DRAFT'] } },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+
+    return rawProperties.map((p: any) => ({
+      id: p.id,
+      uuid: p.uuid,
+      name: p.name,
+      address: p.address || '',
+      area: p.area || '',
+      state: p.state || 'Lagos',
+      country: p.country || 'Nigeria',
+      propertyType: p.propertyType || 'Apartment',
+      settlementAccountId: p.settlementAccountId ?? null,
+      splitProfileId: p.splitProfileId ?? null,
+      vacantUnits: (p.units || [])
+        .filter((u: any) => !u.allianceListings || u.allianceListings.length === 0)
+        .map((u: any) => ({
+          id: u.id,
+          uuid: u.uuid,
+          unitName: u.unitName,
+          unitType: u.unitType || p.propertyType || 'Apartment',
+          rentAmount: u.rentAmount || 0,
+          bedrooms: 2,
+          bathrooms: 2,
+          settlementAccountId: p.settlementAccountId ?? null,
+          splitProfileId: p.splitProfileId ?? null,
+        })),
+    }));
+  }
+
   async execute(actor: PmActorContext) {
     const pmId = actor.ownerPmId;
 
@@ -41,40 +108,44 @@ export class GetAllianceComposerContextUseCase {
       | 'GOOD_TENANTS'
       | 'ALLIANCE_DIRECT';
     const verificationStatus = profile.verificationStatus || 'UNVERIFIED';
-    const isSupervisedSubAgent = Boolean(
+    const hasApprovedParent = Boolean(
       profile.parentProfileId &&
         profile.subAgentStatus === 'APPROVED' &&
         profile.parentProfile?.pmId,
     );
-    const isApprovedHostPm =
-      (source === 'UPWARD_PM' || source === 'GOOD_TENANTS') && Boolean(profile.isEnabled);
-    const isVerifiedPrincipal =
-      !isSupervisedSubAgent &&
-      Boolean(profile.isEnabled) &&
-      (isApprovedHostPm || verificationStatus === 'VERIFIED');
-    const canPublish = Boolean(profile.isEnabled) && (isVerifiedPrincipal || isSupervisedSubAgent);
-
-    const effectiveInventoryPmId = isSupervisedSubAgent
+    const principalPmId: number | null = hasApprovedParent
       ? (profile.parentProfile.pmId as number)
-      : pmId;
-    const effectiveInventorySource = isSupervisedSubAgent
+      : null;
+    const principalSource = hasApprovedParent
       ? ((profile.parentProfile.source || 'UPWARD_PM') as
           | 'UPWARD_PM'
           | 'GOOD_TENANTS'
           | 'ALLIANCE_DIRECT')
-      : source;
-    const canLinkInventory = canPublish && effectiveInventorySource === 'UPWARD_PM';
+      : null;
+
+    const isApprovedHostPm =
+      (source === 'UPWARD_PM' || source === 'GOOD_TENANTS') && Boolean(profile.isEnabled);
+    // Approving a sub-agent automatically verifies them.
+    const isVerifiedPrincipal =
+      Boolean(profile.isEnabled) &&
+      (isApprovedHostPm || verificationStatus === 'VERIFIED' || hasApprovedParent);
+    const canPublish = isVerifiedPrincipal;
+    const canLinkInventory = canPublish && source === 'UPWARD_PM';
+    const canLinkPrincipalInventory =
+      canPublish && hasApprovedParent && principalSource === 'UPWARD_PM';
 
     const policy = {
       source,
-      verificationStatus,
+      verificationStatus: hasApprovedParent ? 'VERIFIED' : verificationStatus,
       isVerifiedPrincipal,
-      isSupervisedSubAgent,
+      isSupervisedSubAgent: false,
+      isApprovedSubAgent: hasApprovedParent,
       canPublish,
       canLinkInventory,
+      canLinkPrincipalInventory,
       isEmployee: Boolean(actor.isEmployee),
       accessLevel: actor.accessLevel || 'ALL',
-      principalDisplayName: isSupervisedSubAgent
+      principalDisplayName: hasApprovedParent
         ? profile.parentProfile?.companyName || profile.parentProfile?.displayName || 'Your Principal'
         : null,
     };
@@ -86,29 +157,50 @@ export class GetAllianceComposerContextUseCase {
         settlementAccounts: [],
         splitProfiles: [],
         properties: [],
+        documentTemplates: [],
+        principalDocumentTemplates: [],
+        principalProperties: [],
       };
     }
 
-    const rawAccounts = await (this.prisma as any).upward_settlement_account.findMany({
-      where: { pmId: effectiveInventoryPmId },
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-      include: {
-        manualAccount: {
-          select: {
-            bankName: true,
-            bankCode: true,
-            accountNumber: true,
-            accountName: true,
+    const [rawAccounts, documentTemplates, principalDocumentTemplates] = await Promise.all([
+      (this.prisma as any).upward_settlement_account.findMany({
+        where: { pmId },
+        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+        include: {
+          manualAccount: {
+            select: {
+              bankName: true,
+              bankCode: true,
+              accountNumber: true,
+              accountName: true,
+            },
           },
         },
-      },
-    });
+      }),
+      (this.prisma as any).upward_pm_document_template
+        .findMany({
+          where: { pmId },
+          orderBy: { updatedAt: 'desc' },
+          select: { id: true, uuid: true, name: true, type: true },
+        })
+        .catch(() => []),
+      principalPmId
+        ? (this.prisma as any).upward_pm_document_template
+            .findMany({
+              where: { pmId: principalPmId },
+              orderBy: { updatedAt: 'desc' },
+              select: { id: true, uuid: true, name: true, type: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
 
     const settlementAccounts = rawAccounts.map((acc: any) => ({
       id: acc.id,
       uuid: acc.uuid,
       title: acc.title || acc.manualAccount?.bankName || 'Settlement Account',
-      origin: acc.origin || 'UPWARD_PM',
+      origin: acc.origin || source,
       isPrimary: Boolean(acc.isPrimary),
       bankName: acc.manualAccount?.bankName || '',
       bankCode: acc.manualAccount?.bankCode || null,
@@ -116,70 +208,31 @@ export class GetAllianceComposerContextUseCase {
       accountName: acc.manualAccount?.accountName || '',
     }));
 
-    if (effectiveInventorySource !== 'UPWARD_PM') {
-      return {
-        policy,
-        settlementAccounts,
-        splitProfiles: [],
-        properties: [],
-      };
-    }
+    const allowedPropertyIds =
+      source === 'UPWARD_PM' ? await resolveEmployeeAllowedPropertyIds(this.prisma, actor) : null;
 
-    const allowedPropertyIds = await resolveEmployeeAllowedPropertyIds(this.prisma, actor);
-
-    // Upward PM (or sub-agent under an Upward PM Principal): load split profiles + canonical properties + vacant unlisted units
-    const [rawSplits, rawProperties] = await Promise.all([
-      (this.prisma as any).upward_pm_split_profile.findMany({
-        where: { pmId: effectiveInventoryPmId },
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        include: {
-          items: {
+    const [rawSplits, properties, principalProperties] = await Promise.all([
+      source === 'UPWARD_PM'
+        ? (this.prisma as any).upward_pm_split_profile.findMany({
+            where: { pmId },
+            orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
             include: {
-              manualAccount: {
-                select: { bankName: true, accountName: true, accountNumber: true },
+              items: {
+                include: {
+                  manualAccount: {
+                    select: { bankName: true, accountName: true, accountNumber: true },
+                  },
+                },
               },
             },
-          },
-        },
-      }),
-      (this.prisma as any).upward_pm_property.findMany({
-        where: {
-          pmId: effectiveInventoryPmId,
-          ...(allowedPropertyIds !== null ? { id: { in: allowedPropertyIds } } : {}),
-        },
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          uuid: true,
-          name: true,
-          address: true,
-          area: true,
-          state: true,
-          country: true,
-          propertyType: true,
-          settlementAccountId: true,
-          splitProfileId: true,
-          units: {
-            where: {
-              status: { in: ['VACANT', 'AVAILABLE'] },
-            },
-            orderBy: { unitName: 'asc' },
-            select: {
-              id: true,
-              uuid: true,
-              unitName: true,
-              unitType: true,
-              rentAmount: true,
-              status: true,
-              allianceListings: {
-                where: { status: { in: ['PUBLISHED', 'DRAFT'] } },
-                select: { id: true },
-                take: 1,
-              },
-            },
-          },
-        },
-      }),
+          })
+        : Promise.resolve([]),
+      source === 'UPWARD_PM'
+        ? this.loadPmProperties(pmId, allowedPropertyIds)
+        : Promise.resolve([]),
+      canLinkPrincipalInventory && principalPmId
+        ? this.loadPmProperties(principalPmId, null)
+        : Promise.resolve([]),
     ]);
 
     const splitProfiles = rawSplits.map((sp: any) => ({
@@ -195,37 +248,14 @@ export class GetAllianceComposerContextUseCase {
       })),
     }));
 
-    const properties = rawProperties.map((p: any) => ({
-      id: p.id,
-      uuid: p.uuid,
-      name: p.name,
-      address: p.address || '',
-      area: p.area || '',
-      state: p.state || 'Lagos',
-      country: p.country || 'Nigeria',
-      propertyType: p.propertyType || 'Apartment',
-      settlementAccountId: p.settlementAccountId ?? null,
-      splitProfileId: p.splitProfileId ?? null,
-      vacantUnits: (p.units || [])
-        .filter((u: any) => !u.allianceListings || u.allianceListings.length === 0)
-        .map((u: any) => ({
-          id: u.id,
-          uuid: u.uuid,
-          unitName: u.unitName,
-          unitType: u.unitType || p.propertyType || 'Apartment',
-          rentAmount: u.rentAmount || 0,
-          bedrooms: 2,
-          bathrooms: 2,
-          settlementAccountId: p.settlementAccountId ?? null,
-          splitProfileId: p.splitProfileId ?? null,
-        })),
-    }));
-
     return {
       policy,
       settlementAccounts,
       splitProfiles,
       properties,
+      documentTemplates,
+      principalDocumentTemplates,
+      principalProperties,
     };
   }
 }

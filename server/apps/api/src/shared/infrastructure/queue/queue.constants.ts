@@ -25,7 +25,7 @@ export interface BulkAllianceListingUnitInput {
   title: string
   description?: string
   targetType?: 'PROPERTY' | 'UNIT'
-  intent?: 'RENT' | 'SALE'
+  intent?: 'RENT' | 'SHORTLET' | 'SALE'
   visibility?: 'ALLIANCE' | 'PRIVATE'
   currency?: string
   price: number
@@ -50,6 +50,20 @@ export interface BulkAllianceListingUnitInput {
   splitProfileId?: number | null
   includeCommissionInTotal?: boolean
   shareWithParent?: boolean
+  packageFees?: Array<{
+    label: string
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER'
+    amount: number
+  }>
+  documentTemplateId?: number | null
+  shortletConfig?: {
+    minNights?: number
+    maxGuests?: number
+    checkInTime?: string
+    checkOutTime?: string
+    houseRules?: string | null
+  } | null
+  titleDocumentType?: string | null
   publishImmediately?: boolean
   media?: BulkAllianceListingMediaInput[]
 }
@@ -57,6 +71,7 @@ export interface BulkAllianceListingUnitInput {
 export interface BulkAllianceListingsJobData {
   pmId: number
   employeeId?: number
+  createdBySubAgentPmId?: number
   units: BulkAllianceListingUnitInput[]
 }
 

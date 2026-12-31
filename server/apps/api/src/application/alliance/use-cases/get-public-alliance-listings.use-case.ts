@@ -65,7 +65,7 @@ export class GetPublicAllianceListingsUseCase {
               {
                 OR: [
                   { status: 'ACTIVE' },
-                  { status: 'CONVERTED' },
+                  { status: 'CONVERTED', listing: { intent: { not: 'SHORTLET' } } },
                   {
                     status: 'CLOSED',
                     updatedAt: { gte: thirtyDaysAgo },
@@ -162,6 +162,8 @@ export class GetPublicAllianceListingsUseCase {
           },
           ratingSummary,
           publishedAt: item.publishedAt,
+          shortletConfig: item.shortletConfig ?? null,
+          titleDocumentType: item.titleDocumentType ?? null,
         };
       }),
     );

@@ -1,8 +1,50 @@
 export type AllianceSourceType = 'LINKED_INVENTORY' | 'INDEPENDENT'
 export type AllianceTargetType = 'PROPERTY' | 'UNIT'
-export type AllianceListingIntent = 'RENT' | 'SALE'
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE'
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED'
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE'
+
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE'
+
+export interface AllianceShortletBlockedRange {
+  id: string
+  startDate: string
+  endDate: string
+  note?: string | null
+}
+
+export interface HostShortletBookingSummary {
+  offerUuid: string
+  referralUuid: string
+  guestName: string
+  guestPhone: string | null
+  guestEmail: string | null
+  checkInDate: string
+  checkOutDate: string
+  nightsCount: number
+  guestsCount: number
+  totalPackageAmount: number
+  currency: string
+  status: string
+}
+
+export interface AllianceShortletConfig {
+  minNights?: number
+  maxGuests?: number
+  checkInTime?: string
+  checkOutTime?: string
+  houseRules?: string | null
+  requireHostApproval?: boolean
+  amenities?: string[]
+  cancellationPolicy?: AllianceShortletCancellationPolicy
+  cautionRefundNote?: string | null
+  blockedDates?: AllianceShortletBlockedRange[]
+  photoLabels?: Record<string, string>
+}
 
 export interface AllianceQualification {
   id: number
@@ -39,6 +81,12 @@ export interface AllianceParentProfileSummary {
   companyName?: string | null
 }
 
+export interface AllianceListingPackageFee {
+  label: string
+  category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER'
+  amount: number
+}
+
 export interface AlliancePmProfile {
   id: number
   uuid: string
@@ -62,7 +110,14 @@ export interface AlliancePmProfile {
   subscriptionTier?: 'FREE' | 'TIER_2' | 'TIER_3' | null
   payoutAccount?: AlliancePayoutAccount | null
   settlementAccounts?: AllianceSettlementAccount[]
+  hasExistingUpwardPmAccount?: boolean
+  needsUpwardPmPassword?: boolean
   isEnabled: boolean
+  canPublishListings?: boolean
+  workspaceMode?: 'LITE' | 'FULL'
+  selectedWorkspaceMode?: 'LITE' | 'FULL' | null
+  workspaceModeSelectedAt?: string | null
+  hasSelectedWorkspaceMode?: boolean
   enabledAt?: string | null
   disabledAt?: string | null
   pmTitle?: string | null
@@ -107,6 +162,16 @@ export interface AllianceListing {
   coBrokerCommissionRate?: number | null
   subAgentCommissionRate?: number | null
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
+  titleDocumentType?: string | null
   createdAt: string
   updatedAt: string
   publishedAt: string | null
@@ -137,6 +202,12 @@ export interface AllianceListing {
     name: string
     email?: string | null
   }
+  documentTemplate?: {
+    id: number
+    uuid: string
+    name: string
+    type: string
+  } | null
   createdBy?: {
     name: string
     email?: string | null
@@ -200,6 +271,16 @@ export interface CreateAllianceListingPayload {
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
+  titleDocumentType?: string | null
 }
 
 export interface UpdateAllianceListingPayload {
@@ -220,11 +301,24 @@ export interface UpdateAllianceListingPayload {
   coBrokerCommissionRate?: number
   subAgentCommissionRate?: number
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
+  shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
+  titleDocumentType?: string | null
 }
 
 export interface ListAllianceListingsParams {
   scope?: 'MINE' | 'TEAM'
   status?: AllianceListingStatus
+  excludeArchived?: boolean
+  draftsOnly?: boolean
+  search?: string
   targetType?: AllianceTargetType
   sourceType?: AllianceSourceType
   page?: number
@@ -239,6 +333,13 @@ export interface ListAllianceListingsResponse {
     total: number
     totalPages: number
     hasSubAgents?: boolean
+    statusCounts?: {
+      active: number
+      published: number
+      draft: number
+      archived: number
+      total: number
+    }
   }
 }
 
@@ -265,6 +366,14 @@ export interface AllianceDiscoveredListingSummary {
   headline?: string | null
   description: string | null
   intent: AllianceListingIntent
+  shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
+  titleDocumentType?: string | null
   targetType: AllianceTargetType
   sourceType: AllianceSourceType
   propertyType?: string | null
@@ -322,7 +431,9 @@ export interface AllianceDiscoveredListingSummary {
     allianceProfile?: {
       pmTitle?: string | null
       bio?: string | null
-      isEnabled: boolean
+      hasExistingUpwardPmAccount?: boolean
+  needsUpwardPmPassword?: boolean
+  isEnabled: boolean
     } | null
     qualifications?: {
       qualification: {
@@ -413,6 +524,17 @@ export interface AllianceReferral {
   createdAt: string
   updatedAt: string
   shareUrl?: string
+  isListingOwner?: boolean
+  latestOffer?: {
+    uuid: string
+    status: string
+    totalPackageAmount: number
+    checkInDate?: string | null
+    checkOutDate?: string | null
+    nightsCount?: number | null
+    guestsCount?: number | null
+    isDepositOnly?: boolean
+  } | null
   referralSource?: {
     name: string
     companyName?: string | null
@@ -477,6 +599,7 @@ export interface ListAllianceReferralsParams {
   status?: AllianceReferralStatus | 'ALL'
   stage?: AllianceLeadStage | 'ALL'
   leadStage?: AllianceLeadStage | 'ALL'
+  listingUuid?: string
   search?: string
   page?: number
   limit?: number
@@ -570,7 +693,36 @@ export interface ConvertAllianceReferralPayload {
   transactionReference?: string
   commissionRate?: number
   commissionType?: AllianceCommissionType
+  moveInDate?: string
+  tenancyDurationMonths?: number
   notes?: string
+  receiptUrl?: string
+  receiptFileName?: string
+  receiptFileType?: string
+  receiptFileSize?: number
+}
+
+export interface UploadAllianceReferralReceiptResponse {
+  receiptUrl: string
+  receiptFileName: string
+  receiptFileType: string
+  receiptFileSize: number
+}
+
+export interface QuickCloseAllianceListingPayload {
+  referralUuid?: string
+  tenantName?: string
+  tenantEmail?: string
+  tenantPhone?: string
+  amountPaid: number
+  moveInDate?: string
+  tenancyDurationMonths?: number
+  transactionReference?: string
+  notes?: string
+  receiptUrl?: string
+  receiptFileName?: string
+  receiptFileType?: string
+  receiptFileSize?: number
 }
 
 export interface ConvertAllianceReferralResponse {

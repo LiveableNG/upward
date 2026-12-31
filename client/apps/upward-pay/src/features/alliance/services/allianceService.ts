@@ -57,7 +57,14 @@ export async function resolveReferralContext(
 export async function submitAllianceInquiry(
   listingUuid: string,
   data: SubmitAllianceInquiryData,
-): Promise<{ success: boolean; message: string; referralUuid?: string }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  referralUuid?: string;
+  offerGenerated?: boolean;
+  dealToken?: string | null;
+  dealUrl?: string | null;
+}> {
   const res = await request<any>(`/public/alliance/listings/${listingUuid}/inquiries`, {
     method: 'POST',
     body: JSON.stringify(data),

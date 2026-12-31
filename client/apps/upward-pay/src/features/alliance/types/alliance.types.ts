@@ -1,5 +1,24 @@
-export type AllianceListingIntent = 'RENT' | 'SALE';
+export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
+
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE';
+
+export interface AllianceShortletConfig {
+  minNights?: number;
+  maxGuests?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
+  houseRules?: string | null;
+  requireHostApproval?: boolean;
+  amenities?: string[];
+  cancellationPolicy?: AllianceShortletCancellationPolicy;
+  cautionRefundNote?: string | null;
+  photoLabels?: Record<string, string>;
+}
 
 export interface PublicPmQualification {
   code: string;
@@ -27,6 +46,7 @@ export interface PublicAllianceListingMedia {
   publicUrl: string;
   mimeType: string;
   sortOrder: number;
+  label?: string | null;
 }
 
 export interface PublicAllianceListingCard {
@@ -51,6 +71,8 @@ export interface PublicAllianceListingCard {
   pm: PublicPmProfile;
   ratingSummary?: PublicRatingSummary;
   publishedAt?: string | null;
+  shortletConfig?: AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
@@ -61,6 +83,19 @@ export interface PublicAllianceListingDetail extends PublicAllianceListingCard {
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
+  packageFees?: Array<{
+    label: string;
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+    amount: number;
+  }>;
+  totalPackageAmount?: number;
+  contractPreview?: {
+    title: string;
+    previewUrl?: string | null;
+    excerpt?: string | null;
+  } | null;
+  referringPm?: PublicPmProfile | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
 }
 
 export interface PublicAllianceReferralContext {
@@ -68,6 +103,8 @@ export interface PublicAllianceReferralContext {
   shareToken: string;
   status: string;
   clientName: string;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
   listing: PublicAllianceListingDetail;
   referringPm: PublicPmProfile;
 }
@@ -92,8 +129,11 @@ export interface SubmitAllianceInquiryData {
   clientName: string;
   clientEmail?: string;
   clientPhone?: string;
-  message: string;
+  message?: string;
   referralToken?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
+  guestsCount?: number;
 }
 
 export interface SubmitClientRatingData {
@@ -130,6 +170,8 @@ export interface UserAllianceJourney {
     price: number;
     currency: string;
     intent: string;
+    shortletConfig?: AllianceShortletConfig | null;
+    titleDocumentType?: string | null;
     address?: string | null;
     city?: string | null;
     state?: string | null;
@@ -155,13 +197,18 @@ export interface UserAllianceJourney {
   hasRated: boolean;
   latestOffer?: {
     uuid: string;
-    status: 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
+    status: 'PENDING_APPROVAL' | 'SENT' | 'SIGNED' | 'PAID' | 'DECLINED' | 'EXPIRED';
     totalPackageAmount: number;
     baseRent: number;
     currency: string;
     hasContract: boolean;
     signedAt?: string | null;
     paidAt?: string | null;
+    checkInDate?: string | null;
+    checkOutDate?: string | null;
+    nightsCount?: number | null;
+    guestsCount?: number | null;
+    isDepositOnly?: boolean;
   } | null;
 }
 

@@ -298,6 +298,26 @@ export function useConvertAllianceReferral() {
       queryClient.invalidateQueries({ queryKey: ['alliance-referrals'] })
       queryClient.invalidateQueries({ queryKey: ['alliance-referral', variables.uuid] })
       queryClient.invalidateQueries({ queryKey: ['alliance-commissions'] })
+      queryClient.invalidateQueries({ queryKey: ['alliance-listings'] })
+    },
+  })
+}
+
+export function useQuickCloseAllianceListing() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      listingUuid,
+      payload,
+    }: {
+      listingUuid: string
+      payload: import('../types/alliance.types').QuickCloseAllianceListingPayload
+    }) => allianceService.quickCloseAllianceListing(listingUuid, payload),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['alliance-listings'] })
+      queryClient.invalidateQueries({ queryKey: ['alliance-listing', variables.listingUuid] })
+      queryClient.invalidateQueries({ queryKey: ['alliance-referrals'] })
+      queryClient.invalidateQueries({ queryKey: ['alliance-commissions'] })
     },
   })
 }

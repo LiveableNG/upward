@@ -27,7 +27,7 @@ export class PublicAllianceMarketplaceQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsEnum(['RENT', 'SALE'] as const)
+  @IsEnum(['RENT', 'SHORTLET', 'SALE'] as const)
   intent?: AllianceListingIntent;
 
   @IsOptional()
@@ -91,12 +91,28 @@ export class SubmitAllianceInquiryDto {
   @IsString()
   clientPhone?: string;
 
+  @IsOptional()
   @IsString()
-  message!: string;
+  message?: string;
 
   @IsOptional()
   @IsString()
   referralToken?: string;
+
+  @IsOptional()
+  @IsString()
+  checkInDate?: string;
+
+  @IsOptional()
+  @IsString()
+  checkOutDate?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  guestsCount?: number;
 }
 
 export interface PublicPmQualificationDto {
@@ -125,6 +141,7 @@ export interface PublicAllianceListingMediaDto {
   publicUrl: string;
   mimeType: string;
   sortOrder: number;
+  label?: string | null;
 }
 
 export interface PublicAllianceListingCardDto {
@@ -147,6 +164,8 @@ export interface PublicAllianceListingCardDto {
   pm: PublicPmProfileDto;
   ratingSummary?: PublicRatingSummaryDto;
   publishedAt?: Date | null;
+  shortletConfig?: import('../../../domains/alliance/alliance.entity').AllianceShortletConfig | null;
+  titleDocumentType?: string | null;
 }
 
 export interface PublicAllianceListingDetailDto extends PublicAllianceListingCardDto {
@@ -157,6 +176,19 @@ export interface PublicAllianceListingDetailDto extends PublicAllianceListingCar
   coBrokerCommissionRate?: number | null;
   subAgentCommissionRate?: number | null;
   includeCommissionInTotal?: boolean;
+  packageFees?: Array<{
+    label: string;
+    category: 'SERVICE_CHARGE' | 'CAUTION' | 'LEGAL' | 'OTHER';
+    amount: number;
+  }>;
+  totalPackageAmount?: number;
+  contractPreview?: {
+    title: string;
+    previewUrl?: string | null;
+    excerpt?: string | null;
+  } | null;
+  referringPm?: PublicPmProfileDto | null;
+  bookedDateRanges?: Array<{ checkInDate: string; checkOutDate: string }>;
 }
 
 export interface PublicAllianceReferralContextDto {

@@ -188,6 +188,16 @@ export function LoginFormFlow({ onBackToWelcome, onRedirectToSignup, initialEmai
       return
     }
 
+    if (emailExists && isInvited) {
+      await handleRequestOTP('INVITE')
+      return
+    }
+
+    if (emailExists && isWaitlist) {
+      await handleRequestOTP('WAITLIST')
+      return
+    }
+
     const identifier = identifierType === 'phone' ? (loginPhone.startsWith('+') ? loginPhone : `+234${loginPhone.replace(/^0/, '')}`) : loginEmail
 
     if (loginMethod === 'password') {
@@ -457,22 +467,38 @@ export function LoginFormFlow({ onBackToWelcome, onRedirectToSignup, initialEmai
 
             {emailExists && isInvited && (
               <div className="auth-field-hint auth-field-hint--accent">
-                <AlertCircle size={12} /> Your manager already invited you —{' '}
-                <button type="button" className="auth-field-hint__link" onClick={() => handleRequestOTP('INVITE')}>
-                  Verify to set your password
-                </button>
+                <AlertCircle size={12} /> Your account is ready to claim. Verify your email to set your password.
               </div>
             )}
 
             {emailExists && isWaitlist && (
               <div className="auth-field-hint auth-field-hint--accent">
-                <Sparkles size={12} /> You have priority access!{' '}
-                <button type="button" className="auth-field-hint__link" onClick={() => handleRequestOTP('WAITLIST')}>
-                  Claim your account
-                </button>
+                <Sparkles size={12} /> You have priority access! Verify your email to claim your account.
               </div>
             )}
           </div>
+
+          {emailExists && isSpecialAccount && (
+            <button
+              id="login-claim-submit"
+              className="btn btn--primary btn--full btn--pay auth-form__mt-6"
+              type="button"
+              disabled={isRequestingOTP}
+              onClick={() => handleRequestOTP(isInvited ? 'INVITE' : 'WAITLIST')}
+            >
+              {isRequestingOTP ? (
+                <>
+                  <Loader2 size={17} className="animate-spin" />
+                  Sending code…
+                </>
+              ) : (
+                <>
+                  {isInvited ? 'Send verification code' : 'Claim your account'}
+                  <ArrowRight size={17} />
+                </>
+              )}
+            </button>
+          )}
 
           {!isSpecialAccount && (
             <>

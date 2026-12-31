@@ -5,7 +5,7 @@ const isStaticExport = process.env['NEXT_OUTPUT'] === 'export'
 const isStandalone = process.env['NEXT_STANDALONE'] === 'true'
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@upward/ui'],
+  transpilePackages: ['@upward/ui', '@upward/document-editor'],
   // Production only: gateway proxies /_upward_pm/* to this app.
   assetPrefix:
     process.env.NODE_ENV === 'production' && !isStaticExport && !isStandalone

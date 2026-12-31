@@ -68,6 +68,19 @@ export class ListPmAllianceReferralsUseCase {
     // Also batch-resolve referral source/owner attribution (Owner, Admin, Team Member, Sub-Agent,
     // External Co-Broker, or Direct Inquiry) so multi-actor teams can see who owns each lead.
     let unlockedReferralIds = new Set<number>();
+    const latestOfferByReferralId = new Map<
+      number,
+      {
+        uuid: string;
+        status: string;
+        totalPackageAmount: number;
+        checkInDate: Date | null;
+        checkOutDate: Date | null;
+        nightsCount: number | null;
+        guestsCount: number | null;
+        isDepositOnly: boolean;
+      }
+    >();
     const teamCache = new Map<number, number[]>();
     const profileByPmId = new Map<
       number,
@@ -86,13 +99,23 @@ export class ListPmAllianceReferralsUseCase {
         new Set<number>([pmId, ...items.map((i) => i.referringPmId).filter(Boolean)]),
       );
 
-      const [sentOffers, profiles, creationLogs] = await Promise.all([
+      const [allOffers, profiles, creationLogs] = await Promise.all([
         (this.prisma as any).upward_alliance_offer.findMany({
           where: {
             referralId: { in: referralIds },
-            status: { in: ['SENT', 'SIGNED', 'PAID'] },
           },
-          select: { referralId: true },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            referralId: true,
+            uuid: true,
+            status: true,
+            totalPackageAmount: true,
+            checkInDate: true,
+            checkOutDate: true,
+            nightsCount: true,
+            guestsCount: true,
+            isDepositOnly: true,
+          },
         }),
         (this.prisma as any).upward_alliance_pm_profile.findMany({
           where: { pmId: { in: distinctPmIds } },
@@ -111,7 +134,23 @@ export class ListPmAllianceReferralsUseCase {
           : Promise.resolve([]),
       ]);
 
-      unlockedReferralIds = new Set(sentOffers.map((o: any) => o.referralId));
+      for (const o of allOffers) {
+        if (['SENT', 'SIGNED', 'PAID'].includes(o.status)) {
+          unlockedReferralIds.add(o.referralId);
+        }
+        if (!latestOfferByReferralId.has(o.referralId)) {
+          latestOfferByReferralId.set(o.referralId, {
+            uuid: o.uuid,
+            status: o.status,
+            totalPackageAmount: Number(o.totalPackageAmount || 0),
+            checkInDate: o.checkInDate ?? null,
+            checkOutDate: o.checkOutDate ?? null,
+            nightsCount: o.nightsCount ?? null,
+            guestsCount: o.guestsCount ?? null,
+            isDepositOnly: Boolean(o.isDepositOnly),
+          });
+        }
+      }
       for (const p of profiles) {
         profileByPmId.set(p.pmId, {
           displayName: p.displayName || null,
@@ -232,6 +271,8 @@ export class ListPmAllianceReferralsUseCase {
         const enriched = {
           ...withUrl,
           referralSource,
+          isListingOwner: (item as any).listing?.pmId === pmId,
+          latestOffer: latestOfferByReferralId.get(item.id) ?? null,
         };
 
         if (

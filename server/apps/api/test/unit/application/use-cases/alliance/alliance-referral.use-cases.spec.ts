@@ -784,6 +784,7 @@ describe('Alliance Referral & Lead Use Cases (Stage 2)', () => {
       expect(result.status).toBe('CLOSED');
       expect(mockReferralRepo.update).toHaveBeenCalledWith(100, {
         status: 'CLOSED',
+        stage: 'LOST',
         closedAt: expect.any(Date),
       });
       expect(mockActivityLogService.log).toHaveBeenCalledWith(

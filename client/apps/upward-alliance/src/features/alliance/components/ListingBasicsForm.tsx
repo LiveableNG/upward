@@ -4,9 +4,14 @@ import React from 'react'
 import {
   AllianceSourceType,
   AllianceListingIntent,
+  AllianceListingPackageFee,
 } from '../types/alliance.types'
 import { Info, Tag, Home } from 'lucide-react'
 import { ListingSharingCommissionSection } from './ListingSharingCommissionSection'
+import {
+  AllianceDocumentTemplateOption,
+  ListingPackageFeesSection,
+} from './ListingPackageFeesSection'
 
 export interface ListingFormData {
   title: string
@@ -25,6 +30,8 @@ export interface ListingFormData {
   coBrokerCommissionRate?: string
   subAgentCommissionRate?: string
   includeCommissionInTotal?: boolean
+  packageFees?: AllianceListingPackageFee[]
+  documentTemplateId?: number | null
 }
 
 interface ListingBasicsFormProps {
@@ -32,6 +39,7 @@ interface ListingBasicsFormProps {
   data: ListingFormData
   onChange: (field: keyof ListingFormData, value: any) => void
   disabled?: boolean
+  documentTemplates?: AllianceDocumentTemplateOption[]
   canonicalReference?: {
     name?: string
     address?: string
@@ -44,6 +52,7 @@ export function ListingBasicsForm({
   data,
   onChange,
   disabled = false,
+  documentTemplates = [],
   canonicalReference,
 }: ListingBasicsFormProps) {
   const currentVisibility = data.visibility || 'ALLIANCE'
@@ -105,6 +114,16 @@ export function ListingBasicsForm({
             <button
               type="button"
               disabled={disabled}
+              onClick={() => onChange('intent', 'SHORTLET')}
+              className={`alliance-segmented-switch__option ${
+                data.intent === 'SHORTLET' ? 'alliance-segmented-switch__option--active' : ''
+              }`}
+            >
+              <Tag size={14} /> Shortlet
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
               onClick={() => onChange('intent', 'SALE')}
               className={`alliance-segmented-switch__option ${
                 data.intent === 'SALE' ? 'alliance-segmented-switch__option--active' : ''
@@ -116,13 +135,21 @@ export function ListingBasicsForm({
           <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
             {data.intent === 'RENT'
               ? 'Listed for rent / lease.'
-              : 'Listed for outright purchase.'}
+              : data.intent === 'SHORTLET'
+                ? 'Listed for nightly stays.'
+                : 'Listed for outright purchase.'}
           </span>
         </div>
 
         <div className="alliance-form-group">
           <label className="alliance-label">
-            <span>{data.intent === 'SALE' ? 'Asking Sale Price' : 'Annual Rent'}</span>
+            <span>
+              {data.intent === 'SALE'
+                ? 'Asking Sale Price'
+                : data.intent === 'SHORTLET'
+                  ? 'Nightly Rate'
+                  : 'Annual Rent'}
+            </span>
             <span className="alliance-label__required">*</span>
             {canonicalReference?.canonicalRent ? (
               <span className="alliance-label__hint">
@@ -138,7 +165,13 @@ export function ListingBasicsForm({
               step="1000"
               className="alliance-input alliance-input--with-prefix"
               disabled={disabled}
-              placeholder={data.intent === 'SALE' ? 'e.g. 85,000,000' : 'e.g. 6,500,000'}
+              placeholder={
+                data.intent === 'SALE'
+                  ? 'e.g. 85,000,000'
+                  : data.intent === 'SHORTLET'
+                    ? 'e.g. 120,000'
+                    : 'e.g. 6,500,000'
+              }
               value={data.price || ''}
               onChange={(e) => onChange('price', Number(e.target.value))}
               required
@@ -155,10 +188,22 @@ export function ListingBasicsForm({
         onCoBrokerRateChange={(next) => onChange('coBrokerCommissionRate', next)}
         subAgentCommissionRate={data.subAgentCommissionRate ?? ''}
         onSubAgentRateChange={(next) => onChange('subAgentCommissionRate', next)}
-        includeCommissionInTotal={data.includeCommissionInTotal !== false}
+        includeCommissionInTotal={false}
         onIncludeCommissionInTotalChange={(next) => onChange('includeCommissionInTotal', next)}
         price={Number(data.price) || 0}
         intent={data.intent}
+        disabled={disabled}
+      />
+
+      {/* Upfront Total Package Fees & Default Contract Template */}
+      <ListingPackageFeesSection
+        basePrice={Number(data.price) || 0}
+        currency={data.currency}
+        packageFees={data.packageFees || []}
+        onPackageFeesChange={(next) => onChange('packageFees', next)}
+        documentTemplateId={data.documentTemplateId ?? null}
+        onDocumentTemplateIdChange={(next) => onChange('documentTemplateId', next)}
+        documentTemplates={documentTemplates}
         disabled={disabled}
       />
 

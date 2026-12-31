@@ -54,8 +54,12 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       coBrokerCommissionType: item.coBrokerCommissionType ?? null,
       coBrokerCommissionRate: item.coBrokerCommissionRate ?? null,
       subAgentCommissionRate: item.subAgentCommissionRate ?? null,
-      includeCommissionInTotal: item.includeCommissionInTotal !== false,
+      includeCommissionInTotal: Boolean(item.includeCommissionInTotal),
       shareWithParent: item.shareWithParent !== false,
+      packageFees: Array.isArray(item.packageFees) ? item.packageFees : [],
+      documentTemplateId: item.documentTemplateId ?? null,
+      shortletConfig: item.shortletConfig ?? null,
+      titleDocumentType: item.titleDocumentType ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       publishedAt: item.publishedAt,
@@ -103,7 +107,8 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
       pm: item.pm
         ? (() => {
             const parentProfile =
-              item.pm.allianceProfile?.subAgentStatus === 'APPROVED'
+              item.pm.allianceProfile?.subAgentStatus === 'APPROVED' &&
+              item.pm.allianceProfile?.verificationStatus !== 'VERIFIED'
                 ? item.pm.allianceProfile?.parentProfile
                 : null;
             const agencyName = parentProfile
@@ -187,8 +192,13 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
         coBrokerCommissionType: data.coBrokerCommissionType ?? null,
         coBrokerCommissionRate: data.coBrokerCommissionRate ?? null,
         subAgentCommissionRate: data.subAgentCommissionRate ?? null,
-        includeCommissionInTotal: data.includeCommissionInTotal ?? true,
+        includeCommissionInTotal: data.includeCommissionInTotal ?? false,
         shareWithParent: data.shareWithParent ?? true,
+        settlementAccountId: data.settlementAccountId ?? null,
+        packageFees: data.packageFees?.length ? data.packageFees : undefined,
+        documentTemplateId: data.documentTemplateId ?? null,
+        shortletConfig: data.shortletConfig ?? undefined,
+        titleDocumentType: data.titleDocumentType ?? null,
       },
       include: {
         targetProperty: { select: { id: true, uuid: true, name: true, address: true } },
@@ -326,6 +336,9 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     pmId: number,
     options?: {
       status?: AllianceListingStatus;
+      excludeArchived?: boolean;
+      draftsOnly?: boolean;
+      search?: string;
       targetType?: AllianceTargetType;
       sourceType?: AllianceSourceType;
       skip?: number;
@@ -336,12 +349,25 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
 
     if (options?.status) {
       where.status = options.status;
+    } else if (options?.draftsOnly) {
+      where.status = { in: ['DRAFT', 'UNPUBLISHED'] };
+    } else if (options?.excludeArchived) {
+      where.status = { not: 'ARCHIVED' };
     }
     if (options?.targetType) {
       where.targetType = options.targetType;
     }
     if (options?.sourceType) {
       where.sourceType = options.sourceType;
+    }
+    const searchQuery = options?.search?.trim();
+    if (searchQuery) {
+      where.OR = [
+        { title: { contains: searchQuery, mode: 'insensitive' } },
+        { address: { contains: searchQuery, mode: 'insensitive' } },
+        { city: { contains: searchQuery, mode: 'insensitive' } },
+        { state: { contains: searchQuery, mode: 'insensitive' } },
+      ];
     }
 
     const [items, total] = await Promise.all([
@@ -597,6 +623,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 bio: true,
                 isEnabled: true,
                 subAgentStatus: true,
+                verificationStatus: true,
                 parentProfile: {
                   select: {
                     companyName: true,
@@ -643,7 +670,6 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
   }): Promise<{ items: AllianceListingEntity[]; total: number }> {
     const where: any = {
       status: 'PUBLISHED',
-      visibility: 'ALLIANCE',
       isSourceDeleted: false,
       pm: {
         allianceProfile: {
@@ -766,12 +792,15 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
     };
   }
 
-  async findPublicByUuid(uuid: string, allowPrivate = false): Promise<AllianceListingEntity | null> {
+  async findPublicByUuid(
+    uuid: string,
+    _allowPrivate = true,
+    includeArchived = false,
+  ): Promise<AllianceListingEntity | null> {
     const item = await (this.prisma as any).upward_alliance_listing.findFirst({
       where: {
         uuid,
-        status: 'PUBLISHED',
-        ...(allowPrivate ? {} : { visibility: 'ALLIANCE' }),
+        status: includeArchived ? { in: ['PUBLISHED', 'ARCHIVED'] } : 'PUBLISHED',
         isSourceDeleted: false,
         pm: {
           allianceProfile: {
@@ -806,6 +835,7 @@ export class PrismaAllianceListingRepository implements IAllianceListingReposito
                 bio: true,
                 isEnabled: true,
                 subAgentStatus: true,
+                verificationStatus: true,
                 parentProfile: {
                   select: {
                     companyName: true,
