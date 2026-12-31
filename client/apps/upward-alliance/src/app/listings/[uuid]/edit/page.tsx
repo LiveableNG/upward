@@ -11,6 +11,8 @@ import {
   AllianceDocumentTemplateOption,
   ListingPackageFeesSection,
 } from '@/features/alliance/components/ListingPackageFeesSection'
+import { ShortletDetailsFields } from '@/features/alliance/components/ShortletDetailsFields'
+import type { ShortletCancellationPolicy } from '@upward/client-shared'
 import { ListingMediaManager } from '@/features/alliance/components/ListingMediaManager'
 import {
   AllianceListingIntent,
@@ -86,6 +88,11 @@ export default function EditAllianceListingPage() {
   const [shortletCheckInTime, setShortletCheckInTime] = useState('2:00 PM')
   const [shortletCheckOutTime, setShortletCheckOutTime] = useState('12:00 PM')
   const [shortletHouseRules, setShortletHouseRules] = useState('')
+  const [shortletRequireHostApproval, setShortletRequireHostApproval] = useState(false)
+  const [shortletAmenities, setShortletAmenities] = useState<string[]>([])
+  const [shortletCancellationPolicy, setShortletCancellationPolicy] =
+    useState<ShortletCancellationPolicy>('FLEXIBLE')
+  const [shortletCautionRefundNote, setShortletCautionRefundNote] = useState('')
   const [titleDocumentType, setTitleDocumentType] = useState('')
 
   useEffect(() => {
@@ -116,6 +123,12 @@ export default function EditAllianceListingPage() {
     setShortletCheckInTime(listing.shortletConfig?.checkInTime || '2:00 PM')
     setShortletCheckOutTime(listing.shortletConfig?.checkOutTime || '12:00 PM')
     setShortletHouseRules(listing.shortletConfig?.houseRules || '')
+    setShortletRequireHostApproval(Boolean(listing.shortletConfig?.requireHostApproval === true))
+    setShortletAmenities(
+      Array.isArray(listing.shortletConfig?.amenities) ? listing.shortletConfig.amenities : [],
+    )
+    setShortletCancellationPolicy(listing.shortletConfig?.cancellationPolicy || 'FLEXIBLE')
+    setShortletCautionRefundNote(listing.shortletConfig?.cautionRefundNote || '')
     setTitleDocumentType(listing.titleDocumentType || '')
   }, [listing])
 
@@ -174,6 +187,10 @@ export default function EditAllianceListingPage() {
                   checkInTime: shortletCheckInTime.trim() || '2:00 PM',
                   checkOutTime: shortletCheckOutTime.trim() || '12:00 PM',
                   houseRules: shortletHouseRules.trim() || null,
+                  requireHostApproval: shortletRequireHostApproval,
+                  amenities: shortletAmenities,
+                  cancellationPolicy: shortletCancellationPolicy,
+                  cautionRefundNote: shortletCautionRefundNote.trim() || null,
                 }
               : null,
           titleDocumentType: intent === 'SALE' ? titleDocumentType.trim() || null : null,
@@ -580,51 +597,30 @@ export default function EditAllianceListingPage() {
                 disabled={updateMutation.isPending}
               />
               {intent === 'SHORTLET' && (
-                <div
-                  style={{
-                    borderTop: '1px solid var(--border)',
-                    paddingTop: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
+                <ShortletDetailsFields
+                  disabled={updateMutation.isPending}
+                  value={{
+                    checkInTime: shortletCheckInTime,
+                    checkOutTime: shortletCheckOutTime,
+                    houseRules: shortletHouseRules,
+                    requireHostApproval: shortletRequireHostApproval,
+                    amenities: shortletAmenities,
+                    cancellationPolicy: shortletCancellationPolicy,
+                    cautionRefundNote: shortletCautionRefundNote,
                   }}
-                >
-                  <div className="ds-grid-2">
-                    <div className="ds-field">
-                      <label className="ds-label">Check-in time</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        disabled={updateMutation.isPending}
-                        placeholder="2:00 PM"
-                        value={shortletCheckInTime}
-                        onChange={(e) => setShortletCheckInTime(e.target.value)}
-                      />
-                    </div>
-                    <div className="ds-field">
-                      <label className="ds-label">Check-out time</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        disabled={updateMutation.isPending}
-                        placeholder="12:00 PM"
-                        value={shortletCheckOutTime}
-                        onChange={(e) => setShortletCheckOutTime(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="ds-field">
-                    <label className="ds-label">House rules (optional)</label>
-                    <textarea
-                      rows={3}
-                      className="form-input"
-                      disabled={updateMutation.isPending}
-                      placeholder="No smoking indoors, no parties, quiet hours after 10 PM..."
-                      value={shortletHouseRules}
-                      onChange={(e) => setShortletHouseRules(e.target.value)}
-                    />
-                  </div>
-                </div>
+                  onChange={(patch) => {
+                    if (patch.checkInTime !== undefined) setShortletCheckInTime(patch.checkInTime)
+                    if (patch.checkOutTime !== undefined) setShortletCheckOutTime(patch.checkOutTime)
+                    if (patch.houseRules !== undefined) setShortletHouseRules(patch.houseRules)
+                    if (patch.requireHostApproval !== undefined)
+                      setShortletRequireHostApproval(patch.requireHostApproval)
+                    if (patch.amenities !== undefined) setShortletAmenities(patch.amenities)
+                    if (patch.cancellationPolicy !== undefined)
+                      setShortletCancellationPolicy(patch.cancellationPolicy)
+                    if (patch.cautionRefundNote !== undefined)
+                      setShortletCautionRefundNote(patch.cautionRefundNote)
+                  }}
+                />
               )}
             </div>
           )}

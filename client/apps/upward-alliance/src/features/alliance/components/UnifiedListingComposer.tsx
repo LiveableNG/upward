@@ -34,6 +34,8 @@ import {
   AllianceDocumentTemplateOption,
   ListingPackageFeesSection,
 } from '@/features/alliance/components/ListingPackageFeesSection';
+import { ShortletDetailsFields } from '@/features/alliance/components/ShortletDetailsFields';
+import type { ShortletCancellationPolicy } from '@upward/client-shared';
 import type { AllianceListingPackageFee } from '@/features/alliance/types/alliance.types';
 
 interface ComposerPolicy {
@@ -166,6 +168,10 @@ interface BulkUnitDraft {
   shortletCheckInTime: string;
   shortletCheckOutTime: string;
   shortletHouseRules: string;
+  shortletRequireHostApproval: boolean;
+  shortletAmenities: string[];
+  shortletCancellationPolicy: ShortletCancellationPolicy;
+  shortletCautionRefundNote: string;
   titleDocumentType: string;
   media: UploadedMediaItem[];
 }
@@ -249,6 +255,10 @@ function createInitialUnit(): BulkUnitDraft {
     shortletCheckInTime: '2:00 PM',
     shortletCheckOutTime: '12:00 PM',
     shortletHouseRules: '',
+    shortletRequireHostApproval: false,
+    shortletAmenities: [],
+    shortletCancellationPolicy: 'FLEXIBLE',
+    shortletCautionRefundNote: '',
     titleDocumentType: '',
     media: [],
   };
@@ -367,6 +377,10 @@ export function UnifiedListingComposer() {
     shortletCheckInTime: '2:00 PM',
     shortletCheckOutTime: '12:00 PM',
     shortletHouseRules: '',
+    shortletRequireHostApproval: false,
+    shortletAmenities: [],
+    shortletCancellationPolicy: 'FLEXIBLE',
+    shortletCautionRefundNote: '',
     titleDocumentType: '',
     media: [],
   });
@@ -1025,6 +1039,10 @@ export function UnifiedListingComposer() {
                     checkInTime: u.shortletCheckInTime.trim() || '2:00 PM',
                     checkOutTime: u.shortletCheckOutTime.trim() || '12:00 PM',
                     houseRules: u.shortletHouseRules.trim() || null,
+                    requireHostApproval: u.shortletRequireHostApproval,
+                    amenities: u.shortletAmenities,
+                    cancellationPolicy: u.shortletCancellationPolicy,
+                    cautionRefundNote: u.shortletCautionRefundNote.trim() || null,
                   }
                 : null,
             titleDocumentType:
@@ -2229,54 +2247,31 @@ export function UnifiedListingComposer() {
                     documentTemplates={templates}
                   />
                   {activeUnit.intent === 'SHORTLET' && (
-                    <div
-                      style={{
-                        borderTop: '1px solid var(--border)',
-                        paddingTop: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 12,
+                    <ShortletDetailsFields
+                      value={{
+                        checkInTime: activeUnit.shortletCheckInTime,
+                        checkOutTime: activeUnit.shortletCheckOutTime,
+                        houseRules: activeUnit.shortletHouseRules,
+                        requireHostApproval: activeUnit.shortletRequireHostApproval,
+                        amenities: activeUnit.shortletAmenities,
+                        cancellationPolicy: activeUnit.shortletCancellationPolicy,
+                        cautionRefundNote: activeUnit.shortletCautionRefundNote,
                       }}
-                    >
-                      <div className="ds-grid-2">
-                        <div className="ds-field">
-                          <label className="ds-label">Check-in time</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="2:00 PM"
-                            value={activeUnit.shortletCheckInTime}
-                            onChange={(e) =>
-                              updateUnit(activeUnit.id, { shortletCheckInTime: e.target.value })
-                            }
-                          />
-                        </div>
-                        <div className="ds-field">
-                          <label className="ds-label">Check-out time</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="12:00 PM"
-                            value={activeUnit.shortletCheckOutTime}
-                            onChange={(e) =>
-                              updateUnit(activeUnit.id, { shortletCheckOutTime: e.target.value })
-                            }
-                          />
-                        </div>
-                      </div>
-                      <div className="ds-field">
-                        <label className="ds-label">House rules (optional)</label>
-                        <textarea
-                          rows={3}
-                          className="form-input"
-                          placeholder="No smoking indoors, no parties, quiet hours after 10 PM..."
-                          value={activeUnit.shortletHouseRules}
-                          onChange={(e) =>
-                            updateUnit(activeUnit.id, { shortletHouseRules: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
+                      onChange={(patch) => {
+                        const next: Partial<BulkUnitDraft> = {};
+                        if (patch.checkInTime !== undefined) next.shortletCheckInTime = patch.checkInTime;
+                        if (patch.checkOutTime !== undefined) next.shortletCheckOutTime = patch.checkOutTime;
+                        if (patch.houseRules !== undefined) next.shortletHouseRules = patch.houseRules;
+                        if (patch.requireHostApproval !== undefined)
+                          next.shortletRequireHostApproval = patch.requireHostApproval;
+                        if (patch.amenities !== undefined) next.shortletAmenities = patch.amenities;
+                        if (patch.cancellationPolicy !== undefined)
+                          next.shortletCancellationPolicy = patch.cancellationPolicy;
+                        if (patch.cautionRefundNote !== undefined)
+                          next.shortletCautionRefundNote = patch.cautionRefundNote;
+                        updateUnit(activeUnit.id, next);
+                      }}
+                    />
                   )}
                 </div>
               )}

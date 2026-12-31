@@ -8,6 +8,7 @@ import {
   mergeAllianceContractPlaceholders,
   summarizeOfferFeeCategories,
 } from './alliance-contract-template.util';
+import { sanitizeShortletConfig } from './alliance-shortlet.util';
 
 export type AlliancePackageFeeCategory =
   | 'SERVICE_CHARGE'
@@ -69,7 +70,7 @@ export async function autoGenerateStage1OfferIfConfigured(
   referralId: number,
   s3Service?: S3Service,
   bookingOptions?: Stage1BookingOptions,
-): Promise<{ uuid: string; totalPackageAmount: number } | null> {
+): Promise<{ uuid: string; totalPackageAmount: number; status?: string; instantBook?: boolean } | null> {
   if (!prisma?.upward_alliance_referral || !prisma?.upward_alliance_offer) {
     return null;
   }
@@ -101,7 +102,8 @@ export async function autoGenerateStage1OfferIfConfigured(
       },
       offers: {
         where: { status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED', 'PAID'] } },
-        select: { id: true },
+        select: { id: true, uuid: true, status: true },
+        orderBy: { createdAt: 'desc' },
         take: 1,
       },
     },
@@ -109,9 +111,6 @@ export async function autoGenerateStage1OfferIfConfigured(
 
   if (!referral || !referral.listing) return null;
   if (referral.status === 'CLOSED' || referral.status === 'CONVERTED' || referral.stage === 'LOST') {
-    return null;
-  }
-  if (referral.offers && referral.offers.length > 0) {
     return null;
   }
 
@@ -124,6 +123,71 @@ export async function autoGenerateStage1OfferIfConfigured(
       bookingOptions?.checkOutDate &&
       Number(bookingOptions?.nightsCount || 0) >= 1,
   );
+  const shortletCfg = isShortlet ? sanitizeShortletConfig(referral.listing.shortletConfig) : null;
+  const isInstantBook = Boolean(isShortlet && hasBookingDates && !shortletCfg?.requireHostApproval);
+
+  const existingOffer = referral.offers?.[0] || null;
+  if (existingOffer) {
+    // For shortlets with updated dates on an unpaid offer, refresh the offer in-place so guests can re-pick dates cleanly
+    if (
+      isShortlet &&
+      hasBookingDates &&
+      (existingOffer.status === 'PENDING_APPROVAL' || existingOffer.status === 'SENT')
+    ) {
+      const unitPrice = Math.max(0, Math.round(Number(referral.listing.price || 0)));
+      const nightsCount = Math.max(1, Number(bookingOptions?.nightsCount || 1));
+      const baseRent = unitPrice * nightsCount;
+      const fees = sanitizePackageFees(referral.listing.packageFees);
+      const otherFeesTotal = fees.reduce((sum, f) => sum + f.amount, 0);
+      const totalPackageAmount = baseRent + otherFeesTotal;
+      const nextStatus = isInstantBook ? 'SENT' : 'PENDING_APPROVAL';
+      const baseLineLabel = `Shortlet Stay (${nightsCount} night${nightsCount > 1 ? 's' : ''})`;
+
+      const updated = await prisma.$transaction(async (tx: any) => {
+        if (tx.upward_alliance_offer_item?.deleteMany) {
+          await tx.upward_alliance_offer_item.deleteMany({
+            where: { offerId: existingOffer.id },
+          });
+        }
+        return tx.upward_alliance_offer.update({
+          where: { id: existingOffer.id },
+          data: {
+            baseRent,
+            otherFeesTotal,
+            totalPackageAmount,
+            checkInDate: bookingOptions?.checkInDate,
+            checkOutDate: bookingOptions?.checkOutDate,
+            nightsCount,
+            guestsCount: Number(bookingOptions?.guestsCount || 1),
+            status: nextStatus,
+            expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [
+                {
+                  label: baseLineLabel,
+                  category: 'RENT' as const,
+                  amount: baseRent,
+                  isLocked: true,
+                  sortOrder: 0,
+                },
+                ...fees.map((f, idx) => ({
+                  label: f.label,
+                  category: f.category,
+                  amount: f.amount,
+                  isLocked: false,
+                  sortOrder: idx + 1,
+                })),
+              ],
+            },
+          },
+          select: { uuid: true, totalPackageAmount: true, status: true },
+        });
+      });
+
+      return { ...updated, instantBook: isInstantBook };
+    }
+    return null;
+  }
 
   const fees = sanitizePackageFees(referral.listing.packageFees);
   const templateId: number | null = referral.listing.documentTemplateId ?? null;
@@ -325,7 +389,7 @@ export async function autoGenerateStage1OfferIfConfigured(
         checkOutDate: hasBookingDates ? bookingOptions?.checkOutDate : null,
         nightsCount: hasBookingDates ? nightsCount : null,
         guestsCount: hasBookingDates ? Number(bookingOptions?.guestsCount || 1) : null,
-        status: 'PENDING_APPROVAL',
+        status: isInstantBook ? 'SENT' : 'PENDING_APPROVAL',
         notes: null,
         expiresAt,
         items: { create: itemsToCreate },
@@ -333,8 +397,17 @@ export async function autoGenerateStage1OfferIfConfigured(
       select: { uuid: true, totalPackageAmount: true, status: true },
     });
 
+    if (isInstantBook && tx.upward_alliance_referral?.update) {
+      await tx.upward_alliance_referral
+        .update({
+          where: { id: referral.id },
+          data: { stage: 'APPLICATION' },
+        })
+        .catch(() => null);
+    }
+
     return offer;
   });
 
-  return created;
+  return { ...created, instantBook: isInstantBook };
 }

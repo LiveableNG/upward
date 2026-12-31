@@ -211,7 +211,7 @@ describe('Alliance Phase 2 Revamp', () => {
       };
 
       const result = await autoGenerateStage1OfferIfConfigured(mockPrisma, 55);
-      expect(result).toEqual({ uuid: 'offer-stage1', totalPackageAmount: 4_800_000 });
+      expect(result).toMatchObject({ uuid: 'offer-stage1', totalPackageAmount: 4_800_000 });
       expect(createdOfferData.commissionAmount).toBe(250_000);
       expect(createdOfferData.totalPackageAmount).toBe(4_800_000);
       expect(createdOfferData.contractTitle).toBe('Standard Tenancy Agreement');

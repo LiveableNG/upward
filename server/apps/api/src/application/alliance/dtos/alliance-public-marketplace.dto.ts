@@ -141,6 +141,7 @@ export interface PublicAllianceListingMediaDto {
   publicUrl: string;
   mimeType: string;
   sortOrder: number;
+  label?: string | null;
 }
 
 export interface PublicAllianceListingCardDto {

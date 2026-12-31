@@ -4,6 +4,7 @@ import {
   parseShortletDates,
   sanitizeShortletConfig,
 } from '@application/alliance/utils/alliance-shortlet.util';
+import { autoGenerateStage1OfferIfConfigured } from '@application/alliance/utils/alliance-stage1-offer.util';
 import { PayAllianceOfferUseCase } from '@application/alliance/use-cases/pay-alliance-offer.use-case';
 
 describe('Alliance Shortlet & For Sale Flows', () => {
@@ -18,13 +19,126 @@ describe('Alliance Shortlet & For Sale Flows', () => {
       expect(() => parseShortletDates('2026-08-14', '2026-08-13')).toThrow(BadRequestException);
     });
 
-    it('sanitizes shortlet config defaults cleanly', () => {
-      const cfg = sanitizeShortletConfig({ minNights: 0, maxGuests: 6, houseRules: '  No smoking  ' });
+    it('sanitizes shortlet config defaults cleanly (Instant Book ON by default)', () => {
+      const cfg = sanitizeShortletConfig({
+        minNights: 0,
+        maxGuests: 6,
+        houseRules: '  No smoking  ',
+        amenities: ['power_24_7', 'wifi', 'wifi'],
+        blockedDates: [
+          { startDate: '2026-08-20', endDate: '2026-08-22', note: 'WhatsApp guest' },
+          { startDate: '2026-08-25', endDate: '2026-08-23' }, // invalid, stripped
+        ],
+      });
       expect(cfg.minNights).toBe(1);
       expect(cfg.maxGuests).toBe(6);
       expect(cfg.checkInTime).toBe('2:00 PM');
       expect(cfg.checkOutTime).toBe('12:00 PM');
       expect(cfg.houseRules).toBe('No smoking');
+      expect(cfg.requireHostApproval).toBe(false);
+      expect(cfg.cancellationPolicy).toBe('FLEXIBLE');
+      expect(cfg.amenities).toEqual(['power_24_7', 'wifi']);
+      expect(cfg.blockedDates).toHaveLength(1);
+      expect(cfg.blockedDates[0]?.startDate).toBe('2026-08-20');
+    });
+
+    it('rejects dates overlapping host-blocked offline ranges', async () => {
+      const mockPrisma: any = {
+        upward_alliance_offer: { findFirst: jest.fn().mockResolvedValue(null) },
+      };
+      const cfg = {
+        blockedDates: [{ id: 'blk-1', startDate: '2026-10-10', endDate: '2026-10-13' }],
+      };
+
+      await expect(
+        assertNoShortletOverlap(
+          mockPrisma,
+          10,
+          new Date('2026-10-12T00:00:00.000Z'),
+          new Date('2026-10-15T00:00:00.000Z'),
+          undefined,
+          cfg,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        assertNoShortletOverlap(
+          mockPrisma,
+          10,
+          new Date('2026-10-13T00:00:00.000Z'),
+          new Date('2026-10-15T00:00:00.000Z'),
+          undefined,
+          cfg,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('auto-generates Instant Book shortlet offer with SENT status unless requireHostApproval is true', async () => {
+      const buildOfferPrisma = (requireHostApproval: boolean) => {
+        const createOffer = jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({ uuid: 'off-ib-1', totalPackageAmount: data.totalPackageAmount, status: data.status }),
+        );
+        const updateRef = jest.fn().mockResolvedValue({});
+        return {
+          createOffer,
+          prisma: {
+            upward_alliance_referral: {
+              findUnique: jest.fn().mockResolvedValue({
+                id: 40,
+                referringPmId: 101,
+                status: 'ACTIVE',
+                stage: 'INTERESTED',
+                clientName: 'Tolu',
+                clientEmail: 'tolu@example.com',
+                clientPhone: '08011112222',
+                offers: [],
+                listing: {
+                  id: 10,
+                  pmId: 101,
+                  intent: 'SHORTLET',
+                  shortletConfig: { requireHostApproval },
+                  title: 'VI Studio',
+                  price: 80000,
+                  currency: 'NGN',
+                  packageFees: [{ label: 'Cleaning', category: 'OTHER', amount: 15000 }],
+                  documentTemplateId: null,
+                },
+              }),
+            },
+            upward_alliance_pm_profile: {
+              findUnique: jest.fn().mockResolvedValue({ parentProfileId: null }),
+            },
+            upward_alliance_offer: {},
+            $transaction: jest.fn().mockImplementation(async (cb) =>
+              cb({
+                upward_alliance_offer: { create: createOffer },
+                upward_alliance_referral: { update: updateRef },
+              }),
+            ),
+          },
+        };
+      };
+
+      const instant = buildOfferPrisma(false);
+      const resInstant = await autoGenerateStage1OfferIfConfigured(instant.prisma, 40, undefined, {
+        checkInDate: new Date('2026-11-01T00:00:00.000Z'),
+        checkOutDate: new Date('2026-11-03T00:00:00.000Z'),
+        nightsCount: 2,
+        guestsCount: 2,
+      });
+      expect(resInstant?.status).toBe('SENT');
+      expect(resInstant?.instantBook).toBe(true);
+      expect(resInstant?.totalPackageAmount).toBe(175000);
+
+      const approval = buildOfferPrisma(true);
+      const resApproval = await autoGenerateStage1OfferIfConfigured(approval.prisma, 40, undefined, {
+        checkInDate: new Date('2026-11-01T00:00:00.000Z'),
+        checkOutDate: new Date('2026-11-03T00:00:00.000Z'),
+        nightsCount: 2,
+        guestsCount: 2,
+      });
+      expect(resApproval?.status).toBe('PENDING_APPROVAL');
+      expect(resApproval?.instantBook).toBe(false);
     });
 
     it('rejects overlapping PAID bookings and allows back-to-back stays', async () => {

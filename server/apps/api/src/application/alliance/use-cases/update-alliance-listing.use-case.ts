@@ -61,9 +61,20 @@ export class UpdateAllianceListingUseCase {
       updatePayload.allowFlexibleRent = false;
     }
     if (dto.shortletConfig !== undefined || dto.intent !== undefined) {
+      const mergedShortletConfig =
+        dto.shortletConfig !== undefined
+          ? dto.shortletConfig === null
+            ? null
+            : {
+                ...(listing.shortletConfig && typeof listing.shortletConfig === 'object'
+                  ? listing.shortletConfig
+                  : {}),
+                ...dto.shortletConfig,
+              }
+          : listing.shortletConfig;
       updatePayload.shortletConfig = sanitizeShortletConfigOrNull(
         effectiveIntent,
-        dto.shortletConfig !== undefined ? dto.shortletConfig : listing.shortletConfig,
+        mergedShortletConfig,
       );
     }
     if (dto.titleDocumentType !== undefined || dto.intent !== undefined) {

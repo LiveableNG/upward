@@ -65,12 +65,31 @@ export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE';
 
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE';
+
+export interface AllianceShortletBlockedRange {
+  id: string;
+  startDate: string;
+  endDate: string;
+  note?: string | null;
+}
+
 export interface AllianceShortletConfig {
   minNights?: number;
   maxGuests?: number;
   checkInTime?: string;
   checkOutTime?: string;
   houseRules?: string | null;
+  requireHostApproval?: boolean;
+  amenities?: string[];
+  cancellationPolicy?: AllianceShortletCancellationPolicy;
+  cautionRefundNote?: string | null;
+  blockedDates?: AllianceShortletBlockedRange[];
+  photoLabels?: Record<string, string>;
 }
 
 export interface AllianceListingPackageFee {

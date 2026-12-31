@@ -2,7 +2,15 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  LayoutGrid,
+} from 'lucide-react';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import type { PublicAllianceListingMedia } from '../types/alliance.types';
 import {
@@ -31,6 +39,7 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
 }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [lightboxMode, setLightboxMode] = useState<'TOUR' | 'SINGLE'>('SINGLE');
   const [zoomScale, setZoomScale] = useState(1);
   const [mounted, setMounted] = useState(false);
 
@@ -171,6 +180,35 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
     lastTapRef.current = now;
   };
 
+  const openSingleAt = (index: number) => {
+    setSelectedIndex(index);
+    setZoomScale(1);
+    setLightboxMode('SINGLE');
+    setIsLightboxOpen(true);
+  };
+
+  const openPhotoTour = () => {
+    setZoomScale(1);
+    setLightboxMode(totalPhotos > 1 ? 'TOUR' : 'SINGLE');
+    setIsLightboxOpen(true);
+  };
+
+  // Group photos by room label for the Airbnb-style Photo Tour
+  const groupedTourSections = (() => {
+    const groups = new Map<
+      string,
+      Array<{ photo: (typeof effectiveMedia)[number]; idx: number }>
+    >();
+    effectiveMedia.forEach((photo, idx) => {
+      const label = (photo.label || photo.caption || '').trim() || 'Additional photos';
+      const arr = groups.get(label) || [];
+      arr.push({ photo, idx });
+      groups.set(label, arr);
+    });
+    return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
+  })();
+  const hasTaggedRooms = groupedTourSections.some((g) => g.label !== 'Additional photos');
+
   const lightboxPortal =
     mounted && isLightboxOpen
       ? createPortal(
@@ -184,24 +222,46 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
             {/* Warm Light Top Bar */}
             <div className="pay-alliance-lightbox__header" onClick={(e) => e.stopPropagation()}>
               <div className="pay-alliance-lightbox__meta">
-                <span className="pay-alliance-lightbox__counter">
-                  {selectedIndex + 1} / {totalPhotos}
-                </span>
-                {(currentPhoto?.label || currentPhoto?.caption) && (
-                  <span className="pay-alliance-lightbox__room-tag">
-                    {currentPhoto.label || currentPhoto.caption}
+                {lightboxMode === 'TOUR' ? (
+                  <span className="pay-alliance-lightbox__counter">
+                    Photo tour ({totalPhotos})
                   </span>
+                ) : (
+                  <>
+                    <span className="pay-alliance-lightbox__counter">
+                      {selectedIndex + 1} / {totalPhotos}
+                    </span>
+                    {(currentPhoto?.label || currentPhoto?.caption) && (
+                      <span className="pay-alliance-lightbox__room-tag">
+                        {currentPhoto.label || currentPhoto.caption}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
               <div className="pay-alliance-lightbox__actions">
-                <button
-                  type="button"
-                  onClick={() => setZoomScale((z) => (z > 1.1 ? 1 : 2.2))}
-                  className="pay-alliance-lightbox__icon-btn"
-                  aria-label={zoomScale > 1.1 ? 'Zoom out' : 'Zoom in'}
-                >
-                  {zoomScale > 1.1 ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
-                </button>
+                {totalPhotos > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxMode((m) => (m === 'TOUR' ? 'SINGLE' : 'TOUR'))
+                    }
+                    className="pay-alliance-lightbox__mode-btn"
+                  >
+                    <LayoutGrid size={14} />
+                    <span>{lightboxMode === 'TOUR' ? 'Viewer' : 'All photos'}</span>
+                  </button>
+                )}
+                {lightboxMode === 'SINGLE' && (
+                  <button
+                    type="button"
+                    onClick={() => setZoomScale((z) => (z > 1.1 ? 1 : 2.2))}
+                    className="pay-alliance-lightbox__icon-btn"
+                    aria-label={zoomScale > 1.1 ? 'Zoom out' : 'Zoom in'}
+                  >
+                    {zoomScale > 1.1 ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={closeLightbox}
@@ -213,75 +273,127 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
               </div>
             </div>
 
-            {/* Pinch-to-Zoom & Swipe Stage */}
-            <div
-              className="pay-alliance-lightbox__stage"
-              onTouchStart={handleLightboxTouchStart}
-              onTouchMove={handleLightboxTouchMove}
-              onTouchEnd={handleLightboxTouchEnd}
-              onClick={handleLightboxImageClick}
-            >
-              <img
-                key={currentPhoto?.uuid || selectedIndex}
-                src={currentPhoto?.publicUrl}
-                alt={`${title} - Photo ${selectedIndex + 1}`}
-                className="pay-alliance-lightbox__img"
-                style={{
-                  transform: `scale3d(${zoomScale}, ${zoomScale}, 1)`,
-                  cursor: zoomScale > 1.1 ? 'zoom-out' : 'zoom-in',
-                }}
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  target.onerror = null;
-                  target.src =
-                    ALLIANCE_REAL_ESTATE_PLACEHOLDERS[
-                      selectedIndex % ALLIANCE_REAL_ESTATE_PLACEHOLDERS.length
-                    ];
-                }}
-              />
-
-              {totalPhotos > 1 && zoomScale <= 1.05 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={(e) => handlePrev(e, true)}
-                    className="pay-alliance-lightbox__arrow pay-alliance-lightbox__arrow--prev"
-                    aria-label="Previous photo"
-                  >
-                    <ChevronLeft size={22} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => handleNext(e, true)}
-                    className="pay-alliance-lightbox__arrow pay-alliance-lightbox__arrow--next"
-                    aria-label="Next photo"
-                  >
-                    <ChevronRight size={22} />
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Bottom Thumbnails */}
-            {totalPhotos > 1 && (
-              <div className="pay-alliance-lightbox__thumbs" onClick={(e) => e.stopPropagation()}>
-                {effectiveMedia.map((item, idx) => (
-                  <button
-                    key={item.uuid || idx}
-                    type="button"
-                    onClick={() => goToIndex(idx, false)}
-                    className={`pay-alliance-lightbox__thumb ${
-                      selectedIndex === idx ? 'pay-alliance-lightbox__thumb--active' : ''
-                    }`}
-                  >
-                    <img
-                      src={item.publicUrl}
-                      alt={`Photo ${idx + 1}`}
-                      className="pay-alliance-lightbox__thumb-img"
-                    />
-                  </button>
-                ))}
+            {lightboxMode === 'TOUR' ? (
+              <div
+                className="pay-alliance-tour"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {hasTaggedRooms ? (
+                  <div className="pay-alliance-tour__sections">
+                    {groupedTourSections.map((group) => (
+                      <div key={group.label} className="pay-alliance-tour__group">
+                        <h3 className="pay-alliance-tour__heading">{group.label}</h3>
+                        <div className="pay-alliance-tour__grid">
+                          {group.items.map(({ photo, idx }) => (
+                            <button
+                              key={photo.uuid || idx}
+                              type="button"
+                              className="pay-alliance-tour__tile"
+                              onClick={() => openSingleAt(idx)}
+                            >
+                              <img
+                                src={photo.publicUrl}
+                                alt={`${title} - ${group.label}`}
+                                loading="lazy"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="pay-alliance-tour__grid">
+                    {effectiveMedia.map((photo, idx) => (
+                      <button
+                        key={photo.uuid || idx}
+                        type="button"
+                        className="pay-alliance-tour__tile"
+                        onClick={() => openSingleAt(idx)}
+                      >
+                        <img
+                          src={photo.publicUrl}
+                          alt={`${title} - Photo ${idx + 1}`}
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+            ) : (
+              <>
+                {/* Pinch-to-Zoom & Swipe Stage */}
+                <div
+                  className="pay-alliance-lightbox__stage"
+                  onTouchStart={handleLightboxTouchStart}
+                  onTouchMove={handleLightboxTouchMove}
+                  onTouchEnd={handleLightboxTouchEnd}
+                  onClick={handleLightboxImageClick}
+                >
+                  <img
+                    key={currentPhoto?.uuid || selectedIndex}
+                    src={currentPhoto?.publicUrl}
+                    alt={`${title} - Photo ${selectedIndex + 1}`}
+                    className="pay-alliance-lightbox__img"
+                    style={{
+                      transform: `scale3d(${zoomScale}, ${zoomScale}, 1)`,
+                      cursor: zoomScale > 1.1 ? 'zoom-out' : 'zoom-in',
+                    }}
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      target.onerror = null;
+                      target.src =
+                        ALLIANCE_REAL_ESTATE_PLACEHOLDERS[
+                          selectedIndex % ALLIANCE_REAL_ESTATE_PLACEHOLDERS.length
+                        ];
+                    }}
+                  />
+
+                  {totalPhotos > 1 && zoomScale <= 1.05 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => handlePrev(e, true)}
+                        className="pay-alliance-lightbox__arrow pay-alliance-lightbox__arrow--prev"
+                        aria-label="Previous photo"
+                      >
+                        <ChevronLeft size={22} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleNext(e, true)}
+                        className="pay-alliance-lightbox__arrow pay-alliance-lightbox__arrow--next"
+                        aria-label="Next photo"
+                      >
+                        <ChevronRight size={22} />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Bottom Thumbnails */}
+                {totalPhotos > 1 && (
+                  <div className="pay-alliance-lightbox__thumbs" onClick={(e) => e.stopPropagation()}>
+                    {effectiveMedia.map((item, idx) => (
+                      <button
+                        key={item.uuid || idx}
+                        type="button"
+                        onClick={() => goToIndex(idx, false)}
+                        className={`pay-alliance-lightbox__thumb ${
+                          selectedIndex === idx ? 'pay-alliance-lightbox__thumb--active' : ''
+                        }`}
+                      >
+                        <img
+                          src={item.publicUrl}
+                          alt={`Photo ${idx + 1}`}
+                          className="pay-alliance-lightbox__thumb-img"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>,
           document.body,
@@ -290,15 +402,82 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
 
   return (
     <div className="pay-alliance-gallery">
-      {/* Swipeable Hero Carousel */}
-      <div className="pay-alliance-gallery__hero">
+      {/* Desktop Airbnb-style 5-Photo Bento Mosaic (hidden on mobile < 768px) */}
+      {totalPhotos >= 2 && (
+        <div
+          className={`pay-alliance-gallery__mosaic ${
+            totalPhotos === 2
+              ? 'pay-alliance-gallery__mosaic--two'
+              : totalPhotos === 3
+                ? 'pay-alliance-gallery__mosaic--three'
+                : 'pay-alliance-gallery__mosaic--five'
+          }`}
+        >
+          {topOverlay && <div className="pay-alliance-gallery__top-overlay">{topOverlay}</div>}
+
+          <button
+            type="button"
+            className="pay-alliance-gallery__mosaic-main"
+            onClick={() => openSingleAt(0)}
+          >
+            <img
+              src={effectiveMedia[0].publicUrl}
+              alt={`${title} - Main photo`}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = ALLIANCE_REAL_ESTATE_PLACEHOLDERS[0];
+              }}
+            />
+          </button>
+
+          <div className="pay-alliance-gallery__mosaic-grid">
+            {effectiveMedia.slice(1, 5).map((item, i) => (
+              <button
+                key={item.uuid || i + 1}
+                type="button"
+                className="pay-alliance-gallery__mosaic-cell"
+                onClick={() => openSingleAt(i + 1)}
+              >
+                <img
+                  src={item.publicUrl}
+                  alt={`${title} - Photo ${i + 2}`}
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src =
+                      ALLIANCE_REAL_ESTATE_PLACEHOLDERS[
+                        (i + 1) % ALLIANCE_REAL_ESTATE_PLACEHOLDERS.length
+                      ];
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={openPhotoTour}
+            className="pay-alliance-gallery__show-all-btn"
+          >
+            <LayoutGrid size={14} />
+            <span>Show all photos</span>
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Swipeable Carousel (and Desktop fallback for single photo) */}
+      <div
+        className={`pay-alliance-gallery__hero ${
+          totalPhotos >= 2 ? 'pay-alliance-gallery__hero--mobile-only' : ''
+        }`}
+      >
         {topOverlay && <div className="pay-alliance-gallery__top-overlay">{topOverlay}</div>}
 
         <div
           ref={trackRef}
           className="pay-alliance-gallery__track"
           onScroll={handleTrackScroll}
-          onClick={() => setIsLightboxOpen(true)}
+          onClick={() => openSingleAt(selectedIndex)}
         >
           {effectiveMedia.map((item, idx) => (
             <div key={item.uuid || idx} className="pay-alliance-gallery__slide">
@@ -363,10 +542,10 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsLightboxOpen(true);
+              openPhotoTour();
             }}
             className="pay-alliance-gallery__counter"
-            aria-label="Open fullscreen photo gallery"
+            aria-label="Open photo tour"
           >
             <Maximize2 size={11} />
             <span>
@@ -383,7 +562,7 @@ export const AllianceGallery: React.FC<AllianceGalleryProps> = ({
             <button
               key={`${chip.idx}-${chip.label}`}
               type="button"
-              onClick={() => goToIndex(chip.idx, true)}
+              onClick={() => openSingleAt(chip.idx)}
               className={`pay-alliance-gallery__room-chip ${
                 selectedIndex === chip.idx ? 'pay-alliance-gallery__room-chip--active' : ''
               }`}

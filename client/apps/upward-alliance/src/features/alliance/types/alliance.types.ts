@@ -4,12 +4,46 @@ export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE'
 export type AllianceListingStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED'
 export type AllianceListingVisibility = 'ALLIANCE' | 'PRIVATE'
 
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE'
+
+export interface AllianceShortletBlockedRange {
+  id: string
+  startDate: string
+  endDate: string
+  note?: string | null
+}
+
+export interface HostShortletBookingSummary {
+  offerUuid: string
+  referralUuid: string
+  guestName: string
+  guestPhone: string | null
+  guestEmail: string | null
+  checkInDate: string
+  checkOutDate: string
+  nightsCount: number
+  guestsCount: number
+  totalPackageAmount: number
+  currency: string
+  status: string
+}
+
 export interface AllianceShortletConfig {
   minNights?: number
   maxGuests?: number
   checkInTime?: string
   checkOutTime?: string
   houseRules?: string | null
+  requireHostApproval?: boolean
+  amenities?: string[]
+  cancellationPolicy?: AllianceShortletCancellationPolicy
+  cautionRefundNote?: string | null
+  blockedDates?: AllianceShortletBlockedRange[]
+  photoLabels?: Record<string, string>
 }
 
 export interface AllianceQualification {
@@ -131,6 +165,12 @@ export interface AllianceListing {
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
   shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
   titleDocumentType?: string | null
   createdAt: string
   updatedAt: string
@@ -234,6 +274,12 @@ export interface CreateAllianceListingPayload {
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
   shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
   titleDocumentType?: string | null
 }
 
@@ -258,6 +304,12 @@ export interface UpdateAllianceListingPayload {
   packageFees?: AllianceListingPackageFee[]
   documentTemplateId?: number | null
   shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
   titleDocumentType?: string | null
 }
 
@@ -315,6 +367,12 @@ export interface AllianceDiscoveredListingSummary {
   description: string | null
   intent: AllianceListingIntent
   shortletConfig?: AllianceShortletConfig | null
+  shortletBookings?: HostShortletBookingSummary[]
+  bookedDateRanges?: Array<{
+    checkInDate: string
+    checkOutDate: string
+    source?: 'BOOKING' | 'HOST_BLOCK'
+  }>
   titleDocumentType?: string | null
   targetType: AllianceTargetType
   sourceType: AllianceSourceType

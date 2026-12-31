@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Send, CheckCircle2, ShieldCheck, ArrowRight, FileText } from 'lucide-react';
 import { useSubmitAllianceInquiry } from '../hooks/useAllianceMarketplace';
 import { BottomSheetModal } from '@/components/common/BottomSheetModal';
@@ -26,6 +27,9 @@ interface AllianceInquiryModalProps {
   referringPm?: PublicPmProfile;
   initialClientName?: string;
   initialClientEmail?: string;
+  initialCheckInDate?: string;
+  initialCheckOutDate?: string;
+  initialGuestsCount?: number;
   isGuest?: boolean;
   signupHref?: string;
   loginHref?: string;
@@ -46,12 +50,17 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   referringPm,
   initialClientName = '',
   initialClientEmail = '',
+  initialCheckInDate,
+  initialCheckOutDate,
+  initialGuestsCount,
   isGuest = false,
   signupHref,
   loginHref,
 }) => {
+  const router = useRouter();
   const isShortlet = listingIntent === 'SHORTLET';
   const isSale = listingIntent === 'SALE';
+  const isInstantBook = isShortlet && !shortletConfig?.requireHostApproval;
   const minNights = Math.max(1, Number(shortletConfig?.minNights || 1));
   const maxGuests = Math.max(1, Number(shortletConfig?.maxGuests || 2));
 
@@ -64,13 +73,21 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState(initialClientEmail);
   const [message, setMessage] = useState('');
-  const [checkInDate, setCheckInDate] = useState(todayIso);
-  const [checkOutDate, setCheckOutDate] = useState(defaultCheckOutIso);
-  const [guestsCount, setGuestsCount] = useState(1);
+  const [checkInDate, setCheckInDate] = useState(initialCheckInDate || todayIso);
+  const [checkOutDate, setCheckOutDate] = useState(initialCheckOutDate || defaultCheckOutIso);
+  const [guestsCount, setGuestsCount] = useState(initialGuestsCount || 1);
   const [isSuccess, setIsSuccess] = useState(false);
   const [dealUrl, setDealUrl] = useState<string | null>(null);
   const [offerGenerated, setOfferGenerated] = useState(false);
+  const [instantBooked, setInstantBooked] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialCheckInDate) setCheckInDate(initialCheckInDate);
+    if (initialCheckOutDate) setCheckOutDate(initialCheckOutDate);
+    if (initialGuestsCount && initialGuestsCount >= 1) setGuestsCount(initialGuestsCount);
+  }, [isOpen, initialCheckInDate, initialCheckOutDate, initialGuestsCount]);
 
   const nightsCount =
     checkInDate && checkOutDate
@@ -171,9 +188,18 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       },
       {
         onSuccess: (res: any) => {
-          setDealUrl(res?.dealUrl || null);
+          const targetDealUrl = res?.dealUrl || null;
+          const isInstant = Boolean(res?.instantBook);
+          setDealUrl(targetDealUrl);
           setOfferGenerated(Boolean(res?.offerGenerated));
+          setInstantBooked(isInstant);
           setIsSuccess(true);
+          if (isInstant && targetDealUrl) {
+            setTimeout(() => {
+              handleClose();
+              router.push(targetDealUrl);
+            }, 650);
+          }
         },
         onError: (err: any) => {
           setErrorMessage(
@@ -220,14 +246,20 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
             <CheckCircle2 size={32} />
           </div>
           <h3 className="pay-alliance-modal__title">
-            {isShortlet ? 'Booking Request Sent' : 'Interest Sent'}
+            {instantBooked
+              ? 'Dates Available — Opening Checkout'
+              : isShortlet
+                ? 'Booking Request Sent'
+                : 'Interest Sent'}
           </h3>
           <p className="pay-alliance-modal__subtitle" style={{ maxWidth: '360px' }}>
-            {isShortlet
-              ? 'Your dates are saved in your Booking Room. We emailed you the link and will notify you once the host confirms availability.'
-              : offerGenerated
-                ? 'Your Total Package breakdown and personalized agreement preview are ready in your Deal Room. We also emailed you the link.'
-                : 'The agent has received your details and will reach out to you shortly. We emailed you a link to track your inquiry.'}
+            {instantBooked
+              ? 'Taking you straight to your Booking Room to accept house rules and complete payment.'
+              : isShortlet
+                ? 'Your dates are saved in your Booking Room. We emailed you the link and will notify you once the host confirms availability.'
+                : offerGenerated
+                  ? 'Your Total Package breakdown and personalized agreement preview are ready in your Deal Room. We also emailed you the link.'
+                  : 'The agent has received your details and will reach out to you shortly. We emailed you a link to track your inquiry.'}
           </p>
           {referringPm && (
             <div
@@ -308,7 +340,11 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
       ) : (
         <div>
           <h3 className="pay-alliance-modal__title">
-            {isShortlet ? 'Request Booking' : "I'm Interested"}
+            {isInstantBook
+              ? 'Reserve Your Stay'
+              : isShortlet
+                ? 'Request Booking'
+                : "I'm Interested"}
           </h3>
           <p
             className="pay-alliance-modal__subtitle"
@@ -572,10 +608,14 @@ export const AllianceInquiryModal: React.FC<AllianceInquiryModalProps> = ({
                 <Send size={15} />
                 <span>
                   {isPending
-                    ? 'Sending...'
-                    : isShortlet
-                      ? 'Send Booking Request'
-                      : 'Send Interest'}
+                    ? isInstantBook
+                      ? 'Checking dates...'
+                      : 'Sending...'
+                    : isInstantBook
+                      ? 'Continue to Payment'
+                      : isShortlet
+                        ? 'Send Booking Request'
+                        : 'Send Interest'}
                 </span>
               </button>
             </div>

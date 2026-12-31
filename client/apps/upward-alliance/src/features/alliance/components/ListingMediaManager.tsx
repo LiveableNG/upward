@@ -20,11 +20,14 @@ import {
   useDeleteListingMedia,
 } from '../hooks/useAlliance'
 import { request } from '@/lib/api-client'
+import { SHORTLET_PHOTO_ROOM_TAGS } from '@upward/client-shared'
 
 interface ListingMediaManagerProps {
   listingUuid: string
   propertyUuid?: string | null
   isArchived?: boolean
+  photoLabels?: Record<string, string>
+  onPhotoLabelChange?: (mediaUuid: string, roomLabel: string) => void | Promise<void>
 }
 
 interface MediaLibraryItem {
@@ -54,12 +57,15 @@ export function ListingMediaManager({
   listingUuid,
   propertyUuid = null,
   isArchived = false,
+  photoLabels,
+  onPhotoLabelChange,
 }: ListingMediaManagerProps) {
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [uploadingQueue, setUploadingQueue] = useState<OptimisticUpload[]>([])
   const [isGalleryOpen, setIsGalleryOpen] = useState(false)
+  const [isRoomTagOpen, setIsRoomTagOpen] = useState(false)
   const [isLoadingGallery, setIsLoadingGallery] = useState(false)
   const [galleryItems, setGalleryItems] = useState<MediaLibraryItem[]>([])
   const [galleryFilter, setGalleryFilter] = useState<'ALL' | 'PROPERTY'>('ALL')
@@ -822,6 +828,84 @@ export function ListingMediaManager({
                   </button>
                 )
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Optional Room Tags for Shortlet Photo Tour */}
+      {onPhotoLabelChange && media.length > 0 && !isArchived && (
+        <div
+          style={{
+            marginTop: 10,
+            paddingTop: 10,
+            borderTop: '1px solid var(--border)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Optional room tags ({Object.keys(photoLabels || {}).length} of {media.length} tagged for Photo Tour)
+            </span>
+            <button
+              type="button"
+              className="ds-text-btn"
+              onClick={() => setIsRoomTagOpen((v) => !v)}
+            >
+              {isRoomTagOpen ? 'Done' : 'Label rooms'}
+            </button>
+          </div>
+
+          {isRoomTagOpen && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                gap: 10,
+                marginTop: 10,
+              }}
+            >
+              {media.map((item, idx) => (
+                <div
+                  key={item.uuid}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                  }}
+                >
+                  <img
+                    src={item.publicUrl}
+                    alt={`Photo ${idx + 1}`}
+                    style={{
+                      width: '100%',
+                      aspectRatio: '16 / 10',
+                      objectFit: 'cover',
+                      borderRadius: 6,
+                      border: '1px solid var(--border)',
+                    }}
+                  />
+                  <select
+                    className="form-input"
+                    value={photoLabels?.[item.uuid] || ''}
+                    onChange={(e) => void onPhotoLabelChange(item.uuid, e.target.value)}
+                    style={{ height: 30, fontSize: 12, padding: '0 8px' }}
+                  >
+                    <option value="">Untagged</option>
+                    {SHORTLET_PHOTO_ROOM_TAGS.map((tag) => (
+                      <option key={tag} value={tag}>
+                        {tag}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
           )}
         </div>

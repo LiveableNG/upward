@@ -263,6 +263,7 @@ export class GetAllianceReferralVettingUseCase {
             this.prisma,
             referral.listing.id,
             latestOffer?.id,
+            referral.listing.shortletConfig,
           )
         : undefined;
 

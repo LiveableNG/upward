@@ -40,6 +40,7 @@ export class ApproveAllianceOfferUseCase {
             pmId: true,
             title: true,
             intent: true,
+            shortletConfig: true,
             status: true,
             targetPropertyId: true,
             targetUnitId: true,
@@ -117,6 +118,7 @@ export class ApproveAllianceOfferUseCase {
         new Date(pendingOffer.checkInDate),
         new Date(pendingOffer.checkOutDate),
         pendingOffer.id,
+        referral.listing.shortletConfig,
       );
     }
 

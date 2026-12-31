@@ -2,16 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import {
-  MapPin,
-  Bed,
-  Bath,
-  ShieldCheck,
-  Star,
-  Image as ImageIcon,
-  ArrowUpRight,
-  CalendarClock,
-} from 'lucide-react';
+import { Star, ShieldCheck, Zap, CalendarClock } from 'lucide-react';
 import { calculateFlexibleRentPlans } from '@upward/client-shared';
 import type { PublicAllianceListingCard } from '../types/alliance.types';
 import { getAllianceListingImage, ALLIANCE_REAL_ESTATE_PLACEHOLDERS } from '../utils/allianceImages';
@@ -32,18 +23,40 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
     : `${baseHref}/${listing.uuid}`;
 
   const formatPrice = (amount?: number | null, currency = 'NGN') => {
-    if (amount === undefined || amount === null) return 'Price on Request';
+    if (amount === undefined || amount === null) return 'Price on request';
     const symbol = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦';
     return `${symbol}${amount.toLocaleString()}`;
   };
 
-  const hasQualifications = (listing.pm.qualifications || []).length > 0;
+  const isShortlet = listing.intent === 'SHORTLET';
+  const isSale = listing.intent === 'SALE';
+  const isInstantBook = isShortlet && !listing.shortletConfig?.requireHostApproval;
   const ratingScore = listing.ratingSummary?.averageScore;
   const totalRatings = listing.ratingSummary?.totalRatings || 0;
+  const hasQualifications = (listing.pm.qualifications || []).length > 0;
+
+  const locationSummary =
+    [listing.city, listing.state].filter(Boolean).join(', ') ||
+    listing.address ||
+    'Nigeria';
+
+  const specParts: string[] = [];
+  if (isShortlet && listing.shortletConfig?.maxGuests) {
+    specParts.push(`${listing.shortletConfig.maxGuests} guests`);
+  }
+  if (listing.bedrooms !== null && listing.bedrooms !== undefined) {
+    specParts.push(`${listing.bedrooms} ${listing.bedrooms === 1 ? 'bed' : 'beds'}`);
+  }
+  if (listing.bathrooms !== null && listing.bathrooms !== undefined) {
+    specParts.push(`${listing.bathrooms} ${listing.bathrooms === 1 ? 'bath' : 'baths'}`);
+  }
+  if (isSale && listing.titleDocumentType) {
+    specParts.push(listing.titleDocumentType);
+  }
 
   return (
-    <Link href={detailUrl} className="pay-alliance-card">
-      {/* Media / Image Container */}
+    <Link href={detailUrl} className="pay-alliance-card pay-alliance-card--editorial">
+      {/* Borderless Rounded Photo */}
       <div className="pay-alliance-card__media">
         <img
           src={getAllianceListingImage(listing)}
@@ -57,51 +70,65 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
           }}
         />
 
-        {/* Intent Badge */}
+        {/* Single Quiet Translucent Pill */}
         <span
           className={`pay-alliance-card__intent-badge ${
-            listing.intent === 'SALE'
+            isSale
               ? 'pay-alliance-card__intent-badge--sale'
-              : 'pay-alliance-card__intent-badge--rent'
+              : isShortlet
+                ? 'pay-alliance-card__intent-badge--shortlet'
+                : 'pay-alliance-card__intent-badge--rent'
           }`}
         >
-          {listing.intent === 'SALE'
-            ? 'For Sale'
-            : listing.intent === 'SHORTLET'
-              ? 'Shortlet'
-              : 'For Rent'}
+          {isSale ? 'For Sale' : isShortlet ? 'Shortlet' : 'For Rent'}
         </span>
-
-        {/* Media count pill */}
-        {listing.mediaCount > 1 && (
-          <div className="pay-alliance-card__media-count">
-            <ImageIcon size={12} />
-            <span>{listing.mediaCount}</span>
-          </div>
-        )}
       </div>
 
-      {/* Body Content */}
+      {/* Crisp 3-Line Editorial Metadata */}
       <div className="pay-alliance-card__body">
-        {/* Price & Action */}
+        <div className="pay-alliance-card__headline-row">
+          <h3 className="pay-alliance-card__title" title={listing.title}>
+            {listing.title}
+          </h3>
+          {totalRatings > 0 && ratingScore ? (
+            <span className="pay-alliance-card__rating">
+              <Star size={12} style={{ fill: 'currentColor' }} />
+              <span>{ratingScore.toFixed(2)}</span>
+            </span>
+          ) : hasQualifications ? (
+            <span className="pay-alliance-card__verified-dot" title="Verified host">
+              <ShieldCheck size={13} />
+            </span>
+          ) : null}
+        </div>
+
+        <p className="pay-alliance-card__subline">
+          {locationSummary}
+          {specParts.length > 0 ? ` · ${specParts.slice(0, 2).join(' · ')}` : ''}
+        </p>
+
         <div className="pay-alliance-card__price-row">
-          <div>
+          <div className="pay-alliance-card__price-line">
             <span className="pay-alliance-card__price">
               {formatPrice(listing.price, listing.currency)}
             </span>
             {listing.intent === 'RENT' && (
               <span className="pay-alliance-card__price-period"> / yr</span>
             )}
-            {listing.intent === 'SHORTLET' && (
+            {isShortlet && (
               <span className="pay-alliance-card__price-period"> / night</span>
             )}
           </div>
-          <div className="pay-alliance-card__arrow">
-            <ArrowUpRight size={16} />
-          </div>
+
+          {isInstantBook && (
+            <span className="pay-alliance-card__instant-tag">
+              <Zap size={11} />
+              <span>Instant</span>
+            </span>
+          )}
         </div>
 
-        {/* Flexible Rent Plan Pills (On hold pending Imperial Banking terms) */}
+        {/* Flexible Rent Plan Pills (behind feature flag) */}
         {process.env.NEXT_PUBLIC_ENABLE_FLEXIBLE_RENT === 'true' &&
           listing.intent === 'RENT' &&
           listing.allowFlexibleRent &&
@@ -116,7 +143,7 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
             const flexOptions = breakdown.options.filter((o) => o.plan !== 'ANNUAL');
             if (flexOptions.length === 0) return null;
             return (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 4 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                 {flexOptions.map((opt) => (
                   <span
                     key={opt.plan}
@@ -140,65 +167,6 @@ export const AllianceListingCard: React.FC<AllianceListingCardProps> = ({
               </div>
             );
           })()}
-
-        {/* Title */}
-        <h3 className="pay-alliance-card__title" title={listing.title}>
-          {listing.title}
-        </h3>
-
-        {/* Location */}
-        <div className="pay-alliance-card__location">
-          <MapPin size={13} style={{ flexShrink: 0 }} />
-          <span>
-            {[listing.address, listing.city, listing.state].filter(Boolean).join(', ') ||
-              'Location Available on Request'}
-          </span>
-        </div>
-
-        {/* Specs: Beds / Baths / Type */}
-        <div className="pay-alliance-card__specs">
-          {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-            <div className="pay-alliance-card__spec-item">
-              <Bed size={14} />
-              <span>{listing.bedrooms} Beds</span>
-            </div>
-          )}
-          {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-            <div className="pay-alliance-card__spec-item">
-              <Bath size={14} />
-              <span>{listing.bathrooms} Baths</span>
-            </div>
-          )}
-          {listing.propertyType && (
-            <span className="pay-alliance-card__property-type">
-              {listing.propertyType}
-            </span>
-          )}
-        </div>
-
-        {/* Footer: PM profile & ratings */}
-        <div className="pay-alliance-card__footer">
-          <div className="pay-alliance-card__pm">
-            <span>{listing.pm.displayName}</span>
-            {hasQualifications && (
-              <ShieldCheck size={14} style={{ color: '#16a34a', flexShrink: 0 }} />
-            )}
-          </div>
-
-          {totalRatings > 0 && ratingScore ? (
-            <div className="pay-alliance-card__rating">
-              <Star size={13} style={{ fill: '#eab308', color: '#eab308' }} />
-              <span>{ratingScore.toFixed(1)}</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                ({totalRatings})
-              </span>
-            </div>
-          ) : (
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              Verified PM
-            </span>
-          )}
-        </div>
       </div>
     </Link>
   );

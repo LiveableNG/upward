@@ -6,14 +6,13 @@ import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   MapPin,
-  Bed,
-  Bath,
   ArrowLeft,
   Share2,
   AlertCircle,
   ShieldCheck,
   LogIn,
   MessageSquare,
+  Star,
 } from 'lucide-react';
 import {
   useAllianceListingDetail,
@@ -25,9 +24,29 @@ import { AllianceInquiryModal } from '@/features/alliance/components/AllianceInq
 import { FlexibleRentComingSoon } from '@/features/alliance/components/FlexibleRentComingSoon';
 import { AllianceReferralBanner } from '@/features/alliance/components/AllianceReferralBanner';
 import { StageOnePackagePreview } from '@/features/alliance/components/StageOnePackagePreview';
+import {
+  ShortletHighlightsStrip,
+  ShortletAmenitiesSection,
+  ShortletAvailabilityCalendar,
+  ShortletThingsToKnow,
+} from '@/features/alliance/components/ShortletDetailSections';
+import { ShortletBookingCard } from '@/features/alliance/components/ShortletBookingCard';
 import { UpwardLogo } from '@/components/PoweredByUpward';
 import { useAuth } from '@/features/auth/AuthContext';
 import { getPublicWebUrl, copyTextToClipboard } from '@/lib/utils';
+
+function formatCompactDateRange(start?: string, end?: string): string {
+  if (!start || !end) return '';
+  const fmt = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-NG', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  };
+  return `${fmt(start)} – ${fmt(end)}`;
+}
 
 export function AllianceListingDetailClient() {
   const params = useParams();
@@ -42,6 +61,11 @@ export function AllianceListingDetailClient() {
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
+  // Synced Shortlet booking state (Calendar <-> Desktop Card <-> Mobile Bar <-> Modal)
+  const [checkInDate, setCheckInDate] = useState('');
+  const [checkOutDate, setCheckOutDate] = useState('');
+  const [guestsCount, setGuestsCount] = useState(1);
+
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -49,8 +73,17 @@ export function AllianceListingDetailClient() {
   const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid, refToken);
   const { data: referralContext } = useAllianceReferral(refToken);
 
-  // If the user is already signed in on Upward Pay, seamlessly hand them off to the
-  // authenticated dashboard flow (My Deals for referred links, or listing detail).
+  // Initialize default check-in/out dates once shortlet listing loads
+  useEffect(() => {
+    if (!listing || listing.intent !== 'SHORTLET' || checkInDate) return;
+    const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
+    const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const end = new Date(start.getTime() + minNights * 24 * 60 * 60 * 1000);
+    setCheckInDate(start.toISOString().slice(0, 10));
+    setCheckOutDate(end.toISOString().slice(0, 10));
+  }, [listing, checkInDate]);
+
+  // If the user is already signed in on Upward Pay, seamlessly hand them off to the authenticated view
   useEffect(() => {
     if (!isAuthLoading && user && uuid) {
       const target = refToken
@@ -72,7 +105,7 @@ export function AllianceListingDetailClient() {
   const formatPrice = (amount?: number | null, currency = 'NGN') => {
     if (amount === undefined || amount === null) return 'Price on Request';
     const symbol = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : '₦';
-    return `${symbol}${amount.toLocaleString()}`;
+    return `${symbol}${Math.round(amount).toLocaleString()}`;
   };
 
   if (isLoading) {
@@ -102,6 +135,11 @@ export function AllianceListingDetailClient() {
     );
   }
 
+  const isShortlet = listing.intent === 'SHORTLET';
+  const isSale = listing.intent === 'SALE';
+  const isInstantBook = isShortlet && !listing.shortletConfig?.requireHostApproval;
+  const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
+
   const referringPm = referralContext?.referringPm || listing.referringPm || undefined;
   const postAuthTarget = refToken
     ? `/dashboard/alliance/${uuid}?ref=${encodeURIComponent(refToken)}`
@@ -127,14 +165,53 @@ export function AllianceListingDetailClient() {
     return out.join(', ') || 'Location details available upon inquiry';
   };
 
+  // Single-line dot-separated specs (Airbnb editorial style)
+  const specLineParts: string[] = [];
+  if (isShortlet && listing.shortletConfig?.maxGuests) {
+    specLineParts.push(`${listing.shortletConfig.maxGuests} guests`);
+  }
+  if (listing.bedrooms !== null && listing.bedrooms !== undefined) {
+    specLineParts.push(`${listing.bedrooms} ${listing.bedrooms === 1 ? 'bedroom' : 'bedrooms'}`);
+  }
+  if (listing.bathrooms !== null && listing.bathrooms !== undefined) {
+    specLineParts.push(`${listing.bathrooms} ${listing.bathrooms === 1 ? 'bath' : 'baths'}`);
+  }
+  if (listing.propertyType) {
+    specLineParts.push(listing.propertyType);
+  }
+  if (isSale && listing.titleDocumentType) {
+    specLineParts.push(listing.titleDocumentType);
+  }
+
+  // Mobile sticky bar live total for Shortlet
+  const nightsCount =
+    isShortlet && checkInDate && checkOutDate
+      ? Math.max(
+          0,
+          Math.round(
+            (new Date(checkOutDate).getTime() - new Date(checkInDate).getTime()) /
+              (24 * 60 * 60 * 1000),
+          ),
+        )
+      : minNights;
+  const displayNights = nightsCount > 0 ? nightsCount : minNights;
+  const feesTotal = (listing.packageFees || []).reduce(
+    (sum, f) => sum + (Number(f.amount) || 0),
+    0,
+  );
+  const shortletAllInTotal = Math.round(Number(listing.price || 0) * displayNights) + feesTotal;
+
+  const ratingScore = listing.ratingSummary?.averageScore;
+  const totalRatings = listing.ratingSummary?.totalRatings || 0;
+
   return (
-    <div className="pay-alliance-detail">
-      {/* Public Top Bar — Brand mark (no broken "Back to Marketplace" for logged-out guests) */}
+    <div className="pay-alliance-detail pay-alliance-detail--editorial">
+      {/* Clean Public Top Bar */}
       <div className="pay-alliance-detail__top-bar">
         {user ? (
           <Link href="/dashboard/alliance" className="pay-alliance-detail__back-btn" style={{ textDecoration: 'none' }}>
             <ArrowLeft size={16} />
-            <span>Back to Apartments</span>
+            <span>Apartments</span>
           </Link>
         ) : (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -150,7 +227,7 @@ export function AllianceListingDetailClient() {
             className="pay-alliance-detail__share-btn"
           >
             <Share2 size={15} />
-            <span>{copiedLink ? 'Copied Link!' : 'Share'}</span>
+            <span>{copiedLink ? 'Copied' : 'Share'}</span>
           </button>
           {!user && (
             <Link
@@ -170,7 +247,7 @@ export function AllianceListingDetailClient() {
         </div>
       </div>
 
-      {/* Referral Banner (if referred) */}
+      {/* Referral Banner */}
       {referringPm && (
         <AllianceReferralBanner
           referringPm={referringPm}
@@ -178,259 +255,245 @@ export function AllianceListingDetailClient() {
         />
       )}
 
-      {/* Gallery */}
+      {/* Desktop 5-Photo Mosaic / Mobile Swipeable Gallery */}
       <AllianceGallery media={listing.media} title={listing.title} uuid={listing.uuid} />
 
-      {/* 2-Column Detail Grid */}
-      <div className="pay-alliance-detail__grid">
-        {/* Main Column */}
-        <div className="pay-alliance-detail__main-col">
-          {/* Header Card */}
-          <div className="pay-alliance-detail__card">
-            <div className="pay-alliance-detail__badges-row">
-              <span className="pay-alliance-detail__tag pay-alliance-detail__tag--intent">
-                {listing.intent === 'SALE'
-                  ? 'For Sale'
-                  : listing.intent === 'SHORTLET'
-                    ? 'Shortlet'
-                    : 'For Rent'}
-              </span>
-              {listing.intent === 'SALE' && listing.titleDocumentType && (
-                <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
-                  {listing.titleDocumentType}
-                </span>
-              )}
-              {listing.propertyType && (
-                <span className="pay-alliance-detail__tag pay-alliance-detail__tag--type">
-                  {listing.propertyType}
-                </span>
+      {/* 2-Column Editorial Detail Layout */}
+      <div className="pay-alliance-detail__grid pay-alliance-detail__grid--editorial">
+        {/* Flat Hairline-Divided Left Column */}
+        <div className="pay-editorial-col">
+          {/* Header Block */}
+          <section className="pay-editorial-section pay-editorial-section--hero">
+            <div className="pay-editorial-eyebrow">
+              <span>{isSale ? 'For Sale' : isShortlet ? 'Shortlet' : 'For Rent'}</span>
+              {totalRatings > 0 && ratingScore && (
+                <>
+                  <span>·</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--text)' }}>
+                    <Star size={12} style={{ fill: 'currentColor' }} />
+                    {ratingScore.toFixed(2)} ({totalRatings})
+                  </span>
+                </>
               )}
             </div>
 
             <h1 className="pay-alliance-detail__property-title">{listing.title}</h1>
 
+            {specLineParts.length > 0 && (
+              <p className="pay-editorial-specs">{specLineParts.join(' · ')}</p>
+            )}
+
             <div className="pay-alliance-detail__location">
-              <MapPin size={16} style={{ color: 'var(--clay)', flexShrink: 0 }} />
+              <MapPin size={14} style={{ color: 'var(--clay)', flexShrink: 0 }} />
               <span>{formatLocation()}</span>
             </div>
+          </section>
 
-            {listing.intent === 'SHORTLET' && listing.shortletConfig && (
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                Min {listing.shortletConfig.minNights || 1} night
-                {(listing.shortletConfig.minNights || 1) > 1 ? 's' : ''} · Up to{' '}
-                {listing.shortletConfig.maxGuests || 2} guests · Check-in{' '}
-                {listing.shortletConfig.checkInTime || '2:00 PM'}
-              </div>
-            )}
-          </div>
-
-          {/* Features Grid (Bedrooms & Bathrooms only) */}
-          {((listing.bedrooms !== null && listing.bedrooms !== undefined) ||
-            (listing.bathrooms !== null && listing.bathrooms !== undefined)) && (
-            <div className="pay-alliance-features">
-              {listing.bedrooms !== null && listing.bedrooms !== undefined && (
-                <div className="pay-alliance-features__box">
-                  <Bed size={20} className="pay-alliance-features__box-icon" />
-                  <div>
-                    <span className="pay-alliance-features__box-label">Bedrooms</span>
-                    <span className="pay-alliance-features__box-val">
-                      {listing.bedrooms} {listing.bedrooms === 1 ? 'Bed' : 'Beds'}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {listing.bathrooms !== null && listing.bathrooms !== undefined && (
-                <div className="pay-alliance-features__box">
-                  <Bath size={20} className="pay-alliance-features__box-icon" />
-                  <div>
-                    <span className="pay-alliance-features__box-label">Bathrooms</span>
-                    <span className="pay-alliance-features__box-val">
-                      {listing.bathrooms} {listing.bathrooms === 1 ? 'Bath' : 'Baths'}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
+          {/* Shortlet Scannable Highlights */}
+          {isShortlet && (
+            <section className="pay-editorial-section">
+              <ShortletHighlightsStrip shortletConfig={listing.shortletConfig} />
+            </section>
           )}
 
           {/* Description */}
           {listing.description && (
-            <div className="pay-alliance-detail__card">
-              <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0 }}>
-                Property Overview
-              </h3>
-              <p
-                style={{
-                  fontSize: '13.5px',
-                  lineHeight: '1.65',
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-line',
-                  margin: 0,
-                }}
-              >
-                {listing.description}
-              </p>
-            </div>
+            <section className="pay-editorial-section">
+              <h2 className="pay-editorial-section__title">
+                {isShortlet ? 'About this space' : 'Property overview'}
+              </h2>
+              <p className="pay-editorial-prose">{listing.description}</p>
+            </section>
           )}
 
-          {listing.intent === 'SHORTLET' && listing.shortletConfig?.houseRules && (
-            <div className="pay-alliance-detail__card">
-              <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0 }}>
-                House Rules
-              </h3>
-              <p
-                style={{
-                  fontSize: '13.5px',
-                  lineHeight: '1.65',
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-line',
-                  margin: 0,
-                }}
-              >
-                {listing.shortletConfig.houseRules}
-              </p>
-            </div>
+          {/* Shortlet Structured Amenities */}
+          {isShortlet && (
+            <ShortletAmenitiesSection amenities={listing.shortletConfig?.amenities} />
           )}
 
-          {/* Referring PM Card */}
-          {referringPm && (
-            <AlliancePmProfileCard
-              pm={referringPm}
-              ratingSummary={referralContext?.listing?.ratingSummary}
-              roleLabel="Your Referring Partner"
+          {/* Shortlet Interactive Availability Calendar */}
+          {isShortlet && (
+            <ShortletAvailabilityCalendar
+              city={listing.city}
+              checkInDate={checkInDate}
+              checkOutDate={checkOutDate}
+              minNights={minNights}
+              bookedDateRanges={listing.bookedDateRanges}
+              onSelectRange={(ci, co) => {
+                setCheckInDate(ci);
+                setCheckOutDate(co);
+              }}
             />
           )}
 
-          {/* Listing PM Card */}
-          <AlliancePmProfileCard
-            pm={listing.pm}
-            ratingSummary={listing.ratingSummary}
-            roleLabel="Listing Property Manager"
-          />
-        </div>
+          {/* Shortlet Things to Know */}
+          {isShortlet && (
+            <ShortletThingsToKnow shortletConfig={listing.shortletConfig} />
+          )}
 
-        {/* Right Sticky Card: Public-First Pricing & Guest Interest Action */}
-        <div>
-          <div className="pay-alliance-sticky-card">
-            <span className="pay-alliance-sticky-card__label">
-              {listing.intent === 'SALE'
-                ? 'Purchase Price'
-                : listing.intent === 'SHORTLET'
-                  ? 'Nightly Rate'
-                  : 'Annual Rent'}
-            </span>
-
-            <div>
-              <span className="pay-alliance-sticky-card__price">
-                {formatPrice(listing.price, listing.currency)}
-              </span>
-              {listing.intent === 'RENT' && (
-                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {' '}
-                  / yr
-                </span>
-              )}
-              {listing.intent === 'SHORTLET' && (
-                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {' '}
-                  / night
-                </span>
-              )}
-            </div>
-
-            <StageOnePackagePreview
-              basePrice={listing.price}
-              currency={listing.currency}
-              intent={listing.intent}
-              packageFees={listing.packageFees}
-              totalPackageAmount={listing.totalPackageAmount}
-              contractPreview={listing.contractPreview}
-            />
-
-            {listing.intent === 'RENT' && (
-              <FlexibleRentComingSoon
-                annualRent={listing.price}
+          {/* Mobile Upfront Package Preview for Rent/Sale */}
+          {!isShortlet && (
+            <div className="pay-flex-rent__mobile-only">
+              <StageOnePackagePreview
+                basePrice={listing.price}
                 currency={listing.currency}
-                compact
+                intent={listing.intent}
+                packageFees={listing.packageFees}
+                totalPackageAmount={listing.totalPackageAmount}
+                contractPreview={listing.contractPreview}
+              />
+            </div>
+          )}
+
+          {/* Referring Partner & Host Profile */}
+          <section className="pay-editorial-section pay-editorial-section--hosts">
+            {referringPm && (
+              <AlliancePmProfileCard
+                pm={referringPm}
+                ratingSummary={referralContext?.listing?.ratingSummary}
+                roleLabel="Your Referring Partner"
               />
             )}
+            <AlliancePmProfileCard
+              pm={listing.pm}
+              ratingSummary={listing.ratingSummary}
+              roleLabel={isShortlet ? 'Hosted by' : 'Managed by'}
+            />
+          </section>
+        </div>
 
-            <button
-              type="button"
-              onClick={() => setIsInquiryModalOpen(true)}
-              className="pay-alliance-sticky-card__cta"
-            >
-              <MessageSquare size={17} />
-              <span>
-                {listing.intent === 'SHORTLET' ? 'Request Booking' : "I'm Interested"}
+        {/* Desktop Sticky Right Rail */}
+        <div className="pay-alliance-detail__desktop-cta">
+          {isShortlet ? (
+            <ShortletBookingCard
+              nightlyPrice={Number(listing.price || 0)}
+              currency={listing.currency}
+              packageFees={listing.packageFees}
+              shortletConfig={listing.shortletConfig}
+              bookedDateRanges={listing.bookedDateRanges}
+              checkInDate={checkInDate}
+              checkOutDate={checkOutDate}
+              guestsCount={guestsCount}
+              onCheckInChange={setCheckInDate}
+              onCheckOutChange={setCheckOutDate}
+              onGuestsChange={setGuestsCount}
+              onReserve={() => setIsInquiryModalOpen(true)}
+              isGuest={!user}
+              loginHref={loginHref}
+            />
+          ) : (
+            <div className="pay-alliance-sticky-card">
+              <span className="pay-alliance-sticky-card__label">
+                {isSale ? 'Purchase Price' : 'Annual Rent'}
               </span>
-            </button>
 
-            <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
-              No sign-in required.{' '}
-              <Link
-                href={loginHref}
-                style={{ color: 'var(--skin-primary, var(--clay))', fontWeight: 600, textDecoration: 'none' }}
-              >
-                Sign in
-              </Link>{' '}
-              or{' '}
-              <Link
-                href={signupHref}
-                style={{ color: 'var(--skin-primary, var(--clay))', fontWeight: 600, textDecoration: 'none' }}
-              >
-                create account
-              </Link>
-            </div>
+              <div>
+                <span className="pay-alliance-sticky-card__price">
+                  {formatPrice(listing.price, listing.currency)}
+                </span>
+                {listing.intent === 'RENT' && (
+                  <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                    {' '}
+                    / yr
+                  </span>
+                )}
+              </div>
 
-            <div className="pay-alliance-sticky-card__footer">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
-                <span>Upward Verified Listing</span>
+              <StageOnePackagePreview
+                basePrice={listing.price}
+                currency={listing.currency}
+                intent={listing.intent}
+                packageFees={listing.packageFees}
+                totalPackageAmount={listing.totalPackageAmount}
+                contractPreview={listing.contractPreview}
+              />
+
+              {listing.intent === 'RENT' && (
+                <FlexibleRentComingSoon
+                  annualRent={listing.price}
+                  currency={listing.currency}
+                  compact
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsInquiryModalOpen(true)}
+                className="pay-alliance-sticky-card__cta"
+              >
+                <MessageSquare size={17} />
+                <span>I&apos;m Interested</span>
+              </button>
+
+              {!user && (
+                <p className="pay-booking-card__guest-note">
+                  Have an Upward account? <Link href={loginHref}>Sign in</Link>
+                </p>
+              )}
+
+              <div className="pay-alliance-sticky-card__footer">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <ShieldCheck size={14} style={{ color: 'var(--clay)' }} />
+                  <span>Upward Verified Listing</span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Bar for WhatsApp / Cold Visitors */}
+      {/* Mobile Sticky Bottom Bar (Airbnb-style all-in total + dates on left, CTA on right) */}
       {mounted &&
         createPortal(
           <div className="pay-alliance-detail__mobile-cta">
             <div className="pay-alliance-detail__mobile-price-col">
-              <span className="pay-alliance-detail__mobile-price-label">
-                {listing.intent === 'SALE'
-                  ? 'Sale Price'
-                  : listing.intent === 'SHORTLET'
-                    ? 'Nightly Rate'
-                    : 'Annual Rent'}
-              </span>
-              <div className="pay-alliance-detail__mobile-price">
-                <span>{formatPrice(listing.price, listing.currency)}</span>
-                {listing.intent === 'RENT' && (
-                  <span className="pay-alliance-detail__mobile-period">/yr</span>
-                )}
-                {listing.intent === 'SHORTLET' && (
-                  <span className="pay-alliance-detail__mobile-period">/night</span>
-                )}
-              </div>
+              {isShortlet ? (
+                <>
+                  <div className="pay-alliance-detail__mobile-price">
+                    <span style={{ textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                      {formatPrice(shortletAllInTotal, listing.currency)}
+                    </span>
+                    <span className="pay-alliance-detail__mobile-period">
+                      for {displayNights} night{displayNights > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <span className="pay-alliance-detail__mobile-price-sub">
+                    {formatCompactDateRange(checkInDate, checkOutDate) || 'Includes all fees'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="pay-alliance-detail__mobile-price-label">
+                    {isSale ? 'Sale Price' : 'Annual Rent'}
+                  </span>
+                  <div className="pay-alliance-detail__mobile-price">
+                    <span>{formatPrice(listing.price, listing.currency)}</span>
+                    {listing.intent === 'RENT' && (
+                      <span className="pay-alliance-detail__mobile-period">/yr</span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
+
             <button
               type="button"
               onClick={() => setIsInquiryModalOpen(true)}
               className="pay-alliance-detail__mobile-btn"
             >
-              <MessageSquare size={16} />
               <span>
-                {listing.intent === 'SHORTLET' ? 'Request Booking' : "I'm Interested"}
+                {isShortlet
+                  ? isInstantBook
+                    ? 'Reserve'
+                    : 'Request'
+                  : "I'm Interested"}
               </span>
             </button>
           </div>,
           document.body,
         )}
 
-      {/* Guest-Friendly Interest Modal */}
+      {/* Booking / Interest Sheet */}
       <AllianceInquiryModal
         isOpen={isInquiryModalOpen}
         onClose={() => setIsInquiryModalOpen(false)}
@@ -446,6 +509,9 @@ export function AllianceListingDetailClient() {
         referringPm={referringPm}
         initialClientName={referralContext?.clientName || ''}
         initialClientEmail={referralContext?.clientEmail || ''}
+        initialCheckInDate={checkInDate}
+        initialCheckOutDate={checkOutDate}
+        initialGuestsCount={guestsCount}
         isGuest={!user}
         signupHref={signupHref}
         loginHref={loginHref}

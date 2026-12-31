@@ -177,6 +177,8 @@ export class CreateAllianceTotalPackageOfferUseCase {
         referral.listing.id,
         parsed.checkInDate,
         parsed.checkOutDate,
+        undefined,
+        referral.listing.shortletConfig,
       );
       checkInDate = parsed.checkInDate;
       checkOutDate = parsed.checkOutDate;

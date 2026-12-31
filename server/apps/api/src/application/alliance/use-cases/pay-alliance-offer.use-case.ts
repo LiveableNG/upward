@@ -208,6 +208,7 @@ export class PayAllianceOfferUseCase {
         new Date(offer.checkInDate),
         new Date(offer.checkOutDate),
         offer.id,
+        referral.listing.shortletConfig,
       );
     }
 

@@ -1,12 +1,23 @@
 export type AllianceListingIntent = 'RENT' | 'SHORTLET' | 'SALE';
 export type AllianceTargetType = 'PROPERTY' | 'UNIT';
 
+export type AllianceShortletCancellationPolicy =
+  | 'FLEXIBLE'
+  | 'MODERATE'
+  | 'STRICT'
+  | 'NON_REFUNDABLE';
+
 export interface AllianceShortletConfig {
   minNights?: number;
   maxGuests?: number;
   checkInTime?: string;
   checkOutTime?: string;
   houseRules?: string | null;
+  requireHostApproval?: boolean;
+  amenities?: string[];
+  cancellationPolicy?: AllianceShortletCancellationPolicy;
+  cautionRefundNote?: string | null;
+  photoLabels?: Record<string, string>;
 }
 
 export interface PublicPmQualification {
@@ -35,6 +46,7 @@ export interface PublicAllianceListingMedia {
   publicUrl: string;
   mimeType: string;
   sortOrder: number;
+  label?: string | null;
 }
 
 export interface PublicAllianceListingCard {

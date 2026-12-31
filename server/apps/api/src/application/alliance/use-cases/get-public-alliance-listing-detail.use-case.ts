@@ -160,12 +160,19 @@ export class GetPublicAllianceListingDetailUseCase {
       badgeIcon: q.badgeIcon || null,
     }));
 
+    const normalizedShortletConfig = sanitizeShortletConfigOrNull(
+      listing.intent,
+      listing.shortletConfig,
+    );
+    const photoLabels = normalizedShortletConfig?.photoLabels || {};
+
     const signedMedia = await Promise.all(
       sortedMedia.map(async (m) => ({
         uuid: m.uuid,
         publicUrl: await this.s3Service.getDownloadUrl(m.storageKey || m.publicUrl),
         mimeType: m.mimeType,
         sortOrder: m.sortOrder ?? 0,
+        label: photoLabels[m.uuid] || (m.storageKey ? photoLabels[m.storageKey] : undefined) || null,
       })),
     );
 
@@ -219,7 +226,12 @@ export class GetPublicAllianceListingDetailUseCase {
 
     const bookedDateRanges =
       listing.intent === 'SHORTLET' && this.prisma
-        ? await getConfirmedShortletDateRanges(this.prisma, listing.id)
+        ? await getConfirmedShortletDateRanges(
+            this.prisma,
+            listing.id,
+            undefined,
+            normalizedShortletConfig,
+          )
         : undefined;
 
     return {
@@ -227,7 +239,7 @@ export class GetPublicAllianceListingDetailUseCase {
       title: listing.title,
       description: listing.description,
       intent: listing.intent,
-      shortletConfig: sanitizeShortletConfigOrNull(listing.intent, listing.shortletConfig),
+      shortletConfig: normalizedShortletConfig,
       titleDocumentType: listing.titleDocumentType ?? null,
       bookedDateRanges,
       targetType: listing.targetType,

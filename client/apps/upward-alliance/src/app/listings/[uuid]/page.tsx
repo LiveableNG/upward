@@ -25,10 +25,12 @@ import {
   usePublishAllianceListing,
   useUnpublishAllianceListing,
   useArchiveAllianceListing,
+  useUpdateAllianceListing,
 } from '@/features/alliance/hooks/useAlliance'
 import { ListingReviewModal } from '@/features/alliance/components/ListingReviewModal'
 import { ShareReferralModal } from '@/features/alliance/components/ShareReferralModal'
 import { QuickCloseListingModal } from '@/features/alliance/components/QuickCloseListingModal'
+import { ShortletHostCalendarSection } from '@/features/alliance/components/ShortletHostCalendarSection'
 import {
   buildQuickReferralUrl,
   buildWhatsAppShareUrl,
@@ -57,6 +59,7 @@ export default function AllianceListingDetailPage() {
   const publishMutation = usePublishAllianceListing()
   const unpublishMutation = useUnpublishAllianceListing()
   const archiveMutation = useArchiveAllianceListing()
+  const updateMutation = useUpdateAllianceListing()
 
   const [showShareModal, setShowShareModal] = useState(false)
   const [showQuickCloseModal, setShowQuickCloseModal] = useState(false)
@@ -460,8 +463,47 @@ export default function AllianceListingDetailPage() {
                 {listing.media?.length || 0} / 15
               </span>
             </div>
-            <ListingMediaManager listingUuid={uuid} isArchived={isArchived} />
+            <ListingMediaManager
+              listingUuid={uuid}
+              propertyUuid={listing.targetProperty?.uuid ?? null}
+              isArchived={isArchived}
+              photoLabels={
+                listing.intent === 'SHORTLET'
+                  ? listing.shortletConfig?.photoLabels || {}
+                  : undefined
+              }
+              onPhotoLabelChange={
+                listing.intent === 'SHORTLET' && !isArchived
+                  ? async (mediaUuid, label) => {
+                      const prev = { ...(listing.shortletConfig?.photoLabels || {}) }
+                      if (label) {
+                        prev[mediaUuid] = label
+                      } else {
+                        delete prev[mediaUuid]
+                      }
+                      try {
+                        await updateMutation.mutateAsync({
+                          uuid: listing.uuid,
+                          payload: {
+                            shortletConfig: {
+                              ...(listing.shortletConfig || {}),
+                              photoLabels: prev,
+                            },
+                          },
+                        })
+                        toast.success(label ? `Tagged as ${label}` : 'Room tag cleared')
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Failed to update room tag')
+                      }
+                    }
+                  : undefined
+              }
+            />
           </div>
+
+          {listing.intent === 'SHORTLET' && (
+            <ShortletHostCalendarSection listing={listing} isArchived={isArchived} />
+          )}
 
           <div className="ds-section" style={{ gap: 8 }}>
             <h2 className="ds-section__title">Description</h2>

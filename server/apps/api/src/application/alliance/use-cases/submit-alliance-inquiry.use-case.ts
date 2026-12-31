@@ -218,6 +218,7 @@ export class SubmitAllianceInquiryUseCase {
     message: string;
     referralUuid?: string;
     offerGenerated?: boolean;
+    instantBook?: boolean;
     dealToken?: string | null;
     dealUrl?: string | null;
   }> {
@@ -312,6 +313,8 @@ export class SubmitAllianceInquiryUseCase {
           listing.id,
           parsed.checkInDate,
           parsed.checkOutDate,
+          undefined,
+          listing.shortletConfig,
         );
       }
       bookingOptions = {
@@ -553,6 +556,7 @@ export class SubmitAllianceInquiryUseCase {
 
     // Stage-1 auto-offer generation when the listing defines upfront Total Package fees or contract template
     let offerGenerated = false;
+    let instantBook = false;
     if (referralIdForOffer && this.prisma) {
       try {
         const autoOffer = await autoGenerateStage1OfferIfConfigured(
@@ -562,6 +566,7 @@ export class SubmitAllianceInquiryUseCase {
           bookingOptions,
         );
         offerGenerated = Boolean(autoOffer);
+        instantBook = Boolean(autoOffer?.instantBook);
       } catch (err: any) {
         this.logger.warn(
           `Stage-1 auto offer generation skipped for referral ${referralUuid}: ${err?.message}`,
@@ -676,14 +681,24 @@ export class SubmitAllianceInquiryUseCase {
         const safeName = this.escapeHtml(dto.clientName.trim());
         const safeTitle = this.escapeHtml(listing.title);
         const bodyHtml = isShortlet && bookingOptions
-          ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your booking request for <strong>${safeTitle}</strong> (${formatShortletDateLabel(bookingOptions.checkInDate)} to ${formatShortletDateLabel(bookingOptions.checkOutDate)}, ${bookingOptions.nightsCount} night${bookingOptions.nightsCount > 1 ? 's' : ''}). Your stay summary is ready in your Booking Room. We will notify you as soon as the host confirms availability.</p>`
+          ? instantBook
+            ? `<p>Hi <strong>${safeName}</strong>,</p><p>Great news — <strong>${safeTitle}</strong> is available for <strong>${formatShortletDateLabel(bookingOptions.checkInDate)} to ${formatShortletDateLabel(bookingOptions.checkOutDate)}</strong> (${bookingOptions.nightsCount} night${bookingOptions.nightsCount > 1 ? 's' : ''}). Review the stay breakdown and complete payment in your Booking Room to confirm your stay immediately.</p>`
+            : `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your booking request for <strong>${safeTitle}</strong> (${formatShortletDateLabel(bookingOptions.checkInDate)} to ${formatShortletDateLabel(bookingOptions.checkOutDate)}, ${bookingOptions.nightsCount} night${bookingOptions.nightsCount > 1 ? 's' : ''}). Your stay summary is ready in your Booking Room. We will notify you as soon as the host confirms availability.</p>`
           : isSale
             ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in purchasing <strong>${safeTitle}</strong>. ${offerGenerated ? 'Your offer breakdown and agreement preview are ready in your Deal Room.' : 'The property manager has received your details and will follow up shortly.'}</p>`
             : offerGenerated
               ? `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. Your Total Package breakdown and tenancy agreement preview are ready in your Deal Room. We will notify you as soon as the property manager approves your application.</p>`
               : `<p>Hi <strong>${safeName}</strong>,</p><p>Thanks for your interest in <strong>${safeTitle}</strong>. The property manager has received your details and will follow up shortly.</p>`;
-        const emailTitle = isShortlet ? 'Booking Request Received' : 'Interest Received';
-        const ctaLabel = isShortlet ? 'Open Booking Room' : 'Open Deal Room';
+        const emailTitle = isShortlet
+          ? instantBook
+            ? 'Complete Your Shortlet Booking'
+            : 'Booking Request Received'
+          : 'Interest Received';
+        const ctaLabel = isShortlet
+          ? instantBook
+            ? 'Complete Booking & Pay'
+            : 'Open Booking Room'
+          : 'Open Deal Room';
         await this.allianceNotifications.notifyTenant({
           userId: resolvedUserId ?? null,
           guestEmail: normalizedEmail,
@@ -694,7 +709,11 @@ export class SubmitAllianceInquiryUseCase {
           inApp: false,
           push: false,
           email: {
-            subject: isShortlet ? `Booking request for ${listing.title}` : `Your inquiry for ${listing.title}`,
+            subject: isShortlet
+              ? instantBook
+                ? `Complete your stay at ${listing.title}`
+                : `Booking request for ${listing.title}`
+              : `Your inquiry for ${listing.title}`,
             heading: emailTitle,
             bodyHtml,
             ctaLabel,
@@ -708,9 +727,12 @@ export class SubmitAllianceInquiryUseCase {
 
     return {
       success: true,
-      message: 'Your inquiry has been successfully sent to the property manager.',
+      message: instantBook
+        ? 'Dates are available! Proceed to complete payment and lock your stay.'
+        : 'Your inquiry has been successfully sent to the property manager.',
       referralUuid,
       offerGenerated,
+      instantBook,
       dealToken: dealToken ?? null,
       dealUrl: dealToken ? buildAllianceDealPath(dealToken) : null,
     };

@@ -32,6 +32,24 @@ export class AllianceListingPackageFeeDto {
   amount!: number;
 }
 
+export class AllianceShortletBlockedRangeDto {
+  @IsString()
+  @IsOptional()
+  id?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  startDate!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  endDate!: string;
+
+  @IsString()
+  @IsOptional()
+  note?: string | null;
+}
+
 export class AllianceShortletConfigDto {
   @IsInt()
   @Min(1)
@@ -56,6 +74,32 @@ export class AllianceShortletConfigDto {
   @IsString()
   @IsOptional()
   houseRules?: string | null;
+
+  @IsBoolean()
+  @IsOptional()
+  requireHostApproval?: boolean;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  amenities?: string[];
+
+  @IsEnum(['FLEXIBLE', 'MODERATE', 'STRICT', 'NON_REFUNDABLE'] as const)
+  @IsOptional()
+  cancellationPolicy?: 'FLEXIBLE' | 'MODERATE' | 'STRICT' | 'NON_REFUNDABLE';
+
+  @IsString()
+  @IsOptional()
+  cautionRefundNote?: string | null;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllianceShortletBlockedRangeDto)
+  @IsOptional()
+  blockedDates?: AllianceShortletBlockedRangeDto[];
+
+  @IsOptional()
+  photoLabels?: Record<string, string>;
 }
 
 export class CreateAllianceListingDto {
