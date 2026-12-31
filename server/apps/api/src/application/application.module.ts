@@ -639,6 +639,7 @@ import { DeleteContractUseCase } from './use-cases/contracts/delete-contract.use
 import { DownloadContractUseCase } from './use-cases/contracts/download-contract.use-case'
 import { ProxyTenantAppReadUseCase } from './use-cases/tenant-app/proxy-tenant-app-read.use-case'
 import { GoodTenantTenantAppClient } from '../shared/infrastructure/goodtenant/goodtenant-tenant-app.client'
+import { GoodTenantAllianceClient } from '../shared/infrastructure/goodtenant/goodtenant-alliance.client'
 
 import { CreateSupportTicketUseCase } from './use-cases/support/create-support-ticket.use-case'
 import { GetUserTicketsUseCase } from './use-cases/support/get-user-tickets.use-case'
@@ -749,6 +750,7 @@ import { GetUserAllianceOfferUseCase } from './alliance/use-cases/get-user-allia
 import { SignAllianceOfferUseCase } from './alliance/use-cases/sign-alliance-offer.use-case'
 import { DeclineUserAllianceOfferUseCase } from './alliance/use-cases/decline-user-alliance-offer.use-case'
 import { PayAllianceOfferUseCase } from './alliance/use-cases/pay-alliance-offer.use-case'
+import { OnboardAllianceTenantToGtUseCase } from './alliance/use-cases/onboard-alliance-tenant-to-gt.use-case'
 import { InitializeAllianceOfferPaymentUseCase } from './alliance/use-cases/initialize-alliance-offer-payment.use-case'
 import { IssueUpwardPmAllianceSsoTokenUseCase } from './alliance/use-cases/issue-upward-pm-alliance-sso-token.use-case'
 import { ExchangeAllianceSsoTokenUseCase } from './alliance/use-cases/exchange-alliance-sso-token.use-case'
@@ -881,6 +883,7 @@ const UseCases: any[] = [
   SignAllianceOfferUseCase,
   DeclineUserAllianceOfferUseCase,
   PayAllianceOfferUseCase,
+  OnboardAllianceTenantToGtUseCase,
   InitializeAllianceOfferPaymentUseCase,
   IssueUpwardPmAllianceSsoTokenUseCase,
   ExchangeAllianceSsoTokenUseCase,
@@ -1537,6 +1540,7 @@ import { PrismaModule } from '../shared/infrastructure/prisma/prisma.module'
     CredibilityWebhookHandler,
     WebhookService,
     GoodTenantTenantAppClient,
+    GoodTenantAllianceClient,
     BulkInviteService,
     PmPaymentNotificationHandler,
     UnderpaymentNotificationHandler,
@@ -1580,6 +1584,7 @@ import { PrismaModule } from '../shared/infrastructure/prisma/prisma.module'
     AbExperimentService,
     WebhookService,
     GoodTenantTenantAppClient,
+    GoodTenantAllianceClient,
     BulkInviteService,
     EncryptionService,
     PushNotificationService,

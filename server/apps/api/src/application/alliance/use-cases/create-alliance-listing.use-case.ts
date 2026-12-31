@@ -218,6 +218,14 @@ export class CreateAllianceListingUseCase {
       visibility: dto.visibility || 'ALLIANCE',
       targetPropertyId,
       targetUnitId,
+      externalPropertyId:
+        effectiveOwnerSource === 'GOOD_TENANTS' ? dto.externalPropertyId?.trim() || null : null,
+      externalUnitId:
+        effectiveOwnerSource === 'GOOD_TENANTS' ? dto.externalUnitId?.trim() || null : null,
+      externalPropertyLabel:
+        effectiveOwnerSource === 'GOOD_TENANTS' ? dto.externalPropertyLabel?.trim() || null : null,
+      externalUnitName:
+        effectiveOwnerSource === 'GOOD_TENANTS' ? dto.externalUnitName?.trim() || null : null,
       title: dto.title.trim(),
       description: dto.description?.trim() || null,
       currency: dto.currency || 'NGN',

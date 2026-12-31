@@ -50,6 +50,10 @@ export interface CreateAllianceListingData {
   visibility?: AllianceListingVisibility;
   targetPropertyId?: number | null;
   targetUnitId?: number | null;
+  externalPropertyId?: string | null;
+  externalUnitId?: string | null;
+  externalPropertyLabel?: string | null;
+  externalUnitName?: string | null;
   title: string;
   description?: string | null;
   currency?: string;
@@ -101,6 +105,10 @@ export interface UpdateAllianceListingData {
   documentTemplateId?: number | null;
   shortletConfig?: import('./alliance.entity').AllianceShortletConfig | null;
   titleDocumentType?: string | null;
+  externalPropertyId?: string | null;
+  externalUnitId?: string | null;
+  externalPropertyLabel?: string | null;
+  externalUnitName?: string | null;
   status?: AllianceListingStatus;
   publishedAt?: Date | null;
   unpublishedAt?: Date | null;

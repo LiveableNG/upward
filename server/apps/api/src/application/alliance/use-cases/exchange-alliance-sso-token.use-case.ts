@@ -26,6 +26,7 @@ interface GoodTenantsSsoClaims {
   iss: string;
   aud: string;
   sub: string;
+  companyId?: string | number;
   email: string;
   name: string;
   companyName?: string;
@@ -206,6 +207,12 @@ export class ExchangeAllianceSsoTokenUseCase {
     }
 
     const externalPmId = String(claims.sub || '').trim();
+    const rawCompanyId =
+      claims.companyId !== undefined && claims.companyId !== null
+        ? String(claims.companyId).trim()
+        : '';
+    const externalCompanyId =
+      rawCompanyId || (/^\d+$/.test(externalPmId) ? externalPmId : null);
     const normalizedEmail = String(claims.email || '').trim().toLowerCase();
     const displayName = String(claims.name || '').trim();
 
@@ -246,6 +253,7 @@ export class ExchangeAllianceSsoTokenUseCase {
         data: {
           verificationStatus: 'VERIFIED',
           verificationMethod: 'ADMIN_OVERRIDE',
+          ...(externalCompanyId ? { externalCompanyId } : {}),
         },
       });
     } else {
@@ -299,6 +307,7 @@ export class ExchangeAllianceSsoTokenUseCase {
             verificationStatus: 'VERIFIED',
             verificationMethod: 'ADMIN_OVERRIDE',
             verifiedAt: new Date(),
+            ...(externalCompanyId ? { externalCompanyId } : {}),
           },
         });
 
@@ -350,6 +359,7 @@ export class ExchangeAllianceSsoTokenUseCase {
           data: {
             verificationStatus: 'VERIFIED',
             verificationMethod: 'ADMIN_OVERRIDE',
+            ...(externalCompanyId ? { externalCompanyId } : {}),
           },
         });
 

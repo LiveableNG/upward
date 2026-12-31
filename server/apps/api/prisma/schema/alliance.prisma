@@ -70,6 +70,7 @@ model upward_alliance_pm_profile {
   pmId                    Int                               @unique
   source                  UpwardAllianceIdentitySource      @default(UPWARD_PM)
   externalPmId            String?
+  externalCompanyId       String?                           @db.VarChar(64)
   displayName             String?
   email                   String?
   phone                   String?
@@ -213,6 +214,12 @@ model upward_alliance_listing {
   targetPropertyId Int?
   targetUnitId     Int?
 
+  // External Platform Inventory References (e.g., Good Tenants gt_properties.id / gt_v2_units.id)
+  externalPropertyId    String?                           @db.VarChar(64)
+  externalUnitId        String?                           @db.VarChar(64)
+  externalPropertyLabel String?                           @db.VarChar(255)
+  externalUnitName      String?                           @db.VarChar(255)
+
   // Flag and timestamp if the canonical source was deleted
   isSourceDeleted  Boolean                          @default(false)
   sourceDeletedAt  DateTime?
@@ -284,6 +291,8 @@ model upward_alliance_listing {
   @@index([targetType])
   @@index([targetPropertyId])
   @@index([targetUnitId])
+  @@index([externalPropertyId])
+  @@index([externalUnitId])
   @@index([settlementAccountId])
   @@index([splitProfileId])
   @@index([documentTemplateId])

@@ -47,6 +47,8 @@ interface ComposerPolicy {
   canPublish: boolean;
   canLinkInventory: boolean;
   canLinkPrincipalInventory?: boolean;
+  canQuickCreateProperty?: boolean;
+  gtCompanyId?: string | null;
   principalDisplayName: string | null;
 }
 
@@ -78,11 +80,15 @@ interface ComposerSplitProfile {
 interface ComposerVacantUnit {
   id: number;
   uuid: string;
+  externalUnitId?: string;
+  externalPropertyId?: string;
   unitName: string;
   unitType: string;
   rentAmount: number;
   bedrooms: number;
   bathrooms: number;
+  description?: string;
+  images?: string[];
   settlementAccountId: number | null;
   splitProfileId: number | null;
 }
@@ -90,6 +96,8 @@ interface ComposerVacantUnit {
 interface ComposerProperty {
   id: number;
   uuid: string;
+  externalSource?: 'GOOD_TENANTS';
+  externalPropertyId?: string;
   name: string;
   address: string;
   area: string;
@@ -109,6 +117,7 @@ interface ComposerContextData {
   documentTemplates?: AllianceDocumentTemplateOption[];
   principalDocumentTemplates?: AllianceDocumentTemplateOption[];
   principalProperties?: ComposerProperty[];
+  gtSyncWarning?: string | null;
 }
 
 interface UploadedMediaItem {
@@ -159,6 +168,10 @@ interface BulkUnitDraft {
   includeCommissionInTotal: boolean;
   targetPropertyUuid?: string;
   targetUnitUuid?: string;
+  externalPropertyId?: string;
+  externalUnitId?: string;
+  externalPropertyLabel?: string;
+  externalUnitName?: string;
   settlementAccountId?: number | null;
   splitProfileId?: number | null;
   packageFees: AllianceListingPackageFee[];
@@ -365,8 +378,14 @@ export function UnifiedListingComposer() {
     coBrokerCommissionRate: defaults?.coBrokerCommissionRate ?? '',
     subAgentCommissionRate: defaults?.subAgentCommissionRate ?? '0',
     includeCommissionInTotal: false,
-    targetPropertyUuid: linkedProperty?.uuid,
+    targetPropertyUuid:
+      linkedProperty?.externalSource === 'GOOD_TENANTS' ? undefined : linkedProperty?.uuid,
     targetUnitUuid: undefined,
+    externalPropertyId: linkedProperty?.externalPropertyId,
+    externalUnitId: undefined,
+    externalPropertyLabel:
+      linkedProperty?.externalSource === 'GOOD_TENANTS' ? linkedProperty.name : undefined,
+    externalUnitName: undefined,
     settlementAccountId:
       linkedProperty?.settlementAccountId ?? defaults?.settlementAccountId ?? null,
     splitProfileId: linkedProperty?.splitProfileId ?? null,
@@ -470,7 +489,15 @@ export function UnifiedListingComposer() {
     [galleryMedia, units],
   );
   const importedUnitUuids = useMemo(
-    () => new Set(units.map((u) => u.targetUnitUuid).filter(Boolean) as string[]),
+    () =>
+      new Set(
+        units
+          .flatMap((u) => [
+            u.targetUnitUuid,
+            u.externalUnitId ? `gt-unit-${u.externalUnitId}` : undefined,
+          ])
+          .filter(Boolean) as string[],
+      ),
     [units],
   );
 
@@ -560,11 +587,16 @@ export function UnifiedListingComposer() {
     setShowPayoutOverride(false);
 
     const prop = availableProperties.find((p) => p.uuid === propUuid) || null;
+    const isGtProp = prop?.externalSource === 'GOOD_TENANTS';
     setUnits((prev) =>
       prev.map((u) => ({
         ...u,
-        targetPropertyUuid: prop?.uuid,
+        targetPropertyUuid: isGtProp ? undefined : prop?.uuid,
         targetUnitUuid: undefined,
+        externalPropertyId: isGtProp ? prop?.externalPropertyId : undefined,
+        externalUnitId: undefined,
+        externalPropertyLabel: isGtProp ? prop?.name : undefined,
+        externalUnitName: undefined,
         propertyType: prop?.propertyType || u.propertyType,
         city: prop?.area || u.city,
         state: prop?.state || u.state,
@@ -577,15 +609,21 @@ export function UnifiedListingComposer() {
 
   const handleImportVacantUnit = (vacant: ComposerVacantUnit) => {
     if (!selectedProperty || importedUnitUuids.has(vacant.uuid)) return;
+    const isGtProp = selectedProperty.externalSource === 'GOOD_TENANTS';
     const imported: BulkUnitDraft = {
       ...createEmptyUnit(sharedDefaults, selectedProperty),
       title: `${vacant.unitName} - ${selectedProperty.name}`,
+      description: vacant.description || '',
       price: vacant.rentAmount > 0 ? String(vacant.rentAmount) : '',
       propertyType: vacant.unitType || selectedProperty.propertyType || 'Apartment',
       bedrooms: String(vacant.bedrooms ?? 2),
       bathrooms: String(vacant.bathrooms ?? 2),
-      targetPropertyUuid: selectedProperty.uuid,
-      targetUnitUuid: vacant.uuid,
+      targetPropertyUuid: isGtProp ? undefined : selectedProperty.uuid,
+      targetUnitUuid: isGtProp ? undefined : vacant.uuid,
+      externalPropertyId: isGtProp ? selectedProperty.externalPropertyId : undefined,
+      externalUnitId: isGtProp ? vacant.externalUnitId : undefined,
+      externalPropertyLabel: isGtProp ? selectedProperty.name : undefined,
+      externalUnitName: isGtProp ? vacant.unitName : undefined,
       settlementAccountId: vacant.settlementAccountId ?? selectedProperty.settlementAccountId,
       splitProfileId: vacant.splitProfileId ?? selectedProperty.splitProfileId,
     };
@@ -610,15 +648,21 @@ export function UnifiedListingComposer() {
     const toImport = selectedProperty.vacantUnits.filter((u) => !importedUnitUuids.has(u.uuid));
     if (toImport.length === 0) return;
 
+    const isGtProp = selectedProperty.externalSource === 'GOOD_TENANTS';
     const newDrafts: BulkUnitDraft[] = toImport.map((vacant) => ({
       ...createEmptyUnit(sharedDefaults, selectedProperty),
       title: `${vacant.unitName} - ${selectedProperty.name}`,
+      description: vacant.description || '',
       price: vacant.rentAmount > 0 ? String(vacant.rentAmount) : '',
       propertyType: vacant.unitType || selectedProperty.propertyType || 'Apartment',
       bedrooms: String(vacant.bedrooms ?? 2),
       bathrooms: String(vacant.bathrooms ?? 2),
-      targetPropertyUuid: selectedProperty.uuid,
-      targetUnitUuid: vacant.uuid,
+      targetPropertyUuid: isGtProp ? undefined : selectedProperty.uuid,
+      targetUnitUuid: isGtProp ? undefined : vacant.uuid,
+      externalPropertyId: isGtProp ? selectedProperty.externalPropertyId : undefined,
+      externalUnitId: isGtProp ? vacant.externalUnitId : undefined,
+      externalPropertyLabel: isGtProp ? selectedProperty.name : undefined,
+      externalUnitName: isGtProp ? vacant.unitName : undefined,
       settlementAccountId: vacant.settlementAccountId ?? selectedProperty.settlementAccountId,
       splitProfileId: vacant.splitProfileId ?? selectedProperty.splitProfileId,
     }));
@@ -1005,6 +1049,10 @@ export function UnifiedListingComposer() {
             targetType: 'UNIT' as const,
             targetPropertyUuid: u.targetPropertyUuid || undefined,
             targetUnitUuid: u.targetUnitUuid || undefined,
+            externalPropertyId: u.externalPropertyId || undefined,
+            externalUnitId: u.externalUnitId || undefined,
+            externalPropertyLabel: u.externalPropertyLabel || undefined,
+            externalUnitName: u.externalUnitName || undefined,
             settlementAccountId: publishUnderPrincipal ? undefined : (u.settlementAccountId ?? undefined),
             splitProfileId: publishUnderPrincipal ? undefined : (u.splitProfileId ?? undefined),
             intent: u.intent,
@@ -1753,15 +1801,25 @@ export function UnifiedListingComposer() {
                     ]}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="ds-neutral-btn"
-                  onClick={() => setIsQuickPropOpen(true)}
-                >
-                  <Plus size={14} />
-                  <span>New property</span>
-                </button>
+                {context?.policy?.canQuickCreateProperty !== false && (
+                  <button
+                    type="button"
+                    className="ds-neutral-btn"
+                    onClick={() => setIsQuickPropOpen(true)}
+                  >
+                    <Plus size={14} />
+                    <span>New property</span>
+                  </button>
+                )}
               </div>
+
+              {context?.policy?.source === 'GOOD_TENANTS' && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {context.gtSyncWarning
+                    ? context.gtSyncWarning
+                    : 'Link a Good Tenants property so tenants are automatically onboarded to Good Tenants after rent payment.'}
+                </div>
+              )}
 
               {selectedProperty && (
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', flexWrap: 'wrap', gap: 14 }}>

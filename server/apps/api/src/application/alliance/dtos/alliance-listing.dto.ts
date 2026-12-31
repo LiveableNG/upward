@@ -136,6 +136,22 @@ export class CreateAllianceListingDto {
   targetUnitUuid?: string;
 
   @IsString()
+  @IsOptional()
+  externalPropertyId?: string;
+
+  @IsString()
+  @IsOptional()
+  externalUnitId?: string;
+
+  @IsString()
+  @IsOptional()
+  externalPropertyLabel?: string;
+
+  @IsString()
+  @IsOptional()
+  externalUnitName?: string;
+
+  @IsString()
   @IsNotEmpty()
   title!: string;
 
