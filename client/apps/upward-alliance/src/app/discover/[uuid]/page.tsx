@@ -62,6 +62,15 @@ export default function DiscoveredListingDetailPage() {
     setMounted(true)
   }, [])
 
+  useEffect(() => {
+    if (!isLightboxOpen) return
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsLightboxOpen(false)
+    }
+    window.addEventListener('keydown', handleEsc)
+    return () => window.removeEventListener('keydown', handleEsc)
+  }, [isLightboxOpen])
+
   const isTracked = Boolean(listing?.isTrackedByCurrentPm)
   const isPending = trackMutation.isPending || untrackMutation.isPending
 

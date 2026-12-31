@@ -118,7 +118,7 @@ export class ConvertAllianceReferralUseCase {
           : false;
       if (!isListingOwner && !isPrincipal) {
         throw new ForbiddenException(
-          'Only the listing owner or Principal can confirm deal conversion',
+          'Only the listing owner can confirm deal conversion',
         );
       }
 
@@ -196,7 +196,7 @@ export class ConvertAllianceReferralUseCase {
     const baseCommissionNote = dto.notes?.trim() || 'Offline payment confirmed by manager';
     const commissionNotes =
       commissionAmount > 0 && !isDirectPrincipalOwner
-        ? `${baseCommissionNote} — Offline payment: settle commission directly with referring agent`
+        ? `${baseCommissionNote} - Offline payment: settle commission directly with referring agent`
         : baseCommissionNote;
 
     const commission = await this.commissionRepo.create({
@@ -215,67 +215,16 @@ export class ConvertAllianceReferralUseCase {
       earnedAt: now,
     });
 
-    // 6b. Multi-Tier Supervision Override: If referring PM is an APPROVED sub-agent,
-    // record Principal override commission using per-listing subAgentCommissionRate (or 20% of sub-agent commission).
-    let principalOverrideCommission = null;
-    if (this.prisma) {
-      try {
-        const referringProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
-          where: { pmId: referral.referringPmId },
-          include: {
-            parentProfile: { select: { id: true, pmId: true, displayName: true } },
-          },
-        });
-
-        if (
-          referringProfile?.parentProfileId &&
-          referringProfile?.subAgentStatus === 'APPROVED' &&
-          referringProfile?.parentProfile?.pmId &&
-          referringProfile.parentProfile.pmId !== referral.referringPmId
-        ) {
-          const overrideTxRef = `${txRef}_principal_override`;
-          const existingOverride = await this.commissionRepo.findByReferralAndTxRef(
-            referral.id,
-            overrideTxRef,
-          );
-          if (!existingOverride) {
-            const listingSubAgentRate = referral.listing?.subAgentCommissionRate;
-            const overrideRate =
-              listingSubAgentRate && listingSubAgentRate > 0 ? listingSubAgentRate : Math.round(rate * 0.2 * 100) / 100;
-            const overrideAmount =
-              listingSubAgentRate && listingSubAgentRate > 0
-                ? Math.round(dto.sourceAmount * (listingSubAgentRate / 100) * 100) / 100
-                : Math.round(commissionAmount * 0.2 * 100) / 100;
-
-            if (overrideAmount > 0) {
-              principalOverrideCommission = await this.commissionRepo.create({
-                referralId: referral.id,
-                referringPmId: referringProfile.parentProfile.pmId,
-                listingId: referral.listingId,
-                sourceTransactionId: dto.sourceTransactionId ?? null,
-                transactionReference: overrideTxRef,
-                commissionType: 'PERCENTAGE',
-                sourceAmount: dto.sourceAmount,
-                commissionRate: overrideRate,
-                commissionAmount: overrideAmount,
-                currency: referral.listing?.currency || 'NGN',
-                status: 'EARNED',
-                notes: `Principal supervision override for sub-agent ${referringProfile.displayName || `#${referral.referringPmId}`}`,
-                earnedAt: now,
-              });
-            }
-          }
-        }
-      } catch (err: any) {
-        this.logger.warn(`Failed to compute Principal override commission: ${err.message}`);
-      }
-    }
-
     // 6c. Canonical Upward PM Onboarding, Manual Receipt, Signed Agreement Archival & Listing Archival
     let handoverStatus = 'MANUAL_ONBOARDING_PENDING';
     let didSyncUnit = false;
     let didRunInviteFlow = false;
     let principalPmId = referral.listing?.pmId ?? actor?.ownerPmId ?? 0;
+    const expectedReceiptPrefix = `pm-docs/receipts/pm_${principalPmId}/`;
+    const validReceiptUrl =
+      dto.receiptUrl && dto.receiptUrl.startsWith(expectedReceiptPrefix)
+        ? dto.receiptUrl
+        : null;
 
     if (this.prisma && referral.listingId) {
       try {
@@ -515,6 +464,14 @@ export class ConvertAllianceReferralUseCase {
                   reference: txRef,
                   status: 'SUCCESS',
                   notes: `Initial payment via Upward Alliance Offline Payment (${txRef})`,
+                  ...(validReceiptUrl
+                    ? {
+                        receiptUrl: validReceiptUrl,
+                        receiptFileName: dto.receiptFileName || 'receipt',
+                        receiptFileType: dto.receiptFileType || null,
+                        receiptFileSize: dto.receiptFileSize ?? null,
+                      }
+                    : {}),
                 },
               });
               txHandover = 'ONBOARDED';
@@ -791,6 +748,7 @@ export class ConvertAllianceReferralUseCase {
             commissionAmount,
             rate,
             handoverStatus,
+            ...(validReceiptUrl ? { receiptUrl: validReceiptUrl } : {}),
           },
         });
       } catch (err: any) {
@@ -879,7 +837,6 @@ export class ConvertAllianceReferralUseCase {
     return {
       referral: updatedReferral,
       commission,
-      principalOverrideCommission,
       handoverStatus,
       isNew: true,
     };

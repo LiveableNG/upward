@@ -113,6 +113,10 @@ export class QuickCloseAllianceListingUseCase {
           tenancyDurationMonths: dto.tenancyDurationMonths,
           transactionReference: dto.transactionReference,
           notes: dto.notes?.trim() || 'Offline payment confirmed via Quick Close',
+          receiptUrl: dto.receiptUrl,
+          receiptFileName: dto.receiptFileName,
+          receiptFileType: dto.receiptFileType,
+          receiptFileSize: dto.receiptFileSize,
         },
         actor,
       );
@@ -174,6 +178,10 @@ export class QuickCloseAllianceListingUseCase {
         tenancyDurationMonths: dto.tenancyDurationMonths,
         transactionReference: dto.transactionReference,
         notes: dto.notes?.trim() || 'Offline payment confirmed via Quick Close',
+        receiptUrl: dto.receiptUrl,
+        receiptFileName: dto.receiptFileName,
+        receiptFileType: dto.receiptFileType,
+        receiptFileSize: dto.receiptFileSize,
       },
       actor,
     );

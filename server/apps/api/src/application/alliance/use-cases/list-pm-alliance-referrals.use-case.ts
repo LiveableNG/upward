@@ -232,6 +232,7 @@ export class ListPmAllianceReferralsUseCase {
         const enriched = {
           ...withUrl,
           referralSource,
+          isListingOwner: (item as any).listing?.pmId === pmId,
         };
 
         if (

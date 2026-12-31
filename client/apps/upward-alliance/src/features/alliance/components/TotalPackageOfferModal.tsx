@@ -871,7 +871,7 @@ export function TotalPackageOfferModal({
                       }}
                     >
                       <Pencil size={12} />
-                      <span>Edit terms</span>
+                      <span>Edit fees &amp; contract</span>
                     </button>
                   )}
                 </div>
@@ -949,9 +949,11 @@ export function TotalPackageOfferModal({
                     <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)' }}>
                       {agreementName}
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Move-in {formatShortDate(moveInDate)} · {tenancyDurationMonths} months
-                    </div>
+                    {isOfferPaid && (
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                        Move-in {formatShortDate(moveInDate)} · {tenancyDurationMonths} months
+                      </div>
+                    )}
                     {notes.trim() && (
                       <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6 }}>
                         Note: {notes.trim()}
@@ -981,6 +983,64 @@ export function TotalPackageOfferModal({
                     </button>
                   )}
                 </div>
+
+                {!isOfferPaid && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: 12,
+                      paddingTop: 14,
+                      marginTop: 14,
+                      borderTop: '1px solid var(--border)',
+                    }}
+                  >
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--text-secondary)',
+                          marginBottom: 4,
+                        }}
+                      >
+                        Move-In Date
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={moveInDate}
+                        onChange={(e) => setMoveInDate(e.target.value)}
+                        className="form-input"
+                        style={{ fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        style={{
+                          display: 'block',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--text-secondary)',
+                          marginBottom: 4,
+                        }}
+                      >
+                        Tenancy Period
+                      </label>
+                      <FormSelect
+                        portalOnDesktop
+                        value={tenancyDurationMonths}
+                        onChange={(val) => setTenancyDurationMonths(val)}
+                        options={[
+                          { value: '12', label: '12 Months (Annual)' },
+                          { value: '6', label: '6 Months (Biannual)' },
+                          { value: '24', label: '24 Months (2 Years)' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -1183,15 +1243,16 @@ export function TotalPackageOfferModal({
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    Duration
+                    Tenancy Period
                   </label>
                   <FormSelect
+                    portalOnDesktop
                     value={tenancyDurationMonths}
                     onChange={(val) => setTenancyDurationMonths(val)}
                     options={[
-                      { value: '12', label: '12 Months' },
-                      { value: '6', label: '6 Months' },
-                      { value: '24', label: '24 Months' },
+                      { value: '12', label: '12 Months (Annual)' },
+                      { value: '6', label: '6 Months (Biannual)' },
+                      { value: '24', label: '24 Months (2 Years)' },
                     ]}
                   />
                 </div>

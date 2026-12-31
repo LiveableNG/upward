@@ -143,7 +143,7 @@ export function WorkspacePackageModal() {
 
   return (
     <div
-      className="alliance-pkg-modal__overlay"
+      className="modal-overlay alliance-pkg-modal__overlay"
       role="dialog"
       aria-modal="true"
       aria-labelledby="alliance-pkg-modal-title"

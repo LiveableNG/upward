@@ -715,6 +715,7 @@ import { GetAllianceReferralDetailUseCase } from './alliance/use-cases/get-allia
 import { UpdateAllianceLeadStageUseCase } from './alliance/use-cases/update-alliance-lead-stage.use-case'
 import { CloseAllianceReferralUseCase } from './alliance/use-cases/close-alliance-referral.use-case'
 import { ConvertAllianceReferralUseCase } from './alliance/use-cases/convert-alliance-referral.use-case'
+import { UploadAllianceReferralReceiptUseCase } from './alliance/use-cases/upload-alliance-referral-receipt.use-case'
 import { QuickCloseAllianceListingUseCase } from './alliance/use-cases/quick-close-alliance-listing.use-case'
 import { ListPmAllianceCommissionsUseCase } from './alliance/use-cases/list-pm-alliance-commissions.use-case'
 import { GetAllianceCommissionDetailUseCase } from './alliance/use-cases/get-alliance-commission-detail.use-case'
@@ -846,6 +847,7 @@ const UseCases: any[] = [
   UpdateAllianceLeadStageUseCase,
   CloseAllianceReferralUseCase,
   ConvertAllianceReferralUseCase,
+  UploadAllianceReferralReceiptUseCase,
   QuickCloseAllianceListingUseCase,
   ListPmAllianceCommissionsUseCase,
   GetAllianceCommissionDetailUseCase,

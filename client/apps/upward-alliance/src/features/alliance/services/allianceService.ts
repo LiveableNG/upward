@@ -282,6 +282,22 @@ export async function closeAllianceReferral(
 }
 
 // Stage 3: Commission & Rating API
+export async function uploadAllianceReferralReceipt(
+  uuid: string,
+  file: File,
+): Promise<import('../types/alliance.types').UploadAllianceReferralReceiptResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await request<any>(
+    `/pm/alliance/referrals/${uuid}/receipt-upload`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  )
+  return (res?.data ?? res) as import('../types/alliance.types').UploadAllianceReferralReceiptResponse
+}
+
 export async function convertAllianceReferral(
   uuid: string,
   payload: import('../types/alliance.types').ConvertAllianceReferralPayload,

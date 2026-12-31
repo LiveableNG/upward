@@ -60,19 +60,21 @@ export function CompleteProfileGateModal() {
 
   return (
     <div
+      className="modal-overlay"
       role="dialog"
       aria-modal="true"
       aria-labelledby="complete-profile-title"
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000,
+        zIndex: 1000005,
         background: 'rgba(10, 10, 15, 0.55)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: 20,
+        overscrollBehavior: 'contain',
       }}
     >
       <div

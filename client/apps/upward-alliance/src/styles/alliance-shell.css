@@ -2337,6 +2337,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .alliance-pkg-modal {
@@ -2348,6 +2349,7 @@ body {
   max-width: 820px;
   max-height: 92vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   position: relative;
   padding: 32px;
   display: flex;

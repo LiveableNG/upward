@@ -5,6 +5,8 @@ import {
   Body,
   Param,
   Query,
+  Request,
+  BadRequestException,
   UseGuards,
 } from '@nestjs/common';
 import { AllianceJwtAuthGuard } from '../../../application/auth/guards/alliance-jwt-auth.guard';
@@ -15,6 +17,7 @@ import {
   ListAllianceCommissionsQueryDto,
 } from '../../../application/alliance/dtos/alliance-commission.dto';
 import { ConvertAllianceReferralUseCase } from '../../../application/alliance/use-cases/convert-alliance-referral.use-case';
+import { UploadAllianceReferralReceiptUseCase } from '../../../application/alliance/use-cases/upload-alliance-referral-receipt.use-case';
 import { ListPmAllianceCommissionsUseCase } from '../../../application/alliance/use-cases/list-pm-alliance-commissions.use-case';
 import { GetAllianceCommissionDetailUseCase } from '../../../application/alliance/use-cases/get-alliance-commission-detail.use-case';
 
@@ -25,6 +28,7 @@ export class PmAllianceCommissionController {
     private readonly listCommissionsUseCase: ListPmAllianceCommissionsUseCase,
     private readonly getCommissionDetailUseCase: GetAllianceCommissionDetailUseCase,
     private readonly convertReferralUseCase: ConvertAllianceReferralUseCase,
+    private readonly uploadReferralReceiptUseCase: UploadAllianceReferralReceiptUseCase,
   ) {}
 
   @Get('commissions')
@@ -41,6 +45,33 @@ export class PmAllianceCommissionController {
     @CurrentPmActor() actor: PmActorContext,
   ) {
     return this.getCommissionDetailUseCase.execute(uuid, actor);
+  }
+
+  @Post('referrals/:uuid/receipt-upload')
+  async uploadReferralReceipt(
+    @Param('uuid') referralUuid: string,
+    @Request() req: any,
+    @CurrentPmActor() actor: PmActorContext,
+  ) {
+    if (!req.isMultipart || !req.isMultipart()) {
+      throw new BadRequestException('Request must be multipart/form-data');
+    }
+    const data = await req.file();
+    if (!data) {
+      throw new BadRequestException('No receipt file uploaded');
+    }
+    const buffer = await data.toBuffer();
+
+    return this.uploadReferralReceiptUseCase.execute(
+      referralUuid,
+      {
+        buffer,
+        fileName: data.filename,
+        mimeType: data.mimetype,
+        fileSize: buffer.length,
+      },
+      actor,
+    );
   }
 
   @Post('referrals/:uuid/convert')

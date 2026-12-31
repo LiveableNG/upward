@@ -2594,6 +2594,7 @@
   justify-content: center;
   z-index: 2000;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .alliance-lightbox-close {
@@ -2983,6 +2984,7 @@
   z-index: 1100;
   display: flex;
   justify-content: flex-end;
+  overscroll-behavior: contain;
   animation: fadeIn 0.15s ease-out;
 }
 
@@ -2995,6 +2997,7 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
   animation: slideInRight 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -3107,6 +3110,19 @@
     display: block;
     overflow-x: auto;
   }
+}
+
+/* Lock background scroll when any Alliance overlay, drawer, lightbox, or modal is open */
+html:has(.alliance-drawer-overlay),
+html:has(.alliance-lightbox-overlay),
+html:has(.alliance-pkg-modal__overlay),
+html:has(.alliance-shell__backdrop),
+body:has(.alliance-drawer-overlay),
+body:has(.alliance-lightbox-overlay),
+body:has(.alliance-pkg-modal__overlay),
+body:has(.alliance-shell__backdrop) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
 }
 
 

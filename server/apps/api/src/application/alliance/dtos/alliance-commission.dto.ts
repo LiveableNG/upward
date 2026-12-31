@@ -51,6 +51,24 @@ export class ConvertAllianceReferralDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptFileName?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptFileType?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  receiptFileSize?: number;
 }
 
 export class QuickCloseAllianceListingDto {
@@ -93,6 +111,24 @@ export class QuickCloseAllianceListingDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptFileName?: string;
+
+  @IsOptional()
+  @IsString()
+  receiptFileType?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  receiptFileSize?: number;
 }
 
 export class ListAllianceCommissionsQueryDto {

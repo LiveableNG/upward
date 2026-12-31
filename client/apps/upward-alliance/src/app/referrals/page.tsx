@@ -318,6 +318,24 @@ export default function AllianceReferralsPage() {
     setMounted(true)
   }, [])
 
+  useEffect(() => {
+    if (!activeDrawerReferral) return
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveDrawerReferral(null)
+    }
+    window.addEventListener('keydown', handleEsc)
+    return () => window.removeEventListener('keydown', handleEsc)
+  }, [activeDrawerReferral])
+
+  const isReferralListingOwner = (r: AllianceReferral) => {
+    if (typeof r.isListingOwner === 'boolean') return r.isListingOwner
+    return Boolean(
+      profile?.pmId &&
+        r.listing &&
+        ((r.listing as any).pmId === profile.pmId || (r.listing.pm as any)?.id === profile.pmId),
+    )
+  }
+
   const { data, isLoading, isError, error } = useAllianceReferrals({
     status: selectedStatus === 'ALL' ? undefined : selectedStatus,
     search: search.trim() || undefined,
@@ -355,10 +373,13 @@ export default function AllianceReferralsPage() {
 
   const handleStageChange = async (referral: AllianceReferral, newStage: AllianceLeadStage) => {
     if (newStage === 'APPLICATION') {
+      setActiveDrawerReferral(null)
       setOfferReferralUuid(referral.uuid)
       return
     }
     if (newStage === 'CONVERTED') {
+      if (!isReferralListingOwner(referral)) return
+      setActiveDrawerReferral(null)
       setConvertReferral(referral)
       return
     }
@@ -757,8 +778,7 @@ export default function AllianceReferralsPage() {
                         <div>
                           <Link
                             href={
-                              (referral.listing as any).pmId === profile?.pmId ||
-                              (referral.listing.pm as any)?.id === profile?.pmId
+                              isReferralListingOwner(referral)
                                 ? `/listings/${referral.listing.uuid}`
                                 : `/discover/${referral.listing.uuid}`
                             }
@@ -960,6 +980,7 @@ export default function AllianceReferralsPage() {
                     activeDrawerReferral.stage || activeDrawerReferral.leadStage || 'NEW',
                     activeDrawerReferral.status,
                   )
+                  const canConfirmOfflineClose = isReferralListingOwner(activeDrawerReferral)
                   return (
                     <div
                       style={{
@@ -986,34 +1007,37 @@ export default function AllianceReferralsPage() {
                         {drawerStageKey === 'VIEWING_TALKING' &&
                           'Confirm interest and move forward to contract and payment.'}
                         {drawerStageKey === 'CONTRACT_PAYMENT' &&
-                          'Wait for online payment or record offline payment to close the deal.'}
+                          (canConfirmOfflineClose
+                            ? 'Wait for online payment or record offline payment to close the deal.'
+                            : 'Waiting for the tenant to complete payment or for the listing owner to confirm.')}
                         {drawerStageKey === 'CLOSED' &&
                           'Deal completed. Rate your co-brokerage partner.'}
                       </div>
 
-                      {drawerStageKey !== 'CLOSED' && (
-                        <button
-                          type="button"
-                          onClick={() => handleAdvanceStage(activeDrawerReferral)}
-                          className="btn btn--primary"
-                          style={{
-                            width: '100%',
-                            height: '40px',
-                            fontSize: '13.5px',
-                            fontWeight: 600,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                          }}
-                        >
-                          <span>
-                            {SIMPLE_STAGES.find((s) => s.key === drawerStageKey)?.nextLabel ||
-                              'Advance Stage'}
-                          </span>
-                          <ChevronRight size={15} />
-                        </button>
-                      )}
+                      {drawerStageKey !== 'CLOSED' &&
+                        (drawerStageKey !== 'CONTRACT_PAYMENT' || canConfirmOfflineClose) && (
+                          <button
+                            type="button"
+                            onClick={() => handleAdvanceStage(activeDrawerReferral)}
+                            className="btn btn--primary"
+                            style={{
+                              width: '100%',
+                              height: '40px',
+                              fontSize: '13.5px',
+                              fontWeight: 600,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <span>
+                              {SIMPLE_STAGES.find((s) => s.key === drawerStageKey)?.nextLabel ||
+                                'Advance Stage'}
+                            </span>
+                            <ChevronRight size={15} />
+                          </button>
+                        )}
 
                       {drawerStageKey === 'CLOSED' && (
                         <button
@@ -1160,7 +1184,11 @@ export default function AllianceReferralsPage() {
                       }}
                     >
                       <Link
-                        href={`/discover/${activeDrawerReferral.listing.uuid}`}
+                        href={
+                          isReferralListingOwner(activeDrawerReferral)
+                            ? `/listings/${activeDrawerReferral.listing.uuid}`
+                            : `/discover/${activeDrawerReferral.listing.uuid}`
+                        }
                         style={{
                           fontSize: '14px',
                           fontWeight: 700,
@@ -1274,7 +1302,11 @@ export default function AllianceReferralsPage() {
                     activeDrawerReferral.stage !== 'CONVERTED' && (
                       <button
                         type="button"
-                        onClick={() => setOfferReferralUuid(activeDrawerReferral.uuid)}
+                        onClick={() => {
+                          const targetUuid = activeDrawerReferral.uuid
+                          setActiveDrawerReferral(null)
+                          setOfferReferralUuid(targetUuid)
+                        }}
                         className="btn btn--primary"
                         style={{
                           width: '100%',

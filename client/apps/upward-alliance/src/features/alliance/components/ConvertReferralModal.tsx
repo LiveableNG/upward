@@ -1,17 +1,31 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { createPortal } from 'react-dom'
-import { X, CheckCircle2, AlertCircle, ShieldCheck, Lock } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, AlertCircle, Upload, FileText, X, Loader2 } from 'lucide-react'
+import { Modal, FormSelect, useToast } from '@upward/ui'
 import { useConvertAllianceReferral } from '../hooks/useAlliance'
+import { uploadAllianceReferralReceipt } from '../services/allianceService'
 import { AllianceReferral } from '../types/alliance.types'
-import { useToast } from '@upward/ui'
 import { request } from '@/lib/api-client'
 
 interface ConvertReferralModalProps {
   isOpen: boolean
   onClose: () => void
   referral: AllianceReferral
+}
+
+const ALLOWED_RECEIPT_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function ConvertReferralModal({
@@ -21,25 +35,27 @@ export function ConvertReferralModal({
 }: ConvertReferralModalProps) {
   const toast = useToast()
   const convertMutation = useConvertAllianceReferral()
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [mounted, setMounted] = useState(false)
   const [sourceAmount, setSourceAmount] = useState<string>(
     referral.listing?.price ? String(referral.listing.price) : '0',
   )
   const [lockedCommission, setLockedCommission] = useState<number | null>(null)
   const [moveInDate, setMoveInDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
   const [tenancyDurationMonths, setTenancyDurationMonths] = useState<string>('12')
-  const [transactionReference, setTransactionReference] = useState<string>('')
-  const [notes, setNotes] = useState<string>('')
+  const [receiptFile, setReceiptFile] = useState<File | null>(null)
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     if (!isOpen || !referral?.uuid) return
     let active = true
+    setReceiptFile(null)
+    setFormError(null)
+    setSourceAmount(referral.listing?.price ? String(referral.listing.price) : '0')
+    setMoveInDate(new Date().toISOString().slice(0, 10))
+    setTenancyDurationMonths('12')
+
     request<{ data: { lockedCommissionAmount: number; lockedBaseRent: number } }>(
       `/pm/alliance/referrals/${referral.uuid}/offer-context`,
     )
@@ -56,15 +72,35 @@ export function ConvertReferralModal({
     return () => {
       active = false
     }
-  }, [isOpen, referral?.uuid])
-
-  if (!isOpen || !mounted) return null
+  }, [isOpen, referral?.uuid, referral?.listing?.price])
 
   const numAmount = parseFloat(sourceAmount) || 0
+  const isSubmitting = isUploadingReceipt || convertMutation.isPending
+  const currency = referral.listing?.currency || 'NGN'
 
-  const handleReset = () => {
+  const handleClose = () => {
+    if (isSubmitting) return
     setFormError(null)
+    setReceiptFile(null)
     onClose()
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    if (!ALLOWED_RECEIPT_TYPES.includes(file.type)) {
+      setFormError('Upload a PDF, JPG, PNG, or WEBP payment receipt.')
+      return
+    }
+    if (file.size > MAX_RECEIPT_BYTES) {
+      setFormError('Payment receipt must be 10MB or smaller.')
+      return
+    }
+
+    setFormError(null)
+    setReceiptFile(file)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,278 +112,344 @@ export function ConvertReferralModal({
       return
     }
 
+    let uploadedReceipt: {
+      receiptUrl?: string
+      receiptFileName?: string
+      receiptFileType?: string
+      receiptFileSize?: number
+    } = {}
+
     try {
+      if (receiptFile) {
+        setIsUploadingReceipt(true)
+        uploadedReceipt = await uploadAllianceReferralReceipt(referral.uuid, receiptFile)
+        setIsUploadingReceipt(false)
+      }
+
       // Omit commissionRate so the backend applies the exact locked policy
-      // (₦0 for direct Principal leads, subAgentCommissionRate for sub-agents, coBrokerCommissionRate for external agents)
+      // (0 for direct Principal leads, subAgentCommissionRate for sub-agents, coBrokerCommissionRate for external agents)
       await convertMutation.mutateAsync({
         uuid: referral.uuid,
         payload: {
           sourceAmount: numAmount,
           moveInDate: moveInDate || undefined,
           tenancyDurationMonths: Number(tenancyDurationMonths) || 12,
-          transactionReference: transactionReference.trim() || undefined,
-          notes: notes.trim() || 'Offline payment confirmed by manager',
+          ...uploadedReceipt,
         },
       })
       toast.success('Offline payment confirmed. Tenant onboarded and listing archived.')
-      handleReset()
+      setReceiptFile(null)
+      onClose()
     } catch (err: any) {
-      const message = err.message || 'Failed to confirm deal conversion.'
+      setIsUploadingReceipt(false)
+      const message = err?.message || 'Failed to confirm deal conversion.'
       setFormError(message)
       toast.error(message)
     }
   }
 
-  const formatPrice = (amount: number, currency: string = 'NGN') => {
+  const formatPrice = (amount: number, curr: string = 'NGN') => {
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
-      currency: currency === 'NGN' ? 'NGN' : currency,
+      currency: curr === 'NGN' ? 'NGN' : curr,
       maximumFractionDigits: 0,
     }).format(amount)
   }
 
-  return createPortal(
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '16px',
-      }}
-      onClick={handleReset}
-    >
-      <div
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: '16px',
-          width: '100%',
-          maxWidth: '500px',
-          boxShadow: '0 20px 40px rgba(0, 0, 0, 0.12)',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div
-          style={{
-            padding: '18px 20px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                background: 'var(--forest-faint)',
-                color: 'var(--forest)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <CheckCircle2 size={20} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>
-                Confirm Offline Payment &amp; Close Deal
-              </h2>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                Mark this lead as paid when the tenant settled outside Upward Pay
-              </p>
-            </div>
-          </div>
+  const prospectContact = [referral.clientEmail, referral.clientPhone]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="Confirm Offline Payment"
+      subtitle={referral.listing?.title}
+      icon={CheckCircle2}
+      maxWidth={500}
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, width: '100%' }}>
           <button
             type="button"
-            onClick={handleReset}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+            className="btn btn--secondary"
+            onClick={handleClose}
+            disabled={isSubmitting}
+            style={{ height: 40, padding: '0 16px' }}
           >
-            <X size={18} />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="convert-referral-form"
+            className="btn btn--primary"
+            disabled={isSubmitting}
+            style={{
+              height: 40,
+              padding: '0 18px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            {isSubmitting ? (
+              <Loader2 size={15} className="alliance-settings__spin" />
+            ) : (
+              <CheckCircle2 size={15} />
+            )}
+            <span>
+              {isUploadingReceipt
+                ? 'Uploading receipt...'
+                : convertMutation.isPending
+                  ? 'Confirming...'
+                  : 'Confirm & Close Deal'}
+            </span>
           </button>
         </div>
-
-        {/* Listing Summary */}
+      }
+    >
+      <form
+        id="convert-referral-form"
+        onSubmit={handleSubmit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+      >
+        {/* Flat Prospect Row */}
         <div
           style={{
-            padding: '12px 20px',
-            background: 'var(--bg)',
+            paddingBottom: 14,
             borderBottom: '1px solid var(--border)',
-            fontSize: 13,
           }}
         >
-          <strong style={{ display: 'block' }}>{referral.listing?.title}</strong>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Client: {referral.clientName}
-          </span>
-        </div>
-
-        <form onSubmit={handleSubmit} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {formError && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#b91c1c',
-                fontSize: 12.5,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <AlertCircle size={15} />
-              <span>{formError}</span>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
+            {referral.clientName || 'Unnamed Prospect'}
+          </div>
+          {prospectContact && (
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              {prospectContact}
             </div>
           )}
-
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Rent / Deal Amount Received ({referral.listing?.currency || 'NGN'})
-            </label>
-            <input
-              type="number"
-              min={1}
-              required
-              value={sourceAmount}
-              onChange={(e) => setSourceAmount(e.target.value)}
-              className="form-input"
-            />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                Move-In Date
-              </label>
-              <input
-                type="date"
-                value={moveInDate}
-                onChange={(e) => setMoveInDate(e.target.value)}
-                className="form-input"
-              />
+          {lockedCommission !== null && lockedCommission > 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+              Agent commission: {formatPrice(lockedCommission, currency)} · settled offline
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                Tenancy Duration
-              </label>
-              <select
-                value={tenancyDurationMonths}
-                onChange={(e) => setTenancyDurationMonths(e.target.value)}
-                className="form-input"
-              >
-                <option value="6">6 Months</option>
-                <option value="12">12 Months</option>
-                <option value="24">24 Months</option>
-              </select>
-            </div>
-          </div>
+          )}
+        </div>
 
-          {/* Locked Commission Preview (0 for Direct Principal Lead, Fixed Fee for Agent Lead) */}
+        {formError && (
           <div
             style={{
               padding: '10px 12px',
-              borderRadius: 10,
-              background: 'var(--forest-faint)',
-              border: '1px solid rgba(13, 107, 68, 0.18)',
+              borderRadius: 8,
+              background: '#fef2f2',
+              color: '#b91c1c',
+              fontSize: 12.5,
               display: 'flex',
-              justifyContent: 'space-between',
               alignItems: 'center',
-              fontSize: 13,
+              gap: 8,
             }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--forest)' }}>
-              <Lock size={13} />
-              <span>
-                {lockedCommission === 0
-                  ? 'Direct Lead (No Agent Commission)'
-                  : 'Locked One-Time Agent Commission'}
-              </span>
-            </span>
-            <strong style={{ color: 'var(--forest)' }}>
-              {lockedCommission === null
-                ? '...'
-                : formatPrice(lockedCommission, referral.listing?.currency || 'NGN')}
-            </strong>
+            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+            <span>{formError}</span>
           </div>
+        )}
 
+        {/* Amount Received */}
+        <div>
+          <label
+            style={{
+              display: 'block',
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--text)',
+              marginBottom: 6,
+            }}
+          >
+            Amount Received ({currency})
+          </label>
+          <input
+            type="number"
+            min={1}
+            required
+            value={sourceAmount}
+            onChange={(e) => setSourceAmount(e.target.value)}
+            disabled={isSubmitting}
+            className="form-input"
+            style={{ width: '100%' }}
+          />
+        </div>
+
+        {/* Move-In Date + Tenancy Period */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Bank Transfer / Receipt Reference (optional)
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--text)',
+                marginBottom: 6,
+              }}
+            >
+              Move-In Date
             </label>
             <input
-              type="text"
-              value={transactionReference}
-              onChange={(e) => setTransactionReference(e.target.value)}
-              placeholder="e.g., NIP-2026-88412 or Cash Receipt #14"
+              type="date"
+              value={moveInDate}
+              onChange={(e) => setMoveInDate(e.target.value)}
+              disabled={isSubmitting}
               className="form-input"
+              style={{ width: '100%' }}
             />
           </div>
-
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Notes (optional)
+            <label
+              style={{
+                display: 'block',
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--text)',
+                marginBottom: 6,
+              }}
+            >
+              Tenancy Period
             </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Paid via direct bank transfer, keys handed over"
-              className="form-input"
+            <FormSelect
+              portalOnDesktop
+              value={tenancyDurationMonths}
+              onChange={(val) => setTenancyDurationMonths(val)}
+              options={[
+                { value: '6', label: '6 Months (Biannual)' },
+                { value: '12', label: '12 Months (Annual)' },
+                { value: '24', label: '24 Months (2 Years)' },
+              ]}
             />
           </div>
+        </div>
 
-          <div
+        {/* Optional Payment Receipt Upload */}
+        <div>
+          <label
             style={{
-              fontSize: 11.5,
-              color: 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 6,
-              lineHeight: 1.45,
+              display: 'block',
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--text)',
+              marginBottom: 6,
             }}
           >
-            <ShieldCheck size={14} color="var(--forest)" style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              Confirming marks this deal Converted, onboards the tenant into Upward PM, archives the
-              listing, and logs the agent commission for direct offline settlement.
-            </span>
-          </div>
+            Payment Receipt{' '}
+            <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(optional)</span>
+          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+            onChange={handleFileChange}
+            disabled={isSubmitting}
+            style={{ display: 'none' }}
+          />
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-            <button type="button" className="btn btn--secondary" onClick={handleReset}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn--primary"
-              disabled={convertMutation.isPending}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          {receiptFile ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+              }}
             >
-              <CheckCircle2 size={15} />
-              <span>
-                {convertMutation.isPending ? 'Confirming...' : 'Confirm Payment & Close Deal'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <FileText size={16} color="var(--forest)" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'var(--text)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {receiptFile.name}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    {formatFileSize(receiptFile.size)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptFile(null)}
+                disabled={isSubmitting}
+                aria-label="Remove receipt"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--text-muted)',
+                  padding: 4,
+                  display: 'inline-flex',
+                  flexShrink: 0,
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isSubmitting}
+              style={{
+                width: '100%',
+                padding: '12px 14px',
+                borderRadius: 10,
+                border: '1px dashed var(--border)',
+                background: 'var(--surface)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                textAlign: 'left',
+              }}
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                }}
+              >
+                <Upload size={15} color="var(--text-muted)" />
+                <span>Upload payment receipt</span>
+              </span>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                PDF, JPG, or PNG · max 10MB
               </span>
             </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+          )}
+        </div>
+
+        <p
+          style={{
+            margin: 0,
+            fontSize: 12,
+            color: 'var(--text-muted)',
+            lineHeight: 1.45,
+          }}
+        >
+          Confirms payment, adds the tenant to Upward PM, and archives this listing.
+        </p>
+      </form>
+    </Modal>
   )
 }

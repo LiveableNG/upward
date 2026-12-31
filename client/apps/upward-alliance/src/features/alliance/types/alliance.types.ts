@@ -450,6 +450,7 @@ export interface AllianceReferral {
   createdAt: string
   updatedAt: string
   shareUrl?: string
+  isListingOwner?: boolean
   referralSource?: {
     name: string
     companyName?: string | null
@@ -611,6 +612,17 @@ export interface ConvertAllianceReferralPayload {
   moveInDate?: string
   tenancyDurationMonths?: number
   notes?: string
+  receiptUrl?: string
+  receiptFileName?: string
+  receiptFileType?: string
+  receiptFileSize?: number
+}
+
+export interface UploadAllianceReferralReceiptResponse {
+  receiptUrl: string
+  receiptFileName: string
+  receiptFileType: string
+  receiptFileSize: number
 }
 
 export interface QuickCloseAllianceListingPayload {
@@ -623,6 +635,10 @@ export interface QuickCloseAllianceListingPayload {
   tenancyDurationMonths?: number
   transactionReference?: string
   notes?: string
+  receiptUrl?: string
+  receiptFileName?: string
+  receiptFileType?: string
+  receiptFileSize?: number
 }
 
 export interface ConvertAllianceReferralResponse {
