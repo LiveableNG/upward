@@ -16,6 +16,7 @@ import {
 } from './company-connection.dto'
 import {
   formatStructuredUnitName,
+  isNumericFlatValue,
   normalizeCompanyOnboardingConfig,
 } from './onboarding-config.helper'
 
@@ -70,6 +71,21 @@ export class CreateCompanyConnectionRequestUseCase {
     const onboardingConfig = company
       ? normalizeCompanyOnboardingConfig((company as any).onboardingConfig)
       : null
+
+    if (
+      onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT' &&
+      onboardingConfig.unitInput.flatInputType === 'NUMERIC' &&
+      hasStructuredUnit &&
+      !isNumericFlatValue(
+        rawUnitFlat,
+        onboardingConfig.unitInput.flatPrefix || 'Flat',
+      )
+    ) {
+      throw new BadRequestException(
+        `${onboardingConfig.unitInput.flatLabel || 'Flat'} number must contain numbers only.`,
+      )
+    }
+
     const unitName = hasStructuredUnit
       ? formatStructuredUnitName(
           rawUnitBlock,

@@ -210,6 +210,65 @@ export class GetAdminUserDetailUseCase {
         ? await this.prisma.upward_location.findMany({ where: { id: { in: propertyIds } } })
         : []
 
+      // Fetch latest outgoing tenant.created webhook logs for this user's properties
+      const propUuids: string[] = decryptedUser.properties
+        .map((p: any) => p.uuid)
+        .filter(Boolean)
+      const webhookLogs =
+        propUuids.length > 0 && this.prisma.upward_webhook_log?.findMany
+          ? await this.prisma.upward_webhook_log.findMany({
+              where: {
+                event: 'tenant.created',
+                direction: 'OUTGOING',
+                OR: [
+                  ...propUuids.map((pUuid) => ({
+                    idempotencyKey: { startsWith: `tenant.created:${pUuid}:` },
+                  })),
+                  {
+                    payload: {
+                      path: ['data', 'upward_user_id'],
+                      equals: u.uuid,
+                    },
+                  },
+                ],
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 50,
+              select: {
+                id: true,
+                idempotencyKey: true,
+                status: true,
+                responseCode: true,
+                errorMessage: true,
+                lastTriedAt: true,
+                createdAt: true,
+                payload: true,
+              },
+            })
+          : []
+
+      const findLatestWebhookForProperty = (pUuid: string) => {
+        const match = webhookLogs.find((log: any) => {
+          if (
+            typeof log.idempotencyKey === 'string' &&
+            log.idempotencyKey.startsWith(`tenant.created:${pUuid}:`)
+          ) {
+            return true
+          }
+          const payloadUserId = log.payload?.data?.upward_user_id
+          return payloadUserId === u.uuid && decryptedUser.properties.length === 1
+        })
+        if (!match) return null
+        return {
+          id: match.id,
+          status: match.status,
+          responseCode: match.responseCode ?? null,
+          errorMessage: match.errorMessage ?? null,
+          lastTriedAt: match.lastTriedAt ?? null,
+          createdAt: match.createdAt,
+        }
+      }
+
       const resolvedProperties = decryptedUser.properties.map((p: any) => {
         const loc = locations.find((l: any) => l.id === p.locationId) || p.location
         const company = p.company
@@ -268,6 +327,19 @@ export class GetAdminUserDetailUseCase {
           currency: (p as any).currency || 'NGN',
           externalPropertyId: p.externalPropertyId,
           externalUnitId: p.externalUnitId,
+          blockName: p.blockName ?? null,
+          unitName: p.unitName ?? null,
+          residentType: p.residentType ?? 'TENANT',
+          verificationStatus: p.verificationStatus ?? null,
+          gtSyncStatus: p.gtSyncStatus ?? null,
+          isVerified: Boolean(p.isVerified),
+          rejectionReason: p.rejectionReason ?? null,
+          connectionEntryMethod: p.connectionEntryMethod ?? null,
+          companyPropertyId: p.companyPropertyId ?? null,
+          platformId: p.platformId ?? null,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+          latestWebhook: findLatestWebhookForProperty(p.uuid),
           tenancyDurationMonths,
           tenancyDurationYears,
           initialStartDate,

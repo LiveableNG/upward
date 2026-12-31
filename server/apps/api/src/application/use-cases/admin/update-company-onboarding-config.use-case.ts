@@ -10,6 +10,7 @@ import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.serv
 import { CompanyConnectionCacheService } from '../company-connection/company-connection-cache.service'
 import {
   CompanyOnboardingConfigDto,
+  CompanyUnitFlatInputType,
   CompanyUnitInputMode,
   normalizeCompanyOnboardingConfig,
 } from '../company-connection/onboarding-config.helper'
@@ -60,6 +61,10 @@ export class UpdateUnitInputConfigDto {
   @IsString()
   @MaxLength(60)
   flatPlaceholder?: string
+
+  @IsOptional()
+  @IsIn(['ALPHANUMERIC', 'NUMERIC'])
+  flatInputType?: CompanyUnitFlatInputType
 }
 
 export class UpdateCompanyOnboardingConfigDto {

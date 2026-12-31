@@ -1,0 +1,66 @@
+# Cloud Run Dockerfile for @upward/web (Next.js 15 standalone)
+FROM node:20-bookworm-slim AS builder
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_STANDALONE=true
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && corepack enable && corepack prepare pnpm@10.29.1 --activate
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY client/apps/web/package.json ./client/apps/web/package.json
+COPY client/libs/shared/package.json ./client/libs/shared/package.json
+COPY client/libs/core/package.json ./client/libs/core/package.json
+COPY common/shared-types/package.json ./common/shared-types/package.json
+COPY common/utils/package.json ./common/utils/package.json
+
+RUN pnpm install --frozen-lockfile --filter @upward/web...
+
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_PM_URL
+ARG NEXT_PUBLIC_WEB_URL
+ARG NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
+ENV NEXT_PUBLIC_PM_URL=$NEXT_PUBLIC_PM_URL
+ENV NEXT_PUBLIC_WEB_URL=$NEXT_PUBLIC_WEB_URL
+ENV NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=$NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+ENV NODE_ENV=production
+
+COPY common/shared-types ./common/shared-types
+COPY client/libs/shared ./client/libs/shared
+COPY client/libs/core ./client/libs/core
+COPY client/libs/assets ./client/libs/assets
+COPY client/apps/web ./client/apps/web
+
+RUN pnpm --filter @upward/shared-types build \
+  && pnpm --filter @upward/web build \
+  && test -f client/apps/web/.next/standalone/client/apps/web/server.js
+
+FROM node:20-bookworm-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=8080
+ENV HOSTNAME=0.0.0.0
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/client/apps/web/.next/standalone ./
+COPY --from=builder /app/client/apps/web/.next/static ./client/apps/web/.next/static
+COPY --from=builder /app/client/apps/web/public ./client/apps/web/public
+
+EXPOSE 8080
+
+CMD ["node", "client/apps/web/server.js"]

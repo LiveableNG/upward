@@ -59,6 +59,7 @@ function buildUnitDetailsSchema(
   useStructuredUnit: boolean,
   blockLabel: string,
   flatLabel: string,
+  isNumericFlat: boolean,
 ) {
   return z
     .object({
@@ -99,6 +100,12 @@ function buildUnitDetailsSchema(
             code: z.ZodIssueCode.custom,
             path: ['unitFlat'],
             message: `Please enter your ${flatLabel.toLowerCase()} number.`,
+          })
+        } else if (isNumericFlat && !/^\d+$/.test(data.unitFlat)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['unitFlat'],
+            message: `Please enter numbers only for your ${flatLabel.toLowerCase()} number.`,
           })
         }
       } else if (!data.unitName) {
@@ -165,7 +172,10 @@ export function UnitDetailsStep({
   const blockLabel = unitInputConfig?.blockLabel?.trim() || 'Block'
   const flatLabel = unitInputConfig?.flatLabel?.trim() || 'Flat'
   const flatPrefix = unitInputConfig?.flatPrefix?.trim() || 'Flat'
-  const flatPlaceholder = unitInputConfig?.flatPlaceholder?.trim() || 'e.g. 2 or 5'
+  const isNumericFlat = unitInputConfig?.flatInputType === 'NUMERIC'
+  const flatPlaceholder =
+    unitInputConfig?.flatPlaceholder?.trim() ||
+    (isNumericFlat ? 'e.g. 2 or 5' : 'e.g. 2, 4B or A')
 
   const resolver = useMemo(
     () =>
@@ -175,9 +185,10 @@ export function UnitDetailsStep({
           useStructuredUnit,
           blockLabel,
           flatLabel,
+          isNumericFlat,
         ),
       ),
-    [hasPropertyChoices, useStructuredUnit, blockLabel, flatLabel],
+    [hasPropertyChoices, useStructuredUnit, blockLabel, flatLabel, isNumericFlat],
   )
 
   const initialPropertyUuid =
@@ -188,6 +199,7 @@ export function UnitDetailsStep({
     register,
     handleSubmit,
     control,
+    setValue,
     formState: { errors },
   } = useForm<UnitDetailsFormValues>({
     resolver,
@@ -220,7 +232,9 @@ export function UnitDetailsStep({
   const canContinue = Boolean(
     (hasPropertyChoices ? selectedProperty : blockValue?.trim()) &&
       (useStructuredUnit
-        ? unitBlockValue?.trim() && unitFlatValue?.trim()
+        ? unitBlockValue?.trim() &&
+          unitFlatValue?.trim() &&
+          (!isNumericFlat || /^\d+$/.test(unitFlatValue.trim()))
         : unitValue?.trim()),
   )
 
@@ -375,11 +389,25 @@ export function UnitDetailsStep({
               <input
                 id="unit-flat-number-input"
                 type="text"
+                inputMode={isNumericFlat ? 'numeric' : undefined}
+                pattern={isNumericFlat ? '[0-9]*' : undefined}
                 className={`company-connect__input${
                   errors.unitFlat ? ' company-connect__input--error' : ''
                 }`}
                 placeholder={flatPlaceholder}
-                {...register('unitFlat')}
+                {...register('unitFlat', {
+                  onChange: (e) => {
+                    if (!isNumericFlat) return
+                    const digitsOnly = e.target.value.replace(/\D+/g, '')
+                    if (digitsOnly !== e.target.value) {
+                      e.target.value = digitsOnly
+                      setValue('unitFlat', digitsOnly, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                  },
+                })}
               />
               {errors.unitFlat ? (
                 <span className="company-connect__error-text">

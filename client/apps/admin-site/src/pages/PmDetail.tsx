@@ -134,6 +134,7 @@ interface PmDetailData {
         flatLabel?: string
         flatPrefix?: string
         flatPlaceholder?: string
+        flatInputType?: 'ALPHANUMERIC' | 'NUMERIC'
       }
     } | null
     activeCode: string | null
@@ -173,6 +174,7 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
   const [unitBlockPrefix, setUnitBlockPrefix] = useState('Block')
   const [unitBlockCount, setUnitBlockCount] = useState('66')
   const [unitFlatPrefix, setUnitFlatPrefix] = useState('Flat')
+  const [unitFlatInputType, setUnitFlatInputType] = useState<'ALPHANUMERIC' | 'NUMERIC'>('ALPHANUMERIC')
   const [savingUnitConfig, setSavingUnitConfig] = useState(false)
 
   // Verification Toggle State
@@ -295,11 +297,15 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
           ),
         )
         setUnitFlatPrefix(savedUnitInput.flatPrefix || 'Flat')
+        setUnitFlatInputType(
+          savedUnitInput.flatInputType === 'NUMERIC' ? 'NUMERIC' : 'ALPHANUMERIC',
+        )
       } else {
         setUnitInputMode('FREE_TEXT')
         setUnitBlockPrefix('Block')
         setUnitBlockCount('66')
         setUnitFlatPrefix('Flat')
+        setUnitFlatInputType('ALPHANUMERIC')
       }
       await fetchAllianceData()
     } catch (err) {
@@ -1906,7 +1912,7 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
                       }}
                     >
                       {onboarding.onboardingConfig?.unitInput?.mode === 'BLOCK_DROPDOWN_AND_FLAT'
-                        ? `${onboarding.onboardingConfig.unitInput.blockPrefix || 'Block'} ${onboarding.onboardingConfig.unitInput.blockStart ?? 1}–${(onboarding.onboardingConfig.unitInput.blockStart ?? 1) + (onboarding.onboardingConfig.unitInput.blockCount ?? onboarding.onboardingConfig.unitInput.blockOptions?.length ?? 0) - 1} + ${onboarding.onboardingConfig.unitInput.flatPrefix || 'Flat'}`
+                        ? `${onboarding.onboardingConfig.unitInput.blockPrefix || 'Block'} ${onboarding.onboardingConfig.unitInput.blockStart ?? 1}–${(onboarding.onboardingConfig.unitInput.blockStart ?? 1) + (onboarding.onboardingConfig.unitInput.blockCount ?? onboarding.onboardingConfig.unitInput.blockOptions?.length ?? 0) - 1} + ${onboarding.onboardingConfig.unitInput.flatPrefix || 'Flat'}${onboarding.onboardingConfig.unitInput.flatInputType === 'NUMERIC' ? ' (numbers only)' : ''}`
                         : 'Standard Unit Input'}
                     </span>
                   </div>
@@ -2031,6 +2037,40 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
                                 style={{ width: '100%', height: '34px', fontSize: '13px' }}
                               />
                             </div>
+                            <div>
+                              <label
+                                htmlFor="unit-flat-input-type"
+                                style={{
+                                  display: 'block',
+                                  fontSize: '11px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-muted)',
+                                  marginBottom: '4px',
+                                }}
+                              >
+                                Flat Value Format
+                              </label>
+                              <select
+                                id="unit-flat-input-type"
+                                value={unitFlatInputType}
+                                onChange={(e) =>
+                                  setUnitFlatInputType(
+                                    e.target.value as 'ALPHANUMERIC' | 'NUMERIC',
+                                  )
+                                }
+                                className="input"
+                                style={{
+                                  width: '100%',
+                                  height: '34px',
+                                  padding: '0 8px',
+                                  fontSize: '13px',
+                                  backgroundColor: 'var(--white)',
+                                }}
+                              >
+                                <option value="ALPHANUMERIC">Letters &amp; numbers (default)</option>
+                                <option value="NUMERIC">Numbers only (0–9)</option>
+                              </select>
+                            </div>
                           </div>
                           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                             Example:{' '}
@@ -2071,7 +2111,11 @@ const PmDetail: React.FC<PmDetailProps> = ({ token }) => {
                                         blockCount: parsedCount,
                                         flatLabel: unitFlatPrefix.trim() || 'Flat',
                                         flatPrefix: unitFlatPrefix.trim() || 'Flat',
-                                        flatPlaceholder: 'e.g. 2 or 5',
+                                        flatPlaceholder:
+                                          unitFlatInputType === 'NUMERIC'
+                                            ? 'e.g. 2 or 5'
+                                            : 'e.g. 2, 4B or A',
+                                        flatInputType: unitFlatInputType,
                                       },
                                     }
                                   : { unitInput: { mode: 'FREE_TEXT' } }

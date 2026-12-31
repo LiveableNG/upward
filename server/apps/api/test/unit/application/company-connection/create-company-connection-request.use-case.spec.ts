@@ -475,4 +475,127 @@ describe('CreateCompanyConnectionRequestUseCase', () => {
     })
     expect(res2.unitName).toBe('Block 2 Flat 5')
   })
+
+  it('enforces digits-only flat values when flatInputType is NUMERIC', async () => {
+    const now = new Date('2026-12-23T09:00:00.000Z')
+    const tx = {
+      upward_user_property: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockImplementation(async ({ data }: any) => ({
+          id: 902,
+          uuid: 'prop-uuid-902',
+          blockName: data.blockName,
+          unitName: data.unitName,
+          rentAmount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      },
+      upward_location: {
+        create: jest.fn().mockResolvedValue({ id: 302 }),
+      },
+      upward_platform: {
+        findUnique: jest.fn().mockResolvedValue({
+          webhookUrl: 'https://gt.example.com/webhooks/upward',
+        }),
+      },
+      upward_webhook_log: {
+        create: jest.fn().mockResolvedValue({
+          id: 'log-uuid-902',
+          idempotencyKey: 'tenant.created:prop-uuid-902:123',
+        }),
+      },
+    }
+
+    const prisma = {
+      upward_user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 42,
+          uuid: 'user-uuid-42',
+          firstName: 'Ada',
+          lastName: 'Okafor',
+          email: 'ada@example.com',
+          phone: '+2348012345678',
+        }),
+      },
+      upward_company: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 26,
+          uuid: 'comp-uuid-26',
+          externalCompanyId: '240',
+          name: 'LSDPC Estate Ebutemetta',
+          address: 'Glover Street, Lagos',
+          logoUrl: null,
+          platformId: 1,
+          onboardingConfig: {
+            unitInput: {
+              mode: 'BLOCK_DROPDOWN_AND_FLAT',
+              blockPrefix: 'Block',
+              blockStart: 1,
+              blockCount: 66,
+              flatPrefix: 'Flat',
+              flatInputType: 'NUMERIC',
+            },
+          },
+        }),
+      },
+      upward_company_property: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 72,
+          externalPropertyId: '6965',
+          label: 'Lsdpc Estate Ebutemetta',
+          address: 'Glover Street, Lagos',
+        }),
+      },
+      $transaction: jest.fn(async (fn: any) => fn(tx)),
+    } as any
+
+    const useCase = new CreateCompanyConnectionRequestUseCase(prisma, encryption)
+
+    await expect(
+      useCase.execute('user-uuid-42', {
+        companyUuid: 'comp-uuid-26',
+        companyPropertyUuid: 'cp-uuid-72',
+        blockName: 'Lsdpc Estate Ebutemetta',
+        unitName: 'ignored',
+        unitBlock: 'Block 1',
+        unitFlat: 'Go',
+        entryMethod: 'SEARCH',
+      }),
+    ).rejects.toThrow(BadRequestException)
+
+    await expect(
+      useCase.execute('user-uuid-42', {
+        companyUuid: 'comp-uuid-26',
+        companyPropertyUuid: 'cp-uuid-72',
+        blockName: 'Lsdpc Estate Ebutemetta',
+        unitName: 'ignored',
+        unitBlock: 'Block 1',
+        unitFlat: '2A',
+        entryMethod: 'SEARCH',
+      }),
+    ).rejects.toThrow(BadRequestException)
+
+    const ok1 = await useCase.execute('user-uuid-42', {
+      companyUuid: 'comp-uuid-26',
+      companyPropertyUuid: 'cp-uuid-72',
+      blockName: 'Lsdpc Estate Ebutemetta',
+      unitName: 'ignored',
+      unitBlock: 'Block 1',
+      unitFlat: '2',
+      entryMethod: 'SEARCH',
+    })
+    expect(ok1.unitName).toBe('Block 1 Flat 2')
+
+    const ok2 = await useCase.execute('user-uuid-42', {
+      companyUuid: 'comp-uuid-26',
+      companyPropertyUuid: 'cp-uuid-72',
+      blockName: 'Lsdpc Estate Ebutemetta',
+      unitName: 'ignored',
+      unitBlock: 'Block 1',
+      unitFlat: 'Flat 2',
+      entryMethod: 'SEARCH',
+    })
+    expect(ok2.unitName).toBe('Block 1 Flat 2')
+  })
 })

@@ -83,6 +83,8 @@ import {
   UpdateCompanyOnboardingConfigDto,
   UpdateCompanyOnboardingConfigUseCase,
 } from '../../../application/use-cases/admin/update-company-onboarding-config.use-case'
+import { ResetPendingConnectionUseCase } from '../../../application/use-cases/admin/reset-pending-connection.use-case'
+import { ResendPendingConnectionUseCase } from '../../../application/use-cases/admin/resend-pending-connection.use-case'
 import { UpdateAdminUserUseCase } from '../../../application/use-cases/admin/update-admin-user.use-case'
 import { UpdateAdminPmUseCase } from '../../../application/use-cases/admin/update-admin-pm.use-case'
 import { SendAdminNotificationUseCase } from '../../../application/use-cases/admin/send-admin-notification.use-case'
@@ -151,6 +153,8 @@ export class AdminController {
     private readonly getAdminPmDetailUseCase: GetAdminPmDetailUseCase,
     private readonly getAdminCompaniesUseCase: GetAdminCompaniesUseCase,
     private readonly updateCompanyOnboardingConfigUseCase: UpdateCompanyOnboardingConfigUseCase,
+    private readonly resetPendingConnectionUseCase: ResetPendingConnectionUseCase,
+    private readonly resendPendingConnectionUseCase: ResendPendingConnectionUseCase,
     private readonly updateAdminUserUseCase: UpdateAdminUserUseCase,
     private readonly updateAdminPmUseCase: UpdateAdminPmUseCase,
     private readonly sendAdminNotificationUseCase: SendAdminNotificationUseCase,
@@ -260,6 +264,24 @@ export class AdminController {
     return {
       success: true,
       data: await this.updateCompanyOnboardingConfigUseCase.execute(uuid, body),
+    }
+  }
+
+  @Post('connections/:propertyUuid/resend')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.DEVELOPER)
+  async resendPendingConnection(@Param('propertyUuid') propertyUuid: string) {
+    return {
+      success: true,
+      data: await this.resendPendingConnectionUseCase.execute(propertyUuid),
+    }
+  }
+
+  @Delete('connections/:propertyUuid/reset')
+  @Roles(AdminRole.SUPERADMIN, AdminRole.DEVELOPER)
+  async resetPendingConnection(@Param('propertyUuid') propertyUuid: string) {
+    return {
+      success: true,
+      data: await this.resetPendingConnectionUseCase.execute(propertyUuid),
     }
   }
 

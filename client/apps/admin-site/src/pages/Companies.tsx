@@ -62,6 +62,7 @@ interface CompanyListItem {
       flatLabel?: string
       flatPrefix?: string
       flatPlaceholder?: string
+      flatInputType?: 'ALPHANUMERIC' | 'NUMERIC'
     }
   } | null
   platformName: string | null
@@ -491,6 +492,9 @@ const Companies: React.FC<CompaniesProps> = ({ token }) => {
                               0) -
                             1}{' '}
                           + {company.onboardingConfig.unitInput.flatPrefix || 'Flat'}
+                          {company.onboardingConfig.unitInput.flatInputType === 'NUMERIC'
+                            ? ' (numbers only)'
+                            : ''}
                         </span>
                       )}
                     </div>
