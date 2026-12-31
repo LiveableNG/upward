@@ -24,6 +24,7 @@ import {
   assertNoShortletOverlap,
   formatShortletDateLabel,
 } from '../utils/alliance-shortlet.util';
+import { OnboardAllianceTenantToGtUseCase } from './onboard-alliance-tenant-to-gt.use-case';
 
 @Injectable()
 export class PayAllianceOfferUseCase {
@@ -39,6 +40,8 @@ export class PayAllianceOfferUseCase {
     private readonly s3Service?: S3Service,
     @Optional()
     private readonly allianceNotifications?: AllianceNotificationService,
+    @Optional()
+    private readonly onboardAllianceTenantToGtUseCase?: OnboardAllianceTenantToGtUseCase,
   ) {}
 
   private isS3DocumentKey(content?: string | null): boolean {
@@ -217,7 +220,13 @@ export class PayAllianceOfferUseCase {
 
     const principalProfile = await (this.prisma as any).upward_alliance_pm_profile.findUnique({
       where: { pmId: offer.principalPmId },
-      select: { source: true },
+      select: {
+        source: true,
+        externalPmId: true,
+        externalCompanyId: true,
+        companyName: true,
+        displayName: true,
+      },
     });
     const isGoodTenants = principalProfile?.source === 'GOOD_TENANTS';
     const now = new Date();
@@ -618,7 +627,7 @@ export class PayAllianceOfferUseCase {
       };
     });
 
-    // 8. Run canonical Upward PM SyncUnitToUpwardUseCase (RENT only)
+    // 8. Run canonical Upward PM SyncUnitToUpwardUseCase (RENT only) OR Good Tenants auto-onboarding
     let syncedUserPropertyId: number | null = null;
     if (isRent && !isGoodTenants && result.targetUnitUuid) {
       try {
@@ -632,6 +641,67 @@ export class PayAllianceOfferUseCase {
       } catch (syncErr: any) {
         this.logger.error(
           `SyncUnitToUpwardUseCase failed after verified payment (${paymentReference}) for unit ${result.targetUnitUuid}: ${syncErr?.message}`,
+        );
+      }
+    } else if (isRent && isGoodTenants && this.onboardAllianceTenantToGtUseCase) {
+      try {
+        const gtOnboard = await this.onboardAllianceTenantToGtUseCase.execute({
+          offerUuid: offer.uuid,
+          listing: {
+            title: referral.listing.title,
+            address: referral.listing.address,
+            city: referral.listing.city,
+            state: referral.listing.state,
+            country: referral.listing.country,
+            externalPropertyId: referral.listing.externalPropertyId,
+            externalUnitId: referral.listing.externalUnitId,
+            externalPropertyLabel: referral.listing.externalPropertyLabel,
+            externalUnitName: referral.listing.externalUnitName,
+          },
+          principalProfile: {
+            externalPmId: principalProfile?.externalPmId ?? null,
+            externalCompanyId: principalProfile?.externalCompanyId ?? null,
+            companyName: principalProfile?.companyName ?? null,
+            displayName: principalProfile?.displayName ?? null,
+          },
+          user: { id: user.id, uuid: user.uuid },
+          tenant: {
+            firstName,
+            lastName,
+            email: userEmail || referral.clientEmail || null,
+            phone: userPhone || referral.clientPhone || null,
+          },
+          tenancy: {
+            baseRent: offer.baseRent,
+            currency: offer.currency || 'NGN',
+            durationMonths,
+            rentStartDate,
+            rentEndDate,
+          },
+          payment: {
+            totalAmountPaid: offer.totalPackageAmount,
+            paymentReference,
+            paymentDate: now,
+            breakdown: (offer.items || []).map((it: any) => ({
+              label: it.label,
+              amount: Number(it.amount) || 0,
+            })),
+          },
+          contract: signedDocS3Key
+            ? {
+                title: signedDocTitle,
+                s3Key: signedDocS3Key,
+                signedAt: offer.signedAt || now,
+              }
+            : null,
+        });
+        syncedUserPropertyId = gtOnboard.userPropertyId ?? null;
+        if (gtOnboard.status === 'synced') {
+          result.handoverStatus = 'GT_SYNCED';
+        }
+      } catch (gtErr: any) {
+        this.logger.error(
+          `OnboardAllianceTenantToGtUseCase failed after verified payment (${paymentReference}): ${gtErr?.message}`,
         );
       }
     }

@@ -122,7 +122,62 @@ export class GtOutboundProcessorService {
           },
         })
 
-        if (propertyUuid) {
+        if (log.event === 'alliance.tenant_onboarded') {
+          const allianceDealUuid =
+            typeof payloadObj.alliance_deal_uuid === 'string'
+              ? payloadObj.alliance_deal_uuid
+              : undefined
+          const upwardPropertyUuid =
+            typeof payloadObj.upward_property_uuid === 'string'
+              ? payloadObj.upward_property_uuid
+              : undefined
+          const returnedUnitIdRaw =
+            parsedBody?.data?.unit_id ?? parsedBody?.unit_id
+          const returnedPropertyIdRaw =
+            parsedBody?.data?.property_id ?? parsedBody?.property_id
+          const returnedUnitId =
+            returnedUnitIdRaw !== undefined && returnedUnitIdRaw !== null
+              ? String(returnedUnitIdRaw).trim()
+              : null
+          const returnedPropertyId =
+            returnedPropertyIdRaw !== undefined && returnedPropertyIdRaw !== null
+              ? String(returnedPropertyIdRaw).trim()
+              : null
+
+          if (allianceDealUuid) {
+            await (this.prisma as any).upward_alliance_offer
+              .updateMany({
+                where: { uuid: allianceDealUuid },
+                data: { handoverStatus: 'GT_SYNCED' },
+              })
+              .catch((err: any) =>
+                this.logger.warn(
+                  `Failed updating alliance offer ${allianceDealUuid} handoverStatus=GT_SYNCED: ${err?.message}`,
+                ),
+              )
+          }
+
+          if (upwardPropertyUuid) {
+            await this.prisma.upward_user_property
+              .updateMany({
+                where: { uuid: upwardPropertyUuid },
+                data: {
+                  gtSyncStatus: 'SENT',
+                  isVerified: true,
+                  verificationStatus: 'VERIFIED',
+                  ...(returnedUnitId ? { externalUnitId: returnedUnitId } : {}),
+                  ...(returnedPropertyId
+                    ? { externalPropertyId: returnedPropertyId }
+                    : {}),
+                },
+              })
+              .catch((err: any) =>
+                this.logger.warn(
+                  `Failed updating GT onboarded property ${upwardPropertyUuid}: ${err?.message}`,
+                ),
+              )
+          }
+        } else if (propertyUuid) {
           await this.prisma.upward_user_property
             .updateMany({
               where: { uuid: propertyUuid },

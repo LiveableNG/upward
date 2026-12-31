@@ -105,6 +105,14 @@ export class BulkCreateAllianceListingsUseCase {
         sourceType: canLink ? u.sourceType : ('INDEPENDENT' as const),
         targetPropertyUuid: canLink ? u.targetPropertyUuid : undefined,
         targetUnitUuid: canLink ? u.targetUnitUuid : undefined,
+        externalPropertyId:
+          effectiveInventorySource === 'GOOD_TENANTS' ? u.externalPropertyId?.trim() || undefined : undefined,
+        externalUnitId:
+          effectiveInventorySource === 'GOOD_TENANTS' ? u.externalUnitId?.trim() || undefined : undefined,
+        externalPropertyLabel:
+          effectiveInventorySource === 'GOOD_TENANTS' ? u.externalPropertyLabel?.trim() || undefined : undefined,
+        externalUnitName:
+          effectiveInventorySource === 'GOOD_TENANTS' ? u.externalUnitName?.trim() || undefined : undefined,
         inventoryOwnerPmId: effectiveInventoryPmId,
         settlementAccountId: resolvedSettlementAccountId,
         splitProfileId: resolvedSplitProfileId,

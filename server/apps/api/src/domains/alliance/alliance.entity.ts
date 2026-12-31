@@ -12,6 +12,7 @@ export interface AlliancePmProfileEntity {
   pmId: number;
   source?: AllianceIdentitySource;
   externalPmId?: string | null;
+  externalCompanyId?: string | null;
   displayName?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -109,6 +110,10 @@ export interface AllianceListingEntity {
   visibility: AllianceListingVisibility;
   targetPropertyId: number | null;
   targetUnitId: number | null;
+  externalPropertyId?: string | null;
+  externalUnitId?: string | null;
+  externalPropertyLabel?: string | null;
+  externalUnitName?: string | null;
   isSourceDeleted: boolean;
   sourceDeletedAt: Date | null;
   title: string;
