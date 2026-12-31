@@ -35,15 +35,18 @@ import {
   AllianceLeadStage,
   AllianceReferralStatus,
 } from '@/features/alliance/types/alliance.types'
-import { useToast } from '@upward/ui'
+import {
+  ConfirmationModal,
+  ControlBar,
+  FilterDropdown,
+  FilterGroup,
+  SearchInput,
+  useToast,
+} from '@upward/ui'
+import { useAllianceAuth } from '@/features/auth/AllianceAuthContext'
 import { ConvertReferralModal } from '@/features/alliance/components/ConvertReferralModal'
 import { TotalPackageOfferModal } from '@/features/alliance/components/TotalPackageOfferModal'
 import { RatingModal } from '@/features/alliance/components/RatingModal'
-import { ControlBar } from '@upward/ui'
-import { SearchInput } from '@upward/ui'
-import { FilterGroup } from '@upward/ui'
-import { FilterDropdown } from '@upward/ui'
-import { useAllianceAuth } from '@/features/auth/AllianceAuthContext'
 
 type SimpleStageKey =
   | 'NEW_LEAD'
@@ -384,7 +387,8 @@ export default function AllianceReferralsPage() {
       return
     }
     if (newStage === 'LOST') {
-      handleCloseReferral(referral.uuid)
+      setActiveDrawerReferral(null)
+      setCloseConfirmReferral(referral)
       return
     }
 
@@ -415,15 +419,18 @@ export default function AllianceReferralsPage() {
     handleStageChange(referral, nextObj.targetStage)
   }
 
-  const handleCloseReferral = async (referralUuid: string) => {
-    if (!confirm('Are you sure you want to close this referral / mark as lost?')) return
+  const [closeConfirmReferral, setCloseConfirmReferral] = useState<AllianceReferral | null>(null)
+
+  const handleConfirmCloseReferral = async () => {
+    if (!closeConfirmReferral) return
+    const targetUuid = closeConfirmReferral.uuid
     try {
       await closeReferralMutation.mutateAsync({
-        uuid: referralUuid,
+        uuid: targetUuid,
         payload: { reason: 'Closed by referring PM' },
       })
-      toast.success('Lead marked as closed/lost')
-      if (activeDrawerReferral?.uuid === referralUuid) {
+      toast.success('Lead marked as closed / lost. Any pending offer has been expired.')
+      if (activeDrawerReferral?.uuid === targetUuid) {
         setActiveDrawerReferral({
           ...activeDrawerReferral,
           status: 'CLOSED',
@@ -431,6 +438,7 @@ export default function AllianceReferralsPage() {
           leadStage: 'LOST',
         })
       }
+      setCloseConfirmReferral(null)
     } catch (err: any) {
       toast.error(err.message || 'Failed to close lead')
     }
@@ -1379,7 +1387,11 @@ export default function AllianceReferralsPage() {
                   {activeDrawerReferral.status !== 'CLOSED' && (
                     <button
                       type="button"
-                      onClick={() => handleCloseReferral(activeDrawerReferral.uuid)}
+                      onClick={() => {
+                        const target = activeDrawerReferral
+                        setActiveDrawerReferral(null)
+                        setCloseConfirmReferral(target)
+                      }}
                       className="btn btn--text"
                       style={{ color: '#dc2626', fontSize: '12.5px', height: '32px' }}
                     >
@@ -1417,6 +1429,22 @@ export default function AllianceReferralsPage() {
           referral={ratingReferral}
         />
       )}
+
+      {/* Close / Mark Lead as Lost Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={Boolean(closeConfirmReferral)}
+        title="Mark Lead as Lost?"
+        message={
+          closeConfirmReferral
+            ? `Are you sure you want to close ${closeConfirmReferral.clientName}'s lead for "${closeConfirmReferral.listing?.title || 'this listing'}"? Any pending unpaid offer will expire immediately and the client will be notified.`
+            : 'Are you sure you want to close this lead and mark it as lost?'
+        }
+        confirmLabel="Mark as Lost"
+        confirmVariant="danger"
+        onConfirm={handleConfirmCloseReferral}
+        onClose={() => setCloseConfirmReferral(null)}
+        isLoading={closeReferralMutation.isPending}
+      />
     </div>
   )
 }

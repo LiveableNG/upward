@@ -18,6 +18,7 @@ import {
   MoreHorizontal,
   UserPlus,
   FileText,
+  Calendar,
 } from 'lucide-react'
 import {
   useAllianceListing,
@@ -336,18 +337,20 @@ export default function AllianceListingDetailPage() {
                       </>
                     )}
 
-                    <button
-                      type="button"
-                      className="alliance-listing-card__menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        setShowQuickCloseModal(true)
-                      }}
-                    >
-                      <CheckCircle2 size={13} />
-                      <span>Mark as rented</span>
-                    </button>
+                    {listing.intent !== 'SHORTLET' && (
+                      <button
+                        type="button"
+                        className="alliance-listing-card__menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          setShowQuickCloseModal(true)
+                        }}
+                      >
+                        <CheckCircle2 size={13} />
+                        <span>{listing.intent === 'SALE' ? 'Mark as sold' : 'Mark as rented'}</span>
+                      </button>
+                    )}
 
                     {isPublished && (
                       <button
@@ -502,7 +505,9 @@ export default function AllianceListingDetailPage() {
           </div>
 
           {listing.intent === 'SHORTLET' && (
-            <ShortletHostCalendarSection listing={listing} isArchived={isArchived} />
+            <div id="availability">
+              <ShortletHostCalendarSection listing={listing} isArchived={isArchived} />
+            </div>
           )}
 
           <div className="ds-section" style={{ gap: 8 }}>
@@ -637,15 +642,29 @@ export default function AllianceListingDetailPage() {
           {/* Quick Actions (Published only) */}
           {isPublished && (
             <div className="ds-section" style={{ gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setShowQuickCloseModal(true)}
-                className="ds-neutral-btn"
-                style={{ width: '100%' }}
-              >
-                <CheckCircle2 size={14} color="var(--forest)" />
-                <span>Mark as rented</span>
-              </button>
+              {listing.intent === 'SHORTLET' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    document.getElementById('availability')?.scrollIntoView({ behavior: 'smooth' })
+                  }}
+                  className="ds-neutral-btn"
+                  style={{ width: '100%' }}
+                >
+                  <Calendar size={14} color="var(--clay)" />
+                  <span>Manage availability</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCloseModal(true)}
+                  className="ds-neutral-btn"
+                  style={{ width: '100%' }}
+                >
+                  <CheckCircle2 size={14} color="var(--forest)" />
+                  <span>{listing.intent === 'SALE' ? 'Mark as sold' : 'Mark as rented'}</span>
+                </button>
+              )}
               <a
                 href={whatsAppUrl}
                 target="_blank"

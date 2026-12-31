@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -65,6 +65,7 @@ export function AllianceListingDetailClient() {
   const [checkInDate, setCheckInDate] = useState('');
   const [checkOutDate, setCheckOutDate] = useState('');
   const [guestsCount, setGuestsCount] = useState(1);
+  const datesInitializedRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -73,15 +74,16 @@ export function AllianceListingDetailClient() {
   const { data: listing, isLoading, isError, error } = useAllianceListingDetail(uuid, refToken);
   const { data: referralContext } = useAllianceReferral(refToken);
 
-  // Initialize default check-in/out dates once shortlet listing loads
+  // Initialize default check-in/out dates ONCE on initial shortlet load (never override "Clear dates")
   useEffect(() => {
-    if (!listing || listing.intent !== 'SHORTLET' || checkInDate) return;
+    if (!listing || listing.intent !== 'SHORTLET' || datesInitializedRef.current) return;
+    datesInitializedRef.current = true;
     const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
     const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const end = new Date(start.getTime() + minNights * 24 * 60 * 60 * 1000);
     setCheckInDate(start.toISOString().slice(0, 10));
     setCheckOutDate(end.toISOString().slice(0, 10));
-  }, [listing, checkInDate]);
+  }, [listing]);
 
   // If the user is already signed in on Upward Pay, seamlessly hand them off to the authenticated view
   useEffect(() => {
@@ -141,6 +143,13 @@ export function AllianceListingDetailClient() {
   const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
 
   const referringPm = referralContext?.referringPm || listing.referringPm || undefined;
+  const isDistinctReferringPm = Boolean(
+    referringPm &&
+      ((referringPm.uuid && listing.pm.uuid && referringPm.uuid !== listing.pm.uuid) ||
+        (!referringPm.uuid &&
+          referringPm.displayName?.trim().toLowerCase() !==
+            listing.pm.displayName?.trim().toLowerCase())),
+  );
   const postAuthTarget = refToken
     ? `/dashboard/alliance/${uuid}?ref=${encodeURIComponent(refToken)}`
     : `/dashboard/alliance/${uuid}`;
@@ -247,8 +256,8 @@ export function AllianceListingDetailClient() {
         </div>
       </div>
 
-      {/* Referral Banner */}
-      {referringPm && (
+      {/* Referral Banner (only when referred by a distinct co-broker/agent, not the listing owner themselves) */}
+      {isDistinctReferringPm && referringPm && (
         <AllianceReferralBanner
           referringPm={referringPm}
           clientName={referralContext?.clientName}
@@ -345,20 +354,28 @@ export function AllianceListingDetailClient() {
             </div>
           )}
 
-          {/* Referring Partner & Host Profile */}
+          {/* Host & Optional Distinct Referring Partner */}
           <section className="pay-editorial-section pay-editorial-section--hosts">
-            {referringPm && (
-              <AlliancePmProfileCard
-                pm={referringPm}
-                ratingSummary={referralContext?.listing?.ratingSummary}
-                roleLabel="Your Referring Partner"
-              />
-            )}
             <AlliancePmProfileCard
               pm={listing.pm}
               ratingSummary={listing.ratingSummary}
               roleLabel={isShortlet ? 'Hosted by' : 'Managed by'}
             />
+            {isDistinctReferringPm && referringPm && (
+              <div
+                style={{
+                  borderTop: '1px solid var(--border, rgba(0, 0, 0, 0.08))',
+                  paddingTop: 12,
+                }}
+              >
+                <AlliancePmProfileCard
+                  pm={referringPm}
+                  ratingSummary={referralContext?.listing?.ratingSummary}
+                  roleLabel="Referred by"
+                  compact
+                />
+              </div>
+            )}
           </section>
         </div>
 
@@ -506,7 +523,7 @@ export function AllianceListingDetailClient() {
         shortletConfig={listing.shortletConfig}
         bookedDateRanges={listing.bookedDateRanges}
         referralToken={refToken}
-        referringPm={referringPm}
+        referringPm={isDistinctReferringPm ? referringPm : undefined}
         initialClientName={referralContext?.clientName || ''}
         initialClientEmail={referralContext?.clientEmail || ''}
         initialCheckInDate={checkInDate}

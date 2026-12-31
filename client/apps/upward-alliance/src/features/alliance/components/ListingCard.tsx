@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Check,
   MoreHorizontal,
+  Calendar,
 } from 'lucide-react'
 import { AllianceListing } from '../types/alliance.types'
 import { formatListingLocation } from '../utils/formatLocation'
@@ -90,6 +91,8 @@ export function ListingCard({
   const isArchived = listing.status === 'ARCHIVED'
   const isPublished = listing.status === 'PUBLISHED'
   const isDraftOrUnpublished = listing.status === 'DRAFT' || listing.status === 'UNPUBLISHED'
+  const isShortlet = listing.intent === 'SHORTLET'
+  const isSale = listing.intent === 'SALE'
 
   const locationText = formatListingLocation({
     address: listing.address,
@@ -104,9 +107,18 @@ export function ListingCard({
     day: 'numeric',
   })
 
-  const metaParts: string[] = [createdDateLabel]
-  if ((listing.trackerCount ?? 0) > 0) {
-    metaParts.push(`${listing.trackerCount} tracking`)
+  const metaParts: string[] = []
+  if (isShortlet) {
+    const minN = Math.max(1, Number(listing.shortletConfig?.minNights || 1))
+    const maxG = Math.max(1, Number(listing.shortletConfig?.maxGuests || 2))
+    metaParts.push(`${minN}+ night${minN > 1 ? 's' : ''}`)
+    metaParts.push(`${maxG} guest${maxG > 1 ? 's' : ''}`)
+    metaParts.push(listing.shortletConfig?.requireHostApproval ? 'Host approval' : 'Instant Book')
+  } else {
+    metaParts.push(createdDateLabel)
+    if ((listing.trackerCount ?? 0) > 0) {
+      metaParts.push(`${listing.trackerCount} tracking`)
+    }
   }
   if (showCreator && creatorName) {
     metaParts.push(`By ${creatorName}`)
@@ -155,8 +167,26 @@ export function ListingCard({
               <span className="alliance-listing-card__period"> · For Sale</span>
             )}
           </div>
-          <span className="alliance-listing-card__type">
-            {listing.targetType === 'PROPERTY' ? 'Property' : 'Unit'}
+          <span
+            className="alliance-listing-card__type"
+            style={{
+              fontWeight: 700,
+              fontSize: 11,
+              padding: '2px 8px',
+              borderRadius: 999,
+              background: isShortlet
+                ? 'rgba(217, 119, 87, 0.12)'
+                : isSale
+                  ? 'rgba(22, 101, 52, 0.1)'
+                  : 'var(--surface, #f5f4f0)',
+              color: isShortlet
+                ? 'var(--clay, #d97757)'
+                : isSale
+                  ? '#166534'
+                  : 'var(--text-secondary, #4a4642)',
+            }}
+          >
+            {isShortlet ? 'Shortlet' : isSale ? 'For Sale' : 'For Rent'}
           </span>
         </div>
 
@@ -229,15 +259,26 @@ export function ListingCard({
               </button>
             )}
 
-            {isPublished && onMarkRented && (
+            {isPublished && isShortlet && (
+              <Link
+                href={`/listings/${listing.uuid}#availability`}
+                className="ds-neutral-btn alliance-listing-card__action-secondary"
+                title="Manage availability calendar and bookings"
+              >
+                <Calendar size={13} />
+                <span>Manage dates</span>
+              </Link>
+            )}
+
+            {isPublished && !isShortlet && onMarkRented && (
               <button
                 type="button"
                 onClick={() => onMarkRented(listing)}
                 className="ds-neutral-btn alliance-listing-card__action-secondary"
-                title="Mark as rented and close offline deal"
+                title={isSale ? 'Mark as sold and close offline deal' : 'Mark as rented and close offline deal'}
               >
                 <CheckCircle2 size={13} />
-                <span>Mark rented</span>
+                <span>{isSale ? 'Mark sold' : 'Mark rented'}</span>
               </button>
             )}
 
@@ -284,7 +325,7 @@ export function ListingCard({
                     <span>Edit listing</span>
                   </Link>
 
-                  {isDraftOrUnpublished && onMarkRented && (
+                  {isDraftOrUnpublished && !isShortlet && onMarkRented && (
                     <button
                       type="button"
                       className="alliance-listing-card__menu-item"
@@ -295,7 +336,7 @@ export function ListingCard({
                       }}
                     >
                       <CheckCircle2 size={13} />
-                      <span>Mark rented</span>
+                      <span>{isSale ? 'Mark sold' : 'Mark rented'}</span>
                     </button>
                   )}
 

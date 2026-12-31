@@ -73,6 +73,9 @@ export class SignAllianceOfferUseCase {
     if (referral.listing?.status === 'ARCHIVED') {
       throw new BadRequestException('This listing is no longer available.');
     }
+    if (referral.status === 'CLOSED' || referral.status === 'LOST' || referral.stage === 'LOST') {
+      throw new BadRequestException('This inquiry has been closed and is no longer active.');
+    }
     if (offer.status === 'PENDING_APPROVAL') {
       throw new BadRequestException(
         'This offer is awaiting Property Manager approval before signing or payment.',

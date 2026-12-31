@@ -219,6 +219,7 @@ export class SubmitAllianceInquiryUseCase {
     referralUuid?: string;
     offerGenerated?: boolean;
     instantBook?: boolean;
+    emailLinkSent?: boolean;
     dealToken?: string | null;
     dealUrl?: string | null;
   }> {
@@ -725,16 +726,26 @@ export class SubmitAllianceInquiryUseCase {
       }
     }
 
+    // Only expose direct dealToken/dealUrl in the HTTP response to authenticated sessions.
+    // Public/guest visitors MUST open the private link sent to their email inbox to verify email ownership.
+    const isAuthenticatedCaller = Boolean(userId);
+    const emailLinkSent = Boolean(normalizedEmail && dealToken);
+
     return {
       success: true,
-      message: instantBook
-        ? 'Dates are available! Proceed to complete payment and lock your stay.'
-        : 'Your inquiry has been successfully sent to the property manager.',
+      message: isAuthenticatedCaller
+        ? instantBook
+          ? 'Dates are available! Open your Booking Room to complete payment and lock your stay.'
+          : 'Your inquiry has been successfully sent to the property manager.'
+        : isShortlet
+          ? 'We have sent your private Booking Room link to your email address.'
+          : 'We have sent your private Deal Room link to your email address.',
       referralUuid,
       offerGenerated,
       instantBook,
-      dealToken: dealToken ?? null,
-      dealUrl: dealToken ? buildAllianceDealPath(dealToken) : null,
+      emailLinkSent,
+      dealToken: isAuthenticatedCaller ? (dealToken ?? null) : null,
+      dealUrl: isAuthenticatedCaller && dealToken ? buildAllianceDealPath(dealToken) : null,
     };
   }
 }

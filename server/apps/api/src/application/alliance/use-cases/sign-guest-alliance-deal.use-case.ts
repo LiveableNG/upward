@@ -33,6 +33,9 @@ export class SignGuestAllianceDealUseCase {
     if (referral.listing.status === 'ARCHIVED') {
       throw new BadRequestException('This listing is no longer available.');
     }
+    if (referral.status === 'CLOSED' || referral.status === 'LOST' || referral.stage === 'LOST') {
+      throw new BadRequestException('This inquiry has been closed and is no longer active.');
+    }
 
     const offer = referral.offers?.[0];
     if (!offer) {

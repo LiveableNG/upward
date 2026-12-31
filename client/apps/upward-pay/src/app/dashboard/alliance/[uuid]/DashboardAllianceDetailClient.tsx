@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -67,6 +67,7 @@ export function DashboardAllianceDetailClient() {
   const [checkInDate, setCheckInDate] = useState('');
   const [checkOutDate, setCheckOutDate] = useState('');
   const [guestsCount, setGuestsCount] = useState(1);
+  const datesInitializedRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -77,13 +78,14 @@ export function DashboardAllianceDetailClient() {
   const { data: userJourneys } = useUserAllianceJourneys();
 
   useEffect(() => {
-    if (!listing || listing.intent !== 'SHORTLET' || checkInDate) return;
+    if (!listing || listing.intent !== 'SHORTLET' || datesInitializedRef.current) return;
+    datesInitializedRef.current = true;
     const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
     const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const end = new Date(start.getTime() + minNights * 24 * 60 * 60 * 1000);
     setCheckInDate(start.toISOString().slice(0, 10));
     setCheckOutDate(end.toISOString().slice(0, 10));
-  }, [listing, checkInDate]);
+  }, [listing]);
 
   const existingActiveJourney = (userJourneys || []).find(
     (j) =>
@@ -147,6 +149,13 @@ export function DashboardAllianceDetailClient() {
   const minNights = Math.max(1, Number(listing.shortletConfig?.minNights || 1));
 
   const referringPm = referralContext?.referringPm || listing.referringPm || undefined;
+  const isDistinctReferringPm = Boolean(
+    referringPm &&
+      ((referringPm.uuid && listing.pm.uuid && referringPm.uuid !== listing.pm.uuid) ||
+        (!referringPm.uuid &&
+          referringPm.displayName?.trim().toLowerCase() !==
+            listing.pm.displayName?.trim().toLowerCase())),
+  );
   const userName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
   const displayPrice = listing.price;
 
@@ -245,7 +254,7 @@ export function DashboardAllianceDetailClient() {
 
       {/* Main Content */}
       <div className="pay-alliance-detail__body">
-        {referringPm && (
+        {isDistinctReferringPm && referringPm && (
           <AllianceReferralBanner
             referringPm={referringPm}
             clientName={referralContext?.clientName}
@@ -347,18 +356,26 @@ export function DashboardAllianceDetailClient() {
             )}
 
             <section className="pay-editorial-section pay-editorial-section--hosts">
-              {referringPm && (
-                <AlliancePmProfileCard
-                  pm={referringPm}
-                  ratingSummary={referralContext?.listing?.ratingSummary}
-                  roleLabel="Your Referring Partner"
-                />
-              )}
               <AlliancePmProfileCard
                 pm={listing.pm}
                 ratingSummary={listing.ratingSummary}
                 roleLabel={isShortlet ? 'Hosted by' : 'Managed by'}
               />
+              {isDistinctReferringPm && referringPm && (
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border, rgba(0, 0, 0, 0.08))',
+                    paddingTop: 12,
+                  }}
+                >
+                  <AlliancePmProfileCard
+                    pm={referringPm}
+                    ratingSummary={referralContext?.listing?.ratingSummary}
+                    roleLabel="Referred by"
+                    compact
+                  />
+                </div>
+              )}
             </section>
           </div>
 
@@ -540,7 +557,7 @@ export function DashboardAllianceDetailClient() {
         shortletConfig={listing.shortletConfig}
         bookedDateRanges={listing.bookedDateRanges}
         referralToken={refToken}
-        referringPm={referringPm}
+        referringPm={isDistinctReferringPm ? referringPm : undefined}
         initialClientName={userName || referralContext?.clientName || ''}
         initialClientEmail={user?.email || ''}
         initialCheckInDate={checkInDate}

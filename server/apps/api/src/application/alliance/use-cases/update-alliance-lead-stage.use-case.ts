@@ -137,6 +137,48 @@ export class UpdateAllianceLeadStageUseCase {
       closedAt,
     });
 
+    // 5b. When marked LOST, expire active unpaid offers and notify the tenant/guest politely
+    if (newStage === 'LOST') {
+      if (this.prisma && (this.prisma as any).upward_alliance_offer?.updateMany) {
+        await (this.prisma as any).upward_alliance_offer
+          .updateMany({
+            where: {
+              referralId: referral.id,
+              status: { in: ['PENDING_APPROVAL', 'SENT', 'SIGNED'] },
+            },
+            data: { status: 'EXPIRED' },
+          })
+          .catch((err: any) =>
+            this.logger.warn('Failed to expire unpaid offers when marking lead lost', err),
+          );
+      }
+
+      if (this.allianceNotifications && (referral.matchedUserId || referral.clientEmail)) {
+        const listingTitle = referral.listing?.title || 'your property inquiry';
+        const intent = (referral.listing as any)?.intent || 'RENT';
+        const itemNoun = intent === 'SHORTLET' ? 'booking request' : 'inquiry';
+        await this.allianceNotifications
+          .notifyTenant({
+            userId: referral.matchedUserId ?? null,
+            guestEmail: referral.clientEmail ?? null,
+            title: intent === 'SHORTLET' ? 'Booking Request Closed' : 'Property Inquiry Closed',
+            message: `Your ${itemNoun} for "${listingTitle}" has been closed by the property manager. You can browse other available apartments anytime.`,
+            type: 'ALLIANCE_DEAL_CLOSED',
+            url: '/dashboard/alliance',
+            email: {
+              subject: `Update on your ${itemNoun}: ${listingTitle}`,
+              heading: intent === 'SHORTLET' ? 'Booking Request Closed' : 'Inquiry Closed',
+              bodyHtml: `<p>Hi <strong>${referral.clientName || 'there'}</strong>,</p><p>Your ${itemNoun} for <strong>${listingTitle}</strong> has been closed by the host/property manager, and any pending offer for this request is no longer active.</p><p>You can explore other verified apartments and shortlets on Upward Pay anytime.</p>`,
+              ctaLabel: 'Browse Apartments',
+              ctaUrl: '/alliance',
+            },
+          })
+          .catch((err: any) =>
+            this.logger.warn('Failed to send lost-lead notification to tenant', err),
+          );
+      }
+    }
+
     // 6. Log activity
     if (this.activityLogService) {
       try {

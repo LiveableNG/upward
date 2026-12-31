@@ -24,6 +24,7 @@ import {
   ChevronRight,
   ScrollText,
   RefreshCcw,
+  AlertCircle,
 } from 'lucide-react';
 import {
   SHORTLET_AMENITY_MAP,
@@ -241,6 +242,7 @@ export function ShortletAvailabilityCalendar({
   const [baseYear, setBaseYear] = useState(now.getUTCFullYear());
   const [baseMonth, setBaseMonth] = useState(now.getUTCMonth());
   const [pickingEnd, setPickingEnd] = useState(false);
+  const [selectionWarning, setSelectionWarning] = useState<string | null>(null);
 
   const nightsCount = useMemo(() => {
     if (!checkInDate || !checkOutDate) return 0;
@@ -261,6 +263,7 @@ export function ShortletAvailabilityCalendar({
 
   const handleDayTap = (iso: string) => {
     if (iso < todayIso) return;
+    setSelectionWarning(null);
 
     // Starting a new selection
     if (!pickingEnd || !checkInDate || iso <= checkInDate) {
@@ -276,11 +279,16 @@ export function ShortletAvailabilityCalendar({
       (new Date(iso).getTime() - new Date(checkInDate).getTime()) /
         (24 * 60 * 60 * 1000),
     );
-    if (diff < minNights || rangeHasBlocked(checkInDate, iso)) {
-      if (!isDateUnavailable(iso)) {
-        onSelectRange(iso, '');
-        setPickingEnd(true);
-      }
+    if (diff < minNights) {
+      setSelectionWarning(
+        `Minimum stay is ${minNights} night${minNights > 1 ? 's' : ''} (selected ${diff} night${diff > 1 ? 's' : ''}). Choose a later check-out date.`,
+      );
+      return;
+    }
+    if (rangeHasBlocked(checkInDate, iso)) {
+      setSelectionWarning(
+        'Selected range includes unavailable dates. Please choose continuous open dates.',
+      );
       return;
     }
 
@@ -411,6 +419,27 @@ export function ShortletAvailabilityCalendar({
         {renderMonth(nextMonthYear, nextMonthIdx, 'pay-shortlet-cal__month--desktop-second')}
       </div>
 
+      {selectionWarning && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            padding: '9px 12px',
+            borderRadius: 10,
+            background: '#fef2f2',
+            border: '1px solid rgba(185, 28, 28, 0.2)',
+            color: '#b91c1c',
+            fontSize: 12.5,
+            lineHeight: 1.4,
+          }}
+        >
+          <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{selectionWarning}</span>
+        </div>
+      )}
+
       {(checkInDate || checkOutDate) && (
         <div className="pay-shortlet-cal__footer">
           <button
@@ -419,6 +448,7 @@ export function ShortletAvailabilityCalendar({
             onClick={() => {
               onSelectRange('', '');
               setPickingEnd(false);
+              setSelectionWarning(null);
             }}
           >
             Clear dates

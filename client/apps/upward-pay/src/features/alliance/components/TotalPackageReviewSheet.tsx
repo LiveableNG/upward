@@ -602,44 +602,81 @@ export function TotalPackageReviewSheet({
                 alignItems: 'center',
               }}
             >
-              <strong style={{ fontSize: 14, color: 'var(--text)' }}>Total Package</strong>
+              <strong style={{ fontSize: 14, color: 'var(--text)' }}>
+                {isShortlet ? 'Total Stay' : isSale ? 'Total Due' : 'Total Package'}
+              </strong>
               <strong style={{ fontSize: 19, color: 'var(--skin-primary, var(--clay))' }}>
                 {formatMoney(offer.totalPackageAmount, offer.currency)}
               </strong>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: 12,
-                color: 'var(--shell-ink-muted, var(--text-muted))',
-                paddingTop: 4,
-              }}
-            >
-              <span>Tenancy Period</span>
-              <strong style={{ color: 'var(--text-secondary)' }}>
-                {offer.moveInDate
-                  ? (() => {
-                      const start = new Date(offer.moveInDate);
-                      const end = new Date(start);
-                      end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
-                      end.setDate(end.getDate() - 1);
-                      return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-                    })()
-                  : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
-              </strong>
-            </div>
+            {isShortlet ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Check-in / Check-out</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {data?.listing?.shortletConfig?.checkInTime || '2:00 PM'} ·{' '}
+                  {data?.listing?.shortletConfig?.checkOutTime || '12:00 PM'}
+                </strong>
+              </div>
+            ) : isSale ? (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Transaction Type</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {offer.isDepositOnly ? 'Reservation Deposit' : 'Outright Purchase'}
+                </strong>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--shell-ink-muted, var(--text-muted))',
+                  paddingTop: 4,
+                }}
+              >
+                <span>Tenancy Period</span>
+                <strong style={{ color: 'var(--text-secondary)' }}>
+                  {offer.moveInDate
+                    ? (() => {
+                        const start = new Date(offer.moveInDate);
+                        const end = new Date(start);
+                        end.setMonth(end.getMonth() + (offer.tenancyDurationMonths || 12));
+                        end.setDate(end.getDate() - 1);
+                        return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+                      })()
+                    : `Starts on payment (${offer.tenancyDurationMonths || 12} mos)`}
+                </strong>
+              </div>
+            )}
           </div>
 
           {offer.notes && (
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0 }}>
-              <strong>Note from Manager:</strong> {offer.notes}
+              <strong>Note from {isShortlet ? 'Host' : 'Manager'}:</strong> {offer.notes}
             </p>
           )}
 
-          {offer.status !== 'PAID' && !isPendingApproval && (
+          {!isShortlet && !isSale && offer.status !== 'PAID' && !isPendingApproval && (
             <FlexibleRentComingSoon
               annualRent={offer.baseRent}
               currency={offer.currency}
@@ -660,9 +697,13 @@ export function TotalPackageReviewSheet({
               }}
             >
               <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 2 }}>
-                Waiting for Property Manager approval
+                {isShortlet
+                  ? 'Waiting for host confirmation'
+                  : 'Waiting for Property Manager approval'}
               </strong>
-              You can review your breakdown and download the personalized agreement below. Signing and payment will unlock here once the manager approves your application after vetting/inspection.
+              {isShortlet
+                ? 'Your dates are saved. Payment will unlock here as soon as the host confirms availability.'
+                : 'You can review your breakdown and download the personalized agreement below. Signing and payment will unlock here once the manager approves your application after vetting/inspection.'}
             </div>
           )}
 

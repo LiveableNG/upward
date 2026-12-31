@@ -1,124 +1,159 @@
 'use client';
 
 import React from 'react';
-import { ShieldCheck, Star, Award, Building2 } from 'lucide-react';
+import { ShieldCheck, Star, Building2 } from 'lucide-react';
 import type { PublicPmProfile, PublicRatingSummary } from '../types/alliance.types';
 
 interface AlliancePmProfileCardProps {
   pm: PublicPmProfile;
   ratingSummary?: PublicRatingSummary;
   roleLabel?: string;
+  compact?: boolean;
 }
 
 export const AlliancePmProfileCard: React.FC<AlliancePmProfileCardProps> = ({
   pm,
   ratingSummary,
-  roleLabel = 'Listing Property Manager',
+  roleLabel = 'Managed by',
+  compact = false,
 }) => {
-  const hasQualifications = (pm.qualifications || []).length > 0;
+  const qualifications = pm.qualifications || [];
+  const hasQualifications = qualifications.length > 0;
   const ratingScore = ratingSummary?.averageScore;
   const totalRatings = ratingSummary?.totalRatings || 0;
 
+  const metaParts: string[] = [];
+  if (pm.pmTitle) metaParts.push(pm.pmTitle);
+  for (const q of qualifications.slice(0, 2)) {
+    if (q.title) metaParts.push(q.title);
+  }
+  const subtitle = metaParts.join(' · ');
+
   return (
-    <div className="pay-alliance-pm-card">
-      {/* Top Meta Row: Role Label + Rating / Verified Pill (Full-width, never squeezes name) */}
+    <div
+      className={`pay-alliance-pm-row ${compact ? 'pay-alliance-pm-row--compact' : ''}`}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: compact ? '4px' : '8px',
+        padding: compact ? '2px 0' : '4px 0',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
+          gap: '12px',
+          minWidth: 0,
         }}
       >
-        <span className="pay-alliance-pm-card__role" style={{ margin: 0 }}>
-          {roleLabel}
-        </span>
-
-        {totalRatings > 0 && ratingScore ? (
-          <div className="pay-alliance-pm-card__rating-pill">
-            <Star size={13} style={{ fill: '#d97706', color: '#d97706' }} />
-            <span>{ratingScore.toFixed(1)}</span>
-            <span style={{ fontSize: '11px', fontWeight: 500, opacity: 0.8 }}>
-              ({totalRatings})
-            </span>
-          </div>
-        ) : (
-          <span
-            style={{
-              padding: '3px 10px',
-              borderRadius: '9999px',
-              background: 'rgba(22, 163, 74, 0.1)',
-              color: '#16a34a',
-              fontSize: '11px',
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-          >
-            Verified Partner
-          </span>
-        )}
-      </div>
-
-      {/* Full-Width Identity Row (Zero awkward text wrapping) */}
-      <div className="pay-alliance-pm-card__profile" style={{ alignItems: 'center' }}>
-        <div className="pay-alliance-pm-card__avatar" style={{ flexShrink: 0 }}>
-          <Building2 size={22} />
+        <div
+          style={{
+            width: compact ? '36px' : '42px',
+            height: compact ? '36px' : '42px',
+            borderRadius: '50%',
+            background: 'rgba(217, 119, 87, 0.1)',
+            color: 'var(--clay, #d97757)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <Building2 size={compact ? 16 : 18} />
         </div>
 
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="pay-alliance-pm-card__name" style={{ flexWrap: 'nowrap' }}>
-            <span
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <div
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                minWidth: 0,
+                fontSize: compact ? '13.5px' : '15px',
+                fontWeight: 700,
+                color: 'var(--text, #141413)',
+                lineHeight: 1.3,
+              }}
+            >
+              <span
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {roleLabel} {pm.displayName}
+              </span>
+              {hasQualifications && (
+                <span title="Verified Partner" style={{ display: 'inline-flex', flexShrink: 0 }}>
+                  <ShieldCheck size={14} style={{ color: '#16a34a' }} />
+                </span>
+              )}
+            </div>
+
+            {totalRatings > 0 && ratingScore ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  color: 'var(--text, #141413)',
+                  flexShrink: 0,
+                }}
+              >
+                <Star size={12} style={{ fill: 'currentColor' }} />
+                <span>{ratingScore.toFixed(1)}</span>
+                <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+                  ({totalRatings})
+                </span>
+              </span>
+            ) : null}
+          </div>
+
+          {subtitle && (
+            <p
+              style={{
+                margin: '2px 0 0',
+                fontSize: '12.5px',
+                color: 'var(--text-muted, #6b7280)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
               }}
             >
-              {pm.displayName}
-            </span>
-            {hasQualifications && (
-              <span title="Verified Alliance Member" style={{ display: 'inline-flex', flexShrink: 0 }}>
-                <ShieldCheck size={15} style={{ color: '#16a34a' }} />
-              </span>
-            )}
-          </div>
-          {pm.pmTitle && (
-            <p className="pay-alliance-pm-card__title" style={{ marginTop: 2 }}>
-              {pm.pmTitle}
+              {subtitle}
             </p>
           )}
         </div>
       </div>
 
-      {/* Bio */}
-      {pm.bio && <p className="pay-alliance-pm-card__bio">{pm.bio}</p>}
-
-      {/* Qualification Badges */}
-      {hasQualifications && (
-        <div>
-          <span
-            style={{
-              display: 'block',
-              fontSize: '11px',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
-              marginBottom: '8px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px',
-            }}
-          >
-            Active Credentials & Licenses
-          </span>
-          <div className="pay-alliance-pm-card__credentials">
-            {pm.qualifications.map((q) => (
-              <div key={q.code} className="pay-alliance-pm-card__credential-chip">
-                <Award size={13} style={{ color: 'var(--clay)' }} />
-                <span>{q.title}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {!compact && pm.bio && (
+        <p
+          style={{
+            margin: 0,
+            paddingLeft: '54px',
+            fontSize: '13px',
+            lineHeight: 1.5,
+            color: 'var(--text-secondary, #4a4642)',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+          }}
+        >
+          {pm.bio}
+        </p>
       )}
     </div>
   );

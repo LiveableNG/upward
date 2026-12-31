@@ -68,14 +68,29 @@ export function ShortletBookingCard({
         )
       : 0;
 
-  const validStay = nightsCount >= minNights;
+  const hasBothDates = Boolean(checkInDate && checkOutDate);
+  const validStay = hasBothDates && checkInDate >= todayIso && nightsCount >= minNights;
   const overlapConflict =
-    checkInDate && checkOutDate && nightsCount > 0
+    hasBothDates && nightsCount > 0
       ? bookedDateRanges.find(
           (r) => r.checkInDate < checkOutDate && r.checkOutDate > checkInDate,
         )
       : undefined;
 
+  let dateValidationError: string | null = null;
+  if (hasBothDates) {
+    if (checkInDate < todayIso) {
+      dateValidationError = 'Check-in date cannot be in the past.';
+    } else if (nightsCount < 1) {
+      dateValidationError = 'Check-out date must be after check-in.';
+    } else if (nightsCount < minNights) {
+      dateValidationError = `Minimum stay is ${minNights} night${minNights > 1 ? 's' : ''} (you selected ${nightsCount}).`;
+    } else if (overlapConflict) {
+      dateValidationError = `Unavailable (${overlapConflict.checkInDate} to ${overlapConflict.checkOutDate}). Choose other dates.`;
+    }
+  }
+
+  const canReserve = Boolean(validStay && !overlapConflict);
   const staySubtotal = Math.max(0, Math.round(nightlyPrice * Math.max(nightsCount, minNights)));
   const activeFees = packageFees.filter((f) => Number(f.amount) > 0);
   const feesTotal = activeFees.reduce((sum, f) => sum + Number(f.amount || 0), 0);
@@ -176,21 +191,11 @@ export function ShortletBookingCard({
           </label>
         </div>
 
-        {/* Inline Validation */}
-        {overlapConflict && (
-          <div className="pay-booking-card__alert">
+        {/* Inline Real-Time Validation */}
+        {dateValidationError && (
+          <div className="pay-booking-card__alert" role="alert">
             <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              Unavailable ({overlapConflict.checkInDate} to {overlapConflict.checkOutDate}). Choose other dates.
-            </span>
-          </div>
-        )}
-        {!overlapConflict && checkInDate && checkOutDate && nightsCount > 0 && nightsCount < minNights && (
-          <div className="pay-booking-card__alert">
-            <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              Minimum stay is {minNights} night{minNights > 1 ? 's' : ''}.
-            </span>
+            <span>{dateValidationError}</span>
           </div>
         )}
 
@@ -208,19 +213,21 @@ export function ShortletBookingCard({
         ) : (
           <button
             type="button"
-            disabled={Boolean(overlapConflict) || (Boolean(checkInDate && checkOutDate) && !validStay)}
+            disabled={!canReserve}
             onClick={onReserve}
             className="pay-alliance-sticky-card__cta"
             style={{
-              opacity:
-                overlapConflict || (checkInDate && checkOutDate && !validStay) ? 0.55 : 1,
-              cursor:
-                overlapConflict || (checkInDate && checkOutDate && !validStay)
-                  ? 'not-allowed'
-                  : 'pointer',
+              opacity: !canReserve ? 0.5 : 1,
+              cursor: !canReserve ? 'not-allowed' : 'pointer',
             }}
           >
-            <span>{isInstantBook ? 'Reserve' : 'Request to Book'}</span>
+            <span>
+              {!hasBothDates
+                ? 'Select dates'
+                : isInstantBook
+                  ? 'Reserve'
+                  : 'Request to Book'}
+            </span>
           </button>
         )}
 
@@ -229,13 +236,6 @@ export function ShortletBookingCard({
             ? 'Instant confirmation · Protected Paystack checkout'
             : "You won't be charged yet"}
         </p>
-
-        {isGuest && loginHref && (
-          <p className="pay-booking-card__guest-note">
-            Already have an Upward account?{' '}
-            <Link href={loginHref}>Sign in</Link>
-          </p>
-        )}
 
         <div className="pay-alliance-sticky-card__footer">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>

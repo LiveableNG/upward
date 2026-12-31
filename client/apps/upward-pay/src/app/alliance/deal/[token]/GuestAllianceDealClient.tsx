@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -462,37 +463,30 @@ export function GuestAllianceDealClient() {
 
         return (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <UpwardLogo size={26} />
-                <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Upward</span>
+            {isLoggedIn ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.history.length > 1) {
+                      router.back();
+                    } else {
+                      router.push('/dashboard/alliance?tab=deals');
+                    }
+                  }}
+                  className="pay-alliance-detail__back-btn"
+                  aria-label="Go back"
+                >
+                  <ArrowLeft size={16} />
+                  <span>Back</span>
+                </button>
               </div>
-              {isLoggedIn ? (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                  <Link
-                    href="/dashboard/alliance"
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      color: 'var(--text-secondary)',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    Apartments
-                  </Link>
-                  <Link
-                    href="/dashboard/my-home"
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: 'var(--clay)',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    My Home
-                  </Link>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <UpwardLogo size={26} />
+                  <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Upward</span>
                 </div>
-              ) : (
                 <Link
                   href={signInHref}
                   style={{
@@ -504,8 +498,8 @@ export function GuestAllianceDealClient() {
                 >
                   Sign In
                 </Link>
-              )}
-            </div>
+              </div>
+            )}
 
             {isDifferentUser && (
               <div
@@ -606,7 +600,7 @@ export function GuestAllianceDealClient() {
         </div>
       </div>
 
-      {/* Closed / No Offer Notice */}
+      {/* Closed / Archived / No Offer Notice */}
       {isArchived ? (
         <div
           style={{
@@ -626,6 +620,55 @@ export function GuestAllianceDealClient() {
               This property has already been taken or archived. Reach out to {deal.pm.displayName} for similar options.
             </p>
           </div>
+        </div>
+      ) : (deal.status === 'CLOSED' || deal.status === 'LOST' || deal.stage === 'LOST') &&
+        offer?.status !== 'PAID' ? (
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid var(--border-solid, #e7e5e4)',
+            borderRadius: 16,
+            padding: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <AlertCircle size={20} color="#dc2626" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>
+                {deal.listing.intent === 'SHORTLET'
+                  ? 'Booking Request Closed'
+                  : 'Inquiry Closed'}
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                This {deal.listing.intent === 'SHORTLET' ? 'booking request' : 'property inquiry'} was
+                closed by {deal.pm.displayName}, so any previous offer is no longer active. You can
+                explore other verified listings on Upward anytime.
+              </p>
+            </div>
+          </div>
+          <Link
+            href={user ? '/dashboard/alliance' : '/alliance'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              height: 40,
+              padding: '0 16px',
+              borderRadius: 10,
+              background: 'var(--clay)',
+              color: '#ffffff',
+              fontSize: 13,
+              fontWeight: 700,
+              textDecoration: 'none',
+              alignSelf: 'flex-start',
+            }}
+          >
+            <span>Browse Other Apartments</span>
+          </Link>
         </div>
       ) : !offer ? (
         <div
@@ -697,7 +740,13 @@ export function GuestAllianceDealClient() {
                 fontSize: 15,
               }}
             >
-              <strong style={{ color: 'var(--text)' }}>Total Package</strong>
+              <strong style={{ color: 'var(--text)' }}>
+                {deal.listing.intent === 'SHORTLET'
+                  ? 'Total Stay'
+                  : deal.listing.intent === 'SALE'
+                    ? 'Total Due'
+                    : 'Total Package'}
+              </strong>
               <strong style={{ color: 'var(--clay)', flexShrink: 0 }}>
                 {formatMoney(offer.totalPackageAmount, offer.currency)}
               </strong>
