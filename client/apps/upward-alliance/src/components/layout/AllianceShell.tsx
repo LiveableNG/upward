@@ -26,6 +26,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { UpwardLogo, NotificationsMenu, NotificationPopup } from '@upward/ui';
+import { GoodTenantsLogo } from '@/components/branding/GoodTenantsLogo';
 import { useAllianceAuth } from '@/features/auth/AllianceAuthContext';
 import { CompleteProfileGateModal } from '@/components/auth/CompleteProfileGateModal';
 import { WorkspacePackageModal } from '@/components/auth/WorkspacePackageModal';
@@ -328,9 +329,37 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             className="alliance-shell__brand"
             onClick={() => setMobileOpen(false)}
           >
-            <UpwardLogo size={26} color="var(--forest)" />
-            {!isCollapsed && (
-              <span className="alliance-shell__brand-title">Upward Alliance</span>
+            {identitySource === 'GOOD_TENANTS' ? (
+              <>
+                <GoodTenantsLogo size={25} />
+                {!isCollapsed && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      minWidth: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 1,
+                        height: 15,
+                        background: 'var(--border-strong, rgba(20,20,19,0.16))',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span className="alliance-shell__brand-title">Alliance</span>
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <UpwardLogo size={26} color="var(--forest)" />
+                {!isCollapsed && (
+                  <span className="alliance-shell__brand-title">Upward Alliance</span>
+                )}
+              </>
             )}
           </Link>
 
@@ -439,6 +468,36 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
             >
               <Menu size={20} />
             </button>
+
+            {identitySource === 'GOOD_TENANTS' && (
+              <a
+                href={
+                  returnUrl ||
+                  process.env.NEXT_PUBLIC_GT_DASHBOARD_URL ||
+                  'https://dashboard.goodtenants.io'
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  height: 32,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(4, 29, 118, 0.14)',
+                  background: 'rgba(4, 29, 118, 0.04)',
+                  color: '#041D76',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Return to your Good Tenants dashboard"
+              >
+                <GoodTenantsLogo size={14} />
+                <span>Good Tenants</span>
+                <ArrowUpRight size={13} />
+              </a>
+            )}
           </div>
 
           <div className="alliance-shell__header-right" ref={headerMenusRef}>
@@ -568,13 +627,21 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                         <span>Upgrade to Upward PM</span>
                       </Link>
                     ) : (
-                      returnUrl && (
+                      (returnUrl || identitySource === 'GOOD_TENANTS') && (
                         <a
-                          href={returnUrl}
+                          href={
+                            returnUrl ||
+                            process.env.NEXT_PUBLIC_GT_DASHBOARD_URL ||
+                            'https://dashboard.goodtenants.io'
+                          }
                           className="alliance-shell__popover-item"
                           onClick={() => setOpenMenu(null)}
                         >
-                          <ArrowLeftRight size={16} />
+                          {identitySource === 'GOOD_TENANTS' ? (
+                            <GoodTenantsLogo size={15} />
+                          ) : (
+                            <ArrowLeftRight size={16} />
+                          )}
                           <span>{hostLabel}</span>
                         </a>
                       )
@@ -604,7 +671,7 @@ export function AllianceShell({ children }: { children: React.ReactNode }) {
                   ) : identitySource === 'UPWARD_PM' ? (
                     <UpwardLogo size={21} color="var(--forest)" />
                   ) : identitySource === 'GOOD_TENANTS' ? (
-                    <span style={{ color: '#1d4ed8', fontWeight: 700, fontSize: 12.5 }}>GT</span>
+                    <GoodTenantsLogo size={19} />
                   ) : (
                     <span style={{ color: 'var(--forest)', fontWeight: 700, fontSize: 12.5 }}>{initials}</span>
                   )}
