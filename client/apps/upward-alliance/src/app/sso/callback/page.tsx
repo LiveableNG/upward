@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { UpwardLogo } from '@upward/ui';
+import { GoodTenantsLogo } from '@/components/branding/GoodTenantsLogo';
 import { request } from '@/lib/api-client';
 import { useAllianceAuth, AllianceIdentitySource } from '@/features/auth/AllianceAuthContext';
 
@@ -13,6 +14,10 @@ function SsoCallbackInner() {
   const queryClient = useQueryClient();
   const { isAuthenticated, isLoading: authLoading, refreshAuth, setReturnUrl } = useAllianceAuth();
   const [error, setError] = useState<string | null>(null);
+
+  const providerParam = searchParams.get('provider') as AllianceIdentitySource | null;
+  const returnUrlParam = searchParams.get('returnUrl') || undefined;
+  const isGoodTenants = providerParam === 'GOOD_TENANTS';
 
   useEffect(() => {
     const token = searchParams.get('token');
@@ -64,31 +69,54 @@ function SsoCallbackInner() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, router, isAuthenticated, authLoading, refreshAuth, setReturnUrl]);
+  }, [searchParams, router, queryClient, isAuthenticated, authLoading, refreshAuth, setReturnUrl]);
+
+  const gtFallbackUrl =
+    returnUrlParam || process.env.NEXT_PUBLIC_GT_DASHBOARD_URL || 'https://dashboard.goodtenants.io';
+  const pmFallbackUrl =
+    returnUrlParam || process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002';
 
   if (error) {
     return (
       <div className="alliance-shell__unauth">
         <div className="alliance-shell__unauth-card">
           <div className="alliance-shell__brand alliance-shell__brand--centered">
-            <UpwardLogo size={30} color="var(--forest)" />
-            <span className="alliance-shell__badge">Alliance</span>
+            {isGoodTenants ? (
+              <>
+                <GoodTenantsLogo size={30} />
+                <span
+                  style={{
+                    width: 1,
+                    height: 18,
+                    background: 'var(--border-strong, rgba(20,20,19,0.16))',
+                  }}
+                />
+                <span className="alliance-shell__badge">Alliance</span>
+              </>
+            ) : (
+              <>
+                <UpwardLogo size={30} color="var(--forest)" />
+                <span className="alliance-shell__badge">Alliance</span>
+              </>
+            )}
           </div>
           <h1>SSO Sign-In Failed</h1>
           <p>{error}</p>
           <div className="alliance-shell__unauth-actions">
-            <a
-              href={process.env.NEXT_PUBLIC_UPWARD_PM_URL || 'http://localhost:3002'}
-              className="btn btn--primary"
-            >
-              Return to Upward PM
-            </a>
-            <a
-              href={process.env.NEXT_PUBLIC_GT_DASHBOARD_URL || 'https://dashboard.goodtenants.io'}
-              className="btn btn--secondary"
-            >
-              Return to Good Tenants
-            </a>
+            {isGoodTenants ? (
+              <a href={gtFallbackUrl} className="btn btn--primary">
+                Return to Good Tenants
+              </a>
+            ) : (
+              <>
+                <a href={pmFallbackUrl} className="btn btn--primary">
+                  Return to Upward PM
+                </a>
+                <a href={gtFallbackUrl} className="btn btn--secondary">
+                  Return to Good Tenants
+                </a>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -97,8 +125,32 @@ function SsoCallbackInner() {
 
   return (
     <div className="alliance-shell__loading">
+      {isGoodTenants && (
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 12,
+            marginBottom: 8,
+          }}
+        >
+          <GoodTenantsLogo size={32} />
+          <span
+            style={{
+              width: 1,
+              height: 20,
+              background: 'var(--border-strong, rgba(20,20,19,0.18))',
+            }}
+          />
+          <UpwardLogo size={28} color="var(--forest)" />
+        </div>
+      )}
       <div className="alliance-shell__spinner" />
-      <p>Signing you into Upward Alliance...</p>
+      <p>
+        {isGoodTenants
+          ? 'Opening your Good Tenants Alliance workspace...'
+          : 'Signing you into Upward Alliance...'}
+      </p>
     </div>
   );
 }

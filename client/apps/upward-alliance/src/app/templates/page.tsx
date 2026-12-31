@@ -325,7 +325,7 @@ export default function ContractTemplatesStudioPage() {
               content: input.content,
             }),
           });
-          toast.success('Signature saved and ready to reuse across Upward PM and Alliance');
+          toast.success('Signature saved and ready to reuse across your contracts');
           return mapSignatureRecord(res.data);
         }
 

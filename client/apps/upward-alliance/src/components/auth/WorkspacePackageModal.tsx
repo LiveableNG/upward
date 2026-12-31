@@ -35,6 +35,9 @@ export function WorkspacePackageModal() {
     refreshAuth,
   } = useAllianceAuth();
 
+  const isGoodTenants =
+    identitySource === 'GOOD_TENANTS' || profile?.source === 'GOOD_TENANTS';
+
   const [pendingMode, setPendingMode] = useState<'LITE' | 'FULL' | null>(null);
   const [step, setStep] = useState<'plans' | 'password'>('plans');
   const [businessName, setBusinessName] = useState('');
@@ -376,7 +379,11 @@ export function WorkspacePackageModal() {
                   </li>
                   <li className="alliance-pkg-card__item--locked">
                     <X size={14} className="alliance-pkg-card__cross" />
-                    <span>Tenant management in Upward PM</span>
+                    <span>
+                      {isGoodTenants
+                        ? 'Team & sub-agent publishing controls'
+                        : 'Tenant management in Upward PM'}
+                    </span>
                   </li>
                 </ul>
                 <button
@@ -410,7 +417,7 @@ export function WorkspacePackageModal() {
                 }`}
               >
                 <div className="alliance-pkg-card__top">
-                  <h3>Full + Upward PM</h3>
+                  <h3>{isGoodTenants ? 'Full Workspace' : 'Full + Upward PM'}</h3>
                   {canPublishListings ? (
                     <span className="alliance-pkg-card__badge alliance-pkg-card__badge--forest">
                       <ShieldCheck size={11} />
@@ -431,7 +438,9 @@ export function WorkspacePackageModal() {
                   {canPublishListings ? 'Ready' : 'Verify first'} <span>Publish &amp; Manage</span>
                 </div>
                 <p className="alliance-pkg-card__desc">
-                  Publish your own units, attach contracts, and manage tenants in Upward PM.
+                  {isGoodTenants
+                    ? 'Publish your own units, attach contracts, and collaborate across the Alliance network.'
+                    : 'Publish your own units, attach contracts, and manage tenants in Upward PM.'}
                 </p>
                 <ul className="alliance-pkg-card__list">
                   <li>
@@ -452,7 +461,11 @@ export function WorkspacePackageModal() {
                   </li>
                   <li>
                     <Check size={14} className="alliance-pkg-card__check" />
-                    <span>Tenant onboarding and renewals in Upward PM</span>
+                    <span>
+                      {isGoodTenants
+                        ? 'Team & sub-agent commission management'
+                        : 'Tenant onboarding and renewals in Upward PM'}
+                    </span>
                   </li>
                   <li>
                     <Check size={14} className="alliance-pkg-card__check" />
